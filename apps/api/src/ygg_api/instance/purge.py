@@ -27,6 +27,10 @@ the project existed) are only reported in the log: nothing here proves they are 
 - multipart uploads under `p/` started more than a day ago are aborted, as the bucket's
   lifecycle rule does on storage that honours it, and their assets forget them, so asking for
   the slot again starts a new upload;
+- jobs a worker left running when it stopped without finishing them (a deploy's restart kills
+  the worker once its grace period is over) are queued again when their task retries and
+  attempts remain, and marked failed otherwise, so that no row stays `doing` for ever (a periodic
+  task simply runs at its next tick);
 - Procrastinate's finished job rows older than three days are deleted.
 
 Nothing here lists or deletes under `exports/` except `purge_project`: export archives have their
@@ -39,7 +43,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from procrastinate import JobContext, RetryStrategy
+from procrastinate import App, JobContext, RetryStrategy
+from procrastinate.jobs import Status
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -410,6 +415,40 @@ async def abort_stale_uploads(
     return aborted
 
 
+async def recover_stalled_jobs(app: App) -> tuple[int, int]:
+    """Jobs of workers that stopped sending heartbeats while running them: each is queued again
+    when its task retries and has attempts left (a task without a queueing lock, so that it
+    cannot clash with a newer copy), and marked failed otherwise. Returns (retried, failed)."""
+    retried = failed = 0
+    for job in await app.job_manager.get_stalled_jobs():
+        if job.id is None:  # a row read from the table always has one
+            continue
+        task = app.tasks.get(job.task_name)
+        retry = (
+            task.get_retry_exception(RuntimeError("the worker stopped"), job)
+            if task is not None and job.queueing_lock is None
+            else None
+        )
+        if retry is not None:
+            decision = retry.retry_decision
+            await app.job_manager.retry_job(
+                job,
+                retry_at=decision.retry_at,
+                priority=decision.priority,
+                queue=decision.queue,
+                lock=decision.lock,
+            )
+            retried += 1
+        else:
+            await app.job_manager.finish_job_by_id_async(
+                job.id, status=Status.FAILED, delete_job=False
+            )
+            failed += 1
+    if retried or failed:
+        logger.warning("Stalled jobs recovered", extra={"retried": retried, "failed": failed})
+    return retried, failed
+
+
 @jobs.app.periodic(cron="*/15 * * * *")
 @jobs.app.task(name="instance.purge_sweep", queueing_lock="instance.purge_sweep", pass_context=True)
 async def purge_sweep(context: JobContext, timestamp: int) -> None:
@@ -423,6 +462,7 @@ async def purge_sweep(context: JobContext, timestamp: int) -> None:
         await db.commit()
         purged = await purge_assets(db, storage, upload_grace(settings))
         aborted = await abort_stale_uploads(db, storage)
+    await recover_stalled_jobs(context.app)
     await context.app.job_manager.delete_old_jobs(
         nb_hours=JOB_RETENTION_HOURS,
         include_failed=True,

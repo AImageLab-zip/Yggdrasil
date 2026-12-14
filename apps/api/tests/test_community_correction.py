@@ -6,8 +6,10 @@ worked on each item of such tasks, and nothing on independent ones."""
 from typing import Any
 
 from test_annotations import TASKS, Lab, lab  # noqa: F401
+from test_correction import next_tasks
 from test_data import _bucket_configured, data  # noqa: F401 (fixtures)
 from test_members import Member
+from test_multi_annotator import ids
 from test_projects import problem_type
 
 
@@ -110,3 +112,50 @@ async def test_the_work_summary_counts_others_only_where_opinions_show(lab: Lab)
     )
     _, blind = await work(lab, lab.other)
     assert "others" not in blind[("finding", series)]
+
+
+async def test_every_member_reads_every_item_with_many_readers(lab: Lab) -> None:  # noqa: F811
+    """IOP-Compass (owner, 11 Dec 2026): a community task with up to 20 readers keeps each item
+    in every member's queue until they have their own annotation of it, and each member sees the
+    others' submitted work to start from."""
+    published = await lab.publish(3, community(required=True, readers=20))
+    assert published.status_code == 201, published.text
+    series = (await lab.tree()).series[0]
+    params = {"targetId": series}
+
+    first = await lab.annotate(
+        lab.annotator.http, "lesion", "series", series, version=3, status="submitted"
+    )
+    second = await lab.create(
+        lab.third.http,
+        "lesion",
+        "series",
+        series,
+        version=3,
+        status="submitted",
+        provenance=derived(first),
+    )
+    assert second.status_code == 201, second.text
+    # Two members read it: the item stays in a third member's queue, both readings shown.
+    assert "lesion" in await next_tasks(lab, lab.other, series)
+    seen = await lab.other.http.get(f"{lab.url}/annotations", params=params)
+    assert {first["id"], second.json()["id"]} <= ids(seen)
+    # Readers who have their own annotation are not offered it again.
+    assert "lesion" not in await next_tasks(lab, lab.annotator, series)
+    assert "lesion" not in await next_tasks(lab, lab.third, series)
+
+    taken = await lab.create(
+        lab.other.http,
+        "lesion",
+        "series",
+        series,
+        version=3,
+        status="submitted",
+        provenance=derived(second.json()),
+    )
+    assert taken.status_code == 201, taken.text
+    assert "lesion" not in await next_tasks(lab, lab.other, series)
+    # The originals stay as their authors left them.
+    for original in (first, second.json()):
+        kept = await lab.annotator.http.get(f"{lab.url}/annotations/{original['id']}")
+        assert kept.json()["deletedAt"] is None
