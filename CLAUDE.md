@@ -7,7 +7,7 @@ this file is the short version plus the things that waste the most time.
 
 ## What this is
 
-A Django 5.2 platform for medical-imaging research (MySQL 8, Redis, Celery,
+A Django 5.2 platform for medical-imaging research (MySQL 8.4, Redis, Celery,
 S3-compatible object storage, Cornerstone3D viewers). Everything runs in Docker.
 
 ## App layout
