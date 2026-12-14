@@ -72,9 +72,8 @@ async def test_jobs_of_a_stopped_worker_are_recovered(app: FastAPI) -> None:
     assert await purge.recover_stalled_jobs(jobs.app) == (1, 1)
 
     async with sessionmaker() as db:
-        states = dict(
-            (await db.execute(text("SELECT task_name, status FROM procrastinate_jobs"))).all()
-        )
+        found = await db.execute(text("SELECT task_name, status FROM procrastinate_jobs"))
+        states: dict[str, str] = {task: status for task, status in found.all()}
         await db.execute(text("DELETE FROM procrastinate_jobs"))
         await db.execute(text("DELETE FROM procrastinate_workers"))
         await db.commit()
