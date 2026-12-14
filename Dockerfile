@@ -23,8 +23,11 @@ WORKDIR /app
 
 # libmariadb3: mysqlclient's runtime library. default-mysql-client: mysqldump for
 # backups. ffmpeg: video probing/processing. curl: container health checks.
+# tzdata-legacy: the old zone names (CET, US/Eastern...) Debian 13 moved out of tzdata;
+# without it a deployment whose .env says CELERY_TIMEZONE=CET stops celery beat.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libmariadb3 \
+    tzdata-legacy \
     default-mysql-client \
     ffmpeg \
     curl \
