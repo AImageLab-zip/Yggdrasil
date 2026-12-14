@@ -43,7 +43,7 @@ placeholders for the settings `settings.py` insists on (a real environment still
 It is not used by any deployment. Install `requirements-dev.txt` for `--parallel`
 (`tblib` lets a failing test report instead of crashing the runner).
 
-It is a convenience, not the reference environment. **CI runs against MySQL 8**, and it
+It is a convenience, not the reference environment. **CI runs against MySQL 8.4**, and it
 has to: several rules in this codebase are green on SQLite and absent on MySQL (see
 [Schema rules](#schema-rules)). A change to models or constraints must be run against
 MySQL before it is trusted.
@@ -73,7 +73,7 @@ The frontend has its own suite (`npm test`), described under
   enforcement**. Do not reformat files wholesale — widening the lint ruleset is its
   own PR.
 - **test** — `makemigrations --check --dry-run` (no unmigrated model changes),
-  `migrate`, then the full suite against MySQL 8 + Redis 7 services.
+  `migrate`, then the full suite against MySQL 8.4 + Redis 7 services.
 - **frontend** — `npm ci`, `npm run build`, then **`git diff --exit-code`**: the
   committed Cornerstone bundle must be byte-identical to a fresh build. Then
   `npm run verify` (every worker/wasm URL in the emitted bundle resolves) and
