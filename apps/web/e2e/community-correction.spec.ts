@@ -95,9 +95,13 @@ test("an annotator builds on another's answer; the first stays theirs", async ({
   await expect(grade).toBeVisible({ timeout: 30_000 });
   // The worklist marks the patient: one other worked on it.
   await page.getByRole("button", { name: "Show the worklist" }).click();
-  await expect(page.locator('[data-guide="worklist-others"]').first()).toHaveText("1 other", {
-    timeout: 30_000,
-  });
+  await expect(page.locator('[data-guide="worklist-others"]').first()).toHaveAttribute(
+    "data-count",
+    "1",
+    {
+      timeout: 30_000,
+    },
+  );
   const card = grade.locator('[data-guide="corrections"]');
   await expect(card).toContainText("Others' work", { timeout: 30_000 });
   await card.locator('[data-guide="proposal"]').getByRole("button", { name: "Use" }).click();

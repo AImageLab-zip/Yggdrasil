@@ -68,6 +68,8 @@ const statusWords = defineMessages({
   done: { id: "workspace.worklist.status.done", defaultMessage: "Done" },
   waiting: { id: "workspace.worklist.status.consensus", defaultMessage: "Needs consensus" },
   outdated: { id: "workspace.worklist.status.outdated", defaultMessage: "Consensus outdated" },
+  edited: { id: "workspace.worklist.status.edited", defaultMessage: "Edited" },
+  reviewed: { id: "workspace.worklist.status.reviewed", defaultMessage: "Reviewed" },
 });
 /** The status filter's choices. */
 const filterWords = defineMessages({
@@ -94,6 +96,8 @@ const STATUS_TONE: Record<keyof typeof statusWords, string> = {
   done: "text-ok-fg",
   waiting: "text-info-fg",
   outdated: "text-warn-fg",
+  edited: "text-warn-fg",
+  reviewed: "text-ok-fg",
 };
 const progressMessage = defineMessage<{ done: number; total: number }>({
   id: "workspace.worklist.progress",
@@ -209,6 +213,12 @@ export interface WorklistStatus {
   readonly onFilterChange: (filter: StatusFilter | undefined) => void;
   /** Whether a row matches the filter. */
   readonly keep: (id: string) => boolean;
+  /**
+   * A correction project's (`reviewOnly`): every item starts from an answer readers fix where
+   * they find a problem, so a row is never "to do"; it says "Edited" and "Reviewed" instead of
+   * "Draft" and "Done".
+   */
+  readonly review?: boolean;
 }
 
 /** A row's marks: assigned, its status in words, a patient's or study's "n of m". */
@@ -224,7 +234,16 @@ function StatusMarks({
   const intl = useIntl();
   const work = status.work(id);
   const consensus = status.consensus(id);
-  const word = consensus ?? work?.status;
+  // A row nobody touched says nothing ("To do" on every row is noise; the filter still finds them).
+  const word =
+    consensus ??
+    (work?.status === "todo"
+      ? undefined
+      : status.review && work?.status === "draft"
+        ? "edited"
+        : status.review && work?.status === "done"
+          ? "reviewed"
+          : work?.status);
   return (
     <>
       {work?.assigned && (
@@ -243,9 +262,13 @@ function StatusMarks({
               : "—",
           })}
           data-guide="worklist-others"
+          data-count={work.others}
         >
           <Users aria-hidden className="size-3.5" />
-          {intl.formatMessage(othersMessage, { count: work.others })}
+          <span aria-hidden>{intl.formatNumber(work.others)}</span>
+          <span className="sr-only">
+            {intl.formatMessage(othersMessage, { count: work.others })}
+          </span>
         </span>
       )}
       {counts && work && work.total > 0 && (
