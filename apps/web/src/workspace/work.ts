@@ -6,7 +6,9 @@
  * nothing names another member's answers.
  */
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
+import type { Manifest } from "@yggdrasil/specs";
 import { useMemo } from "react";
+import { derivesAny } from "../annotate/Proposals.tsx";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import type { Project } from "../projects/data.ts";
 import {
@@ -222,4 +224,14 @@ export function useConsensusItems(
     return merged;
     // The queries' data, one by one.
   }, data);
+}
+
+/**
+ * Whether the worklist reads as a correction project's (`WorklistStatus.review`): every task
+ * derives from any annotation, so each item starts from an answer (a dataset's, another
+ * reader's) that readers fix where they find a problem, instead of annotating it from scratch.
+ */
+export function reviewOnly(manifest: Pick<Manifest, "tasks"> | undefined): boolean {
+  const tasks = manifest?.tasks ?? [];
+  return tasks.length > 0 && tasks.every(derivesAny);
 }

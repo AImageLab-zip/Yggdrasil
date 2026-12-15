@@ -153,6 +153,7 @@ import {
 import { Worklist, type WorklistView } from "../workspace/Worklist.tsx";
 import {
   matches,
+  reviewOnly,
   type StatusFilter,
   useConsensusItems,
   useRowWork,
@@ -1854,6 +1855,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
           status: {
             work: (id) => work.get(id),
             consensus: (id) => (decides ? consensusItems.get(id) : undefined),
+            review: reviewOnly(manifest),
             filter: statusFilter,
             filters: [
               ...(tracksWork ? (["todo", "draft", "done"] as const) : []),

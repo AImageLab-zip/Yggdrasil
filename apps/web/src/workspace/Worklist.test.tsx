@@ -385,6 +385,44 @@ describe("Worklist", () => {
     await expectNoAxeViolations();
   });
 
+  test("says nothing on untouched rows; a correction project's say Edited and Reviewed", () => {
+    const work = rowWork([
+      { patientId: "p1", studyId: "st1", seriesId: "se1", status: "draft" },
+      { patientId: "p1", studyId: "st1", seriesId: "se2", status: "submitted" },
+    ]);
+    const { tree } = renderWorklist({
+      selected: "se1",
+      status: {
+        work: (id) => work.get(id),
+        consensus: () => undefined,
+        filter: undefined,
+        filters: ["todo", "draft", "done"],
+        onFilterChange: vi.fn(),
+        keep: () => true,
+        review: true,
+      },
+    });
+    expect(within(tree).getByRole("row", { name: /CT chest/ }).textContent).toContain("Edited");
+    expect(within(tree).getByRole("row", { name: /MR T1/ }).textContent).toContain("Reviewed");
+    cleanup();
+    const untouched = rowWork([
+      { patientId: "p1", studyId: "st1", seriesId: "se1", status: "todo" },
+    ]);
+    const plain = renderWorklist({
+      selected: "se1",
+      status: {
+        work: (id) => untouched.get(id),
+        consensus: () => undefined,
+        filter: undefined,
+        filters: ["todo", "draft", "done"],
+        onFilterChange: vi.fn(),
+        keep: () => true,
+      },
+    });
+    const row = within(plain.tree).getByRole("row", { name: /CT chest/ });
+    expect(row.querySelector('[data-guide="worklist-status"]')).toBeNull();
+  });
+
   test("folders by modality: several series of one modality are one folder", async () => {
     const index = seedIndex();
     const series = { ...row, siteId: MODENA, studyId: "st1", plugin: "ygg.image2d@1" };

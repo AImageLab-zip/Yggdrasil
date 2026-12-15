@@ -22,7 +22,7 @@ import { PatientOverview } from "../workspace/PatientOverview.tsx";
 import { SeriesThumbnail } from "../workspace/SeriesThumbnail.tsx";
 import type { StatusFilter } from "../workspace/statusFilter.ts";
 import { Worklist, type WorklistView } from "../workspace/Worklist.tsx";
-import { matches, useRowWork, useWorkShowsOthers } from "../workspace/work.ts";
+import { matches, reviewOnly, useRowWork, useWorkShowsOthers } from "../workspace/work.ts";
 import { firstSeriesOf, locate, studyToOpen } from "../workspace/worklist.ts";
 
 const route = getRouteApi("/app/keys/projects/$projectId/data");
@@ -211,6 +211,7 @@ function Data({ project }: { project: Project }) {
               status: {
                 work: (id) => work.get(id),
                 consensus: () => undefined,
+                review: reviewOnly(manifest),
                 filter,
                 filters: showsOthers
                   ? (["todo", "draft", "done", "others", "nobody"] as const)

@@ -583,9 +583,23 @@ export function PipelineView({
     />
   );
 
+  // A draft to apply, also when it removed the last step (the pipeline then shows empty).
+  const draftBar = dirty && (
+    <DraftBar
+      pending={apply.isPending}
+      error={apply.isError ? errorMessage(intl, apply.error) : null}
+      onApply={() => apply.mutate()}
+      onDiscard={() => {
+        setDraft(null);
+        apply.reset();
+      }}
+    />
+  );
+
   if (pipeline.nodes.length === 0) {
     return (
       <section className="flex flex-col gap-6" data-guide="pipeline">
+        {draftBar}
         <EmptyState
           icon={Workflow}
           title={<FormattedMessage {...messages.empty} />}
@@ -741,17 +755,7 @@ export function PipelineView({
         )}
       </div>
 
-      {dirty && (
-        <DraftBar
-          pending={apply.isPending}
-          error={apply.isError ? errorMessage(intl, apply.error) : null}
-          onApply={() => apply.mutate()}
-          onDiscard={() => {
-            setDraft(null);
-            apply.reset();
-          }}
-        />
-      )}
+      {draftBar}
       {addDialog}
       {/* In the app's frame the canvas takes the height left and the card panel beside it fits
           it; otherwise the page scrolls and neither panel does. */}
