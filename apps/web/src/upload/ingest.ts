@@ -4,7 +4,7 @@
  * the upload's files once (`open`) and are terminated when the upload is done with them.
  */
 
-import { dicomModality, isNrrd } from "@yggdrasil/ingest/accept";
+import { dicomModality, isDicomdir, isNrrd } from "@yggdrasil/ingest/accept";
 import {
   type AcceptRule,
   type AssetReview,
@@ -199,7 +199,9 @@ export class IngestHost {
    */
   private async route(
     file: File,
-  ): Promise<string | { readonly unrouted: "format" | "modality" | "avi" | "slide-format" }> {
+  ): Promise<
+    string | { readonly unrouted: "format" | "modality" | "avi" | "slide-format" | "dicomdir" }
+  > {
     const wanted = Math.min(
       MAX_HEAD,
       Math.max(
@@ -214,6 +216,8 @@ export class IngestHost {
     const ref = this.plugins.find(({ rules }) => rules.some((rule) => rule.matches(probe)))?.ref;
     if (ref !== undefined) return ref;
     const dicom = this.plugins.some(({ rules }) => rules.some((rule) => rule.format === "dicom"));
+    // A CD's index of its files, not an image: left out, not refused.
+    if (dicom && isDicomdir(head, file.size)) return { unrouted: "dicomdir" };
     if (dicom && dicomModality(head, file.size)) return { unrouted: "modality" };
     // AVI is not converted here: readers are told to convert it to MP4 or WebM first.
     const videos = this.plugins.some(({ rules }) =>
@@ -256,7 +260,10 @@ export class IngestHost {
         routed.set(ref, [...(routed.get(ref) ?? []), upload]);
         if (await this.nrrdHeader(ref, upload.file)) nrrdFolders.set(folderOf(upload.path), ref);
       } else if (ref.unrouted === "format") unknown.push(upload);
-      else {
+      else if (ref.unrouted === "dicomdir") {
+        unrouted++;
+        report();
+      } else {
         rejected.push({ file: upload.file, code: ref.unrouted });
         log.push({ path: upload.path, code: ref.unrouted });
         unrouted++;

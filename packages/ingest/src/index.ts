@@ -3,6 +3,7 @@ export {
   dicomModality,
   type FileFormat,
   type IngestConfig,
+  isDicomdir,
 } from "./accept.ts";
 export {
   candidateEntries,
