@@ -539,7 +539,13 @@ export function AnnotateSection({
       drawing: shape !== undefined || mask !== undefined,
       required,
       done: shape
-        ? shapesDone(shape, valuesOf(shapesOf(task)))
+        ? shapesDone(shape, [
+            ...valuesOf(shapesOf(task)),
+            // The ground truth the reader accepts as it is by submitting counts as answered.
+            ...accepting
+              .filter(({ row }) => row.task.split("@")[0] === task.id)
+              .map(({ payload }) => payload),
+          ])
         : mask
           ? masksComplete(mask, valuesOf(slotsOfTask(task)))
           : values[task.id] !== undefined && !problem,
