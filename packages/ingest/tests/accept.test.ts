@@ -1,6 +1,6 @@
 import { ctSeries, niftiVolume, photoPng } from "@yggdrasil/scripts/synthetic";
 import { describe, expect, it } from "vitest";
-import { acceptRules, dicomModality, isHeic, isMp4 } from "../src/accept.ts";
+import { acceptRules, dicomModality, isDicomdir, isHeic, isMp4 } from "../src/accept.ts";
 
 const ascii = (text: string) => new TextEncoder().encode(text);
 
@@ -134,5 +134,33 @@ describe("HEIC and MP4 file type boxes", () => {
     const [heic] = acceptRules({ formats: ["heic"], dicomModalities: [] });
     expect(heic?.matches(probe(iphone))).toBe(true);
     expect(heic?.matches(probe(new Uint8Array(8)))).toBe(false);
+  });
+});
+
+describe("isDicomdir", () => {
+  const meta = (sopClass: string) => {
+    const uid = sopClass.length % 2 ? `${sopClass}\0` : sopClass;
+    const syntax = "1.2.840.10008.1.2.1\0";
+    return concat(
+      new Uint8Array(128),
+      ascii("DICM"),
+      element(0x0002, 0x0002, "UI", uid.length),
+      ascii(uid),
+      element(0x0002, 0x0010, "UI", syntax.length),
+      ascii(syntax),
+      element(0x0004, 0x1130, "CS", 2),
+      ascii("CD"),
+    );
+  };
+
+  it("knows a media's index of its files by its SOP class", () => {
+    expect(isDicomdir(meta("1.2.840.10008.1.3.10"))).toBe(true);
+  });
+
+  it("is no image, and an image is no DICOMDIR", () => {
+    expect(isDicomdir(meta("1.2.840.10008.5.1.4.1.1.2"))).toBe(false);
+    expect(isDicomdir(meta("1.2.840.10008.1.3.100"))).toBe(false);
+    expect(isDicomdir(ctSeries("P", { slices: 1 }).files[0] as Uint8Array)).toBe(false);
+    expect(isDicomdir(ascii("not dicom at all"))).toBe(false);
   });
 });

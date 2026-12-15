@@ -160,6 +160,29 @@ export const isNrrdData = (name: string) => /\.(?:raw|raw\.gz|raw\.bz2|zraw)$/i.
 /** A file named as DICOM, which the ingest worker refuses when it is not (`not-part10`). */
 export const isDicomName = (name: string) => /\.(?:dcm|dicom|dic)$/i.test(name);
 
+/** The Media Storage SOP Class of a DICOMDIR, a media's index of its files (PS3.10 §8.6). */
+const DICOMDIR_CLASS = "1.2.840.10008.1.3.10";
+
+/**
+ * Whether a Part 10 file is a DICOMDIR: the index every DICOM CD or USB export carries beside
+ * its images. It holds no image, so an upload leaves it out without listing it as refused.
+ */
+export function isDicomdir(head: Uint8Array, size = head.length): boolean {
+  const layout = dicomLayout(head, size);
+  if (layout?.kind !== "part10") return false;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  let at = 132;
+  while (at + 8 <= head.length && view.getUint16(at, true) === 0x0002) {
+    const element = readElement(view, at, true, true);
+    if (!element || element.length === undefined) return false;
+    if (view.getUint16(at + 2, true) === 0x0002) {
+      return ascii(head, element.value, element.length).replace(/[\0 ]+$/, "") === DICOMDIR_CLASS;
+    }
+    at = element.value + element.length;
+  }
+  return false;
+}
+
 /**
  * The Modality of a DICOM file from its first bytes: the value, null when the data set has none,
  * or undefined when the bytes do not tell (a deflated data set, one whose elements before

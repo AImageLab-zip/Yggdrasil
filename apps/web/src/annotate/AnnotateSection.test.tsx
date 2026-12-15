@@ -189,6 +189,8 @@ const noShapes: WorkspaceShapes = {
   taken: new Set(),
   adopt: () => {},
   adoptAll: () => {},
+  groundTruthLeft: () => [],
+  acceptGroundTruth: () => [],
   addShape: () => false,
   frameOf: () => undefined,
   copyToFrame: () => {},
