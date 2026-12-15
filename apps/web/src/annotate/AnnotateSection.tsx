@@ -892,7 +892,7 @@ export function AnnotateSection({
                     correcting
                     canWrite={canWrite}
                     onAdopt={(shape) => shapes.adopt(shape)}
-                    onAdoptAll={(work) => shapes.adoptAll(work)}
+                    onAdoptAll={(work) => shapes.adoptAll(work, { replace: true })}
                     shapeLabel={shapeLabelOf(entry)}
                     onShow={(shape) => shapes.reveal(shape)}
                     taken={shapes.taken}

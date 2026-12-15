@@ -49,6 +49,7 @@ import { shownKey, useOthersShown } from "./othersShown.ts";
 import { annotatedFrame, type PlayerPosition } from "./player.ts";
 import { useProposalsHidden } from "./proposalsHidden.ts";
 import { isRegionField, missingRegions, regionParents, slotAnswers } from "./regions.ts";
+import { replaceOnUseAll, type Source } from "./replaceOnUseAll.ts";
 import { slotInReading } from "./research.ts";
 import { type AnnotationSession, editable, type SlotState } from "./session.ts";
 import { shapeCaption, showsLabelsOnShapes, useReaderLabelsOnShapes } from "./shapeLabels.ts";
@@ -220,9 +221,12 @@ export interface WorkspaceShapes {
   /**
    * Takes every one of `proposals` over at once, as `adopt` does each (the ones already taken
    * are skipped), in one step of the undo stack: a processor's or another member's whole
-   * outline set of an image becomes the reader's starting point with one action.
+   * outline set of an image becomes the reader's starting point with one action. With
+   * `replace` (another member's work), it replaces what the reader had for the same structures
+   * (`replaceOnUseAll`): the ground truth's outlines give way and their own copies go, in the
+   * same step.
    */
-  adoptAll(proposals: readonly OpenedAnnotation[]): void;
+  adoptAll(proposals: readonly OpenedAnnotation[], options?: { replace?: boolean }): void;
   /** Proposals the reader's shapes were taken from: listed as such, no longer drawn. */
   readonly taken: ReadonlySet<string>;
   /**
@@ -813,6 +817,50 @@ export function useWorkspaceShapes({
     ];
   };
 
+  /** What taking `sources` (one member's work) over replaces: `replaceOnUseAll`. */
+  const replacing = (sources: readonly OpenedAnnotation[]) => {
+    const asSource = ({ row, payload }: OpenedAnnotation): Source => {
+      const taskId = row.task.split("@")[0] ?? "";
+      const entry = tasks.get(taskId);
+      return {
+        id: row.id,
+        taskId,
+        targetId: row.target.id,
+        label: entry && payload ? labelOf(entry, payload) : undefined,
+        derivedFrom: row.provenance.derivedFrom ?? [],
+        groundTruth: isGroundTruth(row) && row.deletedAt === null,
+      };
+    };
+    const author = sources[0]?.row.provenance.actor;
+    const authored = new Set(
+      (annotations ?? [])
+        .filter(
+          ({ row }) =>
+            author !== undefined &&
+            row.provenance.actor.kind === author.kind &&
+            row.provenance.actor.id === author.id &&
+            !isImported(row),
+        )
+        .map(({ row }) => row.id),
+    );
+    const own = [...slots].flatMap(([key, state]) => {
+      const entry = tasks.get(state.info.taskId);
+      if (!entry || state.info.shape === undefined || state.value === undefined) return [];
+      if (!editable(state)) return [];
+      return [
+        {
+          key,
+          ids: state.server ? [state.id, state.server.id] : [state.id],
+          taskId: state.info.taskId,
+          targetId: state.info.target.id,
+          label: labelOf(entry, state.value),
+          derivedFrom: state.derivedFrom ?? [],
+        },
+      ];
+    });
+    return replaceOnUseAll(sources.map(asSource), (annotations ?? []).map(asSource), authored, own);
+  };
+
   const addAll = (
     values: readonly {
       entry: ShapeTask;
@@ -821,8 +869,20 @@ export function useWorkspaceShapes({
       derivedFrom?: readonly string[];
     }[],
     label: string,
+    replacing: readonly string[] = [],
   ) => {
-    if (!manifest || values.length === 0) return;
+    if (!manifest || (values.length === 0 && replacing.length === 0)) return;
+    // The reader's shapes the new ones replace go first, in the same undo step.
+    const gone = replacing.flatMap((key) => {
+      const state = session.get(key);
+      if (!state || state.value === undefined || !editable(state)) return [];
+      const { info, value, derivedFrom } = state;
+      const regions = session.regionsOf(state.id);
+      session.change(key, undefined);
+      for (const sketch of kept.values()) if (sketch.hole === key) session.dropSketch(sketch.id);
+      if (tool?.hole === key) setTool(null);
+      return [{ handle: handleOf(key), info, value, derivedFrom, regions }];
+    });
     const added = values.map(({ entry, target, value, derivedFrom }) => {
       const key = session.add(
         shapeInfo(manifest, entry.task, target, uuidv7()),
@@ -848,8 +908,17 @@ export function useWorkspaceShapes({
           item.regions = session.regionsOf(now.id);
           session.change(item.handle.key, undefined);
         }
+        for (const item of gone) {
+          redraw(item.handle, item.info, item.value, item.regions, item.derivedFrom);
+        }
       },
       redo: () => {
+        for (const item of gone) {
+          const now = stateOf(item.handle);
+          if (!now) continue;
+          item.regions = session.regionsOf(now.id);
+          session.change(item.handle.key, undefined);
+        }
         for (const item of added) {
           redraw(
             item.handle,
@@ -1176,13 +1245,16 @@ export function useWorkspaceShapes({
     },
     pending,
     taken,
-    adoptAll: (proposals) => {
+    adoptAll: (proposals, { replace = false } = {}) => {
       if (!manifest || !drawing) return;
-      const values = proposals.flatMap((proposal) => {
-        const adopted = taken.has(proposal.row.id) ? undefined : adoptedValue(proposal);
-        return adopted ? [{ ...adopted, derivedFrom: replacedBy(proposal) }] : [];
+      const fresh = proposals.filter((proposal) => !taken.has(proposal.row.id));
+      const plan = replace ? replacing(fresh) : undefined;
+      const values = fresh.flatMap((proposal) => {
+        const adopted = adoptedValue(proposal);
+        const derivedFrom = plan?.derivedFrom.get(proposal.row.id) ?? replacedBy(proposal);
+        return adopted ? [{ ...adopted, derivedFrom }] : [];
       });
-      addAll(values, intl.formatMessage(adoptAllMessage, { count: values.length }));
+      addAll(values, intl.formatMessage(adoptAllMessage, { count: values.length }), plan?.removed);
     },
     adopt: (proposal) => {
       const adopted = adoptedValue(proposal);
