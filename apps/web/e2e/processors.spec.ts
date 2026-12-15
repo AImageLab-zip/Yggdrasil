@@ -776,6 +776,20 @@ test("pipeline: a project admin adds a processor the installation runs and appli
   );
   await testInfo.attach("processor.log", { body: log, contentType: "text/plain" });
   expect(log).toContain("claimed");
+
+  // Removing the only step leaves an empty pipeline, still a draft to apply.
+  await page.locator('[data-guide="pipeline-step-remove"]').click();
+  await expect(page.locator('[data-guide="pipeline-empty"]')).toBeVisible();
+  await page.locator('[data-guide="pipeline-apply"]').click();
+  await expect(page.locator('[data-guide="pipeline-draft"]')).toHaveCount(0, { timeout: 60_000 });
+  await expect
+    .poll(async () => {
+      const listed = await api.GET("/v1/projects/{project_id}/processors", {
+        params: { path: { project_id: project.id } },
+      });
+      return listed.data?.map((p) => [p.processor, p.status]);
+    })
+    .toEqual([["threshold", "revoked"]]);
 });
 
 test("pipeline: a processor that needs a task adds it, and the settings draft keeps it", async ({
