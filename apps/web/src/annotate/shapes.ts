@@ -174,6 +174,27 @@ export function labelOf(entry: ShapeTask, value: unknown): string | undefined {
   return body ? entry.type.shape.label(body as never) : undefined;
 }
 
+/**
+ * The ground truth of `taskIds` on target `targetId` among `annotations` that none of the reader's
+ * shapes stands for (`taken`): what the reader leaves as it is, and accepts by submitting.
+ */
+export function groundTruthLeft(
+  annotations: readonly OpenedAnnotation[],
+  taskIds: readonly string[],
+  targetId: string,
+  taken: ReadonlySet<string>,
+): OpenedAnnotation[] {
+  return annotations.filter(
+    ({ row, payload }) =>
+      payload !== undefined &&
+      isGroundTruth(row) &&
+      row.deletedAt === null &&
+      row.target.id === targetId &&
+      taskIds.includes(row.task.split("@")[0] ?? "") &&
+      !taken.has(row.id),
+  );
+}
+
 /** What a shape slot's value measured, for types that measure. */
 export function measurementsOf(entry: ShapeTask, value: unknown): Measurements | undefined {
   const body = (value as AnnotationPayload | undefined)?.body;
@@ -229,6 +250,17 @@ export interface WorkspaceShapes {
   adoptAll(proposals: readonly OpenedAnnotation[], options?: { replace?: boolean }): void;
   /** Proposals the reader's shapes were taken from: listed as such, no longer drawn. */
   readonly taken: ReadonlySet<string>;
+  /**
+   * The ground truth of `taskIds` on target `targetId` that no shape of the reader's stands for:
+   * what they accept as it is when they submit (`acceptGroundTruth`).
+   */
+  groundTruthLeft(taskIds: readonly string[], targetId: string): OpenedAnnotation[];
+  /**
+   * Makes each of `shapes` (ground truth the reader left as it is) a shape of the reader's, its
+   * copy naming it in `derivedFrom`, so their submitted reading is whole: what they did not
+   * change, they accepted. Returns the new slots' keys, to submit with the rest.
+   */
+  acceptGroundTruth(shapes: readonly OpenedAnnotation[]): string[];
   /**
    * Adds a shape of the reader's with label `labelId` of task `taskId` on `target` at
    * `selector`, on the undo stack, selected: a kept AI assist proposal. False when the
@@ -1245,6 +1277,19 @@ export function useWorkspaceShapes({
     },
     pending,
     taken,
+    groundTruthLeft: (taskIds, targetId) =>
+      groundTruthLeft(annotations ?? [], taskIds, targetId, taken),
+    acceptGroundTruth: (shapes) => {
+      if (!manifest || !drawing) return [];
+      return shapes.flatMap((shape) => {
+        const adopted = adoptedValue(shape);
+        if (!adopted) return [];
+        const { entry, target, value } = adopted;
+        return [
+          session.add(shapeInfo(manifest, entry.task, target, uuidv7()), value, [shape.row.id]),
+        ];
+      });
+    },
     adoptAll: (proposals, { replace = false } = {}) => {
       if (!manifest || !drawing) return;
       const fresh = proposals.filter((proposal) => !taken.has(proposal.row.id));

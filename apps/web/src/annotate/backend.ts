@@ -155,7 +155,13 @@ export function apiBackend(
       }),
     remove: (server) =>
       mapped(async () => {
-        await deleteAnnotation(projectId, server.id, session());
+        try {
+          await deleteAnnotation(projectId, server.id, session());
+        } catch (error) {
+          // Already gone (sent twice: by this page and a draft of it the background sync
+          // replayed, or by another tab): what the reader asked for holds, no conflict.
+          if (!(error instanceof ApiError && error.status === 404)) throw error;
+        }
         // What view mode shows of the reader's work comes from the read annotations: not this one.
         void queryClient.invalidateQueries({ queryKey: [...KEYED, projectId, "annotations"] });
       }),

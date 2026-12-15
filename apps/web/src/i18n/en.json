@@ -824,6 +824,8 @@
   "admin.users.superadmin": "Superadmin",
   "admin.users.tableLabel": "Accounts of this instance",
   "aiTools.visitors": "Visitors cannot use AI tools",
+  "annotate.acceptNotice": "{count, plural, one {Submitting accepts the outline you leave as it is: it becomes part of your answer.} other {Submitting accepts the # outlines you leave as they are: they become part of your answer.}} Change or relabel any that are wrong first.",
+  "annotate.acceptNotice.dismiss": "Got it",
   "annotate.conflict.changed": "Changed elsewhere.",
   "annotate.conflict.deleted": "Deleted elsewhere.",
   "annotate.deviceDraftsOff": "No local drafts on this browser.",

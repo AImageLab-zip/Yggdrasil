@@ -19,6 +19,7 @@ import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-
 import { type FieldContext, resolveFields } from "../fields/check.ts";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
 import type { AssetParent } from "../upload/sealing.ts";
+import { setAcceptNoticeRead, useAcceptNoticeRead } from "./acceptNotice.ts";
 import { itemStagesQuery, type OpenedAnnotation } from "./api.ts";
 import { maskComplete, masksComplete, shapesDone } from "./completion.ts";
 import { DictationPanel } from "./DictationPanel.tsx";
@@ -49,6 +50,15 @@ import {
 import { labelOf, type ShapeTask, type WorkspaceShapes } from "./shapes.ts";
 import { keyOf, type RegionParent, type RegionSection, readingIn, type Section } from "./tasks.ts";
 
+const acceptNotice = defineMessage<{ count: number }>({
+  id: "annotate.acceptNotice",
+  defaultMessage:
+    "{count, plural, one {Submitting accepts the outline you leave as it is: it becomes part of your answer.} other {Submitting accepts the # outlines you leave as they are: they become part of your answer.}} Change or relabel any that are wrong first.",
+});
+const acceptNoticeDismiss = defineMessage({
+  id: "annotate.acceptNotice.dismiss",
+  defaultMessage: "Got it",
+});
 const messages = defineMessages({
   recovered: {
     id: "annotate.recovered",
@@ -424,6 +434,17 @@ export function AnnotateSection({
   ]
     .filter(([, state]) => state.value !== undefined && withdrawable(state))
     .map(([key]) => key);
+  // Tasks built on any annotation (`derivesAny`): the ground truth the reader leaves as it is,
+  // they accept by submitting, as copies of theirs (`acceptGroundTruth`).
+  const accepting = canWrite
+    ? shapes.groundTruthLeft(
+        visible.flatMap(({ field }) =>
+          shapes.tasks.has(field.id) && derivesAny(field as Task) ? [field.id] : [],
+        ),
+        section.target.id,
+      )
+    : [];
+  const acceptNoticeRead = useAcceptNoticeRead();
   const recovered = states.some((state) => state.recovered);
   const done = (state: SlotState | undefined) => state?.server?.status === "submitted";
   /** What the reader calls a shape or mask: its list name ("Lesion 2"), or its task's name. */
@@ -570,7 +591,8 @@ export function AnnotateSection({
     if (submitting.current) return;
     submitting.current = true;
     try {
-      await session.submit(toSubmit.map(([key]) => key));
+      const accepted = shapes.acceptGroundTruth(accepting);
+      await session.submit([...toSubmit.map(([key]) => key), ...accepted]);
       await session.withdraw(toWithdraw);
       onSubmitted();
     } catch (error) {
@@ -584,7 +606,9 @@ export function AnnotateSection({
   // Explicit submission: leaving submits what there is to submit (a mask is saved first).
   const leaving = useRef<() => void>(() => {});
   leaving.current = () => {
-    if (toSubmit.length > 0 || toWithdraw.length > 0 || masks !== null) void submit();
+    if (toSubmit.length > 0 || toWithdraw.length > 0 || accepting.length > 0 || masks !== null) {
+      void submit();
+    }
   };
   useEffect(() => {
     if (auto || !leave) return;
@@ -1020,6 +1044,22 @@ export function AnnotateSection({
           }
           return fieldBlock(key, task, values, context, section.target.id);
         })}
+        {accepting.length > 0 && !acceptNoticeRead && (
+          <div
+            className={cn(
+              "flex items-start gap-2 rounded-panel border border-line bg-surface text-fg",
+              shows ? "mx-3 my-1.5 p-2 text-xs" : "p-3 text-sm",
+            )}
+            data-guide="accept-notice"
+          >
+            <p className="flex-1">
+              {intl.formatMessage(acceptNotice, { count: accepting.length })}
+            </p>
+            <Button variant="ghost" onPress={setAcceptNoticeRead}>
+              {intl.formatMessage(acceptNoticeDismiss)}
+            </Button>
+          </div>
+        )}
         {submitError && (
           <p
             role="alert"
