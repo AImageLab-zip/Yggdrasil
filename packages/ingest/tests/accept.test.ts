@@ -163,4 +163,12 @@ describe("isDicomdir", () => {
     expect(isDicomdir(ctSeries("P", { slices: 1 }).files[0] as Uint8Array)).toBe(false);
     expect(isDicomdir(ascii("not dicom at all"))).toBe(false);
   });
+
+  it("is taken by no plugin, though it has no Modality to refuse it by", () => {
+    const [dicom] = acceptRules({ formats: ["dicom"], dicomModalities: ["CT"] });
+    const probe = (head: Uint8Array) => ({ name: "DICOMDIR", size: head.length, head });
+    expect(dicom?.matches(probe(meta("1.2.840.10008.1.3.10")))).toBe(false);
+    // The same file with an image's SOP class is undecided: the plugin reads its Modality.
+    expect(dicom?.matches(probe(meta("1.2.840.10008.5.1.4.1.1.2")))).toBe(true);
+  });
 });

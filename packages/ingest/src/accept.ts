@@ -295,6 +295,8 @@ export function acceptRules(config: IngestConfig): AcceptRule[] {
       matches: ({ head, name, size }) => {
         // Files named as DICOM that are not go to the first plugin, which says why (`not-part10`).
         if (!dicomLayout(head, size)) return isDicomName(name);
+        // A CD's index of its files has no Modality, but is no image either: no plugin takes it.
+        if (isDicomdir(head, size)) return false;
         const modality = dicomModality(head, size);
         // Undecided files go to the first plugin; its ingest checks the parsed Modality.
         return modality === undefined || config.dicomModalities.includes(modality ?? "");

@@ -213,11 +213,11 @@ export class IngestHost {
     const probe = { name: file.name, size: file.size, head };
     const slides = this.plugins.some(({ rules }) => rules.some((rule) => rule.format === "tiff"));
     if (slides && isUnreadSlide(file.name)) return { unrouted: "slide-format" };
-    const ref = this.plugins.find(({ rules }) => rules.some((rule) => rule.matches(probe)))?.ref;
-    if (ref !== undefined) return ref;
     const dicom = this.plugins.some(({ rules }) => rules.some((rule) => rule.format === "dicom"));
     // A CD's index of its files, not an image: left out, not refused.
     if (dicom && isDicomdir(head, file.size)) return { unrouted: "dicomdir" };
+    const ref = this.plugins.find(({ rules }) => rules.some((rule) => rule.matches(probe)))?.ref;
+    if (ref !== undefined) return ref;
     if (dicom && dicomModality(head, file.size)) return { unrouted: "modality" };
     // AVI is not converted here: readers are told to convert it to MP4 or WebM first.
     const videos = this.plugins.some(({ rules }) =>
