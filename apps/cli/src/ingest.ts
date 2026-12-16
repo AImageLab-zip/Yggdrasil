@@ -5,7 +5,12 @@
  * bytes, as in the web app (`apps/web/src/upload/ingest.ts`).
  */
 import { createIngest } from "@yggdrasil/ingest";
-import { acceptRules, dicomModality, type IngestConfig } from "@yggdrasil/ingest/accept";
+import {
+  acceptRules,
+  dicomModality,
+  type IngestConfig,
+  isDicomdir,
+} from "@yggdrasil/ingest/accept";
 import { IMAGE2D_INGEST } from "@yggdrasil/modality-image2d/ingest";
 import { MESH_INGEST } from "@yggdrasil/modality-mesh/ingest";
 import { SIGNAL_INGEST } from "@yggdrasil/modality-signal/ingest";
@@ -98,7 +103,9 @@ export class IngestHost {
 
   private async route(
     upload: UploadFile,
-  ): Promise<string | { readonly unrouted: "format" | "modality" | "avi" | "slide-format" }> {
+  ): Promise<
+    string | { readonly unrouted: "format" | "modality" | "avi" | "slide-format" | "dicomdir" }
+  > {
     const { file } = upload;
     const wanted = Math.min(
       MAX_HEAD,
@@ -108,6 +115,8 @@ export class IngestHost {
     const probe = { name: file.name, size: file.size, head };
     const formats = new Set(this.plugins.flatMap(({ rules }) => rules.map((r) => r.format)));
     if (formats.has("tiff") && isUnreadSlide(file.name)) return { unrouted: "slide-format" };
+    // A CD's index of its files, not an image: left out, not refused.
+    if (formats.has("dicom") && isDicomdir(head, file.size)) return { unrouted: "dicomdir" };
     const ref = this.plugins.find(({ rules }) => rules.some((rule) => rule.matches(probe)))?.ref;
     if (ref !== undefined) return ref;
     if (formats.has("dicom") && dicomModality(head, file.size)) return { unrouted: "modality" };
@@ -132,7 +141,7 @@ export class IngestHost {
       if (typeof ref === "string") routed.set(ref, [...(routed.get(ref) ?? []), upload]);
       else {
         if (ref.unrouted === "format") unrecognized.push(upload);
-        else rejected.push({ file: upload, code: ref.unrouted });
+        else if (ref.unrouted !== "dicomdir") rejected.push({ file: upload, code: ref.unrouted });
         onProgress?.(++done, files.length);
       }
     }
