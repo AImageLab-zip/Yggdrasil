@@ -1,0 +1,19 @@
+{
+  "format": "ygg.agent-replay@1",
+  "series": "01936b2a-5c1e-7a00-8000-0000000000a1",
+  "job": "01936b2a-5c1e-7a00-8000-0000000000b2",
+  "agent": {
+    "harness": "claude-code",
+    "model": "opus",
+    "effort": null,
+    "mode": null
+  },
+  "grid": {
+    "kind": "volume",
+    "shape": [1, 1, 1]
+  },
+  "window": null,
+  "duration": 0,
+  "objects": [],
+  "steps": []
+}

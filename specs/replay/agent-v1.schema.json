@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ygg:schema:replay:agent:1",
+  "title": "AgentReplay",
+  "description": "The step-by-step record of one AI agent run on one series: what it said, every view it looked at, every prompt it gave the segmentation model, the mask after each prompt, and each commit with its confidence and notes (`replay/agent-v1.md`). Stored gzipped as a file of an `ygg.attachment.file@1` annotation on the series, media type `application/vnd.yggdrasil.agent-replay+gzip`. Coordinates are indices `[a0, a1, a2]` of the agent's array (§6 of the normative text).",
+  "type": "object",
+  "required": [
+    "format",
+    "series",
+    "job",
+    "agent",
+    "grid",
+    "window",
+    "duration",
+    "objects",
+    "steps"
+  ],
+  "properties": {
+    "format": { "const": "ygg.agent-replay@1" },
+    "series": {
+      "description": "The series the run annotated.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/uuid"
+    },
+    "job": {
+      "description": "The processor job of the run; null for a run made outside a job and attached later.",
+      "oneOf": [{ "$ref": "urn:ygg:schema:common:1#/$defs/uuid" }, { "type": "null" }]
+    },
+    "agent": {
+      "title": "AgentReplayAgent",
+      "description": "What ran: the agent's host program, its model and settings.",
+      "type": "object",
+      "required": ["harness", "model", "effort", "mode"],
+      "properties": {
+        "harness": {
+          "description": "The agent's host program: `claude-code`, `codex` or another.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "model": {
+          "description": "The model, as its provider names it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "effort": {
+          "description": "The reasoning effort the run asked for, when the host has one.",
+          "type": ["string", "null"],
+          "maxLength": 64
+        },
+        "mode": {
+          "description": "The tool set (`parity`: views and prompts only; `python`: also an interpreter on the image).",
+          "type": ["string", "null"],
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "grid": {
+      "title": "AgentReplayGrid",
+      "description": "The agent's array. Volume: a0 = k, a1 = j, a2 = i of the series' canonical voxel grid (`geometry/volume-v1.md`). Video: a0 = frame, a1 = row, a2 = column of the decoded frames.",
+      "type": "object",
+      "required": ["kind", "shape"],
+      "properties": {
+        "kind": { "enum": ["volume", "video"] },
+        "shape": {
+          "description": "The array's size `[n0, n1, n2]`.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "window": {
+      "description": "The display window `[lo, hi]` the agent's tool server defaulted to, in the image's values; null when unknown.",
+      "oneOf": [{ "$ref": "#/$defs/window" }, { "type": "null" }]
+    },
+    "duration": {
+      "description": "Seconds from the first step to the last.",
+      "type": "number",
+      "minimum": 0
+    },
+    "objects": {
+      "description": "The objects the agent started, in order of creation. Steps name an object by its zero-based index in this list.",
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "title": "AgentReplayObject",
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "description": "The object's ID once committed (the tool server's `#id`); null if it was never committed.",
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "name": {
+            "description": "The name the agent gave it, usually a label ID of the task.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "steps": {
+      "description": "What happened, in order; `t` never decreases.",
+      "type": "array",
+      "maxItems": 1000000,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "window": {
+      "title": "AgentReplayWindow",
+      "description": "A display window `[lo, hi]`.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "position": {
+      "title": "AgentReplayPosition",
+      "description": "Index coordinates `[a0, a1, a2]` in the agent's array; integer values are voxel (pixel) centres.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number" }
+    },
+    "time": {
+      "description": "Seconds since the run's first tool call (wall clock; may be fractional).",
+      "type": "number",
+      "minimum": 0
+    },
+    "objectIndex": {
+      "description": "The object's zero-based index in `objects`.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "mask": {
+      "title": "AgentReplayMask",
+      "description": "An object's whole mask: its half-open bounding box in (a0, a1, a2) and the box's voxels in C order (a0 slowest), packed 8 per byte, most significant bit first (numpy `packbits`), in standard base64. Empty: `voxels` 0, `bbox` null, `bits` \"\".",
+      "type": "object",
+      "required": ["voxels", "bbox", "bits"],
+      "properties": {
+        "voxels": { "description": "Voxels in the mask.", "type": "integer", "minimum": 0 },
+        "bbox": {
+          "description": "`[[lo, hi], [lo, hi], [lo, hi]]` along a0, a1, a2, half-open; null for an empty mask.",
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": { "type": "integer", "minimum": 0 }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "bits": {
+          "description": "The packed bits in standard base64 with padding (its length a multiple of 4); \"\" for an empty mask. The pattern checks the alphabet only: a grouped pattern overflows regular-expression engines on masks of megabytes.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$(?!\\n)"
+        }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "voxels": { "const": 0 } } },
+      "then": { "properties": { "bbox": { "type": "null" }, "bits": { "const": "" } } },
+      "else": { "properties": { "bbox": { "type": "array" }, "bits": { "minLength": 4 } } }
+    },
+    "step": {
+      "title": "AgentReplayStep",
+      "oneOf": [
+        { "$ref": "#/$defs/say" },
+        { "$ref": "#/$defs/view" },
+        { "$ref": "#/$defs/look" },
+        { "$ref": "#/$defs/newObject" },
+        { "$ref": "#/$defs/prompt" },
+        { "$ref": "#/$defs/undo" },
+        { "$ref": "#/$defs/discard" },
+        { "$ref": "#/$defs/commit" },
+        { "$ref": "#/$defs/edit" },
+        { "$ref": "#/$defs/delete" },
+        { "$ref": "#/$defs/error" }
+      ]
+    },
+    "say": {
+      "title": "AgentReplaySay",
+      "description": "The agent's narration (its text to the user), placed just before the tool call that followed it.",
+      "type": "object",
+      "required": ["kind", "t", "text"],
+      "properties": {
+        "kind": { "const": "say" },
+        "t": { "$ref": "#/$defs/time" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 100000 }
+      },
+      "additionalProperties": false
+    },
+    "view": {
+      "title": "AgentReplayView",
+      "description": "The agent looked at slices (frames) through `center`.",
+      "type": "object",
+      "required": ["kind", "t", "center", "axes", "size", "window"],
+      "properties": {
+        "kind": { "const": "view" },
+        "t": { "$ref": "#/$defs/time" },
+        "center": { "$ref": "#/$defs/position" },
+        "axes": {
+          "description": "The planes shown, each by the axis it holds fixed (`[0]`: the a0 slice); null for the tool's default.",
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": { "enum": [0, 1, 2] }
+            },
+            { "type": "null" }
+          ]
+        },
+        "size": {
+          "description": "Edge of the shown box in voxels (pixels), one for all axes or one per axis; null for the tool's default.",
+          "oneOf": [
+            { "type": "number", "exclusiveMinimum": 0 },
+            {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "number", "exclusiveMinimum": 0 }
+            },
+            { "type": "null" }
+          ]
+        },
+        "window": {
+          "description": "The display window of the view; null for the default (`window` of the document).",
+          "oneOf": [{ "$ref": "#/$defs/window" }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    },
+    "look": {
+      "title": "AgentReplayLook",
+      "description": "Any other tool call that changed no mask (montage, render3d, projection, stats, load_image, save, a previewed prompt, …), shown as a label.",
+      "type": "object",
+      "required": ["kind", "t", "tool", "args", "text"],
+      "properties": {
+        "kind": { "const": "look" },
+        "t": { "$ref": "#/$defs/time" },
+        "tool": { "$ref": "#/$defs/toolName" },
+        "args": {
+          "description": "The tool call's arguments as the agent gave them (open: each tool has its own).",
+          "type": "object"
+        },
+        "text": {
+          "description": "The tool's text answer, at most 2,000 characters.",
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false
+    },
+    "toolName": {
+      "description": "A tool's name as the agent's tool server knows it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "newObject": {
+      "title": "AgentReplayNewObject",
+      "description": "Starts an object; it is open, and empty, until the next commit or discard.",
+      "type": "object",
+      "required": ["kind", "t", "object"],
+      "properties": {
+        "kind": { "const": "new-object" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" }
+      },
+      "additionalProperties": false
+    },
+    "prompt": {
+      "title": "AgentReplayPrompt",
+      "description": "A prompt to the segmentation model, and the open object's mask after it.",
+      "type": "object",
+      "required": ["kind", "t", "object", "tool", "positive", "points", "mask"],
+      "properties": {
+        "kind": { "const": "prompt" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" },
+        "tool": {
+          "description": "`point`, `scribble`, `box`, `lasso` or another prompt the tool server has.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9-]*$(?!\\n)"
+        },
+        "positive": { "type": "boolean" },
+        "points": {
+          "description": "A point's position, a scribble's or lasso's polyline, a box's two opposite corners.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100000,
+          "items": { "$ref": "#/$defs/position" }
+        },
+        "mask": { "$ref": "#/$defs/mask" }
+      },
+      "additionalProperties": false
+    },
+    "undo": {
+      "title": "AgentReplayUndo",
+      "description": "The open object's last prompt was undone; its mask after it.",
+      "type": "object",
+      "required": ["kind", "t", "object", "mask"],
+      "properties": {
+        "kind": { "const": "undo" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" },
+        "mask": { "$ref": "#/$defs/mask" }
+      },
+      "additionalProperties": false
+    },
+    "discard": {
+      "title": "AgentReplayDiscard",
+      "description": "The open object is dropped (a re-opened one goes back to its last commit).",
+      "type": "object",
+      "required": ["kind", "t", "object", "mask"],
+      "properties": {
+        "kind": { "const": "discard" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" },
+        "mask": { "type": "null" }
+      },
+      "additionalProperties": false
+    },
+    "commit": {
+      "title": "AgentReplayCommit",
+      "description": "The open object is kept with this mask, under `id`.",
+      "type": "object",
+      "required": ["kind", "t", "object", "id", "confidence", "notes", "mask"],
+      "properties": {
+        "kind": { "const": "commit" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" },
+        "id": { "type": "integer", "minimum": 1 },
+        "confidence": {
+          "description": "The agent's rating of the mask: 1 very unsure to 5 very sure; null when not given.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 5
+        },
+        "notes": {
+          "description": "The agent's notes on the object; null when it gave none.",
+          "type": ["string", "null"],
+          "maxLength": 100000
+        },
+        "mask": { "$ref": "#/$defs/mask" }
+      },
+      "additionalProperties": false
+    },
+    "edit": {
+      "title": "AgentReplayEdit",
+      "description": "A committed object is re-opened to be corrected; its mask is the starting point.",
+      "type": "object",
+      "required": ["kind", "t", "object", "id", "mask"],
+      "properties": {
+        "kind": { "const": "edit" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" },
+        "id": { "type": "integer", "minimum": 1 },
+        "mask": { "$ref": "#/$defs/mask" }
+      },
+      "additionalProperties": false
+    },
+    "delete": {
+      "title": "AgentReplayDelete",
+      "description": "A committed object is removed.",
+      "type": "object",
+      "required": ["kind", "t", "object", "id"],
+      "properties": {
+        "kind": { "const": "delete" },
+        "t": { "$ref": "#/$defs/time" },
+        "object": { "$ref": "#/$defs/objectIndex" },
+        "id": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "error": {
+      "title": "AgentReplayError",
+      "description": "A tool call that failed; it changed nothing.",
+      "type": "object",
+      "required": ["kind", "t", "tool", "text"],
+      "properties": {
+        "kind": { "const": "error" },
+        "t": { "$ref": "#/$defs/time" },
+        "tool": { "$ref": "#/$defs/toolName" },
+        "text": {
+          "description": "The tool's error text, at most 500 characters.",
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

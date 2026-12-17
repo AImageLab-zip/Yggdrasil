@@ -1,0 +1,70 @@
+{
+  "format": "ygg.agent-replay@1",
+  "series": "01936b2a-5c1e-7a00-8000-0000000000a1",
+  "job": null,
+  "agent": {
+    "harness": "codex",
+    "model": "deepseek/deepseek-v4.1-flash",
+    "effort": null,
+    "mode": null
+  },
+  "grid": {
+    "kind": "video",
+    "shape": [80, 480, 854]
+  },
+  "window": [0, 235],
+  "duration": 8,
+  "objects": [
+    {
+      "id": 1,
+      "name": "grasper"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "error",
+      "t": 0,
+      "tool": "load_image",
+      "text": "RuntimeError: the server is full"
+    },
+    {
+      "kind": "view",
+      "t": 3,
+      "center": [40, 240, 427],
+      "axes": null,
+      "size": [1, 480, 854],
+      "window": null
+    },
+    {
+      "kind": "new-object",
+      "t": 4,
+      "object": 0
+    },
+    {
+      "kind": "prompt",
+      "t": 6,
+      "object": 0,
+      "tool": "point",
+      "positive": true,
+      "points": [[40, 140, 200]],
+      "mask": {
+        "voxels": 2,
+        "bbox": [[40, 41], [140, 141], [200, 202]],
+        "bits": "wA=="
+      }
+    },
+    {
+      "kind": "commit",
+      "t": 8,
+      "object": 0,
+      "id": 1,
+      "confidence": 5,
+      "notes": "",
+      "mask": {
+        "voxels": 2,
+        "bbox": [[40, 41], [140, 141], [200, 202]],
+        "bits": "wA=="
+      }
+    }
+  ]
+}

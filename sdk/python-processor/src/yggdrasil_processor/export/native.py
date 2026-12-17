@@ -335,6 +335,7 @@ _ATTACHMENT_SUFFIXES = {
     "application/pdf": ".pdf",
     "application/zip": ".zip",
     "application/gzip": ".gz",
+    "application/vnd.yggdrasil.agent-replay+gzip": ".json.gz",  # specs/replay/agent-v1.md
     "application/x-tar": ".tar",
     "application/json": ".json",
     "application/xml": ".xml",

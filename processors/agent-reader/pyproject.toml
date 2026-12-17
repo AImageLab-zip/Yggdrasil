@@ -1,6 +1,6 @@
 [project]
 name = "ygg-agent-reader"
-version = "0.1.0"
+version = "0.2.0"
 description = "An AI agent as an annotator of Yggdrasil 4: it segments named structures by prompting nnInteractive"
 license = "AGPL-3.0-only"
 requires-python = ">=3.10"
@@ -13,7 +13,7 @@ dependencies = [
 
 [project.optional-dependencies]
 local = ["nnInteractive>=2.6.0"]  # inference in this process (PyTorch)
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "jsonschema>=4.18"]  # jsonschema: the replay against its schema
 
 [project.scripts]
 ygg-agent-reader = "ygg_agent_reader.cli:main"

@@ -134,6 +134,32 @@ export type TourText = TourMessage | TourPlainText;
  */
 export type ProcessorToken = string;
 export type UploadSlot = PutSlot | MultipartSlot;
+/**
+ * A display window `[lo, hi]`.
+ *
+ * @minItems 2
+ * @maxItems 2
+ */
+export type AgentReplayWindow = [number, number];
+export type AgentReplayStep =
+  | AgentReplaySay
+  | AgentReplayView
+  | AgentReplayLook
+  | AgentReplayNewObject
+  | AgentReplayPrompt
+  | AgentReplayUndo
+  | AgentReplayDiscard
+  | AgentReplayCommit
+  | AgentReplayEdit
+  | AgentReplayDelete
+  | AgentReplayError;
+/**
+ * Index coordinates `[a0, a1, a2]` in the agent's array; integer values are voxel (pixel) centres.
+ *
+ * @minItems 3
+ * @maxItems 3
+ */
+export type AgentReplayPosition = [number, number, number];
 
 /**
  * Since 1.37.0: one batch of a member's process log (spec §12, `settings.processLog`): what the member did during one annotation session, recorded by their client. Each batch is an `annotation-log` small object (YGG1 1.9 §4.1) bound to the project, the session and its place in the session's batches; the server stores only the ciphertext with the session's plaintext row. Events carry IDs, counts and times, never image content, answers or text. Exports write the events as `annotation_log.jsonl` (`AnnotationLogLine`, specs/export/native-v1.md §12).
@@ -3937,6 +3963,305 @@ export interface MultipartSlot {
 export interface UploadPart {
   number: number;
   url: string;
+}
+/**
+ * The step-by-step record of one AI agent run on one series: what it said, every view it looked at, every prompt it gave the segmentation model, the mask after each prompt, and each commit with its confidence and notes (`replay/agent-v1.md`). Stored gzipped as a file of an `ygg.attachment.file@1` annotation on the series, media type `application/vnd.yggdrasil.agent-replay+gzip`. Coordinates are indices `[a0, a1, a2]` of the agent's array (§6 of the normative text).
+ */
+export interface AgentReplay {
+  format: "ygg.agent-replay@1";
+  /**
+   * The series the run annotated.
+   */
+  series: Uuid;
+  /**
+   * The processor job of the run; null for a run made outside a job and attached later.
+   */
+  job: Uuid | null;
+  agent: AgentReplayAgent;
+  grid: AgentReplayGrid;
+  /**
+   * The display window `[lo, hi]` the agent's tool server defaulted to, in the image's values; null when unknown.
+   */
+  window: AgentReplayWindow | null;
+  /**
+   * Seconds from the first step to the last.
+   */
+  duration: number;
+  /**
+   * The objects the agent started, in order of creation. Steps name an object by its zero-based index in this list.
+   *
+   * @maxItems 10000
+   */
+  objects: AgentReplayObject[];
+  /**
+   * What happened, in order; `t` never decreases.
+   *
+   * @maxItems 1000000
+   */
+  steps: AgentReplayStep[];
+}
+/**
+ * What ran: the agent's host program, its model and settings.
+ */
+export interface AgentReplayAgent {
+  /**
+   * The agent's host program: `claude-code`, `codex` or another.
+   */
+  harness: string;
+  /**
+   * The model, as its provider names it.
+   */
+  model: string;
+  /**
+   * The reasoning effort the run asked for, when the host has one.
+   */
+  effort: string | null;
+  /**
+   * The tool set (`parity`: views and prompts only; `python`: also an interpreter on the image).
+   */
+  mode: string | null;
+}
+/**
+ * The agent's array. Volume: a0 = k, a1 = j, a2 = i of the series' canonical voxel grid (`geometry/volume-v1.md`). Video: a0 = frame, a1 = row, a2 = column of the decoded frames.
+ */
+export interface AgentReplayGrid {
+  kind: "volume" | "video";
+  /**
+   * The array's size `[n0, n1, n2]`.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  shape: [number, number, number];
+}
+export interface AgentReplayObject {
+  /**
+   * The object's ID once committed (the tool server's `#id`); null if it was never committed.
+   */
+  id: number | null;
+  /**
+   * The name the agent gave it, usually a label ID of the task.
+   */
+  name: string;
+}
+/**
+ * The agent's narration (its text to the user), placed just before the tool call that followed it.
+ */
+export interface AgentReplaySay {
+  kind: "say";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  text: string;
+}
+/**
+ * The agent looked at slices (frames) through `center`.
+ */
+export interface AgentReplayView {
+  kind: "view";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  center: AgentReplayPosition;
+  /**
+   * The planes shown, each by the axis it holds fixed (`[0]`: the a0 slice); null for the tool's default.
+   */
+  axes: [0 | 1 | 2] | [0 | 1 | 2, 0 | 1 | 2] | [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] | null;
+  /**
+   * Edge of the shown box in voxels (pixels), one for all axes or one per axis; null for the tool's default.
+   */
+  size: number | [number, number, number] | null;
+  /**
+   * The display window of the view; null for the default (`window` of the document).
+   */
+  window: AgentReplayWindow | null;
+}
+/**
+ * Any other tool call that changed no mask (montage, render3d, projection, stats, load_image, save, a previewed prompt, …), shown as a label.
+ */
+export interface AgentReplayLook {
+  kind: "look";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * A tool's name as the agent's tool server knows it.
+   */
+  tool: string;
+  /**
+   * The tool call's arguments as the agent gave them (open: each tool has its own).
+   */
+  args: {
+    [k: string]: unknown | undefined;
+  };
+  /**
+   * The tool's text answer, at most 2,000 characters.
+   */
+  text: string;
+}
+/**
+ * Starts an object; it is open, and empty, until the next commit or discard.
+ */
+export interface AgentReplayNewObject {
+  kind: "new-object";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+}
+/**
+ * A prompt to the segmentation model, and the open object's mask after it.
+ */
+export interface AgentReplayPrompt {
+  kind: "prompt";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+  /**
+   * `point`, `scribble`, `box`, `lasso` or another prompt the tool server has.
+   */
+  tool: string;
+  positive: boolean;
+  /**
+   * A point's position, a scribble's or lasso's polyline, a box's two opposite corners.
+   *
+   * @minItems 1
+   * @maxItems 100000
+   */
+  points: [AgentReplayPosition, ...AgentReplayPosition[]];
+  mask: AgentReplayMask;
+}
+/**
+ * An object's whole mask: its half-open bounding box in (a0, a1, a2) and the box's voxels in C order (a0 slowest), packed 8 per byte, most significant bit first (numpy `packbits`), in standard base64. Empty: `voxels` 0, `bbox` null, `bits` "".
+ */
+export interface AgentReplayMask {
+  /**
+   * Voxels in the mask.
+   */
+  voxels: number;
+  /**
+   * `[[lo, hi], [lo, hi], [lo, hi]]` along a0, a1, a2, half-open; null for an empty mask.
+   */
+  bbox: [[number, number], [number, number], [number, number]] | null;
+  /**
+   * The packed bits in standard base64 with padding (its length a multiple of 4); "" for an empty mask. The pattern checks the alphabet only: a grouped pattern overflows regular-expression engines on masks of megabytes.
+   */
+  bits: string;
+}
+/**
+ * The open object's last prompt was undone; its mask after it.
+ */
+export interface AgentReplayUndo {
+  kind: "undo";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+  mask: AgentReplayMask;
+}
+/**
+ * The open object is dropped (a re-opened one goes back to its last commit).
+ */
+export interface AgentReplayDiscard {
+  kind: "discard";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+  mask: null;
+}
+/**
+ * The open object is kept with this mask, under `id`.
+ */
+export interface AgentReplayCommit {
+  kind: "commit";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+  id: number;
+  /**
+   * The agent's rating of the mask: 1 very unsure to 5 very sure; null when not given.
+   */
+  confidence: number | null;
+  /**
+   * The agent's notes on the object; null when it gave none.
+   */
+  notes: string | null;
+  mask: AgentReplayMask;
+}
+/**
+ * A committed object is re-opened to be corrected; its mask is the starting point.
+ */
+export interface AgentReplayEdit {
+  kind: "edit";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+  id: number;
+  mask: AgentReplayMask;
+}
+/**
+ * A committed object is removed.
+ */
+export interface AgentReplayDelete {
+  kind: "delete";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * The object's zero-based index in `objects`.
+   */
+  object: number;
+  id: number;
+}
+/**
+ * A tool call that failed; it changed nothing.
+ */
+export interface AgentReplayError {
+  kind: "error";
+  /**
+   * Seconds since the run's first tool call (wall clock; may be fractional).
+   */
+  t: number;
+  /**
+   * A tool's name as the agent's tool server knows it.
+   */
+  tool: string;
+  /**
+   * The tool's error text, at most 500 characters.
+   */
+  text: string;
 }
 /**
  * Annotation body of `ygg.attachment.file@1`, carried in the encrypted payload: the files a reader attached to the target. Each file is an encrypted derived asset (spec §6: dense data lives in its own asset), filed under the target (its series, or for a patient or study target that row); its name and media type live here, not in the asset's metadata.
