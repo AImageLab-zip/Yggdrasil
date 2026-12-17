@@ -101,9 +101,8 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
 
   const player = page.locator('[data-guide="replay-player"]');
   await test.step("the player opens on the first step", async () => {
-    await expect(player.locator('[data-guide="replay-caption"]')).toHaveText(
-      "Looking at the scan.",
-    );
+    // The agent's words: a subtitle over the viewer.
+    await expect(page.locator('[data-guide="replay-caption"]')).toHaveText("Looking at the scan.");
     await expect(player.locator('[data-guide="replay-clock"]')).toContainText("Step 1 of 15");
     await expect(player.getByRole("alert")).toHaveCount(0);
   });
@@ -121,7 +120,10 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
     await expect(player.locator('[data-guide="replay-clock"]')).toContainText("Step 8 of 15");
     const card = page.locator('[data-guide="replay-commit"]');
     await expect(card).toContainText("liver");
-    await expect(card).toContainText("Confidence 4/5");
+    await expect(card.locator('[data-guide="replay-confidence"]')).toHaveAttribute(
+      "aria-label",
+      "Confidence 4/5",
+    );
     await expect(card).toContainText("Good.");
     await player.getByRole("slider", { name: "Position" }).focus();
     await page.keyboard.press("End");

@@ -6,14 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "../i18n/index.ts";
 import { parseReplay } from "./document.ts";
 import { syntheticReplay } from "./fixture.ts";
-import { clockOf, ReplayControls } from "./ReplayPlayer.tsx";
-import { replayFrames } from "./state.ts";
+import { clockOf, ReplayControls, ReplayStage } from "./ReplayPlayer.tsx";
+import { NO_FRAME, replayFrames } from "./state.ts";
 import { type FrameScheduler, ReplayClock } from "./time.ts";
 
 afterEach(cleanup);
 
 const doc = parseReplay(syntheticReplay());
-const { stepObjects } = replayFrames(doc);
+const { frames, names, stepObjects } = replayFrames(doc);
 
 function setUp() {
   let pending: ((now: number) => void) | null = null;
@@ -28,17 +28,9 @@ function setUp() {
     schedule,
   );
   const onClose = vi.fn();
-  const onLarge = vi.fn();
   const view = render(
     <IntlProvider locale="en" messages={messages}>
-      <ReplayControls
-        doc={doc}
-        clock={clock}
-        stepObjects={stepObjects}
-        large={false}
-        onLarge={onLarge}
-        onClose={onClose}
-      />
+      <ReplayControls doc={doc} clock={clock} stepObjects={stepObjects} onClose={onClose} />
     </IntlProvider>,
   );
   const frame = (now: number) =>
@@ -47,7 +39,7 @@ function setUp() {
       pending = null;
       run?.(now);
     });
-  return { clock, onClose, onLarge, frame, view };
+  return { clock, onClose, frame, view };
 }
 
 describe("ReplayControls", () => {
@@ -68,7 +60,7 @@ describe("ReplayControls", () => {
 
   it("steps, changes speed and time, and closes", async () => {
     const user = userEvent.setup();
-    const { clock, onClose, onLarge } = setUp();
+    const { clock, onClose } = setUp();
     await user.click(screen.getByRole("button", { name: "Next step" }));
     expect(clock.getSnapshot().step).toBe(1);
     await user.click(screen.getByRole("button", { name: "Next step" }));
@@ -80,8 +72,7 @@ describe("ReplayControls", () => {
     await user.click(screen.getByRole("button", { name: "Real time" }));
     expect(clock.getSnapshot().real).toBe(true);
     expect(clock.getSnapshot().step).toBe(1);
-    await user.click(screen.getByRole("button", { name: "Large captions" }));
-    expect(onLarge).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("button", { name: "Large captions" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Close replay" }));
     expect(onClose).toHaveBeenCalled();
   });
@@ -103,5 +94,70 @@ describe("ReplayControls", () => {
     expect(clockOf(0)).toBe("0:00");
     expect(clockOf(75.9)).toBe("1:15");
     expect(clockOf(3725)).toBe("1:02:05");
+  });
+});
+
+describe("ReplayStage", () => {
+  function stage(time: number) {
+    const clock = new ReplayClock(
+      doc.steps.map(({ t }) => t),
+      () => () => {},
+    );
+    clock.seek(time);
+    const step = clock.getSnapshot().step;
+    const replay = {
+      status: "ready" as const,
+      doc,
+      clock,
+      names,
+      stepObjects,
+      step,
+      frame: frames[step] ?? NO_FRAME,
+      labelmaps: [],
+      shapes: [],
+      follow: null,
+      seek: undefined,
+      mismatch: false,
+    };
+    return render(
+      <IntlProvider locale="en" messages={messages}>
+        <ReplayStage replay={replay} onClose={() => {}}>
+          <div>viewer</div>
+        </ReplayStage>
+      </IntlProvider>,
+    ).container;
+  }
+
+  it("shows the agent's words as a subtitle over the viewer, for a few seconds", () => {
+    const shown = stage(0);
+    const caption = shown.querySelector('[data-guide="replay-caption"]');
+    expect(caption?.textContent).toBe("Looking at the scan.");
+    expect(caption?.closest('[aria-live="polite"]')).toBeTruthy();
+    // Over the viewer, not in the player under it.
+    expect(
+      shown.querySelector('[data-guide="replay-player"] [data-guide="replay-caption"]'),
+    ).toBeNull();
+    cleanup();
+    // Display second 3 (step 2, the look) is 3 s after the words at 1x: still on; 7 s, gone.
+    expect(stage(3).querySelector('[data-guide="replay-caption"]')?.textContent).toBe(
+      "Looking at the scan.",
+    );
+    expect(stage(3).querySelector('[data-guide="replay-status"]')?.textContent).toBe(
+      "montage: 8 slices",
+    );
+    cleanup();
+    expect(stage(7).querySelector('[data-guide="replay-caption"]')?.textContent ?? "").toBe("");
+  });
+
+  it("shows a commit as a small card with five confidence pips", () => {
+    // Step 7 (the liver's commit) is at display second 9.
+    const shown = stage(9);
+    const card = shown.querySelector('[data-guide="replay-commit"]');
+    expect(card?.textContent).toContain("liver");
+    expect(card?.textContent).toContain("Good.");
+    const pips = card?.querySelector('[data-guide="replay-confidence"]');
+    expect(pips?.getAttribute("aria-label")).toBe("Confidence 4/5");
+    expect(pips?.querySelectorAll(".bg-white")).toHaveLength(4);
+    expect(pips?.children).toHaveLength(5);
   });
 });

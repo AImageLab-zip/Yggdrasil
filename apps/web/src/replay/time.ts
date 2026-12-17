@@ -6,8 +6,6 @@
 
 /** The longest a gap between two steps lasts in compressed time, in seconds at 1×. */
 export const GAP_CAP = 2;
-/** How long a caption stays on screen without a newer one, in seconds of wall time. */
-export const CAPTION_SECONDS = 6;
 /** Display time after the last step, so its caption and commit card are seen. */
 export const TAIL = 3;
 export const SPEEDS = [0.5, 1, 2, 4] as const;
@@ -37,21 +35,6 @@ export function stepAt(times: readonly number[], time: number): number {
     else high = middle - 1;
   }
   return low;
-}
-
-/**
- * The `say` step to show as the caption: the latest one (`say`), while it is less than
- * `CAPTION_SECONDS` old on screen. The display clock runs at `speed`, in compressed and in real
- * time alike, so a caption lasts `CAPTION_SECONDS × speed` of display time.
- */
-export function captionStep(
-  say: number | null,
-  times: readonly number[],
-  time: number,
-  speed: number,
-): number | null {
-  if (say === null) return null;
-  return time - (times[say] ?? 0) <= CAPTION_SECONDS * speed ? say : null;
 }
 
 export interface ClockState {

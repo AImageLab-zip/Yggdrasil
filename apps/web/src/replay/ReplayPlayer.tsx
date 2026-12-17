@@ -1,13 +1,14 @@
 /**
- * Replay mode's controls and captions: under the viewer, the agent's latest words (large on
- * request, for recordings), what it last looked at or got wrong, and the player (play and pause,
- * steps back and forward, the position with a mark at each commit, the speed, real or compressed
- * time); over the viewer, a card for each commit, which stays a moment.
+ * Replay mode's controls and captions, made to read on a screen recording. Over the viewer: the
+ * agent's words as subtitles at the bottom, what it last looked at or retried in a quiet line
+ * above them, and a small card for each commit, which stays a moment. Under it: the player (play
+ * and pause, steps back and forward, the position with a mark at each commit, the speed, real or
+ * compressed time).
  */
 import { IconButton, Tooltip } from "@yggdrasil/ui";
 import { FollowViewContext } from "@yggdrasil/viewer-shell";
-import { CaseSensitive, Clock, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { Clock, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { type ReactNode, useRef, useSyncExternalStore } from "react";
 import {
   ToggleButton as RACToggleButton,
   ToggleButtonGroup as RACToggleButtonGroup,
@@ -26,7 +27,8 @@ import { errorMessage } from "../errors.ts";
 import { type ReplayDocument, ReplayFormatError } from "./document.ts";
 import { objectColor } from "./layers.ts";
 import { recentStep } from "./state.ts";
-import { captionStep, type ReplayClock, SPEEDS, type Speed } from "./time.ts";
+import { subtitleAt } from "./subtitles.ts";
+import { type ReplayClock, SPEEDS, type Speed } from "./time.ts";
 import type { ReplayState } from "./useReplay.ts";
 
 /** How long a commit's card stays, in display seconds. */
@@ -47,10 +49,8 @@ const messages = defineMessages({
     id: "replay.realTimeHint",
     defaultMessage: "Off: each pause between two steps lasts at most 2 seconds at 1×.",
   },
-  large: { id: "replay.large", defaultMessage: "Large captions" },
   close: { id: "replay.close", defaultMessage: "Close replay" },
   loading: { id: "replay.loading", defaultMessage: "Decrypting the replay…" },
-  noWords: { id: "replay.noWords", defaultMessage: "The agent has not said anything yet." },
   commitHeading: { id: "replay.commitHeading", defaultMessage: "Committed" },
   mismatch: {
     id: "replay.mismatch",
@@ -72,11 +72,11 @@ const stepText = defineMessage<{ step: number; count: number }>({
 });
 const looked = defineMessage<{ tool: string; text: string }>({
   id: "replay.looked",
-  defaultMessage: "Looked: {tool}. {text}",
+  defaultMessage: "{tool}: {text}",
 });
 const failed = defineMessage<{ tool: string; text: string }>({
   id: "replay.failed",
-  defaultMessage: "Error in {tool}: {text}",
+  defaultMessage: "{tool} did not answer: {text}",
 });
 const confidenceText = defineMessage<{ confidence: number }>({
   id: "replay.confidence",
@@ -134,16 +134,12 @@ export function ReplayControls({
   doc,
   clock,
   stepObjects,
-  large,
-  onLarge,
   onClose,
 }: {
   doc: ReplayDocument;
   clock: ReplayClock;
   /** The object instance each step acts on (`replayFrames`): the commits' colours. */
   stepObjects: readonly (number | null)[];
-  large: boolean;
-  onLarge: (large: boolean) => void;
   onClose: () => void;
 }) {
   const intl = useIntl();
@@ -251,15 +247,6 @@ export function ReplayControls({
           {intl.formatMessage(messages.realTime)}
         </RACToggleButton>
       </Tooltip>
-      <RACToggleButton
-        isSelected={large}
-        onChange={onLarge}
-        className={smallButton}
-        data-guide="replay-large"
-      >
-        <CaseSensitive aria-hidden className="size-3.5" />
-        {intl.formatMessage(messages.large)}
-      </RACToggleButton>
       <IconButton
         icon={X}
         label={intl.formatMessage(messages.close)}
@@ -294,14 +281,18 @@ export function ReplayStage({
   children: ReactNode;
 }) {
   const intl = useIntl();
-  const [large, setLarge] = useState(false);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1">
         <FollowViewContext.Provider value={replay.status === "ready" ? replay.follow : null}>
           {children}
         </FollowViewContext.Provider>
-        {replay.status === "ready" && <CommitCard replay={replay} />}
+        {replay.status === "ready" && (
+          <>
+            <Subtitles replay={replay} />
+            <CommitCard replay={replay} />
+          </>
+        )}
       </div>
       {replay.status !== "off" && (
         <section
@@ -332,13 +323,10 @@ export function ReplayStage({
                   <FormattedMessage {...messages.mismatch} />
                 </p>
               )}
-              <Captions replay={replay} large={large} />
               <ReplayControls
                 doc={replay.doc}
                 clock={replay.clock}
                 stepObjects={replay.stepObjects}
-                large={large}
-                onLarge={setLarge}
                 onClose={onClose}
               />
             </>
@@ -351,83 +339,109 @@ export function ReplayStage({
 
 type Ready = Extract<ReplayState, { status: "ready" }>;
 
-/** The agent's latest words, and the look or error of the moment. */
-function Captions({ replay, large }: { replay: Ready; large: boolean }) {
+/**
+ * The agent's words as subtitles over the bottom of the viewer (white on a dark, blurred backdrop,
+ * about 15 px, at most 70% of the viewer's width), a piece at a time for a few seconds on screen,
+ * fading in and out; above them, small and quiet, what it last looked at or retried. Nothing shows
+ * before its first words or once they are over.
+ */
+function Subtitles({ replay }: { replay: Ready }) {
   const intl = useIntl();
   const { doc, clock, frame, step } = replay;
   const { time, times, speed } = useSyncExternalStore(clock.subscribe, clock.getSnapshot);
-  // The latest words, for a few seconds on screen: an old caption does not linger.
-  const caption = captionStep(frame.say, times, time, speed);
-  const said = caption === null ? undefined : doc.steps[caption];
-  const recent = recentStep(doc.steps, times, step, time, STATUS_SECONDS, ["look", "error"]);
+  const said = frame.say === null ? undefined : doc.steps[frame.say];
+  const subtitle = subtitleAt(frame.say, said?.kind === "say" ? said.text : "", times, time, speed);
+  // The last subtitle stays rendered, transparent, so it fades out rather than vanishing.
+  const last = useRef<{ key: string; text: string } | null>(null);
+  if (subtitle) last.current = { key: `${subtitle.step}:${subtitle.piece}`, text: subtitle.text };
+  const recent = recentStep(doc.steps, times, step, time, STATUS_SECONDS * speed, [
+    "look",
+    "error",
+  ]);
   const status = recent === null ? undefined : doc.steps[recent];
+  const statusText =
+    status?.kind === "look"
+      ? intl.formatMessage(looked, { tool: status.tool, text: firstLine(status.text, 70) })
+      : status?.kind === "error"
+        ? intl.formatMessage(failed, { tool: status.tool, text: firstLine(status.text, 70) })
+        : null;
   return (
-    <>
-      <p
-        aria-live="polite"
-        className={
-          large
-            ? "max-h-48 min-h-8 overflow-y-auto text-2xl leading-snug wrap-break-word whitespace-pre-line"
-            : "max-h-28 min-h-5 overflow-y-auto text-sm wrap-break-word whitespace-pre-line"
-        }
-        data-guide="replay-caption"
-      >
-        {said?.kind === "say"
-          ? said.text
-          : frame.say === null && (
-              <span className="text-fg-muted">{intl.formatMessage(messages.noWords)}</span>
-            )}
-      </p>
-      <p
-        className={
-          status?.kind === "error"
-            ? "min-h-4 text-xs wrap-break-word text-error-fg"
-            : "min-h-4 text-xs wrap-break-word text-fg-muted"
-        }
-        data-guide="replay-status"
-      >
-        {status?.kind === "look" &&
-          intl.formatMessage(looked, { tool: status.tool, text: firstLine(status.text) })}
-        {status?.kind === "error" &&
-          intl.formatMessage(failed, { tool: status.tool, text: firstLine(status.text) })}
-      </p>
-    </>
+    <div
+      className="pointer-events-none absolute inset-x-0 bottom-[7%] z-10 flex flex-col items-center gap-1.5 px-4 @container"
+      data-guide="replay-subtitles"
+    >
+      {statusText && (
+        <p
+          key={recent}
+          className="max-w-[70%] rounded-full bg-black/45 px-2.5 py-0.5 text-[0.6875rem] text-white/75 backdrop-blur-sm motion-safe:animate-quip"
+          data-guide="replay-status"
+        >
+          {statusText}
+        </p>
+      )}
+      <div aria-live="polite" className="flex max-w-[70%] justify-center">
+        {last.current && (
+          <span
+            key={last.current.key}
+            className={`rounded-panel bg-black/60 px-3 py-1.5 text-center leading-snug text-balance text-white shadow-overlay backdrop-blur-sm transition-opacity duration-300 wrap-break-word motion-safe:animate-quip ${subtitle ? "opacity-100" : "opacity-0"}`}
+            style={{ fontSize: "clamp(0.875rem, 1.2cqi + 0.5rem, 1.0625rem)" }}
+            data-guide="replay-caption"
+          >
+            {subtitle ? subtitle.text : ""}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
-/** The latest commit, a moment after it happens: its object, the agent's confidence, its notes. */
+/**
+ * The latest commit, for a moment, small in the viewer's top corner: its colour, its object, the
+ * agent's confidence as five pips, and the start of its notes.
+ */
 function CommitCard({ replay }: { replay: Ready }) {
   const intl = useIntl();
   const { doc, clock, step } = replay;
-  const { time, times } = useSyncExternalStore(clock.subscribe, clock.getSnapshot);
-  const recent = recentStep(doc.steps, times, step, time, CARD_SECONDS, ["commit"]);
+  const { time, times, speed } = useSyncExternalStore(clock.subscribe, clock.getSnapshot);
+  const recent = recentStep(doc.steps, times, step, time, CARD_SECONDS * speed, ["commit"]);
   const commit = recent === null ? undefined : doc.steps[recent];
   if (commit?.kind !== "commit" || recent === null) return null;
   const name = doc.objects[commit.object]?.name ?? "";
   return (
     <div
       role="status"
-      className="pointer-events-none absolute end-3 top-3 z-10 flex max-w-xs flex-col gap-1 rounded-panel border border-line bg-surface p-3 text-fg shadow-overlay"
+      key={recent}
+      className="pointer-events-none absolute end-3 top-3 z-10 flex w-60 max-w-[45%] flex-col gap-1 rounded-panel border border-white/10 bg-black/60 px-2.5 py-2 text-white shadow-overlay backdrop-blur-sm motion-safe:animate-quip"
       data-guide="replay-commit"
     >
-      <span className="text-xs font-semibold tracking-wider text-fg-muted uppercase">
-        <FormattedMessage {...messages.commitHeading} />
-      </span>
-      <span className="flex items-center gap-2 text-base font-semibold wrap-anywhere">
+      <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium wrap-anywhere">
         <span
           aria-hidden
-          className="size-3 shrink-0 rounded-sm"
+          className="size-2.5 shrink-0 rounded-full"
           style={{ backgroundColor: stepColor(replay.stepObjects, recent) }}
         />
-        {name}
-      </span>
-      {commit.confidence !== null && (
-        <span className="text-sm">
-          {intl.formatMessage(confidenceText, { confidence: commit.confidence })}
+        <span className="sr-only">
+          <FormattedMessage {...messages.commitHeading} />:{" "}
         </span>
-      )}
+        {name}
+        {commit.confidence !== null && (
+          <span
+            role="img"
+            aria-label={intl.formatMessage(confidenceText, { confidence: commit.confidence })}
+            className="ms-auto flex shrink-0 gap-0.5"
+            data-guide="replay-confidence"
+          >
+            {[1, 2, 3, 4, 5].map((pip) => (
+              <span
+                key={pip}
+                className={`size-1.5 rounded-full ${pip <= (commit.confidence ?? 0) ? "bg-white" : "bg-white/25"}`}
+              />
+            ))}
+          </span>
+        )}
+      </span>
       {commit.notes && (
-        <p className="max-h-32 overflow-y-auto text-xs wrap-break-word text-fg-muted">
+        <p className="max-h-[3lh] overflow-hidden text-[0.6875rem] leading-snug text-white/70 wrap-break-word">
           {commit.notes}
         </p>
       )}
