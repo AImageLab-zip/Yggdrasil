@@ -566,7 +566,8 @@ describe("attached files (ygg.attachment.file@1)", () => {
         manifestVersion: 4,
         state,
       };
-      expect(await runImport(candidates, options)).toMatchObject({ done: 1, failed: 0 });
+      // Counted in files: two files, one annotation.
+      expect(await runImport(candidates, options)).toMatchObject({ done: 2, failed: 0 });
       expect(puts).toHaveLength(2);
       expect(created).toHaveLength(1);
       const [{ body, payload } = { body: {}, payload: undefined }] = created;
@@ -587,11 +588,11 @@ describe("attached files (ygg.attachment.file@1)", () => {
         },
       });
       // Again, with the kept state: nothing sent.
-      expect(await runImport(candidates, options)).toMatchObject({ done: 0, already: 1 });
+      expect(await runImport(candidates, options)).toMatchObject({ done: 0, already: 2 });
       // Again without it, the dataset's attachment on the server: nothing sealed or uploaded.
       existing.push({ id: uuidv7(), dataset: "Agent runs", target: { id: "ct1" } });
       await state.discard();
-      expect(await runImport(candidates, options)).toMatchObject({ done: 0, already: 1 });
+      expect(await runImport(candidates, options)).toMatchObject({ done: 0, already: 2 });
       expect(puts).toHaveLength(2);
       expect(created).toHaveLength(1);
     } finally {

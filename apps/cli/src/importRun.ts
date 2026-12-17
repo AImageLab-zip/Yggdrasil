@@ -135,6 +135,11 @@ const MASK_META = { kind: "asset", format: "nifti", mediaType: "application/gzip
 const ATTACHMENT_BODY = "urn:ygg:schema:types:ygg.attachment.file:body:1";
 
 /** Imports `candidates` one after the other; returns how many failed. */
+/** How many files a candidate imports: an attachment's files, else its one mask or shapes file. */
+export function fileCount(candidate: Candidate): number {
+  return candidate.kind === "files" ? candidate.files.length : 1;
+}
+
 export async function runImport(
   candidates: readonly Candidate[],
   options: ImportOptions,
@@ -355,15 +360,15 @@ export async function runImport(
       const outcome = await importOne(candidate);
       imported.add(candidate.target.id);
       if (outcome === "done") {
-        done++;
+        done += fileCount(candidate);
         events.done?.(candidate);
       } else {
-        already++;
+        already += fileCount(candidate);
         events.already?.(candidate);
       }
     } catch (error) {
       if (isAbort(error) || signal?.aborted) throw error;
-      failed++;
+      failed += fileCount(candidate);
       failedTargets.add(candidate.target.id);
       events.failed?.(candidate, error);
     }

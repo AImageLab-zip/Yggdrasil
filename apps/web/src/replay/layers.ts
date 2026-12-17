@@ -184,7 +184,7 @@ function promptGeometry(
 }
 
 /**
- * The prompts of steps `prompts` as read-only shapes on the series (a volume: voxel selectors on
+ * The prompts of steps `prompts` (the latest last) as read-only markers on the series (a volume: voxel selectors on
  * its canonical grid; a video: pixel selectors on the frame each lies on).
  */
 export function promptShapes(
@@ -221,6 +221,8 @@ export function promptShapes(
       editable: false,
       own: false,
       ...(made.kind && { kind: made.kind }),
+      // The latest prompt stands out; the ones before it are dimmed.
+      marker: n === prompts.at(-1) ? "current" : "recent",
     };
     return [shape];
   });

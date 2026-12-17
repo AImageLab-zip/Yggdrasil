@@ -110,10 +110,13 @@ describe("FrameMasks", () => {
 describe("prompt shapes", () => {
   it("draws scribbles as lines and points as markers, on the canonical grid", () => {
     const shapes = promptShapes(doc, [4, 5, 12], SERIES);
-    expect(shapes.map(({ kind, color, editable }) => [kind, color, editable])).toEqual([
-      ["polyline", POSITIVE_COLOR, false],
-      ["point", NEGATIVE_COLOR, false],
-      ["box", POSITIVE_COLOR, false],
+    expect(
+      shapes.map(({ kind, color, editable, marker }) => [kind, color, editable, marker]),
+    ).toEqual([
+      ["polyline", POSITIVE_COLOR, false, "recent"],
+      ["point", NEGATIVE_COLOR, false, "recent"],
+      // The latest prompt stands out.
+      ["box", POSITIVE_COLOR, false, "current"],
     ]);
     expect(shapes[0]?.selector).toEqual({
       space: "voxel",

@@ -35,7 +35,7 @@ import {
   writePrivate,
 } from "./config.ts";
 import { listFiles } from "./files.ts";
-import { ImportState, runImport } from "./importRun.ts";
+import { fileCount, ImportState, runImport } from "./importRun.ts";
 import { BUILT_IN, IngestHost } from "./ingest.ts";
 import {
   approveThisDevice,
@@ -700,7 +700,10 @@ async function annotate(
   report(matched, out);
   const { candidates } = matched;
   out.info(
-    `${project.summary.slug}: ${plural(candidates.length, "file")} of ${plan.dataset} to import.`,
+    `${project.summary.slug}: ${plural(
+      candidates.reduce((sum, candidate) => sum + fileCount(candidate), 0),
+      "file",
+    )} of ${plan.dataset} to import.`,
   );
   const processor = values.supersede;
   if (values["restore-superseded"] && !processor) {

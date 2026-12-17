@@ -1871,7 +1871,15 @@ function Overlay({
               data-selector={testing ? JSON.stringify(shape.selector) : undefined}
             >
               <title>{shape.label}</title>
-              {item.view.open ? (
+              {shape.marker ? (
+                <ShapeMarker
+                  geometry={item.view.geometry}
+                  rings={item.view.rings.map((r) => r.map(toCanvas))}
+                  open={item.view.open === true}
+                  color={shape.color}
+                  current={shape.marker === "current"}
+                />
+              ) : item.view.open ? (
                 <>
                   <path
                     // A wide transparent stroke takes the presses a thin line would miss.
@@ -1933,7 +1941,7 @@ function Overlay({
               {shape.pending && <PendingMark at={item.view.rings.flat().map(toCanvas)} />}
               {/* Measurements are the measuring tools' captions; a region's area and statistics
                   would only cover the image (its task's statistics count them). */}
-              {MEASURING.has(kindOf(shape)) && (
+              {!shape.marker && MEASURING.has(kindOf(shape)) && (
                 <Caption
                   at={
                     item.view.handles.length > 0
@@ -2054,6 +2062,68 @@ function keyboardFocus(element: Element): boolean {
     // An engine without the selector (jsdom): the focus counts.
     return true;
   }
+}
+
+/**
+ * A marker (`Shape.marker`, an agent replay's prompt), bold enough to read on a recording: a
+ * point is a filled dot of 13 px in a white ring and a dark one; a line (or a box's outline) is
+ * 3 px wide in a dark outline. The current one is opaque, recent ones dimmed. It takes no presses.
+ */
+export function ShapeMarker({
+  geometry,
+  rings,
+  open,
+  color,
+  current,
+}: {
+  geometry: string;
+  rings: readonly (readonly [number, number])[][];
+  open: boolean;
+  color: string;
+  current: boolean;
+}) {
+  const opacity = current ? 1 : 0.45;
+  if (geometry === "Point") {
+    const [x, y] = rings[0]?.[0] ?? [0, 0];
+    return (
+      <g opacity={opacity} style={{ pointerEvents: "none" }} data-guide="shape-marker">
+        <circle
+          cx={x}
+          cy={y}
+          r={8.5}
+          fill="none"
+          stroke="#000000"
+          strokeOpacity={0.7}
+          strokeWidth={2}
+        />
+        <circle cx={x} cy={y} r={6.5} fill={color} stroke="#ffffff" strokeWidth={2} />
+      </g>
+    );
+  }
+  const d = rings
+    .map((r) => `M${r.map(([x, y]) => `${x} ${y}`).join("L")}${open ? "" : "Z"}`)
+    .join("");
+  return (
+    <g opacity={opacity} style={{ pointerEvents: "none" }} data-guide="shape-marker">
+      <path
+        d={d}
+        fill="none"
+        stroke="#000000"
+        strokeOpacity={0.7}
+        strokeWidth={5.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
 }
 
 /** A shape's measurements, written right of its rightmost point. */

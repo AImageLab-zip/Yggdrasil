@@ -26,7 +26,7 @@ import { errorMessage } from "../errors.ts";
 import { type ReplayDocument, ReplayFormatError } from "./document.ts";
 import { objectColor } from "./layers.ts";
 import { recentStep } from "./state.ts";
-import { type ReplayClock, SPEEDS, type Speed } from "./time.ts";
+import { captionStep, type ReplayClock, SPEEDS, type Speed } from "./time.ts";
 import type { ReplayState } from "./useReplay.ts";
 
 /** How long a commit's card stays, in display seconds. */
@@ -102,7 +102,7 @@ export function clockOf(seconds: number): string {
 
 /** A run's length for people ("12 min 5 s"), in the reader's locale. */
 export function durationText(intl: IntlShape, seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
+  const whole = Math.max(0, Math.floor(seconds));
   const minutes = Math.floor(whole / 60);
   const parts: string[] = [];
   const unit = (value: number, name: "hour" | "minute" | "second") =>
@@ -355,8 +355,10 @@ type Ready = Extract<ReplayState, { status: "ready" }>;
 function Captions({ replay, large }: { replay: Ready; large: boolean }) {
   const intl = useIntl();
   const { doc, clock, frame, step } = replay;
-  const { time, times } = useSyncExternalStore(clock.subscribe, clock.getSnapshot);
-  const said = frame.say === null ? undefined : doc.steps[frame.say];
+  const { time, times, speed } = useSyncExternalStore(clock.subscribe, clock.getSnapshot);
+  // The latest words, for a few seconds on screen: an old caption does not linger.
+  const caption = captionStep(frame.say, times, time, speed);
+  const said = caption === null ? undefined : doc.steps[caption];
   const recent = recentStep(doc.steps, times, step, time, STATUS_SECONDS, ["look", "error"]);
   const status = recent === null ? undefined : doc.steps[recent];
   return (
@@ -365,16 +367,16 @@ function Captions({ replay, large }: { replay: Ready; large: boolean }) {
         aria-live="polite"
         className={
           large
-            ? "max-h-48 overflow-y-auto text-2xl leading-snug wrap-break-word whitespace-pre-line"
-            : "max-h-28 overflow-y-auto text-sm wrap-break-word whitespace-pre-line"
+            ? "max-h-48 min-h-8 overflow-y-auto text-2xl leading-snug wrap-break-word whitespace-pre-line"
+            : "max-h-28 min-h-5 overflow-y-auto text-sm wrap-break-word whitespace-pre-line"
         }
         data-guide="replay-caption"
       >
-        {said?.kind === "say" ? (
-          said.text
-        ) : (
-          <span className="text-fg-muted">{intl.formatMessage(messages.noWords)}</span>
-        )}
+        {said?.kind === "say"
+          ? said.text
+          : frame.say === null && (
+              <span className="text-fg-muted">{intl.formatMessage(messages.noWords)}</span>
+            )}
       </p>
       <p
         className={

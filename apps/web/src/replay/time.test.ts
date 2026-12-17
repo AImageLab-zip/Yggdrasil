@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { displayTimes, type FrameScheduler, ReplayClock, stepAt, TAIL } from "./time.ts";
+import {
+  CAPTION_SECONDS,
+  captionStep,
+  displayTimes,
+  type FrameScheduler,
+  ReplayClock,
+  stepAt,
+  TAIL,
+} from "./time.ts";
 
 const RUN = [0, 1, 11, 11, 70, 71.5];
 
@@ -99,5 +107,18 @@ describe("ReplayClock", () => {
     off();
     clock.seek(3);
     expect(calls).toBe(1);
+  });
+});
+
+describe("captionStep", () => {
+  const times = [0, 2, 30];
+  it("shows the latest words for a few seconds on screen, at any speed", () => {
+    expect(captionStep(null, times, 5, 1)).toBeNull();
+    expect(captionStep(1, times, 2 + CAPTION_SECONDS, 1)).toBe(1);
+    expect(captionStep(1, times, 2 + CAPTION_SECONDS + 0.1, 1)).toBeNull();
+    // At 4×, the display clock runs four times faster: the caption lasts four times longer in it.
+    expect(captionStep(1, times, 2 + 4 * CAPTION_SECONDS - 0.1, 4)).toBe(1);
+    expect(captionStep(1, times, 2 + 4 * CAPTION_SECONDS + 0.1, 4)).toBeNull();
+    expect(captionStep(1, times, 2 + CAPTION_SECONDS / 2 + 0.1, 0.5)).toBeNull();
   });
 });

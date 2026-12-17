@@ -44,6 +44,12 @@ export interface Shape {
    * show on the shapes (`labelsOnShapes`); none when they do not.
    */
   readonly caption?: string;
+  /**
+   * A marker of something shown, not an annotation (an agent replay's prompts): drawn bold to
+   * read on a recording, a point as a filled dot in a contrasting ring, a line thick in a dark
+   * outline; `recent` ones dimmed beside the `current` one. Never pressed or edited.
+   */
+  readonly marker?: "current" | "recent";
 }
 
 /**
