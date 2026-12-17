@@ -1295,6 +1295,11 @@ const generated = defineMessages({
     defaultMessage:
       "History lists the annotation sessions that changed this item: who, when, for how long and what. Preview shows a session's masks and shapes as they were at its end; Restore brings that state back, and Delete this session reverts one of yours.",
   },
+  "guide.workspace.replay": {
+    id: "guide.workspace.replay",
+    defaultMessage:
+      "Replay lists the AI agent runs attached to this series. Replay one to watch it in the viewer, read-only: what the agent said and looked at, its prompts, each object's mask and each commit with its confidence. The player under the images plays, pauses, steps and changes speed; pauses between steps are shortened unless Real time is on.",
+  },
   "guide.workspace.opinions": {
     id: "guide.workspace.opinions",
     defaultMessage:

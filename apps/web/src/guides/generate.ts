@@ -394,6 +394,8 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     // Opinions: the side bar's on a desktop, the task sheet's choice on a phone.
     ...["rail-opinions", "task-mode"].flatMap((anchor) => step(anchor, opinions)),
     ...step("rail-guidelines", [message("workspace.guidelines")]),
+    // Agent replays of the open series, in view mode: shown only when it has some.
+    ...(annotating ? [] : step("rail-replay", [message("workspace.replay")])),
     // An item's annotation sessions, in view mode.
     ...(annotating ? [] : step("rail-history", [message("workspace.history")])),
     // The top bar's Pop out menu, shown only where the browser has Document Picture-in-Picture:

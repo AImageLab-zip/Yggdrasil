@@ -16,6 +16,7 @@ export {
   useShortcutList,
   useUndo,
 } from "./context.ts";
+export { type FollowedView, FollowViewContext, useFollowView } from "./follow.ts";
 export {
   AUTO_GRID,
   assignSeries,

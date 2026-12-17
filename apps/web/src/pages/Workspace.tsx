@@ -27,6 +27,7 @@ import {
   LabelmapLayerContext,
   ModeSwitch,
   type RailItem,
+  RailPanel,
   type SequenceName,
   ShapeLayerContext,
   SignalLayerContext,
@@ -44,13 +45,22 @@ import {
   ArrowLeft,
   BookOpen,
   ChevronRight,
+  Clapperboard,
   FolderOpen,
   History,
   Info,
   ListChecks,
   MessagesSquare,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Focusable } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { formatBytes } from "../admin/format.ts";
@@ -125,6 +135,10 @@ import { isVisitor, type Project, projectQuery, sitesQuery } from "../projects/d
 import { DemoBanner } from "../projects/demo.tsx";
 import { usePublishedManifest } from "../projects/manifest.ts";
 import { StatusNotice } from "../projects/StatusNotice.tsx";
+import { type ReplayFile, replayFiles } from "../replay/load.ts";
+import { ReplayList } from "../replay/ReplayList.tsx";
+import { ReplayStage } from "../replay/ReplayPlayer.tsx";
+import { useReplay } from "../replay/useReplay.ts";
 import { AccountMenu } from "../shell/Layout.tsx";
 import { usePhone } from "../shell/phone.tsx";
 import { toasts } from "../toasts.ts";
@@ -230,6 +244,7 @@ const railMessages = defineMessages({
   opinions: { id: "workspace.rail.opinions", defaultMessage: "Opinions" },
   guidelines: { id: "workspace.rail.guidelines", defaultMessage: "Guidelines" },
   history: { id: "workspace.rail.history", defaultMessage: "History" },
+  replay: { id: "workspace.rail.replay", defaultMessage: "Replay" },
 });
 const millimetres = defineMessage<{ value: string }>({
   id: "workspace.millimetres",
@@ -1498,6 +1513,33 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ...(asset !== undefined && { assetId: asset }),
     media,
   });
+  // Agent replays (`replay/`): the open series' attachments of an agent's run, one of them replayed
+  // in the viewer, read-only, outside annotation mode.
+  const replays = useMemo(
+    () => replayFiles(annotations.data, series?.id),
+    [annotations.data, series?.id],
+  );
+  const [replayFile, setReplayFile] = useState<ReplayFile | null>(null);
+  useEffect(() => setReplayFile(null), [item, annotating]);
+  const replaySeries = useQuery({
+    ...seriesAssetsQuery(project.id, series?.id ?? ""),
+    enabled: series !== undefined && replayFile !== null,
+  });
+  const replayAssets = replaySeries.data?.assets;
+  const playerFrame = useCallback(
+    () => (replayFile && seriesId ? (player.at(seriesId)?.frame ?? null) : null),
+    [replayFile, seriesId, player],
+  );
+  const videoFrame = useSyncExternalStore(player.subscribe, playerFrame);
+  const replay = useReplay({
+    projectId: project.id,
+    file: replayFile?.file ?? null,
+    seriesId: series?.id,
+    geometry: labelmaps.geometry,
+    videoAsset: replayAssets?.length === 1 ? replayAssets[0]?.row.id : undefined,
+    videoFrame,
+  });
+  const replaying = replay.status === "ready";
   // Dictation: transcription processors on the free-text tasks of the open series, or of the open
   // study (its series side by side). A transcribe session reads nothing: its series only names
   // where the reader works (processor api-v1 §6), so on a study it is the study's first one.
@@ -1548,24 +1590,38 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ? [...shapes.layer.shapes, assist.shownShape]
     : shapes.layer.shapes;
   // Shown while the open series has something to overlay (layers hold the open series' shapes).
+  // A replay's masks and prompts are overlays too.
   const seriesOverlays =
     series !== undefined &&
-    (shownMasks.some(({ seriesId }) => seriesId === series.id) || shownShapes.length > 0);
+    (replaying ||
+      shownMasks.some(({ seriesId }) => seriesId === series.id) ||
+      shownShapes.length > 0);
   // The open series' closed shape tasks: the Overlays group's "Labels on shapes" switch.
   const closedTasks = (manifest?.tasks ?? []).filter(
     (task) => series !== undefined && task.modality === series.modality && closedShapeTask(task),
   );
   const labelsShown = readerLabels ?? closedTasks.some(labelsOnShapesByDefault);
-  const labelmapLayer = !overlaysShown
-    ? { ...labelmaps.layer, labelmaps: [] }
-    : assist.shownLabelmaps.length > 0
-      ? { ...labelmaps.layer, labelmaps: shownMasks }
-      : labelmaps.layer;
-  const shapeLayer = !overlaysShown
-    ? { ...shapes.layer, shapes: [] }
-    : assist.shownShape
-      ? { ...shapes.layer, shapes: shownShapes }
-      : shapes.layer;
+  const labelmapLayer = replaying
+    ? { ...labelmaps.layer, labelmaps: overlaysShown ? replay.labelmaps : [], tool: null }
+    : !overlaysShown
+      ? { ...labelmaps.layer, labelmaps: [] }
+      : assist.shownLabelmaps.length > 0
+        ? { ...labelmaps.layer, labelmaps: shownMasks }
+        : labelmaps.layer;
+  // A replay shows its prompts only, read-only.
+  const shapeLayer = replaying
+    ? {
+        ...shapes.layer,
+        shapes: overlaysShown ? replay.shapes : [],
+        tool: null,
+        selected: null,
+        sketches: [],
+      }
+    : !overlaysShown
+      ? { ...shapes.layer, shapes: [] }
+      : assist.shownShape
+        ? { ...shapes.layer, shapes: shownShapes }
+        : shapes.layer;
   // Recordings: the signal tasks' marks in the waveform viewer, its cursor for the panel.
   const signals = useWorkspaceSignals({
     session,
@@ -1604,7 +1660,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     shapes.tool?.taskId ?? labelmaps.tool?.taskId,
   );
   const labelmapsReady = labelmaps.ready;
-  const videoLayer = useMemo(
+  const workspaceVideo = useMemo(
     (): VideoLayer => ({
       // Annotation frames (the bar's marks, steps and note) only where something is annotated.
       ...(annotating && frameRate !== undefined && { frameRate }),
@@ -1622,6 +1678,15 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       ...(annotating && { locked: true }),
     }),
     [frameRate, seek, player, annotating, seriesId, labelmapsReady],
+  );
+  // A replay moves a video to the frame of each view and prompt, and holds it there.
+  const replaySeek = replaying ? replay.seek : undefined;
+  const videoLayer = useMemo(
+    (): VideoLayer =>
+      replaying
+        ? { ...workspaceVideo, ...(replaySeek && { seek: replaySeek }), locked: true }
+        : workspaceVideo,
+    [workspaceVideo, replaying, replaySeek],
   );
   // Background sync: every device draft of the project reaches the server, after unlocking (the
   // workspace mounts with the keys) and when the connection comes back.
@@ -1796,6 +1861,14 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         "data-guide": "rail-guidelines",
       });
     }
+    if (!annotating && replays.length > 0) {
+      items.push({
+        id: "replay",
+        icon: Clapperboard,
+        label: intl.formatMessage(railMessages.replay),
+        "data-guide": "rail-replay",
+      });
+    }
     if (!annotating && !visitor) {
       items.push({
         id: "history",
@@ -1806,7 +1879,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       });
     }
     return items;
-  }, [intl, manifest, annotating, project, decides, visitor, canWrite]);
+  }, [intl, manifest, annotating, project, decides, visitor, canWrite, replays.length]);
   const railShown = railItems.some(({ id }) => id === railOpen) ? railOpen : null;
 
   let worklist: ReactNode;
@@ -2087,45 +2160,57 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           })}
                           opacity={labelmaps.opacity}
                           onOpacity={labelmaps.setOpacity}
-                          masks={shownMasks.length > 0}
+                          masks={replaying || shownMasks.length > 0}
                         />
                       )}
-                      <ViewerArea
-                        projectId={project.id}
-                        canUpload={
-                          project.status === "active" &&
-                          !!project.membership?.permissions.includes("data.upload")
-                        }
-                        visitor={visitor}
-                        index={index.data}
-                        item={item ?? lostItem ?? undefined}
-                        onOpenItem={(id) => void navigate({ search: { item: id } })}
-                        located={located}
-                        entries={entries}
-                        studyEntry={studyEntry}
-                        volume={volume}
-                        onVolume={(next) =>
-                          // Another volume opens on its own window (the viewer resets it), so the
-                          // address drops the last one's; it keeps the slice and a second reading.
-                          void routeNavigate({
-                            search: (previous) => {
-                              if (previous.item !== item) return previous;
-                              const { asset: _a, volume: _v, w: _w, l: _l, ...rest } = previous;
-                              return {
-                                ...rest,
-                                ...(asset !== undefined && { asset }),
-                                ...(next > 0 && { volume: next }),
-                              };
-                            },
-                            replace: true,
-                          })
-                        }
-                        view={shownView}
-                        onView={onView}
-                        layout={chosenLayout}
-                        onLayout={onLayout}
-                        hanging={hanging}
-                      />
+                      {replays.length > 0 && !annotating && (
+                        <RailPanel id="replay">
+                          <ReplayList
+                            projectId={project.id}
+                            files={replays}
+                            open={replayFile?.file.asset ?? null}
+                            onOpen={setReplayFile}
+                          />
+                        </RailPanel>
+                      )}
+                      <ReplayStage replay={replay} onClose={() => setReplayFile(null)}>
+                        <ViewerArea
+                          projectId={project.id}
+                          canUpload={
+                            project.status === "active" &&
+                            !!project.membership?.permissions.includes("data.upload")
+                          }
+                          visitor={visitor}
+                          index={index.data}
+                          item={item ?? lostItem ?? undefined}
+                          onOpenItem={(id) => void navigate({ search: { item: id } })}
+                          located={located}
+                          entries={entries}
+                          studyEntry={studyEntry}
+                          volume={volume}
+                          onVolume={(next) =>
+                            // Another volume opens on its own window (the viewer resets it), so the
+                            // address drops the last one's; it keeps the slice and a second reading.
+                            void routeNavigate({
+                              search: (previous) => {
+                                if (previous.item !== item) return previous;
+                                const { asset: _a, volume: _v, w: _w, l: _l, ...rest } = previous;
+                                return {
+                                  ...rest,
+                                  ...(asset !== undefined && { asset }),
+                                  ...(next > 0 && { volume: next }),
+                                };
+                              },
+                              replace: true,
+                            })
+                          }
+                          view={shownView}
+                          onView={onView}
+                          layout={chosenLayout}
+                          onLayout={onLayout}
+                          hanging={hanging}
+                        />
+                      </ReplayStage>
                     </WorkspaceShell>
                     {annotating && polygonTasks.length > 0 && (
                       <AnnotationPrimer

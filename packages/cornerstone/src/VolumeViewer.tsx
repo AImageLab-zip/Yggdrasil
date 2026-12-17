@@ -38,6 +38,7 @@ import {
   ToolAction,
   ToolButton,
   ToolbarGroup,
+  useFollowView,
   useLabelmapLayer,
   useShapeLayer,
   useShell,
@@ -515,6 +516,24 @@ function sliceThrough(viewport: VolumeViewport, point: WorldPoint): void {
     position: [...add(position, shift)] as Types.Point3,
   });
   viewport.render();
+}
+
+/** The anatomical plane most nearly across `direction` (an index axis' direction, in LPS). */
+function planeAcross(direction: readonly number[]): Plane {
+  const [x, y, z] = direction.map(Math.abs) as [number, number, number];
+  if (z >= x && z >= y) return "axial";
+  return x >= y ? "sagittal" : "coronal";
+}
+
+/** Moves a viewport so that `point` is at its centre (its plane through it). */
+function centreOn(viewport: VolumeViewport, point: Vec3): void {
+  const { focalPoint, position } = viewport.getCamera();
+  if (!focalPoint || !position) return;
+  const offset = sub(position as Vec3, focalPoint as Vec3);
+  viewport.setCamera({
+    focalPoint: [...point] as Types.Point3,
+    position: [...add(point, offset)] as Types.Point3,
+  });
 }
 
 /** The point where the planes of three views meet (the crosshairs' centre, drawn or not). */
@@ -1363,6 +1382,38 @@ function VolumeViews({
       return overlay ? { ...previous, plane: { ...overlay, plane: next } } : previous;
     });
   };
+
+  // A view the host drives (a replay): each request once, on this series. The plane across the
+  // index axis held fixed (one plane), every plane through the voxel, the window, and a zoom that
+  // shows `size` voxels around it. Not on the undo stack: the reader did not move.
+  const follow = useFollowView();
+  const followed = follow?.seriesId === target.id ? follow : null;
+  useEffect(() => {
+    const current = session.current;
+    if (!ready || !followed || !current) return;
+    const geometry = canonical ?? current.volume.geometry;
+    const world = indexToWorld(geometry, [...followed.center] as Vec3);
+    const { axis, size } = followed;
+    const across = axis === null ? undefined : geometry.direction[axis];
+    if (across && current.viewports.has("plane")) {
+      const next = planeAcross(across);
+      if (next !== plane) showPlane(next);
+    }
+    const spacing = Math.max(...geometry.spacing.filter((_, a) => a !== axis));
+    for (const viewport of current.viewports.values()) {
+      if (size === null || !(size > 0)) {
+        sliceThrough(viewport, [...world] as WorldPoint);
+      } else {
+        centreOn(viewport, world);
+        // The region fits the view's shorter side, with a margin.
+        const { clientWidth: width, clientHeight: height } = viewport.element;
+        const taller = width > 0 && height > width ? height / width : 1;
+        viewport.setCamera({ parallelScale: ((size * spacing) / 2) * 1.1 * taller });
+      }
+      if (followed.window) viewport.setProperties({ voiRange: { ...followed.window } });
+      viewport.render();
+    }
+  }, [ready, followed?.nonce, followed?.seriesId]);
 
   const step = (delta: number) => {
     const current = session.current;
