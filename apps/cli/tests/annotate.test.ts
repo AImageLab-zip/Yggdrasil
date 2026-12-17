@@ -428,3 +428,175 @@ describe("shapes (GeoJSON, LabelMe)", () => {
     ]);
   });
 });
+
+describe("attached files (ygg.attachment.file@1)", () => {
+  const REPLAY = "application/vnd.yggdrasil.agent-replay+gzip";
+  const traceTask = {
+    id: "trace",
+    type: "ygg.attachment.file@1",
+    level: "series",
+    modality: "ct",
+    config: { mediaTypes: [REPLAY, "application/json"], maxFiles: 2 },
+  } as unknown as Task;
+  const withTrace = (): ImportTargets => ({
+    ...project(),
+    manifest: { manifestVersion: 4, tasks: [volumeTask, traceTask] } as unknown as Manifest,
+  });
+  const replays = parseImportPlan(
+    JSON.stringify({
+      dataset: "Agent runs",
+      outputs: [{ task: "trace", files: "replays/{seriesId}/*.json.gz", mediaType: REPLAY }],
+    }),
+  );
+
+  it("reads a files output: no labels, a media type, never {frame}", () => {
+    const [output] = replays.outputs;
+    expect(output).toMatchObject({ task: "trace", attach: true, mediaType: REPLAY });
+    const bad = (spec: object) => () =>
+      parseImportPlan(JSON.stringify({ dataset: "d", outputs: [{ task: "t", ...spec }] }));
+    expect(bad({ files: "a/*.gz", mediaType: "not a type" })).toThrow(/mediaType/);
+    expect(bad({ files: "a/{frame}.gz" })).toThrow(/frame/);
+    expect(bad({ type: "ygg.attachment.file@1" })).toThrow(/"files"/);
+  });
+
+  it("puts every file of a series, found by its ID, in one candidate", async () => {
+    const matched = await match(replays, withTrace(), [
+      "replays/ct1/run-1.json.gz",
+      "replays/ct1/run-2.json.gz",
+      "replays/ct9/run-1.json.gz",
+    ]);
+    expect(matched.problems).toEqual([]);
+    expect(matched.unmatched).toEqual(["replays/ct9/run-1.json.gz"]);
+    expect(matched.candidates).toHaveLength(1);
+    expect(matched.candidates[0]).toMatchObject({
+      kind: "files",
+      key: "trace|ct1",
+      target: { kind: "series", id: "ct1" },
+      files: [
+        { path: "replays/ct1/run-1.json.gz", name: "run-1.json.gz", mediaType: REPLAY },
+        { path: "replays/ct1/run-2.json.gz", name: "run-2.json.gz", mediaType: REPLAY },
+      ],
+    });
+  });
+
+  it("refuses more files than maxFiles, media types the task does not take, and wrong tasks", async () => {
+    const many = await match(replays, withTrace(), [
+      "replays/ct1/a.json.gz",
+      "replays/ct1/b.json.gz",
+      "replays/ct1/c.json.gz",
+    ]);
+    expect(many.candidates).toEqual([]);
+    expect(many.problems).toEqual(["UNIMORE-0001: 3 files for task trace, which takes at most 2"]);
+    const byExtension = parseImportPlan(
+      JSON.stringify({
+        dataset: "d",
+        outputs: [
+          { task: "trace", files: "{seriesId}/*" },
+          { task: "anatomy", files: "{seriesId}/*" },
+          { task: "trace", file: "{seriesId}/*", labels: { "1": "liver" } },
+        ],
+      }),
+    );
+    const { candidates, problems } = await match(byExtension, withTrace(), [
+      "ct1/trace.json",
+      "ct1/notes.pdf",
+    ]);
+    expect(candidates).toEqual([]);
+    expect(problems).toEqual([
+      "ct1/notes.pdf: task trace takes no application/pdf files",
+      "task anatomy: files are attached to an attachment task (ygg.attachment.file@1)",
+      'task trace: an attachment task: name its files with "files"',
+    ]);
+  });
+
+  it("uploads the files and creates one annotation, and never twice", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ygg-attach-"));
+    mkdirSync(join(root, "replays/ct1"), { recursive: true });
+    writeFileSync(join(root, "replays/ct1/run-1.json.gz"), new Uint8Array([1, 2, 3]));
+    writeFileSync(join(root, "replays/ct1/run-2.json.gz"), new Uint8Array([4, 5]));
+    const { candidates } = await match(replays, withTrace(), await filesUnder(root));
+    const projectId = uuidv7();
+    const created: { body: Record<string, unknown>; payload: unknown }[] = [];
+    const slots: string[] = [];
+    const existing: { id: string; dataset?: string; target: { id: string } }[] = [];
+    const ok = <T>(data: T) => ({ data, response: new Response(null, { status: 200 }) });
+    const api = {
+      GET: async () => ok({ items: existing, next: null }),
+      POST: async (path: string, init: { body?: { assets?: { id: string }[] } }) => {
+        if (path.endsWith("/assets")) {
+          const ids = (init.body?.assets ?? []).map(({ id }) => id);
+          slots.push(...ids);
+          return ok({
+            slots: ids.map((id) => ({
+              id,
+              upload: { method: "put", url: `https://s3.test/${id}`, headers: {} },
+            })),
+          });
+        }
+        if (path.endsWith("/complete")) return ok({});
+        created.push({ body: init.body as Record<string, unknown>, payload: sealed.at(-1) });
+        return ok({});
+      },
+    };
+    const sealed: unknown[] = [];
+    const fake = {
+      id: projectId,
+      epoch: 1,
+      session: { api },
+      objectKey: () => new Uint8Array(32).fill(7),
+      sealMeta: () => ({ enc: "", epoch: 1, keyMode: "derived", revision: 0 }),
+      sealAnnotation: (_id: string, _target: unknown, _task: string, payload: unknown) => {
+        sealed.push(payload);
+        return { enc: "", epoch: 1, keyMode: "derived" };
+      },
+    } as unknown as Project;
+    const puts: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      puts.push(String(url));
+      return new Response(null, { status: 200, headers: { ETag: '"e"' } });
+    }) as typeof fetch;
+    try {
+      const identity = generateIdentity();
+      const state = await ImportState.of(identity, uuidv7(), "https://t", projectId, "runs", root);
+      const options = {
+        project: fake,
+        folder: root,
+        dataset: "Agent runs",
+        manifestVersion: 4,
+        state,
+      };
+      expect(await runImport(candidates, options)).toMatchObject({ done: 1, failed: 0 });
+      expect(puts).toHaveLength(2);
+      expect(created).toHaveLength(1);
+      const [{ body, payload } = { body: {}, payload: undefined }] = created;
+      expect(body).toMatchObject({
+        task: "trace@4",
+        type: "ygg.attachment.file@1",
+        target: { kind: "series", id: "ct1" },
+        status: "submitted",
+        dataset: "Agent runs",
+        assets: slots,
+      });
+      expect(payload).toEqual({
+        body: {
+          files: [
+            { asset: slots[0], name: "run-1.json.gz", mediaType: REPLAY, size: 3 },
+            { asset: slots[1], name: "run-2.json.gz", mediaType: REPLAY, size: 2 },
+          ],
+        },
+      });
+      // Again, with the kept state: nothing sent.
+      expect(await runImport(candidates, options)).toMatchObject({ done: 0, already: 1 });
+      // Again without it, the dataset's attachment on the server: nothing sealed or uploaded.
+      existing.push({ id: uuidv7(), dataset: "Agent runs", target: { id: "ct1" } });
+      await state.discard();
+      expect(await runImport(candidates, options)).toMatchObject({ done: 0, already: 1 });
+      expect(puts).toHaveLength(2);
+      expect(created).toHaveLength(1);
+    } finally {
+      globalThis.fetch = realFetch;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

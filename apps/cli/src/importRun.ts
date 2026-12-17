@@ -1,18 +1,25 @@
 /**
  * Runs an annotation import (`ygg annotate`, `ygg upload --annotations`): each matched mask read
  * and checked, written as the platform's labelmap, encrypted and uploaded as a derived asset of
- * its series, then its annotation created as the dataset's (sealed and signed as the importing
- * member's, `dataset` set). What is done is kept (`ImportState`), so running the command again
- * after an interruption sends only what is left.
+ * its series (attached files byte for byte, as format `attachment`, like the web app's), then its
+ * annotation created as the dataset's (sealed and signed as the importing member's, `dataset`
+ * set). What is done is kept (`ImportState`), so running the command again after an interruption
+ * sends only what is left; a target that already holds the dataset's attachment of the task is
+ * not sent again either, kept state or not.
  */
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { draftStoreKey, type Identity, openSmallObject, sealSmallObject } from "@yggdrasil/crypto";
+import { type AttachedFile, validate } from "@yggdrasil/specs";
 import { isAbort, withRetry } from "@yggdrasil/upload/retry";
 import { type TransferApi, transferAssets } from "@yggdrasil/upload/transfer";
 import {
   type Candidate,
+  type FilesCandidate,
+  filesPayload,
   labelmapOf,
+  MAX_ATTACHMENT_BYTES,
+  type MaskCandidate,
   MaskError,
   maskPayload,
   newAnnotationId,
@@ -125,6 +132,7 @@ function isSlug(error: unknown, ...slugs: string[]): boolean {
 }
 
 const MASK_META = { kind: "asset", format: "nifti", mediaType: "application/gzip" } as const;
+const ATTACHMENT_BODY = "urn:ygg:schema:types:ygg.attachment.file:body:1";
 
 /** Imports `candidates` one after the other; returns how many failed. */
 export async function runImport(
@@ -221,7 +229,7 @@ export async function runImport(
     return "done";
   }
 
-  async function importShapes(candidate: Candidate): Promise<"done" | "already"> {
+  async function importShapes(candidate: MaskCandidate): Promise<"done" | "already"> {
     const bytes = await readFile(join(options.folder, candidate.file));
     const shapes = readShapes(
       new Uint8Array(bytes),
@@ -245,7 +253,82 @@ export async function runImport(
     return any || shapes.length === 0 ? "done" : "already";
   }
 
+  /** Whether the target already holds this dataset's annotation of the candidate's task. */
+  async function importedOn(candidate: Candidate): Promise<string | undefined> {
+    let cursor: string | undefined;
+    do {
+      const page = unwrap(
+        await api.GET("/v1/projects/{project_id}/annotations", {
+          params: {
+            path: { project_id: projectId },
+            query: {
+              targetId: candidate.target.id,
+              task: candidate.task.id,
+              ...(cursor ? { cursor } : {}),
+            },
+          },
+          ...(signal && { signal }),
+        }),
+      );
+      const found = page.items.find(
+        (item) => item.dataset === options.dataset && item.target.id === candidate.target.id,
+      );
+      if (found) return found.id;
+      cursor = page.next ?? undefined;
+    } while (cursor);
+    return undefined;
+  }
+
+  /** Attaches a target's files, all in one annotation, as they are. */
+  async function importFiles(candidate: FilesCandidate): Promise<"done" | "already"> {
+    const kept = state.get(candidate.key);
+    if (kept?.done) return "already";
+    for (const file of candidate.files) {
+      const { size } = await stat(join(options.folder, file.path));
+      if (size > MAX_ATTACHMENT_BYTES) {
+        throw new MaskError(`${file.path} is larger than ${MAX_ATTACHMENT_BYTES / 1e6} MB`);
+      }
+    }
+    if (options.dryRun) return "done";
+    // Imported before (by another machine, or a run whose state is gone): nothing is sealed or
+    // uploaded again, so no orphan assets.
+    const existing = await importedOn(candidate);
+    if (existing) {
+      await state.set(candidate.key, { annotationId: existing, done: true });
+      return "already";
+    }
+    return create(candidate.key, candidate, async () => {
+      const sources: Awaited<ReturnType<typeof sealSource>>[] = [];
+      const files: AttachedFile[] = [];
+      for (const file of candidate.files) {
+        const bytes = new Uint8Array(await readFile(join(options.folder, file.path)));
+        const source = await sealSource(
+          project,
+          { seriesId: candidate.seriesId },
+          bytes,
+          { kind: "asset", format: "attachment", mediaType: file.mediaType },
+          "derived",
+        );
+        sources.push(source);
+        files.push({
+          asset: source.slot.id,
+          name: file.name,
+          mediaType: file.mediaType,
+          size: bytes.length,
+        });
+      }
+      const payload = filesPayload(files);
+      const checked = validate(ATTACHMENT_BODY, payload.body);
+      if (!checked.ok) {
+        throw new MaskError(`not a valid attachment: ${JSON.stringify(checked.errors)}`);
+      }
+      await transferAssets(transferApi, sources, { ...(signal && { signal }) });
+      return { payload, assets: sources.map(({ slot }) => slot.id) };
+    });
+  }
+
   async function importOne(candidate: Candidate): Promise<"done" | "already"> {
+    if (candidate.kind === "files") return importFiles(candidate);
     if (candidate.kind === "shapes") return importShapes(candidate);
     const kept = state.get(candidate.key);
     if (kept?.done) return "already";

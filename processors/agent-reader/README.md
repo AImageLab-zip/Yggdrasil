@@ -61,6 +61,20 @@ gzipped JSON with the media type `application/vnd.yggdrasil.agent-replay+gzip`.
   (`ws/actions.jsonl`, `ws/snapshots/`), the transcript (Claude Code's stream-json or Codex's JSON
   lines) and `trace.json`, and refuses a folder whose files disagree rather than replaying it wrong.
 
+  Then attach them with `ygg annotate` (an admin, on the project's attachment task). Written as
+  `-o /state/runs/<job>/<series>/agent-replay.json.gz`, the name the format gives the file, the
+  run folders themselves are the import's folder, and each series' replays (one per job) go into
+  one attachment of the dataset:
+
+  ```bash
+  ygg annotate /state/runs --project <slug> --plan replays.json
+  ```
+
+  ```json
+  {"dataset": "Agent runs", "outputs": [{"task": "trace", "files": "*/{seriesId}/agent-replay.json.gz",
+    "mediaType": "application/vnd.yggdrasil.agent-replay+gzip"}]}
+  ```
+
 ## What leaves the machine
 
 Rendered views of the image (slices, montages, projections, 3D renderings of masks) and the
