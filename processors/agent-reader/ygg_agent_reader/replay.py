@@ -5,9 +5,9 @@
 
 The document is `ygg.agent-replay@1` (specs/replay/agent-v1.md). It is made from the run folder:
 the tool server's log (the timeline), its actions and their mask snapshots, the agent's transcript
-(its narration, matched to the log call by call) and trace.json (the agent and its settings). A
-folder whose files disagree (a call missing from the log, an action no call made) is refused with
-ReplayError rather than replayed wrongly.
+(its narration, matched to the log by sequence: see `align`) and trace.json (the agent and its
+settings). A folder whose masks cannot be matched exactly (an action no call made, a mask change
+the log lacks) is refused with ReplayError rather than replayed wrongly.
 
 Past runs are converted from the command line:
 
@@ -22,6 +22,7 @@ import gzip
 import json
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -71,10 +72,47 @@ def _tool_name(name: str) -> str | None:
     return None
 
 
-def read_transcript(path: Path) -> tuple[str | None, list[tuple[str, str]]]:
-    """(the host, [("say", text) or ("call", tool), …] in order) from a Claude Code stream-json or
+# Codex reads the tool server's MCP resources (its skill) through calls of these names: they are
+# not tool calls, and the tool server does not log them.
+RESOURCE_CALLS = ("list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource")
+
+
+@dataclass
+class Call:
+    """One call of the tool server's tools in the transcript, with what the host recorded of its
+    answer: `error` is set when the call failed in the host (it may never have reached the
+    server)."""
+
+    tool: str
+    args: Any
+    text: str = ""
+    error: str | None = None
+
+    @property
+    def resource(self) -> bool:
+        return self.tool in RESOURCE_CALLS
+
+
+def _content_text(content: Any) -> str:
+    """The text of an MCP result's or tool result's content (a string or a list of blocks)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        return _content_text(content.get("content"))
+    if isinstance(content, list):
+        return "\n".join(
+            str(b.get("text", ""))
+            for b in content
+            if isinstance(b, dict) and b.get("type") == "text"
+        )
+    return ""
+
+
+def read_transcript(path: Path) -> tuple[str | None, list[tuple[str, Any]]]:
+    """(the host, [("say", text) or ("call", Call), …] in order) from a Claude Code stream-json or
     a Codex JSON lines transcript."""
-    events: list[tuple[str, str]] = []
+    events: list[tuple[str, Any]] = []
+    by_id: dict[str, Call] = {}
     host = None
     for m in _jsonl(path):
         if m.get("type") == "assistant":
@@ -85,17 +123,71 @@ def read_transcript(path: Path) -> tuple[str | None, list[tuple[str, str]]]:
                 elif block.get("type") == "tool_use":
                     tool = _tool_name(str(block.get("name", "")))
                     if tool is not None:
-                        events.append(("call", tool))
+                        call = Call(tool, block.get("input"))
+                        by_id[str(block.get("id"))] = call
+                        events.append(("call", call))
+        elif m.get("type") == "user":
+            for block in (m.get("message") or {}).get("content") or []:
+                if not isinstance(block, dict) or block.get("type") != "tool_result":
+                    continue
+                call = by_id.get(str(block.get("tool_use_id")))
+                if call is not None:
+                    call.text = _content_text(block.get("content"))
+                    call.error = call.text if block.get("is_error") else None
         elif m.get("type") == "item.completed":
             host = "codex"
             item = m.get("item") or {}
             if item.get("type") == "agent_message" and str(item.get("text", "")).strip():
                 events.append(("say", item["text"].strip()))
             elif item.get("type") == "mcp_tool_call" and "nninteractive" in str(item.get("server")):
-                events.append(("call", str(item.get("tool"))))
+                error = item.get("error")
+                if isinstance(error, dict):
+                    error = error.get("message") or json.dumps(error)
+                text = _content_text(item.get("result"))
+                if error is None and item.get("status") == "failed":
+                    error = text or "failed"  # the server's own error answers are `failed` too
+                events.append(
+                    ("call", Call(str(item.get("tool")), item.get("arguments"), text, error))
+                )
         elif m.get("type") in ("system", "thread.started") and host is None:
             host = "claude-code" if m.get("type") == "system" else "codex"
     return host, events
+
+
+def _same_args(a: Any, b: Any) -> bool:
+    return json.dumps(a or {}, sort_keys=True) == json.dumps(b or {}, sort_keys=True)
+
+
+ALIGN_WINDOW = 8
+
+
+def align(calls: list[Call], log: list[dict]) -> list[int | None]:
+    """For each transcript call, the log entry it is (None: the tool server never logged it).
+
+    The order is nearly the same in both but not quite: a host runs parallel calls and the server
+    may log them in another order, a call rejected by the host never reaches the server, and a run
+    killed at its time limit can stop its transcript before the last logged call. So each log
+    entry, in order, takes the earliest unmatched call near where the transcript has got to with
+    the same tool and arguments, failing that the same tool; calls that failed in the host as the
+    entry did (or not) first.
+    """
+    match: list[int | None] = [None] * len(calls)
+    used = [c.resource for c in calls]
+    p = 0
+    for k, entry in enumerate(log):
+        lo, hi = max(0, p - ALIGN_WINDOW), min(len(calls), p + ALIGN_WINDOW + 1)
+        near = [i for i in range(lo, hi) if not used[i] and calls[i].tool == entry.get("tool")]
+        exact = [i for i in near if _same_args(calls[i].args, entry.get("args"))]
+        # The server's error answers fail in the host too, but a call the host saw fail may also
+        # never have reached the server: calls that failed or not as the entry did come first.
+        failed = bool(entry.get("error"))
+        pick = min(
+            exact or near, key=lambda i: ((calls[i].error is not None) != failed, i), default=None
+        )
+        if pick is not None:
+            used[pick], match[pick] = True, k
+            p = max(p, pick + 1)
+    return match
 
 
 def mask_of(snapshot: Path) -> dict:
@@ -342,15 +434,20 @@ def build_replay(run_dir: Path, *, series: str, job: str | None) -> dict:
         raise ReplayError(f"{ws / 'log.jsonl'} is missing or empty")
     actions = _jsonl(ws / "actions.jsonl")
     host, events = read_transcript(run_dir / "transcript.jsonl")
-    calls = [tool for what, tool in events if what == "call"]
-    if len(calls) != len(log):
-        raise ReplayError(
-            f"the transcript has {len(calls)} tool-server calls and the log {len(log)} entries"
-        )
-    for k, (tool, entry) in enumerate(zip(calls, log, strict=True)):
-        if tool != entry.get("tool"):
+    calls = [call for what, call in events if what == "call"]
+    match = align(calls, log)
+    for i, call in enumerate(calls):
+        # A call the host saw succeed that changes a mask must be in the log: masks stay exact.
+        if (
+            match[i] is None
+            and call.error is None
+            and call.tool in MASK_TOOLS
+            and not (isinstance(call.args, dict) and call.args.get("preview"))
+            and not call.text.startswith("nothing to undo")
+        ):
             raise ReplayError(
-                f"call {k + 1} is {tool!r} in the transcript, {entry.get('tool')!r} in the log"
+                f"transcript call {i + 1} ({call.tool}) changed a mask but the log has no entry "
+                "for it"
             )
 
     grid, window = _grid(log)
@@ -411,16 +508,50 @@ def build_replay(run_dir: Path, *, series: str, job: str | None) -> dict:
             return round(float(action["time"]) - base, 2)
         return float(rel[k])
 
-    objects = _Objects()
-    steps: list[dict] = []
-    pending: list[str] = []
-    k = -1
+    # Each log entry is a step at its time, with the agent's text before its call. A call the
+    # server never logged is an error step after the entry of the call before it, half-way to the
+    # next entry; a host's read of the server's resources is a look there.
+    says: list[list[str]] = [[] for _ in calls]
+    tail: list[str] = []
+    seen = 0
     for what, value in events:
         if what == "say":
-            pending.append(value)
-            continue
-        k += 1
-        entry = log[k]
+            (says[seen] if seen < len(calls) else tail).append(value)
+        else:
+            seen += 1
+    after: list[list[int]] = [[] for _ in range(len(log) + 1)]  # 0: before the first entry
+    said_at: dict[int, int] = {}
+    anchor = 0
+    for i, k in enumerate(match):
+        if k is None:
+            after[anchor].append(i)
+        else:
+            said_at[k] = i
+            anchor = k + 1
+
+    objects = _Objects()
+    steps: list[dict] = []
+
+    def unlogged(slot: int) -> None:
+        before = when(slot - 1) if slot > 0 else 0.0
+        t = (before + when(slot)) / 2 if slot < len(log) else before
+        for i in after[slot]:
+            call = calls[i]
+            steps.extend({"kind": "say", "t": t, "text": text} for text in says[i])
+            if call.resource:
+                args = call.args if isinstance(call.args, dict) else {}
+                text = call.text[:LOOK_TEXT]
+                steps.append(
+                    {"kind": "look", "t": t, "tool": call.tool, "args": args, "text": text}
+                )
+            else:
+                text = call.error or call.text or "the tool server never received this call"
+                steps.append(
+                    {"kind": "error", "t": t, "tool": call.tool, "text": text[:ERROR_TEXT]}
+                )
+
+    unlogged(0)
+    for k, entry in enumerate(log):
         made = [
             (
                 _step(act, entry if act.get("via", "tool") == "tool" else None, ws, objects),
@@ -429,8 +560,8 @@ def build_replay(run_dir: Path, *, series: str, job: str | None) -> dict:
             for act in owner[k]
         ]
         t = made[0][1] if made else when(k)
-        steps += [{"kind": "say", "t": t, "text": text} for text in pending]
-        pending = []
+        if k in said_at:
+            steps += [{"kind": "say", "t": t, "text": text} for text in says[said_at[k]]]
         # The interpreter's actions stand even when its code failed afterwards.
         steps += [{**step, "t": at} for step, at in made]
         if entry.get("error"):
@@ -440,8 +571,9 @@ def build_replay(run_dir: Path, *, series: str, job: str | None) -> dict:
             steps.append({**_view(entry, grid), "t": t})
         elif not made or entry.get("tool") == "python":
             steps.append({**_look(entry), "t": when(k)})
+        unlogged(k + 1)
     end = steps[-1]["t"] if steps else 0.0
-    steps += [{"kind": "say", "t": end, "text": text} for text in pending]
+    steps += [{"kind": "say", "t": end, "text": text} for text in tail]
 
     # Never backwards (a call logged in the second an earlier action's fraction already passed).
     latest = 0.0

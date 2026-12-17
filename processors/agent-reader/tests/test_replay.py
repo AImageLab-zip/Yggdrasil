@@ -256,16 +256,121 @@ def _variant(tmp_path, host="claude-code", **change):
     return make_run(tmp_path, host, [tuple(s) for s in run])
 
 
-def test_refuses_a_transcript_that_disagrees_with_the_log(tmp_path):
+def _transcript(run_dir: Path) -> list:
+    lines = (run_dir / "transcript.jsonl").read_text().splitlines()
+    return [json.loads(x) if x.startswith("{") else x for x in lines]
+
+
+def _write_transcript(run_dir: Path, lines: list) -> None:
+    text = "".join((json.dumps(x) if isinstance(x, dict) else x) + "\n" for x in lines)
+    (run_dir / "transcript.jsonl").write_text(text)
+
+
+def _codex_tool(m) -> str | None:
+    return (m.get("item") or {}).get("tool") if isinstance(m, dict) else None
+
+
+def test_a_logged_call_the_transcript_lacks_keeps_its_step(tmp_path):
+    # A run killed at its time limit: the last call ran and was logged, the transcript stopped
+    # before it.
+    full = build_replay(make_run(tmp_path / "full", "codex"), series=SERIES, job=None)
+    run_dir = make_run(tmp_path / "killed", "codex")
+    _write_transcript(run_dir, [m for m in _transcript(run_dir) if _codex_tool(m) != "save"])
+    assert build_replay(run_dir, series=SERIES, job=None) == full
+
+
+def test_calls_logged_in_another_order_are_matched(tmp_path):
+    # Parallel calls: the server logged the point before the scribble the transcript has first.
+    full = build_replay(make_run(tmp_path / "full", "claude-code"), series=SERIES, job=None)
+    run_dir = make_run(tmp_path / "swapped", "claude-code")
+    lines = _transcript(run_dir)
+    names = [str(m["message"]["content"][-1].get("name")) if m.get("type") == "assistant" else ""
+             for m in lines]  # fmt: skip
+    first = next(i for i, n in enumerate(names) if n.endswith("__point"))
+    lines[first - 1], lines[first] = lines[first], lines[first - 1]
+    assert names[first - 1].endswith("__scribble")
+    _write_transcript(run_dir, lines)
+    assert build_replay(run_dir, series=SERIES, job=None) == full
+
+
+def test_calls_the_server_never_logged(tmp_path):
     run_dir = make_run(tmp_path, "codex")
-    log = (run_dir / "ws" / "log.jsonl").read_text().splitlines()
-    (run_dir / "ws" / "log.jsonl").write_text("\n".join(log[:-1]) + "\n")
-    with pytest.raises(ReplayError, match="17 tool-server calls and the log 16"):
-        build_replay(run_dir, series=SERIES, job=None)
-    (run_dir / "ws" / "log.jsonl").write_text(
-        "\n".join(log).replace('"tool": "save"', '"tool": "stats"') + "\n"
+    lines = _transcript(run_dir)
+    resource = {"type": "item.completed", "item": {
+        "type": "mcp_tool_call", "server": "nninteractive", "tool": "read_mcp_resource",
+        "arguments": {"uri": "skill://segmentation"}, "status": "completed",
+        "result": {"content": [{"type": "text", "text": "# How to segment"}]}}}  # fmt: skip
+    rejected = {"type": "item.completed", "item": {
+        "type": "mcp_tool_call", "server": "nninteractive", "tool": "view",
+        "arguments": {"size": "large"}, "status": "failed",
+        "error": {"message": "invalid arguments: size must be a number"}}}  # fmt: skip
+    view = next(i for i, m in enumerate(lines) if _codex_tool(m) == "view")
+    lines[view:view] = [rejected]
+    lines[3:3] = [resource]  # before the agent's first words
+    _write_transcript(run_dir, lines)
+    doc = build_replay(run_dir, series=SERIES, job=None)
+    _schema_check(doc)
+    head = [(s["kind"], s["t"], s.get("tool")) for s in doc["steps"][:6]]
+    assert head == [
+        ("look", 0, "read_mcp_resource"),
+        ("say", 0, None),
+        ("look", 0, "load_image"),
+        ("error", 0.5, "view"),
+        ("view", 1, None),
+        ("say", 3.25, None),
+    ]
+    assert doc["steps"][0]["text"] == "# How to segment"
+    assert doc["steps"][3]["text"] == "invalid arguments: size must be a number"
+
+    # Claude Code: the error is the tool result's.
+    run_dir = make_run(tmp_path / "cc", "claude-code")
+    lines = _transcript(run_dir)
+    use = {"type": "tool_use", "id": "bad", "input": {"size": "large"},
+           "name": "mcp__plugin_nninteractive_nninteractive__view"}  # fmt: skip
+    result = {"type": "tool_result", "tool_use_id": "bad", "is_error": True,
+              "content": "InputValidationError: size must be a number"}  # fmt: skip
+    view = next(i for i, m in enumerate(lines) if "__view" in json.dumps(m))
+    lines[view:view] = [
+        {"type": "assistant", "message": {"content": [use]}},
+        {"type": "user", "message": {"content": [result]}},
+    ]
+    _write_transcript(run_dir, lines)
+    steps = build_replay(run_dir, series=SERIES, job=None)["steps"]
+    assert steps[2] == {
+        "kind": "error", "t": 0.5, "tool": "view",
+        "text": "InputValidationError: size must be a number",
+    }  # fmt: skip
+
+
+def test_a_rejected_call_retried_as_it_was(tmp_path):
+    # The host rejected a point and the agent sent the same point again: the logged point is
+    # the retry, which succeeded in the host as in the log.
+    run_dir = make_run(tmp_path, "codex")
+    lines = _transcript(run_dir)
+    at = next(
+        i
+        for i, m in enumerate(lines)
+        if _codex_tool(m) == "point" and m["type"] == "item.completed"
     )
-    with pytest.raises(ReplayError, match="call 17 is 'save' in the transcript, 'stats'"):
+    rejected = json.loads(json.dumps(lines[at]))
+    rejected["item"].update(status="failed", error={"message": "MCP client timed out"})
+    lines[at:at] = [rejected]
+    _write_transcript(run_dir, lines)
+    doc = build_replay(run_dir, series=SERIES, job=None)
+    kinds = [(s["kind"], s.get("tool")) for s in doc["steps"][6:9]]
+    assert kinds == [("prompt", "scribble"), ("error", "point"), ("prompt", "point")]
+    assert doc["steps"][7]["text"] == "MCP client timed out"
+
+
+def test_refuses_a_mask_change_the_log_lacks(tmp_path):
+    run_dir = make_run(tmp_path, "claude-code")
+    for name, drop in (("log.jsonl", 5), ("actions.jsonl", 2)):
+        path = run_dir / "ws" / name
+        lines = path.read_text().splitlines()
+        path.write_text("\n".join(lines[:drop] + lines[drop + 1 :]) + "\n")
+    with pytest.raises(
+        ReplayError, match=r"transcript call 6 \(point\) changed a mask but the log"
+    ):
         build_replay(run_dir, series=SERIES, job=None)
 
 
