@@ -5,6 +5,7 @@ import type { ModalityDescriptor } from "@yggdrasil/specs";
 import deid from "../deid.json" with { type: "json" };
 import descriptor from "../descriptor.json" with { type: "json" };
 import { ULTRASOUND_INGEST } from "./ingest.ts";
+import { ultrasoundSamples } from "./sample.ts";
 
 /**
  * `ygg.ultrasound@1`: ultrasound stills and cine loops (spec §5), from DICOM (Modality US,
@@ -22,4 +23,5 @@ export const ultrasound: ModalityPlugin = {
       name: "ygg.ultrasound ingest",
     }),
   viewers: { cine: StackViewer },
+  previewSamples: ultrasoundSamples,
 };

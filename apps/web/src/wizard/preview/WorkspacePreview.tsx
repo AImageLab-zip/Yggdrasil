@@ -142,6 +142,33 @@ function EntryViewer({ entry, plugin }: { entry: DraftModality; plugin: Modality
 }
 
 /**
+ * The form readers fill in, where an image would be: the tasks of an entry without images (forms
+ * only), answerable as in the work column, which stays closed so they show once.
+ */
+function FormSheet({
+  draft,
+  entry,
+  changed,
+}: {
+  draft: Draft;
+  entry: string;
+  changed: ReadonlySet<string> | undefined;
+}) {
+  return (
+    <div className="h-full overflow-y-auto p-4 sm:p-8" data-guide="preview-form">
+      <div className="mx-auto max-w-md border border-line bg-surface p-4">
+        <TaskPanelPreview
+          draft={draft}
+          entry={entry}
+          {...(changed && { changed })}
+          guide="preview-tasks"
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
  * The embedded workspace a draft generates. `changed`: tasks to mark as just changed (guided
  * creation outlines them briefly).
  */
@@ -163,6 +190,8 @@ export function PreviewWorkspace({
   const [chosen, setChosen] = useState<string>();
   const entry = entries.find(({ id }) => id === chosen) ?? entries[0];
   const plugin = entry && registry.modality(entry.plugin);
+  // A modality without a viewer has no images (forms only): its tasks take the canvas.
+  const formOnly = entry !== undefined && plugin !== undefined && !plugin.viewers;
   let viewer: ReactNode;
   if (!entry) {
     viewer = (
@@ -179,6 +208,8 @@ export function PreviewWorkspace({
     );
   } else if (!plugin) {
     viewer = <CanvasNote>{intl.formatMessage(unknownPlugin, { plugin: entry.plugin })}</CanvasNote>;
+  } else if (formOnly) {
+    viewer = <FormSheet draft={draft} entry={entry.id} changed={changed} />;
   } else {
     // A new viewer per entry and plugin; layouts and protocols switch inside it.
     viewer = <EntryViewer key={`${entry.id}:${entry.plugin}`} entry={entry} plugin={plugin} />;
@@ -190,7 +221,7 @@ export function PreviewWorkspace({
     >
       <WorkspaceShell
         embedded
-        work
+        work={!formOnly}
         header={
           <span className="wrap-break-word text-sm font-medium">
             <FormattedMessage {...messages.patient} />
@@ -214,14 +245,16 @@ export function PreviewWorkspace({
           )
         }
         taskPanel={
-          <div className="p-3">
-            <TaskPanelPreview
-              draft={draft}
-              {...(entry && { entry: entry.id })}
-              {...(changed && { changed })}
-              guide="preview-tasks"
-            />
-          </div>
+          !formOnly && (
+            <div className="p-3">
+              <TaskPanelPreview
+                draft={draft}
+                {...(entry && { entry: entry.id })}
+                {...(changed && { changed })}
+                guide="preview-tasks"
+              />
+            </div>
+          )
         }
         undoScope={entry?.id ?? ""}
       >

@@ -5,6 +5,7 @@ import type { ModalityDescriptor } from "@yggdrasil/specs";
 import deid from "../deid.json" with { type: "json" };
 import descriptor from "../descriptor.json" with { type: "json" };
 import { SLIDE_INGEST } from "./ingest.ts";
+import { slideSamples } from "./sample.ts";
 
 /**
  * `ygg.slide@1`: whole-slide images of pathology (spec §5) from tiled pyramidal TIFF files
@@ -21,4 +22,5 @@ export const slide: ModalityPlugin = {
       name: "ygg.slide ingest",
     }),
   viewers: { slide: SlideViewer },
+  previewSamples: slideSamples,
 };

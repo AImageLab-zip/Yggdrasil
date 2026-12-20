@@ -188,6 +188,31 @@ test("an example opens with its decisions made, and the full editor edits the sa
   await expect(page.locator('[data-guide="guided-accepted"]')).toContainText("Dental CBCT");
 });
 
+test("a video example shows its sample video in the preview, played by the real player", async ({
+  browser,
+}) => {
+  const project = await FreshProject.createShell("guided-video");
+  const page = await openSetup(browser, project);
+  await page
+    .locator(".driver-popover")
+    .waitFor({ timeout: 3000 })
+    .catch(() => undefined);
+  await page.keyboard.press("Escape");
+  await page
+    .locator('[data-guide="guided-example"][data-example="surgical-phase-recognition"]')
+    .click();
+  const preview = page.locator('[data-guide="workspace-preview-shell"]');
+  // The plugin's synthetic WebM, decoded with WebCodecs: the stack viewer and its video bar.
+  await expect(preview.locator('[data-guide="stack-viewer"]')).toHaveAttribute(
+    "data-state",
+    "ready",
+    { timeout: 30_000 },
+  );
+  await expect(preview.locator('[data-guide="video-time"]')).toContainText("of 120");
+  await expect(preview.getByText(/No sample images/)).toHaveCount(0);
+  await expectNoViolations(page);
+});
+
 test("with the assistant, a sentence becomes accepted changes and one proposal", async ({
   browser,
 }) => {
