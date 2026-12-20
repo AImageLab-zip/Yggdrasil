@@ -96,6 +96,8 @@ export {
   ShapeRevealers,
   type ShapeSketch,
   type SketchGeometry,
+  type TracedStretch,
+  tracedWithin,
   useShapeLayer,
 } from "./shapes.ts";
 export {

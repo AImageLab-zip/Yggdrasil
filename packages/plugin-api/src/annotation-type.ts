@@ -27,7 +27,9 @@ export type GeometryType =
 
 /**
  * How a shape type is drawn and measured: the gesture its tool takes and the quantities it
- * reports. Several kinds share a geometry (a probe is a point, a freehand outline a polygon).
+ * reports. Several kinds share a geometry (a probe is a point). `freehand` is kept so types that
+ * name it still load, but since 1.15.0 it is drawn as `polygon` is, with the one outline tool
+ * (clicks for corners, drags to trace): `shapeKind` answers `polygon` for it.
  */
 export type ShapeKind =
   | "point"
@@ -110,6 +112,14 @@ export interface AnnotationTypePlugin<Body = unknown, Config = unknown> {
    * it, or while no catalog holds it, `name` shows.
    */
   readonly nameId?: string;
+  /**
+   * The ref (`id@major`) of the type new tasks take instead of this one (1.15.0). The host no
+   * longer offers this type where a new task's type is picked (the settings editor, the
+   * assistant), but it stays registered: tasks that already have it keep loading, showing and
+   * editing their annotations, and their type picker still names it. Built-in: the freehand type,
+   * superseded by the polygon type, whose outline tool both clicks and traces.
+   */
+  readonly supersededBy?: string;
   /**
    * What a task of the type records, in one or two English sentences, for the wizard's "Add
    * task" picker and task editor (1.4.0). Optional: plugins built against older versions have
@@ -452,9 +462,17 @@ export interface ShapeTool<Body, Config> {
   readonly checkGeometry?: (geometry: { readonly type: string }) => readonly PayloadProblem[];
 }
 
-/** The drawing kind of a shape type. */
-export function shapeKind(shape: { readonly geometry: GeometryType; readonly kind?: ShapeKind }) {
-  return shape.kind ?? DEFAULT_KINDS[shape.geometry];
+/**
+ * The drawing kind of a shape type. A `freehand` kind is drawn with the outline tool, as a
+ * polygon is (1.15.0): one tool clicks corners and traces, so freehand tasks get its gesture, key
+ * and edits.
+ */
+export function shapeKind(shape: {
+  readonly geometry: GeometryType;
+  readonly kind?: ShapeKind;
+}): ShapeKind {
+  const kind = shape.kind ?? DEFAULT_KINDS[shape.geometry];
+  return kind === "freehand" ? "polygon" : kind;
 }
 
 export interface ShapeLabel {

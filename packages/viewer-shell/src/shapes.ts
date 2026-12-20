@@ -63,15 +63,45 @@ export interface ShapeSketch {
   readonly target: Target;
   /**
    * `Box`: the first point of a two-point gesture (a box's corner, a line's or an ellipse's
-   * start); `Polygon`: a polygon's or freehand outline's vertices; `Line`: an open line's points
+   * start); `Polygon`: an outline's vertices (a polygon's, a hole's); `Line`: an open line's points
    * (a polyline, an angle, a Cobb angle).
    */
   readonly geometry: SketchGeometry;
   readonly points: readonly (readonly [number, number, number])[];
+  /**
+   * `Polygon`: the stretches of `points` a trace added (a drag of the outline tool), each as the
+   * index of its first point and the index after its last, in order; the other points are
+   * corners. Backspace takes a stretch back whole.
+   */
+  readonly traced?: readonly TracedStretch[];
   readonly color: string;
   readonly label: string;
   /** A hole being cut into this polygon (its shape key), rather than a new shape. */
   readonly hole?: string;
+}
+
+/** A stretch of a shape in progress's points: the index of its first and the index after its last. */
+export type TracedStretch = readonly [number, number];
+
+/**
+ * The traced stretches of a kept shape in progress that still fit its `count` points, in order
+ * and apart: a device draft written by an older version has none, and one cut short keeps what
+ * it can.
+ */
+export function tracedWithin(traced: unknown, count: number): TracedStretch[] {
+  if (!Array.isArray(traced)) return [];
+  const out: TracedStretch[] = [];
+  let end = 0;
+  for (const stretch of traced) {
+    if (!Array.isArray(stretch) || stretch.length !== 2) continue;
+    const [from, to] = stretch as unknown[];
+    if (typeof from !== "number" || typeof to !== "number") continue;
+    if (!Number.isInteger(from) || !Number.isInteger(to)) continue;
+    if (from < end || to <= from || to > count) continue;
+    out.push([from, to]);
+    end = to;
+  }
+  return out;
 }
 
 export type SketchGeometry = "Box" | "Polygon" | "Line";
@@ -179,12 +209,13 @@ export interface ShapeLayer {
   readonly sketches: readonly ShapeSketch[];
   /**
    * The reader started, extended or cut back the shape in progress of the armed tool's task on
-   * `target`, or cancelled it (`null`).
+   * `target`, or cancelled it (`null`); `traced` says which of a polygon's points were traced.
    */
   sketch(
     target: Target,
     geometry: ShapeSketch["geometry"],
     points: readonly (readonly [number, number, number])[] | null,
+    traced?: readonly TracedStretch[],
   ): void;
   /**
    * The reader drew a shape with the armed tool (finishing its shape in progress, if any), and

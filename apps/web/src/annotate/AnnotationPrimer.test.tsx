@@ -25,14 +25,17 @@ describe("the first-time guide to fixing outlines", () => {
     const user = userEvent.setup();
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     expect(screen.getByText(/shows once/)).toBeTruthy();
-    expect(screen.getByText("Step 1 of 5")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 6")).toBeTruthy();
+    // The first step teaches both gestures of the outline tool.
+    expect(screen.getByText(/Click for corners, or press and drag to trace/)).toBeTruthy();
     const titles: string[] = [];
-    for (let step = 0; step < 4; step++) {
+    for (let step = 0; step < 5; step++) {
       titles.push(screen.getByRole("heading").textContent ?? "");
       await user.click(screen.getByRole("button", { name: "Next" }));
     }
     titles.push(screen.getByRole("heading").textContent ?? "");
     expect(titles).toEqual([
+      expect.stringContaining("Draw an outline"),
       expect.stringContaining("Select an outline"),
       expect.stringContaining("Redraw a wrong stretch"),
       expect.stringContaining("Move a corner"),
@@ -61,7 +64,7 @@ describe("the first-time guide to fixing outlines", () => {
 
   it("leaves out others' work where no task has it", () => {
     renderDialog(false);
-    expect(screen.getByText("Step 1 of 4")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 5")).toBeTruthy();
   });
 
   it("shows nothing until the account's guide state says it is due", () => {

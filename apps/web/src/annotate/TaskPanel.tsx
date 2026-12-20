@@ -188,12 +188,16 @@ const messages = defineMessages({
   magneticOn: {
     id: "tasks.magneticOn",
     defaultMessage:
-      "On: a stroke from the selected polygon's outline to another point of it follows the image's edges.",
+      "On: a stroke from the selected outline to another point of it follows the image's edges.",
   },
   magneticOff: {
     id: "tasks.magneticOff",
     defaultMessage:
-      "Off: a stroke from the selected polygon's outline to another point of it goes where you draw.",
+      "Off: a stroke from the selected outline to another point of it goes where you draw.",
+  },
+  outlineNote: {
+    id: "tasks.outlineNote",
+    defaultMessage: "Click for corners, drag to trace.",
   },
   paintOverOn: { id: "tasks.paintOverOn", defaultMessage: "On: replaces other classes." },
   paintOverOff: { id: "tasks.paintOverOff", defaultMessage: "Off: keeps other classes." },
@@ -994,7 +998,7 @@ export function TaskPanel({
         }
       : null,
   );
-  // Alt+G turns "Magnetic" of the polygon tool's redraw strokes on or off.
+  // Alt+G turns "Magnetic" of the outline tool's redraw strokes on or off.
   const magnetic = useMagneticRedraw();
   const magneticTarget = drawing ? toolTask("polygon") : undefined;
   const toggleMagnetic = () => setMagneticRedraw(!magneticRedraw());
@@ -1753,7 +1757,7 @@ function TaskTools({
   interpolate: (() => void) | string;
   shapeKinds: readonly { kind: ShapeKind; armed: boolean }[];
   onShape: (kind: ShapeKind) => void;
-  /** "Magnetic" of the polygon tool's redraw strokes, when the task on screen draws polygons. */
+  /** "Magnetic" of the outline tool's redraw strokes, when the task on screen draws outlines. */
   magnetic: boolean | undefined;
   onMagnetic: () => void;
   /**
@@ -1832,6 +1836,8 @@ function TaskTools({
               icon={SHAPE_ICONS[kind]}
               label={intl.formatMessage(toolMessages[kind])}
               keys={keyText(TOOL_KEYS[kind])}
+              // The outline tool's two gestures are not in its icon: the tooltip says them.
+              {...(kind === "polygon" && { note: intl.formatMessage(messages.outlineNote) })}
               isSelected={armed}
               onChange={() => onShape(kind)}
               data-guide={`palette-tool-${kind}`}

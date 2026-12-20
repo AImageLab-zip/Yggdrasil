@@ -236,14 +236,15 @@ test("draw, measure, edit and reload each new shape on a picture", async ({ page
     expect(m.samples).toBeGreaterThan(80);
   });
 
-  await test.step("a freehand outline by dragging", async () => {
-    await tool(page, "Freehand", "v");
+  await test.step("a freehand task's outline traced with the outline tool, closed on its start", async () => {
+    // Freehand tasks draw with the outline tool, on its key.
+    await tool(page, "Freehand", "g");
     await drag(page, [
       [2, 10],
       [8, 10],
       [8, 16],
       [2, 16],
-      [2, 11],
+      [2, 10],
     ]);
     const area = quantity(await measurementsOf(page, "freehand"), "area");
     expect(area?.unit).toBe("px2");

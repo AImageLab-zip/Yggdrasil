@@ -88,17 +88,20 @@ export function runTool(context: DescribeContext, call: ToolUse): ToolOutcome {
       const types = context.registry.annotationTypes();
       const ref = (id: string, version: string) => `${id}@${version.split(".")[0]}`;
       if (refs === undefined) {
+        // A superseded type is not offered for new tasks (asked for by ref, it still answers).
         return {
           content: json(
-            types.map((type) => ({
-              ref: ref(type.id, type.version),
-              name: type.name,
-              description: type.description,
-              example: type.example,
-              levels: type.levels,
-              modalities: type.modalities ?? "any",
-              geometry: type.selector.geometry,
-            })),
+            types
+              .filter((type) => type.supersededBy === undefined)
+              .map((type) => ({
+                ref: ref(type.id, type.version),
+                name: type.name,
+                description: type.description,
+                example: type.example,
+                levels: type.levels,
+                modalities: type.modalities ?? "any",
+                geometry: type.selector.geometry,
+              })),
           ),
           isError: false,
         };
@@ -112,6 +115,7 @@ export function runTool(context: DescribeContext, call: ToolUse): ToolOutcome {
           description: type.description,
           levels: type.levels,
           modalities: type.modalities ?? "any",
+          ...(type.supersededBy !== undefined && { supersededBy: type.supersededBy }),
           defaultConfig: type.defaultConfig,
           configSchema: schema(type.config.schema),
           bodySchema: schema(type.body.schema),

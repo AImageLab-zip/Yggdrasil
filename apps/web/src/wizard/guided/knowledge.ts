@@ -89,7 +89,7 @@ function modalityTypes(registry: PluginRegistry): string {
       d.layouts?.length ? `Layouts: ${d.layouts.join(", ")}.` : "",
       d.supportsSequences ? "Takes named sequences (T1, T2, FLAIR…)." : "",
       d.annotationTypes.length > 0
-        ? `Task types: ${d.annotationTypes.join(", ")}.`
+        ? `Task types: ${d.annotationTypes.filter((ref) => !registry.annotationType(ref)?.supersededBy).join(", ")}.`
         : "No image tasks: clinical form fields and patient-level tasks only.",
     ].filter(Boolean);
     lines.push(`- \`${pluginRef(d)}\` ${d.name}. ${facts.join(" ")}`);
@@ -100,11 +100,16 @@ function modalityTypes(registry: PluginRegistry): string {
 function annotationTypes(registry: PluginRegistry): string {
   const lines = ["## Annotation types (`add_task`'s and `add_form_field`'s `type`)", ""];
   for (const type of registry.annotationTypes()) {
-    const facts = [
-      type.description,
-      type.example ? `For example: ${type.example}` : "",
-      `Levels: ${type.levels.join(", ")}.`,
-    ].filter(Boolean);
+    // Superseded: kept for the manifests that have it, never chosen for a new task.
+    const facts = type.supersededBy
+      ? [
+          `Superseded by \`${type.supersededBy}\`: only tasks that already have it keep it; never use it for a new task.`,
+        ]
+      : [
+          type.description,
+          type.example ? `For example: ${type.example}` : "",
+          `Levels: ${type.levels.join(", ")}.`,
+        ].filter(Boolean);
     lines.push(`- \`${pluginRef(type)}\` ${type.name}. ${facts.join(" ")}`);
   }
   return lines.join("\n");

@@ -892,6 +892,24 @@ describe("shapes in progress", () => {
     expect(backend.calls).toEqual([]);
   });
 
+  it("keeps which of an outline's points were traced, and only stretches that fit", async () => {
+    const id = uuidv7();
+    session.sketch({
+      ...sketch(id, [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+      ]),
+      traced: [[1, 3]],
+    });
+    await vi.advanceTimersByTimeAsync(20);
+    const kept = backend.local.get(id) ?? "";
+    expect(decodeEntry(id, kept)).toMatchObject({ kind: "sketch", sketch: { traced: [[1, 3]] } });
+    // A stretch past the points (a draft cut short elsewhere) is not trusted.
+    const edited = kept.replace('"traced":[[1,3]]', '"traced":[[1,3],[3,7]]');
+    expect(decodeEntry(id, edited)).toMatchObject({ sketch: { traced: [[1, 3]] } });
+  });
+
   it("finishing it makes the shape's draft replace it under the same ID", async () => {
     const id = uuidv7();
     session.sketch(sketch(id, [[1, 2, 3]]));

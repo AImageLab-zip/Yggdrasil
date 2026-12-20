@@ -23,6 +23,7 @@
  */
 import { uuidv7 } from "@yggdrasil/crypto";
 import type { Selector } from "@yggdrasil/specs";
+import { type TracedStretch, tracedWithin } from "@yggdrasil/viewer-shell";
 import type { AnnotationStatus, Target } from "./api.ts";
 import { DeviceDrafts } from "./deviceDrafts.ts";
 import { logProcess } from "./processLog.ts";
@@ -243,6 +244,8 @@ export interface Sketch {
   /** `Line`: an open line's points (a polyline, an angle, a Cobb angle). */
   readonly geometry: "Box" | "Polygon" | "Line";
   readonly points: readonly (readonly [number, number, number])[];
+  /** `Polygon`: the stretches of `points` that were traced (`ShapeSketch.traced`). */
+  readonly traced?: readonly TracedStretch[];
   /** A hole being cut into this shape (its slot key) rather than a new shape. */
   readonly hole?: string;
   readonly savedAt?: string;
@@ -257,6 +260,7 @@ export function encodeSketch(sketch: Sketch): string {
     label: sketch.labelId,
     geometry: sketch.geometry,
     points: sketch.points,
+    ...(sketch.traced !== undefined && sketch.traced.length > 0 && { traced: sketch.traced }),
     ...(sketch.hole !== undefined && { hole: sketch.hole }),
     savedAt: new Date().toISOString(),
   });
@@ -289,6 +293,9 @@ function decodeSketch(id: string, value: Record<string, unknown>): Sketch | null
     labelId: value.label,
     geometry: value.geometry,
     points: points as [number, number, number][],
+    // Checked, not trusted: a stretch past the points would take back what was never traced.
+    ...(value.geometry === "Polygon" &&
+      value.traced !== undefined && { traced: tracedWithin(value.traced, points.length) }),
     ...(typeof value.hole === "string" && { hole: value.hole }),
     ...(typeof value.savedAt === "string" && { savedAt: value.savedAt }),
   };

@@ -1180,7 +1180,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         : null,
     [manifest, tasksOnScreen, canWrite, annotating, tourOptions],
   );
-  // The first-time guide to fixing outlines, over a polygon task in annotation mode.
+  // The first-time guide to drawing and fixing outlines, over an outline task in annotation mode
+  // (a polygon or freehand task: `shapeKind` folds the one into the other).
   const polygonTasks = useMemo(
     () =>
       tasksOnScreen.filter((task) => {

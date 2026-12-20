@@ -1,6 +1,6 @@
 /**
- * The first-time guide to fixing outlines and selecting to fix (spec §12), on a picture with a
- * polygon task:
+ * The first-time guide to drawing and fixing outlines and selecting to fix (spec §12), on a
+ * picture with a polygon task:
  *
  * - An account that has not been through the guide meets it in the middle of the screen as soon
  *   as it annotates. It reads it to its last step, or leaves it with Skip or Escape; either way it
@@ -122,10 +122,12 @@ test("an account meets the guide once, read to its end", async ({ page }) => {
   const guide = page.getByRole("alertdialog");
   await expect(guide).toBeVisible({ timeout: 30_000 });
   await expect(guide).toContainText("This guide shows once");
-  await expect(guide).toContainText("Step 1 of 4");
+  await expect(guide).toContainText("Step 1 of 5");
+  // It starts with the outline tool's two gestures.
+  await expect(guide).toContainText("Click for corners, or press and drag to trace");
   // It never holds the reader: Skip is there at every step but the last.
   await expect(guide.locator('[data-guide="primer-skip"]')).toBeVisible();
-  for (let step = 1; step < 4; step++) {
+  for (let step = 1; step < 5; step++) {
     await guide.getByRole("button", { name: "Next" }).click();
   }
   // The project submits explicitly (the default): Next item submits.

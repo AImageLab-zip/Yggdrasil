@@ -18,9 +18,10 @@ export const help = defineMessages({
     id: "annotationType.geometry.box.example",
     defaultMessage: "Bounding boxes around lesions for a detection model.",
   },
+  polygonName: { id: "annotationType.geometry.polygon.name", defaultMessage: "Outline" },
   polygon: {
     id: "annotationType.geometry.polygon.description",
-    defaultMessage: "Labelled outlines drawn point by point.",
+    defaultMessage: "Labelled outlines: click their corners, drag to trace, or both.",
   },
   polygonExample: {
     id: "annotationType.geometry.polygon.example",

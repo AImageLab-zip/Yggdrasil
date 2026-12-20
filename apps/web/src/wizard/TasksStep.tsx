@@ -297,6 +297,12 @@ const CONSENSUS = ["default", "majority-vote", "median", "mean", "staple", "adju
 
 /** Types the app offers, in registration order: the built-ins, then the catalog's. */
 const types = () => registry.annotationTypes().map((type) => ({ ref: pluginRef(type), type }));
+/**
+ * The types a task may take, its own included: a superseded type (`supersededBy`: freehand,
+ * whose outlines the polygon type's tool now traces) is offered only to the tasks that have it.
+ */
+const typesFor = (own?: string) =>
+  types().filter(({ ref, type }) => type.supersededBy === undefined || ref === own);
 
 /** Tasks a region task may refine: series- or asset-level geometry or segmentation tasks. */
 function regionTargets(draft: Draft, self: string) {
@@ -456,7 +462,7 @@ function TypeField({
     >
       {[
         ...(known ? [] : [{ ref: task.type, name: typeName(task.type) }]),
-        ...types().map(({ ref, type }) => ({ ref, name: pluginTypeName(intl, type) })),
+        ...typesFor(task.type).map(({ ref, type }) => ({ ref, name: pluginTypeName(intl, type) })),
       ].map(({ ref, name }) => (
         <SelectItem key={ref} id={ref}>
           {name}
@@ -1200,7 +1206,7 @@ export function TasksStep({ wizard }: { wizard: WizardState }) {
   const intl = useIntl();
   const text = useText();
   const { draft, edit } = useDraft(wizard);
-  const [type, setType] = useState(() => types()[0]?.ref ?? "");
+  const [type, setType] = useState(() => typesFor()[0]?.ref ?? "");
   const selection = useSelectedItem("tasks", draft.tasks.length);
   const add = () => {
     selection[1](draft.tasks.length);
@@ -1309,7 +1315,7 @@ export function TasksStep({ wizard }: { wizard: WizardState }) {
               onChange={(key) => key !== null && setType(String(key))}
               className="min-w-48"
             >
-              {types().map(({ ref, type: plugin }) => (
+              {typesFor().map(({ ref, type: plugin }) => (
                 <SelectItem key={ref} id={ref}>
                   {pluginTypeName(intl, plugin)}
                 </SelectItem>

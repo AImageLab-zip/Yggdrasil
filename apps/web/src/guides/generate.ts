@@ -169,7 +169,7 @@ export function taskSteps(
           : step("slice-scope", [message("task.sliceScope")], { within }),
       )
       .concat(
-        // The toolbar's polygon tool: selecting a polygon turns it on, to fix the outline.
+        // The toolbar's outline tool: selecting an outline turns it on, to fix it.
         kind === "polygon" && labels.length > 0
           ? step("palette-tool-polygon", [
               message("task.polygonTool", {

@@ -1,14 +1,14 @@
 /**
- * The first-time guide to fixing outlines (spec §12): the first time an account annotates a
- * polygon task, the workspace opens it in the middle of the screen, before any work: a few steps,
- * each one thing the reader needs (select an outline and the polygon tool is on, redraw a stretch,
- * move a corner, others' work when the task has it, how the work is submitted), with a picture of
- * the gesture. It never holds the reader: Skip, or Escape, leaves it at any step. Read or left, it
- * is recorded for the account (`useFirstTime`), so it shows on no other device; the page's Guide
- * tells the same again.
+ * The first-time guide to drawing and fixing outlines (spec §12): the first time an account
+ * annotates an outline task, the workspace opens it in the middle of the screen, before any work:
+ * a few steps, each one thing the reader needs (draw an outline with clicks and traces, select
+ * one and the outline tool is on, redraw a stretch, move a corner, others' work when the task has
+ * it, how the work is submitted), with a picture of the gesture. It never holds the reader: Skip,
+ * or Escape, leaves it at any step. Read or left, it is recorded for the account (`useFirstTime`),
+ * so it shows on no other device; the page's Guide tells the same again.
  */
 import { Button, Modal } from "@yggdrasil/ui";
-import { Pentagon } from "lucide-react";
+import { PenTool } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Heading, Dialog as RACDialog } from "react-aria-components";
 import {
@@ -20,7 +20,12 @@ import {
 } from "react-intl";
 import { useFirstTime } from "../guides/GuideContext.tsx";
 
-/** The account's record that it went through this guide (a guide-state key). */
+/**
+ * The account's record that it went through this guide (a guide-state key). Kept when the outline
+ * tool learned to trace (20 December 2026) and the guide gained its "Draw an outline" step: the
+ * clicks it taught work as before, the tool's tooltip and the page's Guide say the rest, and
+ * every annotator who read it would otherwise meet the whole guide again in the middle of work.
+ */
 export const PRIMER_KEY = "primer.polygon";
 
 const progressMessage = defineMessage<{ current: number; total: number }>({
@@ -41,7 +46,7 @@ const finishMessage = defineMessage<{ submits: "yes" | "no"; key: string }>({
 });
 
 const messages = defineMessages({
-  title: { id: "primer.title", defaultMessage: "How to fix an outline" },
+  title: { id: "primer.title", defaultMessage: "How to draw and fix an outline" },
   once: {
     id: "primer.once",
     defaultMessage: "This guide shows once. The Guide in the More menu tells it again.",
@@ -50,11 +55,17 @@ const messages = defineMessages({
   back: { id: "primer.back", defaultMessage: "Back" },
   next: { id: "primer.next", defaultMessage: "Next" },
   start: { id: "primer.start", defaultMessage: "Start annotating" },
+  drawTitle: { id: "primer.drawTitle", defaultMessage: "Draw an outline" },
+  draw: {
+    id: "primer.draw",
+    defaultMessage:
+      "Click for corners, or press and drag to trace; mix both in one outline. Close it on the first point, with a double click or with Enter. Backspace takes back the last corner or traced stretch.",
+  },
   selectTitle: { id: "primer.selectTitle", defaultMessage: "Select an outline" },
   select: {
     id: "primer.select",
     defaultMessage:
-      "Click an outline on the image, or its row in the list. The polygon tool turns on by itself: you are ready to fix it. Click another outline to move on to that one.",
+      "Click an outline on the image, or its row in the list. The outline tool turns on by itself: you are ready to fix it. Click another outline to move on to that one.",
   },
   redrawTitle: { id: "primer.redrawTitle", defaultMessage: "Redraw a wrong stretch" },
   cornerTitle: { id: "primer.cornerTitle", defaultMessage: "Move a corner" },
@@ -119,6 +130,11 @@ export function PrimerDialog({
   const intl = useIntl();
   const [index, setIndex] = useState(0);
   const steps: Step[] = [
+    {
+      title: messages.drawTitle,
+      body: <FormattedMessage {...messages.draw} />,
+      picture: <DrawPicture />,
+    },
     {
       title: messages.selectTitle,
       body: <FormattedMessage {...messages.select} />,
@@ -253,6 +269,104 @@ function Frame({ children, label }: { children: ReactNode; label?: string }) {
   );
 }
 
+/** The corners clicked on the left of the tooth, then its right side and base traced. */
+const CORNERS: readonly (readonly [number, number])[] = [
+  [66, 74],
+  [70, 28],
+  [130, 28],
+];
+const TRACED = "M130 28 C136 42 137 58 134 74 C134 96 112 104 100 104 C86 104 66 96 66 74";
+
+function DrawPicture() {
+  const moving = motion();
+  const timing = { dur: "5s", repeatCount: "indefinite" } as const;
+  /** Shown from `at` (a share of the loop) on. */
+  const from = (at: number) =>
+    moving && (
+      <animate
+        attributeName="opacity"
+        values="0;0;1;1"
+        keyTimes={`0;${at};${at + 0.01};1`}
+        {...timing}
+      />
+    );
+  const times = [0.06, 0.16, 0.26];
+  return (
+    <Frame>
+      {/* Closed: the outline fills once the trace ends on the first corner. */}
+      <path
+        d={`M66 74 L70 28 L130 28 ${TRACED.slice(TRACED.indexOf("C"))} Z`}
+        fill={OUTLINE}
+        fillOpacity={0.12}
+        stroke="none"
+      >
+        {from(0.8)}
+      </path>
+      {/* The corners and the straight edges between them, a click each. */}
+      {CORNERS.slice(1).map(([x, y], i) => {
+        const [px, py] = CORNERS[i] as readonly [number, number];
+        return (
+          <line key={`${x},${y}`} x1={px} y1={py} x2={x} y2={y} stroke={OUTLINE} strokeWidth={2}>
+            {from(times[i + 1] as number)}
+          </line>
+        );
+      })}
+      {CORNERS.map(([x, y], i) => (
+        <g key={`${x},${y}`}>
+          <circle cx={x} cy={y} r={3} fill={OUTLINE}>
+            {from(times[i] as number)}
+          </circle>
+          {/* The click. */}
+          {moving && (
+            <circle cx={x} cy={y} r={2} fill="none" stroke={GESTURE} strokeWidth={2} opacity={0}>
+              <animate
+                attributeName="r"
+                values={`2;2;10;10`}
+                keyTimes={`0;${times[i]};${(times[i] as number) + 0.08};1`}
+                {...timing}
+              />
+              <animate
+                attributeName="opacity"
+                values="0;0;1;0;0"
+                keyTimes={`0;${times[i]};${(times[i] as number) + 0.01};${(times[i] as number) + 0.08};1`}
+                {...timing}
+              />
+            </circle>
+          )}
+        </g>
+      ))}
+      {/* The trace: pressed on the last corner, dragged round to the first, where it closes. */}
+      <path
+        d={TRACED}
+        fill="none"
+        stroke={moving ? GESTURE : OUTLINE}
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        pathLength={1}
+        strokeDasharray="1"
+        strokeDashoffset={0}
+      >
+        {moving && (
+          <>
+            <animate
+              attributeName="stroke-dashoffset"
+              values="1;1;0;0"
+              keyTimes="0;0.34;0.76;1"
+              {...timing}
+            />
+            <animate
+              attributeName="stroke"
+              values={`${GESTURE};${GESTURE};${OUTLINE};${OUTLINE}`}
+              keyTimes="0;0.79;0.8;1"
+              {...timing}
+            />
+          </>
+        )}
+      </path>
+    </Frame>
+  );
+}
+
 function SelectPicture() {
   const moving = motion();
   return (
@@ -289,10 +403,10 @@ function SelectPicture() {
           />
         )}
       </circle>
-      {/* The polygon tool, on (green, as the toolbar shows it). */}
+      {/* The outline tool, on (green, as the toolbar shows it). */}
       <g transform="translate(160 12)">
         <rect width={28} height={28} rx={6} fill="#4ade80" fillOpacity={0.15} stroke="#4ade80" />
-        <Pentagon x={6} y={6} width={16} height={16} color="#4ade80" />
+        <PenTool x={6} y={6} width={16} height={16} color="#4ade80" />
         {moving && (
           <animate
             attributeName="opacity"

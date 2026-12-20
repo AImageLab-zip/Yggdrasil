@@ -1,5 +1,10 @@
 # Changelog of `@yggdrasil/plugin-api`
 
+## 1.15.0 (20 December 2026)
+
+- **One outline tool.** `shapeKind` answers `polygon` for a type whose kind is `freehand`: the host draws both with one outline tool, where a click places a corner and a drag traces, mixed in one outline. `ShapeKind` keeps `freehand`, so types that name it load and their tasks get that tool. Nothing changes in what is stored (a `Polygon` selector).
+- **Superseded types.** `AnnotationTypePlugin.supersededBy` (optional): the ref of the type new tasks take instead. The host stops offering the type for new tasks but keeps it registered, so existing tasks and their annotations load, show and edit as before. The built-in freehand type is superseded by the polygon type.
+
 ## 1.14.0 (9 December 2026)
 
 - **The host's hint for an empty field.** `InputProps.placeholder`: the hint the host gives an empty field ("Start dictating…" where a free-text answer can be dictated). The built-in free-text type shows it, else its own ("Write here…"). Optional on both sides: controls built against 1.13 ignore it, and hosts before 1.14 pass none.

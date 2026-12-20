@@ -1126,7 +1126,7 @@ const generated = defineMessages({
   "guide.task.polygon": {
     id: "guide.task.polygon",
     defaultMessage:
-      "{key, select, none {Pick {label}, then click its corners on the image and close it on the first one or with Enter.} other {Pick {label}, then click its corners on the image and close it on the first one or with Enter ({key}).}}",
+      "{key, select, none {Pick {label}, then outline it on the image: click for corners, drag to trace, or both. Close it on the first point, with a double click or with Enter; Backspace takes back the last corner or traced stretch.} other {Pick {label}, then outline it on the image ({key}): click for corners, drag to trace, or both. Close it on the first point, with a double click or with Enter; Backspace takes back the last corner or traced stretch.}}",
   },
   "guide.task.line": {
     id: "guide.task.line",
@@ -1157,11 +1157,6 @@ const generated = defineMessages({
     id: "guide.task.ellipse",
     defaultMessage:
       "{key, select, none {Pick {label}, then drag the ellipse's box on the image, or click two opposite corners. Its handles turn and stretch it; its area and mean value show beside it.} other {Pick {label}, then drag the ellipse's box on the image, or click two opposite corners. Its handles turn and stretch it; its area and mean value show beside it. Key: {key}.}}",
-  },
-  "guide.task.freehand": {
-    id: "guide.task.freehand",
-    defaultMessage:
-      "{key, select, none {Pick {label}, then drag its outline on the image, or click its corners. Its area and mean value show beside it.} other {Pick {label}, then drag its outline on the image, or click its corners. Its area and mean value show beside it. Key: {key}.}}",
   },
   "guide.task.probe": {
     id: "guide.task.probe",
@@ -1201,17 +1196,17 @@ const generated = defineMessages({
   "guide.task.hole": {
     id: "guide.task.hole",
     defaultMessage:
-      "To cut a hole, select the polygon, press Cut a hole ({key}) and draw the hole inside it.",
+      "To cut a hole, select the outline, press Cut a hole ({key}) and draw the hole inside it.",
   },
   "guide.task.polygonTool": {
     id: "guide.task.polygonTool",
     defaultMessage:
-      "The polygon tool ({key}). Selecting a polygon, on the image or in the list, turns it on: drag a corner to move it, or draw from one point of the outline to another to replace the stretch between them, the quickest way to fix an outline. Magnetic ({magnetic}) makes the stroke follow the image's edges. Click another polygon to fix that one; Escape turns the tool off.",
+      "The outline tool ({key}): click for corners, drag to trace. Selecting an outline, on the image or in the list, turns it on: drag a corner to move it, or draw from one point of the outline to another to replace the stretch between them, the quickest way to fix an outline. Magnetic ({magnetic}) makes that stroke follow the image's edges. Click another outline to fix that one; Escape turns the tool off.",
   },
   "guide.task.redraw": {
     id: "guide.task.redraw",
     defaultMessage:
-      "To redraw part of a polygon's outline, select it (the polygon tool turns on) and draw from one point of the outline to another: the shorter stretch between them is replaced (Undo puts it back). With Magnetic ({key}), on by default, the stroke follows the image's edges.",
+      "To redraw part of an outline, select it (the outline tool turns on) and draw from one point of the outline to another: the shorter stretch between them is replaced (Undo puts it back). With Magnetic ({key}), on by default, the stroke follows the image's edges.",
   },
   "guide.task.labelmap": {
     id: "guide.task.labelmap",
