@@ -450,9 +450,9 @@ const pageTours = defineMessages({
     id: "guide.passkeys.list",
     defaultMessage: "Your passkeys. Keep one on a second device in case you lose the first.",
   },
-  "guide.security.fingerprint": {
-    id: "guide.security.fingerprint",
-    defaultMessage: "Details for experts.",
+  "guide.security.password": {
+    id: "guide.security.password",
+    defaultMessage: "Your data password opens your data on a new browser, with the email code.",
   },
   "guide.security.slots": {
     id: "guide.security.slots",

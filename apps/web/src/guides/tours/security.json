@@ -10,18 +10,18 @@
       ]
     },
     {
-      "anchor": "approve-device",
+      "anchor": "security-password",
       "body": [
         {
-          "message": "guide.security.approve"
+          "message": "guide.security.password"
         }
       ]
     },
     {
-      "anchor": "security-details",
+      "anchor": "approve-device",
       "body": [
         {
-          "message": "guide.security.fingerprint"
+          "message": "guide.security.approve"
         }
       ]
     }

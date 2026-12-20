@@ -18,6 +18,14 @@ import {
 const projects = (page: Page) => page.getByRole("heading", { name: "Projects" });
 const unlockScreen = (page: Page) => page.getByRole("heading", { name: "Confirm it's you" });
 
+/** The account's public identity keys as the server holds them. */
+function publicKeys(page: Page): Promise<{ x25519: string; ed25519: string }> {
+  return page.evaluate(async () => {
+    const { x25519, ed25519 } = await (await fetch("/v1/me/keys")).json();
+    return { x25519, ed25519 };
+  });
+}
+
 /** Calls a key operation in the page's own crypto worker; resolves to its error code or "ok". */
 function tryKeyOperation(page: Page): Promise<string> {
   return page.evaluate(async () => {
@@ -47,8 +55,8 @@ test("the first sign-in makes the keys, then asks for the data password; a reloa
   // with its warning, and the app does not open without it, even after a reload.
   const form = page.locator('[data-guide="password-first"]');
   await expect(form).toBeVisible();
-  await expect(form.locator('[data-guide="password-warning"]')).toContainText(
-    "Nobody can recover or reset it",
+  await expect(form.locator('[data-guide="password-warning"]')).toHaveText(
+    "Never forget this password",
   );
   await expect(projects(page)).toHaveCount(0);
   await form.locator('[data-guide="password-new"] input').fill("twelve chars");
@@ -64,9 +72,6 @@ test("the first sign-in makes the keys, then asks for the data password; a reloa
   // The password is a second way in: nothing asks for one.
   await expect(page.locator('[data-guide="security-one-way"]')).toHaveCount(0);
 
-  await expect(page.locator('[data-guide="identity-fingerprint"]')).toHaveText(
-    /^([0-9a-f]{4} ){15}[0-9a-f]{4}$/,
-  );
   // Your devices: this browser once, signed in and holding the one device slot.
   await accountMenu(page, email, "Devices");
   const slots = page.locator('[data-guide="device"][data-slot]');
@@ -186,9 +191,7 @@ test("a new browser opens with the data password; changing it keeps the keys", a
   // Changed on the first browser: the same keys under a new password, so the old one no longer
   // opens them on a third browser, and the new one does.
   await accountMenu(page, email, "Security");
-  const shown = page.locator('[data-guide="identity-fingerprint"]');
-  await expect(shown).not.toHaveText("");
-  const fingerprint = await shown.textContent();
+  const identity = await publicKeys(page);
   await choosePassword(page, "second data password", "change");
   await expect(page.getByText("Password changed")).toBeVisible();
   const third = await (await browser.newContext()).newPage();
@@ -198,8 +201,9 @@ test("a new browser opens with the data password; changing it keeps the keys", a
   await unlockWithPassword(third, "second data password");
   await third.getByRole("button", { name: "Not now" }).click();
   await expect(projects(third)).toBeVisible();
-  await accountMenu(third, email, "Security");
-  await expect(third.locator('[data-guide="identity-fingerprint"]')).toHaveText(fingerprint ?? "");
+  // The same identity, opened by the new password: it signs a change of the stored bundle.
+  expect(await publicKeys(third)).toEqual(identity);
+  expect(await tryKeyOperation(third)).toBe("ok");
   await context.close();
   await third.context().close();
 });

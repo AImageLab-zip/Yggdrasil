@@ -8,8 +8,6 @@ import { Card } from "../account/Card.tsx";
 import { meQuery } from "../auth/session.ts";
 import {
   type BundleSlot,
-  fingerprint,
-  keyStatusQuery,
   keysQuery,
   keyWorker,
   latestBundle,
@@ -27,12 +25,6 @@ import { useSoleAdminOf } from "../keys/soleAdmin.ts";
 import { toasts } from "../toasts.ts";
 
 const messages = defineMessages({
-  details: { id: "security.details", defaultMessage: "Details" },
-  identityTitle: { id: "security.identityTitle", defaultMessage: "Fingerprint" },
-  identityText: {
-    id: "security.identityText",
-    defaultMessage: "Changes only if you start over.",
-  },
   browserTitle: { id: "security.browserTitle", defaultMessage: "This browser" },
   oneWay: {
     id: "security.oneWay",
@@ -72,16 +64,10 @@ export function SecurityPage() {
   const { data: me } = useQuery(meQuery);
   const userId = me?.id ?? "";
   const { data: bundle } = useQuery({ ...keysQuery(userId), enabled: !!me });
-  const { data: status } = useQuery(keyStatusQuery);
   const deviceSlot = useQuery({
     queryKey: ["keys", "device-slot", userId],
     queryFn: () => keyWorker().deviceSlot(userId),
     enabled: !!me,
-  });
-  const ownFingerprint = useQuery({
-    queryKey: ["keys", "fingerprint", userId],
-    queryFn: () => (status?.unlocked ? fingerprint(status.x25519, status.ed25519) : null),
-    enabled: !!status?.unlocked,
   });
   const soleAdmin = useSoleAdminOf(userId, !!me);
   const { approve } = useSearch({ from: "/app/account/account-keys/security" });
@@ -119,8 +105,12 @@ export function SecurityPage() {
   const label = (slot: BundleSlot) => slot.label ?? intl.formatMessage(messages.device);
 
   return (
-    <div className="grid min-h-0 gap-4 lg:grid-cols-2 lg:items-start">
+    // One column in reading order (this browser, the password, approving another browser); from
+    // lg the two short cards stack on the left beside the password form, whose extra height goes
+    // to the second row, so neither column leaves a hole.
+    <div className="grid min-h-0 gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
       <Card
+        className="lg:col-start-1 lg:row-start-1"
         title={<FormattedMessage {...messages.browserTitle} />}
         action={
           <div className="flex flex-wrap gap-2">
@@ -179,34 +169,20 @@ export function SecurityPage() {
             />
           </p>
         )}
-        <details className="group text-sm" data-guide="security-details">
-          <summary className="rounded-control text-xs text-fg-muted outline-none hover:text-fg focus-visible:focus-ring">
-            <FormattedMessage {...messages.details} />
-          </summary>
-          <div className="mt-2 flex flex-col gap-1">
-            <span className="text-xs font-medium">
-              <FormattedMessage {...messages.identityTitle} />
-            </span>
-            <p
-              className="font-mono text-xs break-words"
-              data-guide="identity-fingerprint"
-              translate="no"
-            >
-              {ownFingerprint.data?.match(/.{1,4}/g)?.join(" ")}
-            </p>
-            <p className="text-xs text-fg-muted">
-              <FormattedMessage {...messages.identityText} />
-            </p>
-          </div>
-        </details>
       </Card>
-      <Card title={<FormattedMessage {...messages.passwordTitle} />} guide="security-password">
+      <Card
+        className="lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        title={<FormattedMessage {...messages.passwordTitle} />}
+        guide="security-password"
+      >
         <p className="text-xs text-fg-muted">
           <FormattedMessage {...messages.passwordText} />
         </p>
         <SetPassword userId={userId} mode="change" />
       </Card>
-      <ApproveDevice userId={userId} {...(approve ? { initialCode: approve } : {})} />
+      <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+        <ApproveDevice userId={userId} {...(approve ? { initialCode: approve } : {})} />
+      </div>
     </div>
   );
 }
