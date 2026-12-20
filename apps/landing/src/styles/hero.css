@@ -1,0 +1,308 @@
+/*
+ * The home page's stage (`components/HeroStage.astro`), kept apart from the rest of the site's
+ * styles so the hero can be replaced on its own. Imported by the component. Plain type, sharp
+ * edges; the voxel rendering is the only pixel accent. From 48rem the rendering fills the stage's
+ * right part edge to edge (cover) and fades into the black under the text column.
+ */
+@layer components {
+  .hero {
+    background: #000;
+    color: var(--stage-fg);
+  }
+  .hero .button.outline {
+    border-color: var(--stage-fg);
+    color: var(--stage-fg);
+  }
+  .hero .button.outline:hover {
+    background: var(--stage-fg);
+    color: #000;
+  }
+  .hero-in {
+    position: relative;
+    display: grid;
+    grid-template-areas:
+      "copy"
+      "render"
+      "console";
+  }
+  .hero-copy {
+    grid-area: copy;
+    container-type: inline-size;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 1.25rem;
+    align-content: center;
+    justify-items: start;
+    padding: 2.25rem var(--page-pad) 1.25rem;
+  }
+  .hero-title {
+    max-inline-size: 14em;
+    margin: 0;
+    /* Two lines in every language: sized to its column (about 11 em per line). */
+    font-size: clamp(2.125rem, 9cqi, 4rem);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+  }
+  .hero-sub {
+    max-inline-size: 36ch;
+    margin: 0;
+    color: var(--stage-muted);
+    font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+    line-height: 1.5;
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-block-start: 0.75rem;
+  }
+
+  /* The rendering. Only the pointer and the small pause button sit on it. */
+  .hero-render {
+    grid-area: render;
+    position: relative;
+    margin: 0;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+  }
+  .hero-picture {
+    position: absolute;
+    inset: 0;
+  }
+  .hero-picture img,
+  .hero-picture video {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: 50% 50%;
+    background: #000;
+  }
+  .hero-picture [hidden] {
+    display: none;
+  }
+  .hero-cursor {
+    position: absolute;
+    inset-inline-start: var(--px, 50%);
+    inset-block-start: var(--py, 50%);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .hero-cursor[hidden] {
+    display: none;
+  }
+  .hero-cursor svg {
+    display: block;
+    margin: -2px 0 0 -2px;
+    overflow: visible;
+  }
+  .hero-cursor path {
+    fill: #fff;
+    stroke: #000;
+    stroke-width: 2;
+  }
+  .hero-cursor-tag {
+    position: absolute;
+    inset-inline-start: 13px;
+    inset-block-start: 18px;
+    padding: 0.0625rem 0.375rem;
+    background: #fff;
+    color: #000;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  /* The one control on the picture: small and quiet, in its corner. */
+  .hero-pause {
+    position: absolute;
+    inset-inline-end: 0.75rem;
+    inset-block-end: 0.75rem;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    padding: 0;
+    border: 1px solid #686e7b;
+    background: #000;
+    color: var(--stage-fg);
+    cursor: pointer;
+  }
+  .hero-pause:hover {
+    border-color: var(--stage-fg);
+  }
+  .hero-pause[hidden] {
+    display: none;
+  }
+  .hero-pause svg {
+    fill: currentColor;
+  }
+  .hero-pause .when-paused,
+  .hero [data-playing="false"] .hero-pause .when-playing {
+    display: none;
+  }
+  .hero [data-playing="false"] .hero-pause .when-paused {
+    display: block;
+  }
+
+  /* The console: who is reading, what a mask costs it, what it is doing now, and the other agents. */
+  .hero-console {
+    grid-area: console;
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 0.75rem;
+    align-content: end;
+    justify-items: start;
+    min-inline-size: 0;
+    padding: 1rem var(--page-pad) 1.5rem;
+  }
+  .hero-caption {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    max-inline-size: 34rem;
+    line-height: 1.35;
+  }
+  .hero-caption-who {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    align-items: baseline;
+  }
+  .hero-caption-model {
+    color: var(--stage-fg);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .hero-caption-cost {
+    color: var(--stage-muted);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The line keeps the whole sentence's box (an invisible copy) while it is typed over it. */
+  .hero-caption-line {
+    display: grid;
+    min-block-size: 2.7em;
+    font-size: 1.125rem;
+  }
+  .hero-caption-sizer,
+  .hero-caption-typed {
+    grid-area: 1 / 1;
+  }
+  .hero-caption-sizer {
+    visibility: hidden;
+  }
+  .hero-caption-typed[data-typing="true"]::after {
+    content: "";
+    display: inline-block;
+    inline-size: 0.5em;
+    block-size: 1em;
+    margin-inline-start: 0.08em;
+    background: currentColor;
+    vertical-align: -0.12em;
+  }
+  /* Before the script has picked a run there is nothing to label. */
+  .hero-in:not([data-ready]) .hero-caption,
+  .hero-in:not([data-ready]) .hero-agents {
+    visibility: hidden;
+  }
+  .hero-agents {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.125rem;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hero-agent {
+    flex-shrink: 0;
+    min-block-size: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    background: transparent;
+    box-shadow: inset 0 -1px 0 var(--stage-line);
+    color: var(--stage-muted);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .hero-agent:hover {
+    color: var(--stage-fg);
+  }
+  .hero-agent[aria-pressed="true"] {
+    box-shadow: inset 0 -2px 0 var(--stage-fg);
+    color: var(--stage-fg);
+  }
+  .hero-agent:focus-visible {
+    outline-offset: -2px;
+  }
+  .hero-real {
+    margin: 0;
+    color: var(--stage-muted);
+    font-size: 0.8125rem;
+  }
+
+  .hero-after {
+    display: grid;
+    gap: 0.25rem;
+    justify-items: start;
+    padding: 0.75rem var(--page-pad) 0;
+  }
+  .hero-credit {
+    margin: 0;
+    color: var(--ygg-fg-muted);
+    font-size: 0.8125rem;
+  }
+  .hero-credit a {
+    color: var(--ygg-fg);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  @media (width >= 48rem) {
+    .hero-in {
+      grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "copy ."
+        "console .";
+      block-size: clamp(32rem, calc(100svh - var(--header-h) - 2.5rem), 52rem);
+    }
+    .hero-copy {
+      padding-block: 2.5rem 1rem;
+      padding-inline-end: 1rem;
+    }
+    /* Edge to edge on the right; its inner edge melts into the black under the text. */
+    .hero-render {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: 34% 0;
+      z-index: 0;
+      aspect-ratio: auto;
+    }
+    .hero-picture {
+      mask-image: linear-gradient(to right, transparent 0, #000 24%);
+    }
+    .hero-picture:dir(rtl) {
+      mask-image: linear-gradient(to left, transparent 0, #000 24%);
+    }
+    .hero-picture img,
+    .hero-picture video {
+      object-position: 50% 0%;
+    }
+    .hero-console {
+      padding-block: 0.5rem 1.5rem;
+    }
+    .hero-caption-line {
+      min-block-size: 1.35em;
+      font-size: 1.25rem;
+    }
+  }
+}

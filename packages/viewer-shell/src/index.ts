@@ -128,6 +128,8 @@ export {
   ViewSlices,
 } from "./slices.ts";
 export {
+  LayoutOptions,
+  type LayoutOptionsProps,
   layoutLabel,
   SidePanel,
   type SidePanelProps,
@@ -138,11 +140,20 @@ export {
   viewerLayouts,
 } from "./slots.tsx";
 export {
+  KeyCaps,
+  TOOL_ACTIVE_CLASSES,
+  TOOL_SET_CLASSES,
   ToolAction,
   type ToolActionProps,
   ToolButton,
   type ToolButtonProps,
+  ToolCaption,
+  type ToolDisplay,
+  ToolDisplayContext,
+  ToolPopover,
+  type ToolPopoverProps,
   ToolTip,
+  useShortcutKeys,
 } from "./ToolButton.tsx";
 export {
   type PhaseAxis,

@@ -1,5 +1,8 @@
 /*
- * Yggdrasil design tokens (spec §17).
+ * Yggdrasil design tokens: the Voxel grid.
+ *
+ * One square cell rules the interface: 4 px, square corners, flat colour. Ink (a cool neutral)
+ * carries text, lines and the main action; five flat colours each have one job (see below).
  *
  * Every colour is declared once with light-dark(): the light value first, the dark value second.
  * The theme follows `prefers-color-scheme` unless an ancestor sets `data-theme="light|dark"`,
@@ -15,60 +18,64 @@
 [data-theme] {
   color-scheme: light dark;
 
-  /* Ash: the primary. ash-600 is the brand colour in each theme. */
-  --ygg-ash-50: light-dark(#e8f5f1, #0d1f1a);
-  --ygg-ash-100: light-dark(#cdebe2, #11302a);
-  --ygg-ash-200: light-dark(#9dd6c5, #17463b);
-  --ygg-ash-300: light-dark(#67bea4, #1f6150);
-  --ygg-ash-400: light-dark(#36a385, #288066);
-  --ygg-ash-500: light-dark(#1a8a6e, #339e7e);
-  --ygg-ash-600: light-dark(#12715b, #3fb894);
-  --ygg-ash-700: light-dark(#0e5c4a, #6bcbae);
-  --ygg-ash-800: light-dark(#0b483a, #9dddc9);
-  --ygg-ash-900: light-dark(#08342a, #cfeee4);
+  /* Ink neutrals: 50 is the page ground and 900 the strongest text, in both themes. */
+  --ygg-ink-50: light-dark(#f5f6f8, #0e1013);
+  --ygg-ink-100: light-dark(#eceef2, #16181d);
+  --ygg-ink-200: light-dark(#dfe2e8, #21242b);
+  --ygg-ink-300: light-dark(#c6cad3, #2f333c);
+  --ygg-ink-400: light-dark(#9aa0ad, #484d59);
+  --ygg-ink-500: light-dark(#737a88, #686e7b);
+  --ygg-ink-600: light-dark(#565c69, #8d93a0);
+  --ygg-ink-700: light-dark(#3d424d, #b1b6c1);
+  --ygg-ink-800: light-dark(#272b33, #d1d5dd);
+  --ygg-ink-900: light-dark(#0c0e12, #f2f3f6);
+  /* The image well: true black, whatever the theme, so a scan's own black meets no edge. */
+  --ygg-ink-950: #000000;
 
-  /* Bark neutrals: 50 is the page surface and 900 the strongest text, in both themes. */
-  --ygg-bark-50: light-dark(#f7f8f8, #111716);
-  --ygg-bark-100: light-dark(#eef1f0, #18201e);
-  --ygg-bark-200: light-dark(#dde3e1, #232d2a);
-  --ygg-bark-300: light-dark(#c3ccc9, #34403c);
-  --ygg-bark-400: light-dark(#9aa6a2, #4c5955);
-  --ygg-bark-500: light-dark(#74817d, #6b7874);
-  --ygg-bark-600: light-dark(#56625e, #8e9a96);
-  --ygg-bark-700: light-dark(#3e4946, #b2bcb9);
-  --ygg-bark-800: light-dark(#2a3431, #ced6d3);
-  --ygg-bark-900: light-dark(#1a2321, #e6ebea);
-  /* The image canvas: always dark, whatever the theme. */
-  --ygg-bark-950: #0b0f0e;
+  /* Signal: what is selected, current or a link. signal-600 is the colour in each theme. */
+  --ygg-signal-50: light-dark(#eef3ff, #0c1530);
+  --ygg-signal-100: light-dark(#dce6ff, #111f47);
+  --ygg-signal-200: light-dark(#b9cdff, #172c66);
+  --ygg-signal-300: light-dark(#8eadff, #1f3c8c);
+  --ygg-signal-400: light-dark(#5a85fb, #3a64dc);
+  --ygg-signal-500: light-dark(#3a6df5, #4674f2);
+  --ygg-signal-600: light-dark(#2156ea, #7198ff);
+  --ygg-signal-700: light-dark(#1a45c2, #95b3ff);
+  --ygg-signal-800: light-dark(#163799, #bdd0ff);
+  --ygg-signal-900: light-dark(#11296f, #e0e9ff);
 
   /* Semantic surfaces and text. */
-  --ygg-surface: light-dark(#ffffff, #151c1a);
-  --ygg-canvas: var(--ygg-bark-50);
-  --ygg-subtle: var(--ygg-bark-100);
-  --ygg-line: var(--ygg-bark-200);
-  --ygg-line-strong: var(--ygg-bark-500);
+  --ygg-surface: light-dark(#ffffff, #15171b);
+  --ygg-canvas: var(--ygg-ink-50);
+  --ygg-subtle: var(--ygg-ink-100);
+  --ygg-line: var(--ygg-ink-200);
+  --ygg-line-strong: var(--ygg-ink-500);
   /* The edge of a chart or progress track: 3:1 against the surface and the canvas (WCAG 1.4.11). */
-  --ygg-track: light-dark(#86928e, #5f6c68);
-  --ygg-fg: var(--ygg-bark-900);
-  --ygg-fg-muted: var(--ygg-bark-600);
-  /* Text on filled ash, status and danger backgrounds. */
-  --ygg-on-fill: light-dark(#ffffff, #0b0f0e);
+  --ygg-track: light-dark(#858b98, #636976);
+  --ygg-fg: var(--ygg-ink-900);
+  --ygg-fg-muted: var(--ygg-ink-600);
+  /* Text on filled signal, status and danger backgrounds. */
+  --ygg-on-fill: light-dark(#ffffff, #0b0c0f);
 
-  /* Walkthrough highlight and focus ring only. The dark core keeps the ring visible on light surfaces. */
-  --ygg-guide-amber: #f5a524;
-  --ygg-focus-core: #0b0f0e;
-  /* The focus outline: the guide amber, darker in the light theme so the outline alone is 3:1. */
-  --ygg-focus-ring: light-dark(#b86e00, #f5a524);
+  /* Amber: where you are. The focus ring and the walkthrough highlight, nothing else. */
+  --ygg-guide-amber: #ffb224;
+  --ygg-focus-core: #0b0c0f;
+  /* The focus outline: darker in the light theme so the outline alone is 3:1. */
+  --ygg-focus-ring: light-dark(#b86e00, #ffb224);
 
-  /* Status: the base hue for icons, borders and tints; `-fg` is safe for text on surfaces. */
-  --ygg-ok: light-dark(#1f9d55, #4cc27f);
-  --ygg-warn: light-dark(#b87503, #f2b33d);
-  --ygg-error: light-dark(#d93f3f, #f07070);
-  --ygg-info: light-dark(#2f6fdb, #6b9cf0);
-  --ygg-ok-fg: light-dark(#167a41, #5bd08d);
-  --ygg-warn-fg: light-dark(#8a5a00, #f5bc4f);
-  --ygg-error-fg: light-dark(#b42727, #f58585);
-  --ygg-info-fg: light-dark(#2459b8, #85aef5);
+  /* Status: the base hue for cells, icons, borders and tints; `-fg` is safe for text on surfaces. */
+  --ygg-ok: light-dark(#12a05c, #3ddc84);
+  --ygg-warn: light-dark(#b87503, #ffb224);
+  --ygg-error: light-dark(#e5392b, #ff6b5e);
+  --ygg-info: light-dark(#2156ea, #7198ff);
+  --ygg-ok-fg: light-dark(#0b7a44, #5be39a);
+  --ygg-warn-fg: light-dark(#8a5a00, #ffc45c);
+  --ygg-error-fg: light-dark(#b3261b, #ff8a80);
+  --ygg-info-fg: light-dark(#1a45c2, #95b3ff);
+
+  /* Model: what a machine made (proposals, agent runs, smart segment). */
+  --ygg-model: light-dark(#6d4df2, #a18cff);
+  --ygg-model-fg: light-dark(#5234d4, #b9a9ff);
 
   /* Annotation labels: ordered for separation on grey-scale images; identical in both themes. */
   --ygg-label-1: #e5484d;
@@ -84,20 +91,27 @@
   --ygg-label-11: #a18072;
   --ygg-label-12: #7ce2fe;
 
-  /* Shape. */
-  --ygg-radius-control: 4px;
-  --ygg-radius-panel: 8px;
-  --ygg-shadow-overlay: 0 8px 24px rgb(11 15 14 / 0.18), 0 1px 3px rgb(11 15 14 / 0.12);
+  /* Shape: a cell is square. Only overlays cast a shadow. */
+  --ygg-radius-control: 0px;
+  --ygg-radius-panel: 0px;
+  --ygg-shadow-overlay: 0 12px 32px rgb(11 12 15 / 0.16), 0 2px 6px rgb(11 12 15 / 0.1);
 
-  /* Type: IBM Plex, base 14 px, scale 12/14/16/20/24/32. */
-  --ygg-font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --ygg-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /*
+   * Type: Host Grotesk, base 14 px, scale 12/14/16/20/24/32. Martian Mono, set narrow, is for
+   * identifiers and measurements. Pixel is for cell-built display moments only.
+   */
+  --ygg-font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --ygg-font-mono: "Martian Mono Variable", ui-monospace, monospace;
+  --ygg-font-pixel: "Yggdrasil Pixel", "Martian Mono Variable", ui-monospace, monospace;
   --ygg-text-12: 0.75rem;
   --ygg-text-14: 0.875rem;
   --ygg-text-16: 1rem;
   --ygg-text-20: 1.25rem;
   --ygg-text-24: 1.5rem;
   --ygg-text-32: 2rem;
+
+  /* Motion: states snap. One short step for what must be followed by eye. */
+  --ygg-snap: 80ms;
 
   /* Density: compact. */
   --ygg-control-height: 1.75rem;
@@ -124,7 +138,7 @@
 
 /*
  * Touch screens (a coarse primary pointer: tablets) get the comfortable density everywhere,
- * compact subtrees such as the task panel included, so a finger hits each control (spec §17).
+ * compact subtrees such as the task panel included, so a finger hits each control.
  * Themed subtrees (the workspace's dark one) declare the tokens again, so they are listed too.
  */
 @media (pointer: coarse) {

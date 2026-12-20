@@ -46,7 +46,7 @@ import {
 } from "./api.ts";
 import { useDismissedProposals } from "./dismissed.ts";
 import { setOthersShown, shownKey, useOthersShown } from "./othersShown.ts";
-import { PanelSection } from "./PanelSection.tsx";
+import { PanelSection, type SectionDisclosure } from "./PanelSection.tsx";
 import { setProposalsHidden, useProposalsHidden } from "./proposalsHidden.ts";
 
 const messages = defineMessages({
@@ -463,11 +463,27 @@ export function Proposals({
       data-guide="proposals-dismissed"
     />
   );
+  // In the task panel the proposals are a row that opens in place; one not dealt with yet (not
+  // dismissed, not taken) needs the reader, so the row opens itself.
+  const disclosure: SectionDisclosure = {
+    id: correcting ? "corrections" : "proposals",
+    attention:
+      canWrite &&
+      !collapsed &&
+      all.some(({ row }) => !dismissed.ids.has(row.id) && !taken?.has(row.id)),
+    summary: intl.formatNumber(all.length - hidden.length),
+  };
   if (compact && shapeLabel && building) {
     // Others' work on a shape task: one line per reader, anonymous ("Reader 1"), with an eye that
     // shows their shapes on the image and "Use all" that makes them the reader's own start.
     return (
-      <PanelSection title={title} icon={PencilLine} className="pb-3" data-guide="corrections">
+      <PanelSection
+        title={title}
+        icon={PencilLine}
+        className="pb-3"
+        disclosure={disclosure}
+        data-guide="corrections"
+      >
         <div className="flex flex-col gap-1.5 px-3">
           {canWrite && (
             <p className="text-xs text-fg-muted" data-guide="others-help">
@@ -489,7 +505,7 @@ export function Proposals({
               return (
                 <li
                   key={author}
-                  className="flex min-h-control min-w-0 items-center gap-1.5 rounded-panel border border-line-strong/50 bg-bark-950/50 py-1 ps-2.5 pe-1.5 text-[0.8125rem]"
+                  className="flex min-h-control min-w-0 items-center gap-1.5 rounded-panel border border-line-strong/50 bg-ink-950/50 py-1 ps-2.5 pe-1.5 text-[0.8125rem]"
                   data-guide="others-reader"
                 >
                   <span className="min-w-0 flex-1 wrap-break-word">
@@ -559,6 +575,7 @@ export function Proposals({
         icon={correcting ? PencilLine : Sparkles}
         actions={headerActions}
         className={collapsed ? undefined : "pb-3"}
+        disclosure={disclosure}
         data-guide={correcting ? "corrections" : "proposals"}
       >
         <div className="flex flex-col gap-2 px-3 empty:hidden">
@@ -569,7 +586,7 @@ export function Proposals({
             return (
               <section
                 key={authorOf(first)}
-                className="flex flex-col rounded-panel border border-line-strong/50 bg-bark-950/50 py-1.5 ps-2.5 pe-1.5"
+                className="flex flex-col rounded-panel border border-line-strong/50 bg-ink-950/50 py-1.5 ps-2.5 pe-1.5"
                 data-guide="proposal-group"
               >
                 <div className="flex min-w-0 items-center gap-2 pb-1 text-[0.8125rem]">
@@ -654,6 +671,7 @@ export function Proposals({
         icon={correcting ? PencilLine : Sparkles}
         actions={headerActions}
         className={collapsed ? undefined : "pb-3"}
+        disclosure={disclosure}
         data-guide={correcting ? "corrections" : "proposals"}
       >
         <ul className="flex flex-col gap-2 px-3 empty:hidden">
@@ -664,7 +682,7 @@ export function Proposals({
             return (
               <li
                 key={id}
-                className="flex flex-col gap-2 rounded-panel border border-line-strong/50 bg-bark-950/50 py-2 ps-2.5 pe-2"
+                className="flex flex-col gap-2 rounded-panel border border-line-strong/50 bg-ink-950/50 py-2 ps-2.5 pe-2"
                 data-guide="proposal"
                 data-proposal={id}
               >

@@ -53,10 +53,17 @@ const maxMessage = defineMessage<{ max: string }>({
 });
 
 /**
- * Fill of each step: 0 (none), then the ash ramp away from the surface. The lowest step, ash-400,
+ * Fill of each step: 0 (none), then the ash ramp away from the surface. The lowest step, signal-400,
  * is 3:1 against the surface in both themes, so it never reads as an empty hour.
  */
-const FILLS = ["bg-subtle", "bg-ash-400", "bg-ash-500", "bg-ash-600", "bg-ash-700", "bg-ash-800"];
+const FILLS = [
+  "bg-subtle",
+  "bg-signal-400",
+  "bg-signal-500",
+  "bg-signal-600",
+  "bg-signal-700",
+  "bg-signal-800",
+];
 
 /** A day of the week (`Date.getDay()`), named in the locale. */
 function weekdayName(intl: IntlShape, day: number, weekday: "long" | "short"): string {

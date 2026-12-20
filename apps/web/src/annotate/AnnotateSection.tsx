@@ -643,7 +643,7 @@ export function AnnotateSection({
         "relative flex flex-col"
       : cn(
           "relative flex flex-col gap-2 rounded-panel border bg-surface p-3",
-          isActive ? "border-ash-500 ring-1 ring-ash-500" : "border-line",
+          isActive ? "border-line-strong" : "border-line",
         );
 
   /**
@@ -655,7 +655,7 @@ export function AnnotateSection({
       ? "relative flex flex-col"
       : cn(
           "relative flex flex-col overflow-hidden rounded-panel border bg-surface [&>*:last-child]:border-b-0",
-          isActive ? "border-ash-500 ring-1 ring-ash-500" : "border-line",
+          isActive ? "border-line-strong" : "border-line",
         );
 
   /** A task answered as a field: its value, proposals, what it corrects and its conflict. */
@@ -700,7 +700,7 @@ export function AnnotateSection({
           nested
             ? cn(
                 "flex flex-col gap-1.5 rounded-control border-s-2 ps-2",
-                active === key ? "border-ash-500" : "border-transparent",
+                active === key ? "border-fg" : "border-transparent",
               )
             : shows
               ? // A question of the page: padded, ruled off from the next.
@@ -856,7 +856,7 @@ export function AnnotateSection({
             })}
           </p>
         )}
-        {visible.map(({ field, problem, required }) => {
+        {visible.map(({ field, problem }) => {
           const task = field as Task;
           const key = keyOf(section, task);
           const entry = shapes.tasks.get(task.id);
@@ -878,13 +878,11 @@ export function AnnotateSection({
                   states={shapesOf(task)}
                   shapes={shapes}
                   canWrite={canWrite}
-                  required={required}
                   missing={showMissing && problem?.code === "required"}
                   toolKey={toolKeys.get(task.id)}
                   active={active === key}
                   text={(name) => (typeof name === "string" ? name : "…")}
                   region={regionBlock(regionOfTask(task))}
-                  compact
                   {...(!shows && { heading: taskName(task) })}
                 />
                 {entry.type.shape.geometry === "Polygon" && (
@@ -894,7 +892,6 @@ export function AnnotateSection({
                     labels={entry.labels}
                     kind="polygon"
                     canWrite={canWrite}
-                    compact
                     text={(name) => (typeof name === "string" ? name : "…")}
                   />
                 )}
@@ -970,10 +967,8 @@ export function AnnotateSection({
                   labelmaps={labelmaps}
                   session={session}
                   canWrite={canWrite}
-                  required={required}
                   missing={showMissing && problem?.code === "required"}
                   active={active === key}
-                  proposals={[...proposals, ...readings]}
                   renderProposals={(extra) => (
                     <>
                       <Proposals
@@ -1002,7 +997,6 @@ export function AnnotateSection({
                     </>
                   )}
                   text={(name) => (typeof name === "string" ? name : "…")}
-                  compact
                   {...(!shows && { heading: taskName(task) })}
                   {...(isFramed(task) && {
                     // A propagation's masks on every frame; Accept gives them to the frames
@@ -1041,7 +1035,6 @@ export function AnnotateSection({
                   labels={mask.labels}
                   kind="labelmap"
                   canWrite={canWrite}
-                  compact
                   text={(name) => (typeof name === "string" ? name : "…")}
                 />
                 {regionBlock(regionOfTask(task))}

@@ -285,7 +285,7 @@ function Section({
       <legend className="mb-3 flex items-center gap-2 text-base font-semibold">
         <span
           aria-hidden
-          className="grid size-6 place-items-center rounded-full bg-ash-100 text-xs text-ash-800"
+          className="grid size-6 place-items-center rounded-full bg-signal-100 text-xs text-signal-800"
         >
           {number}
         </span>
@@ -300,7 +300,7 @@ function Section({
 function Point({ children }: { children: ReactNode }) {
   return (
     <li className="flex gap-2">
-      <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ash-600" />
+      <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-signal-600" />
       <span>{children}</span>
     </li>
   );
@@ -311,7 +311,7 @@ function Hero() {
   return (
     <section
       data-theme="dark"
-      className="flex flex-col gap-5 rounded-panel bg-ash-50 p-6 text-fg xl:justify-between xl:p-8"
+      className="flex flex-col gap-5 rounded-panel bg-signal-50 p-6 text-fg xl:justify-between xl:p-8"
       data-guide="request-hero"
     >
       <div className="flex flex-col gap-4">
@@ -375,7 +375,7 @@ function Next({ done = 0 }: { done?: number }) {
             ) : (
               <span
                 aria-hidden
-                className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index === done && done > 0 ? "bg-ash-600 text-on-fill" : "bg-ash-100 text-ash-800"}`}
+                className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index === done && done > 0 ? "bg-signal-600 text-on-fill" : "bg-signal-100 text-signal-800"}`}
               >
                 {index + 1}
               </span>

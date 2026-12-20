@@ -19,6 +19,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { registry } from "../../plugins.ts";
+import { modalityName } from "../../pluginText.ts";
 import { useText } from "../items.tsx";
 import type { Draft, DraftModality } from "../model.ts";
 import { Section } from "../parts.tsx";
@@ -40,11 +41,16 @@ const messages = defineMessages({
     id: "wizard.preview.noEntriesNext",
     defaultMessage: "Add one in the modalities step to see its viewer here.",
   },
+  noEntriesGuided: {
+    id: "wizard.preview.noEntriesGuided",
+    defaultMessage: "Choose the images to see their viewer here.",
+  },
 });
 
 const noSample = defineMessage<{ plugin: string }>({
   id: "wizard.preview.noSample",
-  defaultMessage: "No sample images for {plugin}.",
+  defaultMessage:
+    "No sample images for {plugin}. Readers see their own here; the work column shows their tasks.",
 });
 const unknownPlugin = defineMessage<{ plugin: string }>({
   id: "wizard.preview.unknownPlugin",
@@ -104,7 +110,9 @@ function EntryViewer({ entry, plugin }: { entry: DraftModality; plugin: Modality
     [samples, sequences, entry.name, entry.id, text],
   );
   const intl = useIntl();
-  const none = <CanvasNote>{intl.formatMessage(noSample, { plugin: entry.plugin })}</CanvasNote>;
+  const none = (
+    <CanvasNote>{intl.formatMessage(noSample, { plugin: modalityName(intl, plugin) })}</CanvasNote>
+  );
   const [first] = samples;
   if (!first) return none;
   const render = (id: string, layout: string | undefined, volume?: number) => {
@@ -133,7 +141,22 @@ function EntryViewer({ entry, plugin }: { entry: DraftModality; plugin: Modality
   );
 }
 
-function PreviewWorkspace({ draft }: { draft: Draft }) {
+/**
+ * The embedded workspace a draft generates. `changed`: tasks to mark as just changed (guided
+ * creation outlines them briefly).
+ */
+export function PreviewWorkspace({
+  draft,
+  className = "h-[36rem]",
+  changed,
+  compact = false,
+}: {
+  draft: Draft;
+  className?: string;
+  changed?: ReadonlySet<string>;
+  /** Leave the entry list out unless there are several entries, so the image keeps the width. */
+  compact?: boolean;
+}) {
   const intl = useIntl();
   const text = useText();
   const entries = draft.modalities;
@@ -147,7 +170,9 @@ function PreviewWorkspace({ draft }: { draft: Draft }) {
         <EmptyState
           size="compact"
           title={intl.formatMessage(messages.noEntries)}
-          description={intl.formatMessage(messages.noEntriesNext)}
+          description={intl.formatMessage(
+            compact ? messages.noEntriesGuided : messages.noEntriesNext,
+          )}
           data-guide="preview-no-entries"
         />
       </div>
@@ -160,18 +185,19 @@ function PreviewWorkspace({ draft }: { draft: Draft }) {
   }
   return (
     <div
-      className="h-[36rem] overflow-hidden rounded-panel border border-line"
+      className={`${className} overflow-hidden rounded-panel border border-line`}
       data-guide="workspace-preview-shell"
     >
       <WorkspaceShell
         embedded
+        work
         header={
           <span className="wrap-break-word text-sm font-medium">
             <FormattedMessage {...messages.patient} />
           </span>
         }
         worklist={
-          entries.length > 0 && (
+          entries.length > (compact ? 1 : 0) && (
             <RadioGroup
               label={intl.formatMessage(messages.entries)}
               value={entry?.id ?? null}
@@ -188,11 +214,14 @@ function PreviewWorkspace({ draft }: { draft: Draft }) {
           )
         }
         taskPanel={
-          <TaskPanelPreview
-            draft={draft}
-            {...(entry && { entry: entry.id })}
-            guide="preview-tasks"
-          />
+          <div className="p-3">
+            <TaskPanelPreview
+              draft={draft}
+              {...(entry && { entry: entry.id })}
+              {...(changed && { changed })}
+              guide="preview-tasks"
+            />
+          </div>
         }
         undoScope={entry?.id ?? ""}
       >

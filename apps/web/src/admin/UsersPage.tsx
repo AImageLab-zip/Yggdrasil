@@ -13,7 +13,7 @@ import {
   TableHeader,
   TextField,
 } from "@yggdrasil/ui";
-import { ShieldCheck } from "lucide-react";
+import { FolderPlus, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
@@ -47,6 +47,7 @@ const messages = defineMessages({
   },
   superadmin: { id: "admin.users.superadmin", defaultMessage: "Superadmin" },
   demo: { id: "admin.users.demo", defaultMessage: "Demo" },
+  creates: { id: "admin.users.creates", defaultMessage: "Creates projects" },
   none: { id: "admin.users.none", defaultMessage: "No accounts match." },
   more: { id: "admin.users.more", defaultMessage: "Load more" },
 });
@@ -75,7 +76,7 @@ export function UserStatusBadge({ status }: { status: UserStatus }) {
 
 export function SuperadminBadge() {
   return (
-    <Badge tone="ash">
+    <Badge tone="signal">
       <ShieldCheck aria-hidden />
       <FormattedMessage {...messages.superadmin} />
     </Badge>
@@ -85,8 +86,18 @@ export function SuperadminBadge() {
 /** An account that signed up on its own (spec §9). */
 export function DemoBadge() {
   return (
-    <Badge tone="ash">
+    <Badge tone="signal">
       <FormattedMessage {...messages.demo} />
+    </Badge>
+  );
+}
+
+/** An account a superadmin let create its own projects (neutral: a right, not a state). */
+export function CreatorBadge() {
+  return (
+    <Badge data-guide="user-creates-projects">
+      <FolderPlus aria-hidden />
+      <FormattedMessage {...messages.creates} />
     </Badge>
   );
 }
@@ -217,6 +228,7 @@ export function AdminUsersPage() {
                       </Link>
                       {user.isSuperadmin && <SuperadminBadge />}
                       {user.tier === "demo" && <DemoBadge />}
+                      {user.mayCreateProjects && !user.isSuperadmin && <CreatorBadge />}
                     </div>
                   </Cell>
                   <Cell>

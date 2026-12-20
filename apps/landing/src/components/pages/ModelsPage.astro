@@ -1,0 +1,161 @@
+---
+/**
+ * The model hub (`/models/`): what the installation's models can do, ability first, in plain words;
+ * under each ability the models behind it, their authors and the licence their own documentation
+ * states (`src/data/models.ts`). Then what is coming, and how to bring your own model.
+ */
+import { siteUrl } from "../../config.ts";
+import { abilities, comingSoon, sdkExample, sdkInstall, sdkRun } from "../../data/models.ts";
+import { type Lang, localePath, t } from "../../i18n.ts";
+import Landing from "../../layouts/Landing.astro";
+import CapabilityArt, { type Capability } from "../CapabilityArt.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = t(lang);
+const p = m.models;
+const path = (x: string) => localePath(lang, x);
+const modeLabel = { interactive: p.interactive, batch: p.batch, sdk: p.byo.title } as const;
+// The home page's capability pictures, beside the same capabilities here. Tracking through a video
+// and preparing dental scans have none; bringing your own model shows its full example instead.
+const pictured: Record<string, Capability> = {
+  click: "click",
+  scribble: "scribble",
+  auto: "auto",
+  dictate: "dictate",
+  agent: "agent",
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: p.meta.title,
+  description: p.meta.description,
+  url: `${siteUrl}${path("/models/")}`,
+  inLanguage: lang,
+  isPartOf: { "@type": "WebSite", name: "Yggdrasil", url: `${siteUrl}${path("/")}` },
+};
+---
+
+<Landing lang={lang} title={p.meta.title} description={p.meta.description} jsonLd={jsonLd}>
+  <header class="wrap page-head">
+    <h1 class="page-title">{p.title}</h1>
+    <p class="lede">{p.lede}</p>
+    <p class="prose">{p.intro}</p>
+    <nav aria-label={p.contents}>
+      <ul class="link-row small">
+        {abilities.map((a) => <li><a href={`#${a.id}`} class="link">{a.title[lang]}</a></li>)}
+        <li><a href="#soon" class="link">{p.soonTitle}</a></li>
+        <li><a href="#bring-your-own" class="link">{p.byo.title}</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <section class="band surface" aria-labelledby="running-title">
+    <div class="wrap stack" style="--stack: 1.5rem">
+      <div class="stack" style="--stack: 0.5rem">
+        <h2 id="running-title" class="title">{p.running}</h2>
+        <p class="muted">{p.runningLede} {p.research}</p>
+      </div>
+      <div>
+        {
+          abilities.map((ability) => (
+            <section class="ability-section" id={ability.id} aria-labelledby={`${ability.id}-title`}>
+              <div class="ability-intro">
+                <h3 id={`${ability.id}-title`} class="subtitle">{ability.title[lang]}</h3>
+                {pictured[ability.id] && <CapabilityArt kind={pictured[ability.id]!} lang={lang} />}
+                <p>{ability.text[lang]}</p>
+                <p class="small">
+                  <strong>{p.on}:</strong> {ability.on[lang]}
+                </p>
+                <p class="ability-facts">
+                  <span class="chip">{modeLabel[ability.mode]}</span>
+                </p>
+              </div>
+              <div class="stack" style="--stack: 1rem">
+                <ul class="model-list" aria-label={p.models}>
+                  {ability.models.map((model) => (
+                    <li>
+                      <p class="model-name">{model.name}</p>
+                      <p>{model.what[lang]}</p>
+                      <dl class="model-meta">
+                        <div>
+                          <dt>{p.by}</dt>
+                          <dd>{model.by}</dd>
+                        </div>
+                        <div>
+                          <dt>{p.licence}</dt>
+                          <dd>{model.licence?.[lang] ?? p.notStated}</dd>
+                        </div>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+                {ability.note && <p class="ability-note">{ability.note[lang]}</p>}
+                {ability.id === "agent" && (
+                  <a href={path("/agent/")} class="link go">{m.home.paper.watch}</a>
+                )}
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="soon" aria-labelledby="soon-title">
+    <div class="wrap split">
+      <div class="stack">
+        <h2 id="soon-title" class="title">{p.soonTitle}</h2>
+        <p class="lede">{p.soonLede}</p>
+      </div>
+      <ul class="ruled soon-list">
+        {
+          comingSoon.map((item) => (
+            <li>
+              <p class="subtitle">{item.title[lang]}</p>
+              <p class="m-0">{item.text[lang]}</p>
+              <p class="m-0 small muted">
+                {item.model} · <span class="chip soon">{p.soon}</span> {item.state[lang]}
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="band surface" id="bring-your-own" aria-labelledby="byo-title">
+    <div class="wrap split">
+      <div class="stack">
+        <h2 id="byo-title" class="title">{p.byo.title}</h2>
+        <p class="lede">{p.byo.lede}</p>
+        <ul class="ruled">
+          {p.byo.facts.map((fact) => <li>{fact}</li>)}
+        </ul>
+      </div>
+      <div class="sdk-steps">
+        <div>
+          <p class="code-label">{p.byo.install}</p>
+          <pre class="code" lang="en" tabindex="0" role="region" aria-label={p.byo.install}><code>{sdkInstall}</code></pre>
+        </div>
+        <div>
+          <p class="code-label">{p.byo.write}</p>
+          <pre class="code" lang="en" tabindex="0" role="region" aria-label={p.byo.write}><code>{sdkExample}</code></pre>
+        </div>
+        <div>
+          <p class="code-label">{p.byo.run}</p>
+          <pre class="code" lang="en" tabindex="0" role="region" aria-label={p.byo.run}><code>{sdkRun}</code></pre>
+        </div>
+        <a href={path("/docs/processor-sdk/")} class="link go">{p.byo.docs}</a>
+      </div>
+    </div>
+  </section>
+</Landing>
+
+<script>
+  import "../../scripts/capabilities.ts";
+</script>

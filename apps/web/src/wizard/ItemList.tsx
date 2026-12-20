@@ -94,7 +94,7 @@ export function ItemList({
             textValue={row.title}
             className={cn(
               "flex items-center gap-2 rounded-control px-2 py-1.5 text-sm outline-none",
-              "data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ash-600/12",
+              "data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-signal-600/12",
             )}
             data-guide={guide(index)}
           >

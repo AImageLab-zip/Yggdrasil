@@ -8,7 +8,9 @@ Submissions are rate-limited per client IP and per address.
 
 Superadmins handle them in the inbox (``/v1/admin/project-requests``): approving creates the
 project shell with the requester as its first admin (``projects.routes.create_shell``, which
-creates the account if needed and emails the invitation); declining and asking for details
+creates the account if needed and emails the invitation) and copies the request's own project
+fields (never the requester's name, address or institution) into the project's brief, which its
+admins read to start the setup; declining and asking for details
 email the requester the superadmin's message (a question with `YGG_PROJECT_REQUESTS_REPLY_TO`
 as its Reply-To, so the answer reaches someone). Each decision is audited on the instance chain.
 
@@ -216,7 +218,12 @@ TEXTS = catalog(
             "an invitation follows.",
             "receipt.copy": "What you sent:",
             "field.institution": "Institution",
+            "field.title": "Project title",
             "field.summary": "Summary",
+            "field.ethics": "Ethics approval",
+            "ethics.approved": "approved",
+            "ethics.pending": "under review",
+            "ethics.not-required": "not required",
             "field.modalities": "Imaging modalities",
             "field.volume": "Estimated data volume",
             "field.annotators": "Number of annotators",
@@ -237,7 +244,12 @@ TEXTS = catalog(
             "approvata, segue un invito.",
             "receipt.copy": "Cosa hai inviato:",
             "field.institution": "Istituzione",
+            "field.title": "Titolo del progetto",
             "field.summary": "Sintesi",
+            "field.ethics": "Approvazione etica",
+            "ethics.approved": "ottenuta",
+            "ethics.pending": "in valutazione",
+            "ethics.not-required": "non necessaria",
             "field.modalities": "Modalità di imaging",
             "field.volume": "Volume di dati stimato",
             "field.annotators": "Numero di annotatori",
@@ -332,6 +344,22 @@ async def send_request_receipt(request_id: str) -> None:
     msg = mail.message(settings, to=row.email, subject=subject, text=text, html=page, locale=chosen)
     await mail.send(settings, msg)
     logger.info("Project request receipt sent")
+
+
+def request_brief(row: ProjectRequest, default_locale: str | None = None) -> str:
+    """The requester's own project fields as plain text, in the language of their form: the
+    project's brief. Never their name, address or institution."""
+    texts = TEXTS[pick(row.locale, default_locale)]
+    fields = [
+        (texts["field.title"], row.project_title),
+        (texts["field.summary"], row.summary),
+        (texts["field.modalities"], ", ".join(row.modalities) or texts["none"]),
+        (texts["field.volume"], row.data_volume),
+        (texts["field.annotators"], str(row.annotators)),
+        (texts["field.ethics"], texts[f"ethics.{row.ethics.value}"]),
+        (texts["field.duration"], row.duration),
+    ]
+    return "\n".join(f"{label}: {value}" for label, value in fields)
 
 
 # --- Inbox ------------------------------------------------------------------------------------
@@ -488,10 +516,11 @@ class Approval(ApiModel):
 
 @admin_router.post("/{request_id}/approve")
 async def approve_request(
-    request_id: uuid.UUID, body: Approval, auth: Superadmin, db: Session
+    request_id: uuid.UUID, body: Approval, auth: Superadmin, db: Session, settings: AppSettings
 ) -> ProjectRequestDetail:
     """Approve: create the project shell with the requester as its first admin (creating the
-    account if needed) and email them the invitation."""
+    account if needed) and email them the invitation. The request's own project fields become
+    the project's brief, which its admins read to start the setup."""
     row = await _open(db, request_id)
     requester = await find_user(db, row.email)
     if requester is not None and requester.status is UserStatus.SUSPENDED:
@@ -506,6 +535,7 @@ async def approve_request(
             summary=body.summary,
             admin_email=row.email,
             quotas=body.quotas,
+            brief=request_brief(row, settings.default_locale),
         ),
         actor_id=auth.user.id,
         request_locale=row.locale,

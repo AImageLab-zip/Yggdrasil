@@ -1,25 +1,23 @@
 """The LLM gateway's routes (architecture §40, spec §11, §13, §20).
 
-`GET /v1/llm` tells the web app whether the assistant is on and where its text goes. Each other
+`GET /v1/llm` tells the web app whether the assistant is on and where its text goes. Every route
+reads the endpoint as it applies now (`instance.installation`: the console's Settings, else the
+environment), so a change applies without a restart. Each other
 route runs one turn of one purpose: the browser sends the conversation, the server adds that
 purpose's own system prompt and tools, calls the provider and returns the model's answer.
 
 - `POST /v1/projects/{id}/llm/describe`: "Describe your project" (manifest editors);
 - `POST /v1/projects/{id}/llm/edit`: change the manifest draft by instruction (manifest editors);
 - `POST /v1/projects/{id}/llm/texts`: draft missing guidelines or translate the manifest's texts
-  (manifest editors);
-- `POST /v1/projects/{id}/llm/polish`: polish the statistics page's methods paragraph (members
-  who read the data, so who see that page);
-- `POST /v1/llm/help`: answer a question from the documentation (any standard account);
-- `POST /v1/admin/project-requests/{id}/llm/summary`: summarize a project request (superadmins;
-  the server builds the message, without the requester's identity).
+  (manifest editors).
+
+Project definition is the assistant's only use (owner, 2026-12-19).
 
 Nothing of a conversation is stored or logged; only a per-account daily turn counter is kept (as
 a keyed hash, like the other rate limits), shared by every purpose.
 """
 
 import json
-import uuid
 from itertools import pairwise
 from typing import Annotated, Literal
 
@@ -27,12 +25,11 @@ from fastapi import APIRouter
 from pydantic import Field
 
 from ygg_api.auth import ratelimit
-from ygg_api.auth.models import AccountTier
-from ygg_api.auth.sessions import AppSettings, Auth, CurrentAuth, Superadmin
+from ygg_api.auth.sessions import Auth, CurrentAuth
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.i18n import Locale
-from ygg_api.instance.models import ProjectRequest, Support
+from ygg_api.instance.installation import EffectiveLlm
 from ygg_api.llm import describe, providers, purposes
 from ygg_api.llm.providers import Tool
 from ygg_api.llm.turns import (
@@ -41,14 +38,12 @@ from ygg_api.llm.turns import (
     TextBlock,
     ToolResultBlock,
     ToolUseBlock,
-    Usage,
 )
 from ygg_api.projects.authz import Permission, ProjectAccess, allowed
 from ygg_api.schema import ApiModel
 from ygg_api.settings import Settings
 
 router = APIRouter(tags=["llm"])
-admin_router = APIRouter(prefix="/admin/project-requests", tags=["admin"])
 
 DAY = 86_400
 MAX_CONVERSATION_BYTES = 2_000_000
@@ -56,7 +51,8 @@ MAX_CONVERSATION_BYTES = 2_000_000
 
 class AssistantInfo(ApiModel):
     enabled: bool
-    """Whether the assistant is on (`YGG_LLM_PROVIDER`)."""
+    """Whether the assistant is on: an endpoint set in the console's Settings, else
+    `YGG_LLM_PROVIDER`."""
     provider: Literal["anthropic", "openai"] | None
     """`openai`: any OpenAI-compatible service."""
     host: str | None
@@ -65,7 +61,7 @@ class AssistantInfo(ApiModel):
 
 
 @router.get("/llm")
-async def get_assistant(auth: CurrentAuth, settings: AppSettings) -> AssistantInfo:
+async def get_assistant(auth: CurrentAuth, settings: EffectiveLlm) -> AssistantInfo:
     """Whether this instance has an LLM assistant, and which."""
     if settings.llm_provider is None:
         return AssistantInfo(enabled=False, provider=None, host=None, model=None)
@@ -159,7 +155,7 @@ async def describe_turn(
     access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
     auth: CurrentAuth,
     db: Session,
-    settings: AppSettings,
+    settings: EffectiveLlm,
 ) -> AssistantTurn:
     """One turn of "Describe your project": the model's answer to the conversation so far.
     Never send patient data: the text goes to the provider `GET /v1/llm` names."""
@@ -174,7 +170,7 @@ async def edit_turn(
     access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
     auth: CurrentAuth,
     db: Session,
-    settings: AppSettings,
+    settings: EffectiveLlm,
 ) -> AssistantTurn:
     """One turn of "Change by instruction": the model changes the manifest draft as the admin
     asks, with the same tools as "Describe your project". Never send patient data."""
@@ -189,7 +185,7 @@ async def texts_turn(
     access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
     auth: CurrentAuth,
     db: Session,
-    settings: AppSettings,
+    settings: EffectiveLlm,
 ) -> AssistantTurn:
     """One turn of drafting missing guidelines or translating the manifest's texts: the model
     answers with a `write_texts` call. Never send patient data."""
@@ -200,86 +196,4 @@ async def texts_turn(
         body,
         purposes.texts_prompt(body.kind, body.locale),
         [purposes.WRITE_TEXTS],
-    )
-
-
-@router.post("/projects/{project_id}/llm/polish")
-async def polish_turn(
-    body: Conversation,
-    access: Annotated[ProjectAccess, allowed(Permission.DATA_READ)],
-    auth: CurrentAuth,
-    db: Session,
-    settings: AppSettings,
-) -> AssistantTurn:
-    """One turn of polishing the statistics page's methods paragraph (aggregates only): the
-    model answers with the paragraph."""
-    return await run_turn(db, settings, auth, body, purposes.polish_prompt(body.locale), [])
-
-
-@router.post("/llm/help")
-async def help_turn(
-    body: Conversation, auth: CurrentAuth, db: Session, settings: AppSettings
-) -> AssistantTurn:
-    """One turn of in-app help: the model answers from the documentation, which the browser
-    reads for it. Not for demo accounts, which anyone can create. Never send patient data."""
-    if auth.user.tier is AccountTier.DEMO:
-        raise ProblemError(403, "not-for-demo-accounts", "Demo accounts have no assistant.")
-    return await run_turn(
-        db, settings, auth, body, purposes.help_prompt(body.locale), purposes.HELP_TOOLS
-    )
-
-
-class RequestSummary(ApiModel):
-    text: str
-    """The model's summary; empty when it wrote none."""
-    stop: Literal["end", "max-tokens", "refusal"]
-    usage: Usage
-
-
-MAX_REQUEST_FIELD = 4000
-
-
-def request_message(row: ProjectRequest) -> str:
-    """What the model reads of a request: the project, never who asked."""
-    fields = {
-        "Project title": row.project_title,
-        "Summary": row.summary[:MAX_REQUEST_FIELD],
-        "Imaging modalities and formats": ", ".join(row.modalities) or "none (forms only)",
-        "Estimated data volume": row.data_volume,
-        "Expected annotators": str(row.annotators),
-        "Ethics approval": row.ethics.value,
-        "Expected duration": row.duration,
-        "Support": "a project hosted by the operator"
-        if row.support is Support.HOSTED
-        else "support for an on-premises installation",
-    }
-    return "\n\n".join(f"{name}:\n{value}" for name, value in fields.items())
-
-
-@admin_router.post("/{request_id}/llm/summary")
-async def summarize_request(
-    request_id: uuid.UUID,
-    auth: Superadmin,
-    db: Session,
-    settings: AppSettings,
-    locale: Locale = "en",
-) -> RequestSummary:
-    """A summary of a project request by the LLM assistant, for the superadmin deciding on it.
-    The provider gets the request's project fields, never the requester's name, address or
-    institution; the summary is not stored."""
-    require_assistant(settings)
-    row = await db.get(ProjectRequest, request_id)
-    if row is None:
-        raise ProblemError(404, "not-found", "No such project request.")
-    message = request_message(row)
-    await count_turn(db, settings, auth)
-    turn = await providers.complete(
-        settings,
-        purposes.request_summary_prompt(locale),
-        [],
-        [ConversationMessage(role="user", content=[TextBlock(type="text", text=message)])],
-    )
-    text = "\n\n".join(b.text for b in turn.content if isinstance(b, TextBlock)).strip()
-    return RequestSummary(
-        text=text, stop="end" if turn.stop == "tool-use" else turn.stop, usage=turn.usage
     )

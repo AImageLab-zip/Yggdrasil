@@ -1,0 +1,63 @@
+/**
+ * The link-preview picture (`public/og.png`, 1200 x 630): the site's headline beside a real VTK
+ * rendering of the hero (`public/hero3d/`, made by `scripts/render3d/`), set in the site's own
+ * face, with the full tree of `docs/brand/logo-full.svg`. Drawn by headless Chromium from a local HTML file; nothing is fetched from elsewhere.
+ *
+ *   node scripts/og.ts [rendering.webp]
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const image = process.argv[2] ?? here("../public/hero3d/final-gpt-6.1-sol.webp");
+const font = here(
+  "../node_modules/@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2",
+);
+const out = here("../public/og.png");
+// The full tree of the brand files, in one colour (white on the black card).
+const brand = readFileSync(here("../../../docs/brand/logo-full.svg"), "utf8");
+const tree = /<path[^>]*\sd="([^"]+)"/.exec(brand)?.[1];
+if (!tree) throw new Error("docs/brand/logo-full.svg has no path");
+
+const html = `<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: "Host Grotesk"; src: url("file://${font}") format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1200px; height: 630px; background: #000; color: #f2f3f6; overflow: hidden; }
+body { display: grid; grid-template-columns: 520px 680px; font-family: "Host Grotesk", sans-serif; }
+.copy { display: grid; align-content: space-between; padding: 56px 0 48px 64px; }
+.name { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.name svg { width: 48px; height: 48px; fill: #f2f3f6; }
+h1 { margin: 0; font-size: 58px; font-weight: 600; line-height: 1.04; letter-spacing: -0.03em; }
+.sub { margin: 20px 0 0; color: #b1b6c1; font-size: 22px; line-height: 1.4; }
+.credit { margin: 0; color: #8d93a0; font-size: 15px; line-height: 1.4; }
+.render { width: 680px; height: 630px; object-fit: cover; object-position: 45% 50%; }
+</style></head><body>
+<div class="copy">
+  <p class="name"><svg viewBox="0 0 100 100"><path fill-rule="evenodd" d="${tree}"/></svg>Yggdrasil</p>
+  <div><h1>Models and clinicians read the same scan.</h1>
+  <p class="sub">Open-source medical image annotation, where AI agents and clinicians work on the same images.</p></div>
+  <p class="credit">An AI agent's real masks on a public CT (HCC-TACE-Seg, CC BY 4.0), rendered with VTK. Research use only.</p>
+</div>
+<img class="render" src="file://${image}" alt="">
+</body></html>`;
+
+const dir = mkdtempSync(join(tmpdir(), "ygg-og-"));
+const page = join(dir, "og.html");
+writeFileSync(page, html);
+const browser = await chromium.launch();
+try {
+  const tab = await browser.newPage({
+    viewport: { width: 1200, height: 630 },
+    deviceScaleFactor: 1,
+  });
+  await tab.goto(`file://${page}`, { waitUntil: "load" });
+  await tab.evaluate(() => document.fonts.ready);
+  await tab.screenshot({ path: out, type: "png" });
+  console.log(out);
+} finally {
+  await browser.close();
+  rmSync(dir, { recursive: true, force: true });
+}

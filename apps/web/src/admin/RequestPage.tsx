@@ -30,7 +30,6 @@ import {
 } from "./data.ts";
 import { formatWhen, GIB } from "./format.ts";
 import { ActionDialog, Failure, Footer } from "./ProjectActions.tsx";
-import { RequestSummary } from "./RequestSummary.tsx";
 import { RequestStatusBadge, supportMessages } from "./requestStatus.tsx";
 import { consoleSettingsQuery } from "./settings.ts";
 
@@ -68,7 +67,8 @@ const messages = defineMessages({
   approveTitle: { id: "admin.request.approveTitle", defaultMessage: "Approve this request?" },
   approveText: {
     id: "admin.request.approveText",
-    defaultMessage: "Creates an empty project and invites the requester as its admin.",
+    defaultMessage:
+      "Creates an empty project, copies the request into its brief and invites the requester as its admin.",
   },
   slug: { id: "admin.request.slug", defaultMessage: "Slug" },
   slugHelp: {
@@ -95,6 +95,11 @@ const messages = defineMessages({
     defaultMessage: "Creates an empty project and invites its first admin, who sets it up.",
   },
   adminEmail: { id: "admin.request.adminEmail", defaultMessage: "First admin's email" },
+  brief: { id: "admin.request.brief", defaultMessage: "Brief" },
+  briefHelp: {
+    id: "admin.request.briefHelp",
+    defaultMessage: "Optional. What the project needs; its admins can start the setup from it.",
+  },
   createConfirm: { id: "admin.request.createConfirm", defaultMessage: "Create and invite" },
   created: { id: "admin.request.created", defaultMessage: "Created. Its admin was invited." },
   noReplyAddress: {
@@ -222,6 +227,7 @@ export function ApproveDialog({ request, close }: { request?: ProjectRequest; cl
   const [title, setTitle] = useState(request?.projectTitle ?? "");
   const [adminEmail, setAdminEmail] = useState("");
   const [summary, setSummary] = useState("");
+  const [brief, setBrief] = useState("");
   // No storage default: the operator sets what was agreed (the request says what it asked for).
   const [storage, setStorage] = useState(Number.NaN);
   const [members, setMembers] = useState(50);
@@ -235,7 +241,12 @@ export function ApproveDialog({ request, close }: { request?: ProjectRequest; cl
         quotas: { storageBytes: Math.round(storage * GIB), members, processors },
       };
       if (request) await approveRequest(queryClient, request.id, fields);
-      else await createProject(queryClient, { ...fields, adminEmail: adminEmail.trim() });
+      else
+        await createProject(queryClient, {
+          ...fields,
+          adminEmail: adminEmail.trim(),
+          ...(brief.trim() && { brief: brief.trim() }),
+        });
     },
     onSuccess: () => {
       const done = request ? messages.approved : messages.created;
@@ -318,6 +329,16 @@ export function ApproveDialog({ request, close }: { request?: ProjectRequest; cl
           onChange={setSummary}
           maxLength={2000}
         />
+        {!request && (
+          <TextArea
+            label={intl.formatMessage(messages.brief)}
+            description={intl.formatMessage(messages.briefHelp)}
+            value={brief}
+            onChange={setBrief}
+            maxLength={20_000}
+            data-guide="console-new-project-brief"
+          />
+        )}
         <NumberField
           label={intl.formatMessage(messages.storage)}
           unit="GiB"
@@ -676,7 +697,6 @@ export function AdminRequestPage() {
             </dl>
           </section>
           <History request={request} />
-          {open && <RequestSummary requestId={request.id} />}
         </div>
       </div>
     </ConsolePage>

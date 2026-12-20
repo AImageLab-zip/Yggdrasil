@@ -10,14 +10,22 @@ import type { PluginRegistry } from "./registry.ts";
 export interface PluginRuleProblem {
   /** JSON pointer into the manifest. */
   readonly pointer: string;
-  /** `plugin-id`: an ID the descriptor lacks; `unknown-plugin`: a `ygg` ref with no built-in. */
-  readonly code: "plugin-id" | "unknown-plugin";
+  /**
+   * `plugin-id`: an ID the descriptor lacks; `unknown-plugin`: a `ygg` ref with no built-in;
+   * `video-mask-level` (since 1.72.0 in clients, the server's check since 1.12.0): a mask task on
+   * a video entry at the series level, where masks lie on single frames of the asset.
+   */
+  readonly code: "plugin-id" | "unknown-plugin" | "video-mask-level";
   /** English detail for logs; UIs map `code` to their own text. */
   readonly detail: string;
 }
 
 /** The reserved namespace of built-in plugins: the registry must know every ref in it. */
 const BUILTIN = "ygg.";
+/** Mask types, which a video entry takes at the asset level only (`video-mask-level`). */
+const MASK_PREFIX = "ygg.segmentation.";
+/** The coordinate space of videos (and other timed series). */
+const TIMED_SPACE = "media-time";
 
 const pointer = (path: readonly (string | number)[]): string =>
   path.map((part) => `/${String(part).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
@@ -25,7 +33,8 @@ const pointer = (path: readonly (string | number)[]): string =>
 /**
  * Rule 3 for a schema-valid `manifest`: a modality entry's formats, de-identification profile and
  * options, layout and hanging protocol come from its descriptor; series-, asset- and region-level
- * tasks use types their modality's descriptor lists. Plugins and types outside the `ygg`
+ * tasks use types their modality's descriptor lists, and a mask task on a video entry is at the
+ * asset level (`video-mask-level`, as the server checks it). Plugins and types outside the `ygg`
  * namespace are left to their authors.
  *
  * `previous` is the project's latest published version (1.5.0): a task or clinical form field it
@@ -91,6 +100,18 @@ export function pluginRuleProblems(
     const descriptor = entry === undefined ? undefined : byEntry.get(entry);
     if (descriptor && !descriptor.annotationTypes.includes(task.type)) {
       add(path, "plugin-id", `${descriptor.id} viewers cannot use ${task.type}.`);
+    } else if (
+      descriptor &&
+      task.level === "series" &&
+      task.type.startsWith(MASK_PREFIX) &&
+      descriptor.coordinateSpaces.includes(TIMED_SPACE)
+    ) {
+      // Masks of videos lie on one frame of the video asset.
+      add(
+        ["tasks", index, "level"],
+        "video-mask-level",
+        "Masks of videos are painted on their frames: use the asset level.",
+      );
     }
   }
   // Form fields fit every modality.

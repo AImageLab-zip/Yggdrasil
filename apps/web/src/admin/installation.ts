@@ -1,0 +1,128 @@
+/**
+ * The installation settings a superadmin sets in the console (`/v1/admin/settings`): the LLM
+ * endpoint and the speech-to-text endpoint, each applied as a whole, where each comes from
+ * (default, environment, set here) and the connection test. Keys are write-only: the server
+ * answers whether one is set and its last four characters, never the key.
+ */
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { api, type Schemas, unwrap } from "../api/client.ts";
+
+export type InstallationSettings = Schemas["InstallationSettings"];
+export type LlmSetting = Schemas["LlmSetting"];
+export type SttSetting = Schemas["SttSetting"];
+export type LlmValues = Schemas["LlmValues"];
+export type SttValues = Schemas["SttValues"];
+export type LlmLimits = Schemas["LlmLimits"];
+export type LlmApply = Schemas["LlmApply"];
+export type SttApply = Schemas["SttApply"];
+export type ConnectionTest = Schemas["ConnectionTest"];
+export type KeyState = Schemas["KeyState"];
+export type LlmPreset = NonNullable<LlmApply["provider"]>;
+export type SettingSource = LlmSetting["source"];
+
+/** The presets, in the order the page offers them. */
+export const PRESETS: readonly LlmPreset[] = [
+  "anthropic",
+  "openai",
+  "openrouter",
+  "mistral",
+  "custom",
+];
+
+/** Each preset's base URL, locked on the page (the server checks the same). */
+export const PRESET_URLS: Readonly<Record<Exclude<LlmPreset, "custom">, string>> = {
+  anthropic: "https://api.anthropic.com",
+  openai: "https://api.openai.com/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  mistral: "https://api.mistral.ai/v1",
+};
+
+export const DEFAULT_LIMITS: LlmLimits = {
+  maxTokens: 16000,
+  tokenLimitField: "max_tokens",
+  timeoutSeconds: 180,
+  turnsPerDay: 200,
+  maxTurns: 16,
+};
+
+export const installationQuery = queryOptions({
+  queryKey: ["admin", "installation"],
+  queryFn: async () => unwrap(await api.GET("/v1/admin/settings")),
+});
+
+/** What the key field does on Apply: keep the key that applies, replace it, or remove it. */
+export type KeyChange = { mode: "keep" } | { mode: "replace"; value: string } | { mode: "remove" };
+
+/** The key part of an Apply or a test body. */
+export function keyBody(change: KeyChange): { apiKey?: string; removeApiKey: boolean } {
+  if (change.mode === "replace") {
+    const value = change.value.trim();
+    return value ? { apiKey: value, removeApiKey: false } : { removeApiKey: true };
+  }
+  return { removeApiKey: change.mode === "remove" };
+}
+
+/** The address a preset locks, or the one typed for `custom`. */
+export function baseUrlOf(provider: LlmPreset | null, typed: string): string | null {
+  if (provider === null) return null;
+  if (provider === "custom") return typed.trim().replace(/\/+$/, "") || null;
+  return PRESET_URLS[provider];
+}
+
+/** Why an address is refused, before the server is asked: http or https, no credentials. */
+export function addressProblem(url: string): "scheme" | "credentials" | "query" | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "scheme";
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "scheme";
+  if (parsed.username || parsed.password) return "credentials";
+  if (parsed.search || parsed.hash || /[?#]/.test(url)) return "query";
+  return null;
+}
+
+async function refresh(queryClient: QueryClient): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ["admin", "installation"] });
+  // The assistant's own query (`GET /v1/llm`) follows the endpoint that applies now.
+  await queryClient.invalidateQueries({ queryKey: ["llm"] });
+}
+
+export async function applyLlm(queryClient: QueryClient, body: LlmApply): Promise<LlmSetting> {
+  const setting = unwrap(await api.PUT("/v1/admin/settings/llm", { body }));
+  await refresh(queryClient);
+  return setting;
+}
+
+export async function applyStt(queryClient: QueryClient, body: SttApply): Promise<SttSetting> {
+  const setting = unwrap(await api.PUT("/v1/admin/settings/speech-to-text", { body }));
+  await refresh(queryClient);
+  return setting;
+}
+
+export async function resetSetting(
+  queryClient: QueryClient,
+  group: "llm" | "speech-to-text",
+): Promise<void> {
+  if (group === "llm") unwrap(await api.DELETE("/v1/admin/settings/llm"));
+  else unwrap(await api.DELETE("/v1/admin/settings/speech-to-text"));
+  await refresh(queryClient);
+}
+
+export async function undoSetting(
+  queryClient: QueryClient,
+  group: "llm" | "speech-to-text",
+): Promise<void> {
+  if (group === "llm") unwrap(await api.POST("/v1/admin/settings/llm/undo"));
+  else unwrap(await api.POST("/v1/admin/settings/speech-to-text/undo"));
+  await refresh(queryClient);
+}
+
+export async function testLlm(body: LlmApply): Promise<ConnectionTest> {
+  return unwrap(await api.POST("/v1/admin/settings/llm/test", { body }));
+}
+
+export async function testStt(body: SttApply): Promise<ConnectionTest> {
+  return unwrap(await api.POST("/v1/admin/settings/speech-to-text/test", { body }));
+}

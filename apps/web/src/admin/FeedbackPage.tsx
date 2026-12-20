@@ -57,7 +57,7 @@ const messages = defineMessages({
   heading: { id: "admin.feedback.heading", defaultMessage: "Feedback" },
   intro: {
     id: "admin.feedback.intro",
-    defaultMessage: "From the Help menu, newest first.",
+    defaultMessage: "What people send from the Feedback entry, newest first.",
   },
   show: { id: "admin.feedback.show", defaultMessage: "Show" },
   notices: { id: "admin.feedback.notices", defaultMessage: "Email me new feedback" },
@@ -103,6 +103,7 @@ const messages = defineMessages({
   link: { id: "admin.feedback.link", defaultMessage: "Link issue" },
   unlink: { id: "admin.feedback.unlink", defaultMessage: "Unlink" },
   issueHeading: { id: "admin.feedback.issueHeading", defaultMessage: "Context" },
+  expected: { id: "admin.feedback.expected", defaultMessage: "Expected" },
 });
 
 const countShown = defineMessage<{ total: number }>({
@@ -175,6 +176,7 @@ function FeedbackPanel({
     viewport: f(messages.viewport),
     sentBy: f(messages.sentBy),
     sentAt: f(messages.sentAt),
+    expected: f(messages.expected),
   };
   const trimmed = issue.trim();
   // An issue of the source repository only: a link nobody can mistake for another site.
@@ -189,7 +191,7 @@ function FeedbackPanel({
       <header className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center gap-2">
-            <Badge tone="ash">
+            <Badge tone="signal">
               <FormattedMessage {...feedbackKindMessages[item.kind]} />
             </Badge>
             <StatusBadge status={item.status} />
@@ -204,14 +206,25 @@ function FeedbackPanel({
       <p className="text-sm break-words whitespace-pre-wrap" data-guide="console-feedback-text">
         {item.text}
       </p>
+      {item.expected && (
+        <div className="flex flex-col gap-1" data-guide="console-feedback-expected">
+          <h4 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">
+            <FormattedMessage {...messages.expected} />
+          </h4>
+          <p className="text-sm break-words whitespace-pre-wrap">{item.expected}</p>
+        </div>
+      )}
       <section className="flex flex-col gap-1.5 border-t border-line pt-3">
         <h4 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">
           <FormattedMessage {...messages.context} />
         </h4>
         <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-          <Fact label={messages.page}>
-            <span className="font-mono text-xs">{context.path}</span>
-          </Fact>
+          {/* Older feedback also carried the concrete page; the app now sends the route only. */}
+          {context.path && (
+            <Fact label={messages.page}>
+              <span className="font-mono text-xs">{context.path}</span>
+            </Fact>
+          )}
           {context.route && (
             <Fact label={messages.route}>
               <span className="font-mono text-xs">{context.route}</span>
@@ -264,7 +277,7 @@ function FeedbackPanel({
               href={item.githubIssueUrl}
               target="_blank"
               rel="noreferrer"
-              className="min-w-0 flex-1 wrap-break-word text-ash-600 underline"
+              className="min-w-0 flex-1 wrap-break-word text-signal-600 underline"
             >
               {item.githubIssueUrl}
             </a>
@@ -472,7 +485,10 @@ export function AdminFeedbackPage() {
                         {intl.formatMessage(feedbackKindMessages[item.kind])}
                       </Cell>
                       <Cell className="hidden min-[90rem]:table-cell">
-                        <span className="block max-w-48 wrap-anywhere" title={item.context.path}>
+                        <span
+                          className="block max-w-48 wrap-break-word"
+                          title={item.context.path || item.context.route}
+                        >
                           {item.context.project?.title ?? (
                             <span className="font-mono text-xs">
                               {item.context.route || item.context.path}

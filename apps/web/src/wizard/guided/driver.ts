@@ -1,0 +1,217 @@
+/**
+ * The conversation of guided project creation: what the log holds, the five decisions, and the
+ * seam a conversation driver plugs into.
+ *
+ * A driver asks questions (with quick answers or a short typed input), proposes typed draft
+ * operations (`operations.ts`), says things, and reports that it is thinking. The screen applies
+ * proposals through `applyOperation` only, shows refusals in the log, and hands the person's
+ * answers back to the driver. The scripted driver (`scripted.ts`) works without a language model;
+ * an assistant driver plugs into the same interface and turns on the free-text composer by
+ * saying it `acceptsText`.
+ */
+import type { PluginRegistry } from "@yggdrasil/plugin-api";
+import type { OperationName, OperationProblem } from "../operations.ts";
+import type { GuidedMessageKey } from "./messages.ts";
+
+/** The five decisions, in the order the conversation walks them. */
+export const DECISIONS = ["images", "marks", "readers", "models", "privacy"] as const;
+export type DecisionId = (typeof DECISIONS)[number];
+
+/**
+ * A decision's state: nothing chosen yet, a proposal waiting for the person (violet), decided
+ * (green), or a problem that needs the person (amber outline).
+ */
+export type DecisionState = "open" | "proposed" | "decided" | "attention";
+
+/**
+ * Text in the log, kept as data so a restored log reads in the current language: a message of
+ * the screen's catalog, text as written (the person's own words, an assistant's), or the name or
+ * description of a registered modality plugin.
+ */
+export type Say =
+  | { readonly m: GuidedMessageKey; readonly v?: Readonly<Record<string, string | number>> }
+  | { readonly plain: string }
+  | { readonly modality: string; readonly part: "name" | "description" };
+
+/** A quick answer: an option tile with its one line on what it means in practice. */
+export interface QuestionOption {
+  readonly id: string;
+  readonly label: Say;
+  readonly help?: Say;
+  /** The group it is shown under (what to mark: on the image, answers, in time). */
+  readonly group?: Say;
+}
+
+/** A short typed answer the driver reads itself (not free text for a model). */
+export type QuestionInput =
+  /** Names, one per line (labels, options, levels). */
+  | { readonly kind: "names"; readonly label: Say; readonly placeholder?: Say }
+  /** What is measured, and its unit. */
+  | { readonly kind: "measure" }
+  /** The project's privacy and protection, one part at a time (`Privacy.tsx`). */
+  | { readonly kind: "privacy" };
+
+export interface Question {
+  /** The script's key for it (`images`, `marks.names`…), which an answer names. */
+  readonly key: string;
+  readonly decision: DecisionId;
+  readonly text: Say;
+  readonly help?: Say;
+  readonly options?: readonly QuestionOption[];
+  readonly input?: QuestionInput;
+  /** What the driver needs back with the answer (the intent a names question is for). */
+  readonly context?: Readonly<Record<string, string>>;
+}
+
+export interface ProposedOperation {
+  readonly name: OperationName;
+  readonly input: unknown;
+}
+
+export interface Proposal {
+  readonly decision: DecisionId;
+  /** Applied in order, all or none. */
+  readonly operations: readonly ProposedOperation[];
+  /**
+   * The person chose it (a quick answer): applied at once, shown as accepted with Undo. Otherwise
+   * it waits for Accept, Change or Not now.
+   */
+  readonly chosen: boolean;
+  /** Why it is proposed, in one line. */
+  readonly reason?: Say;
+}
+
+/** The person's answer to the question with `key`. */
+export type Answer =
+  | {
+      readonly kind: "option";
+      readonly key: string;
+      readonly option: string;
+      readonly context?: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly kind: "input";
+      readonly key: string;
+      readonly values: Readonly<Record<string, string>>;
+      readonly context?: Readonly<Record<string, string>>;
+    }
+  /** Free text, only to a driver that `acceptsText`. */
+  | { readonly kind: "text"; readonly text: string };
+
+/** What the conversation remembers besides the draft: choices that live outside the manifest. */
+export interface Memory {
+  /** The person said the tasks are complete for now. */
+  readonly marksDone?: boolean;
+  /** The person chose how items are read (also true when a template said so). */
+  readonly readersDone?: boolean;
+  /** The models the person chose from the installation's catalog, or none for now. */
+  readonly models?: "none" | readonly string[];
+}
+
+/** A model the installation offers that fits the draft's images. */
+export interface ModelOffer {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+}
+
+export interface DriverContext {
+  /** The draft, exact JSON text. */
+  readonly text: string;
+  readonly registry: PluginRegistry;
+  readonly decisions: Readonly<Record<DecisionId, DecisionState>>;
+  readonly memory: Memory;
+  readonly models: readonly ModelOffer[];
+  /** The project's request brief, when it has one. */
+  readonly brief?: string;
+  /** A message in the interface's language (names the driver writes into the draft). */
+  readonly format: (say: Say) => string;
+}
+
+/** Where a driver's turns go: the screen's log. */
+export interface ConversationSink {
+  ask(question: Question): void;
+  propose(proposal: Proposal): void;
+  say(text: Say): void;
+  remember(memory: Memory): void;
+  thinking(on: boolean): void;
+}
+
+/**
+ * A conversation driver. The screen calls `next` whenever no question is open (after an answer,
+ * after a proposal was applied or set aside, on a restored visit), `receive` with each answer, and
+ * `reopen` when the person selects a decision in the strip.
+ */
+export interface ConversationDriver {
+  /** Whether it reads free text: the composer's text box shows only then. */
+  readonly acceptsText: boolean;
+  next(context: DriverContext, sink: ConversationSink): Promise<void>;
+  receive(answer: Answer, context: DriverContext, sink: ConversationSink): Promise<void>;
+  reopen(decision: DecisionId, context: DriverContext, sink: ConversationSink): Promise<void>;
+}
+
+// --- The log ----------------------------------------------------------------------------------
+
+interface EntryBase {
+  readonly id: string;
+}
+
+export interface QuestionEntry extends EntryBase {
+  readonly kind: "question";
+  readonly question: Question;
+  /** Answered or passed over (a later question took its place). */
+  readonly closed?: boolean;
+}
+
+export interface AnswerEntry extends EntryBase {
+  readonly kind: "answer";
+  readonly text: Say;
+}
+
+export interface SayEntry extends EntryBase {
+  readonly kind: "say";
+  readonly text: Say;
+  readonly decision?: DecisionId;
+}
+
+export type ProposalStatus = "pending" | "accepted" | "dismissed" | "refused" | "undone";
+
+export interface ProposalEntry extends EntryBase {
+  readonly kind: "proposal";
+  readonly proposal: Proposal;
+  readonly status: ProposalStatus;
+  /** The draft before and after it was applied (accepted, undone). */
+  readonly before?: string;
+  readonly after?: string;
+  /** What the draft's applied operations added (task and modality IDs), for Undo and the preview. */
+  readonly added?: { readonly tasks: readonly string[]; readonly modalities: readonly string[] };
+  /** Why it was refused (the operation's own problems), the draft unchanged. */
+  readonly problems?: readonly OperationProblem[];
+}
+
+/** A starter template the person started from: its parts, accepted together. */
+export interface ExampleEntry extends EntryBase {
+  readonly kind: "example";
+  readonly template: string;
+  readonly status: "accepted" | "undone";
+  readonly before: string;
+  readonly after: string;
+}
+
+export type LogEntry = QuestionEntry | AnswerEntry | SayEntry | ProposalEntry | ExampleEntry;
+
+/** The question still waiting for an answer: the last one, unless closed. */
+export function openQuestion(entries: readonly LogEntry[]): QuestionEntry | undefined {
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const entry = entries[index];
+    if (entry?.kind === "question") return entry.closed ? undefined : entry;
+  }
+  return undefined;
+}
+
+/** The proposals waiting for Accept, Change or Not now. */
+export function pendingProposals(entries: readonly LogEntry[]): ProposalEntry[] {
+  return entries.filter(
+    (entry): entry is ProposalEntry => entry.kind === "proposal" && entry.status === "pending",
+  );
+}

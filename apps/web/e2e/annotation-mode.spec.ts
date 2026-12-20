@@ -1,7 +1,7 @@
 /**
- * Annotation mode (spec §12): the workspace shows answers read-only until the reader enters it
- * (View | Annotate, Shift+A); it hides the worklist, lives in the URL across a reload, and is
- * left with View or Esc. Leaving saves, and in a project with explicit submission
+ * Annotation mode (spec §12): the work column shows answers read-only until the reader enters it
+ * (View | Annotate, Shift+A), in the same place in both modes; the mode lives in the URL across a
+ * reload, and is left with View or Esc. Leaving saves, and in a project with explicit submission
  * submits; a Lock while annotating keeps the work and the mode. Each span of annotation mode is
  * one annotation session on the server, which the revisions written in it name.
  */
@@ -57,7 +57,7 @@ async function open(page: Page, project: FreshProject, patient: string): Promise
   await unlockWithDeviceKey(page, project.admin.device);
   await page.goto(`/projects/${project.id}/workspace?item=${patient}`);
   await unlockHere(page);
-  // Outside annotation mode the answers are the side bar's.
+  // Outside annotation mode the work column shows the answers, read-only.
   await openPanel(page, "answers");
   await expect(page.locator('[data-guide="task-note"]')).toBeVisible({ timeout: 30_000 });
 }
@@ -80,13 +80,18 @@ async function create(label: string, submission: "auto" | "explicit") {
 test("view, annotate, leave and reload", async ({ page }) => {
   const { project, patient } = await create("mode-auto", "auto");
   await open(page, project, patient);
-  // Viewing: the worklist is there, and the side bar's answer is text.
-  await expect(page.locator('[data-guide="workspace-worklist"]')).toBeVisible();
+  // Viewing: the work column's answer is text, and the worklist is a drawer, closed while an
+  // item's tasks are on screen.
+  const column = page.locator('[data-guide="task-panel-place"]');
+  const place = await column.boundingBox();
+  await expect(page.locator('[data-guide="workspace-worklist"]')).toBeHidden();
   await expect(field(page)).toHaveCount(0);
   await expect(answer(page)).toHaveText("No answer");
 
   await annotate(page);
   await expect(page).toHaveURL(/mode=annotate/);
+  // Nothing moved: the same column, in the same place, now holds the editable task.
+  expect(await column.boundingBox()).toEqual(place);
   await expect(page.locator('[data-guide="workspace-worklist"]')).toBeHidden();
   await expect(page.locator('[data-guide="viewer-toolbar"]')).toBeVisible();
   await expect(page.locator('[data-guide="next-item"]')).toBeVisible();
@@ -108,8 +113,7 @@ test("view, annotate, leave and reload", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(shell(page)).not.toHaveAttribute("data-annotating", "true");
   await expect(page).not.toHaveURL(/mode=annotate/);
-  // The reload closed the side bar's panel; the answers are there again once opened.
-  await openPanel(page, "answers");
+  // The work column shows the answer as text again.
   await expect(answer(page)).toHaveText("annotated in annotation mode");
   await page.keyboard.press("Shift+A");
   await expect(shell(page)).toHaveAttribute("data-annotating", "true");

@@ -47,6 +47,7 @@ import {
   sortProjects,
 } from "../projects/home.ts";
 import { NeedItem } from "../projects/NeedItem.tsx";
+import { NewProjectAction, useProjectCreation } from "../projects/NewProject.tsx";
 import { canSetUp, NEEDS_SHOWN, sortNeeds, useNeeds } from "../projects/needs.ts";
 import { RoleName, StatusBadge } from "../projects/ProjectBadges.tsx";
 import { ProjectBanner } from "../projects/ProjectBanner.tsx";
@@ -64,6 +65,10 @@ const messages = defineMessages({
   emptyNext: {
     id: "projects.emptyNext",
     defaultMessage: "Invitations appear here. Or request a project.",
+  },
+  emptyCreate: {
+    id: "projects.emptyCreate",
+    defaultMessage: "Invitations appear here. Or create a project and set it up.",
   },
   request: { id: "projects.request", defaultMessage: "Request a project" },
   listLabel: { id: "projects.listLabel", defaultMessage: "Your projects" },
@@ -205,7 +210,7 @@ function InvitationItem({ invitation, card = false }: { invitation: Invitation; 
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="me-auto text-sm font-medium">{invitation.title}</span>
-        <Badge tone="ash">
+        <Badge tone="signal">
           <RoleName role={invitation.role} />
         </Badge>
         <Badge tone="warn">
@@ -277,7 +282,7 @@ function NeedsYou({
         <FormattedMessage {...messages.needsYou} />
         {count > 0 && (
           <span
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-ash-600 px-1.5 text-xs font-medium text-on-fill tabular-nums"
+            className="inline-flex min-w-5 items-center justify-center rounded-full bg-signal-600 px-1.5 text-xs font-medium text-on-fill tabular-nums"
             data-guide="needs-you-count"
           >
             {count}
@@ -371,6 +376,8 @@ export function ProjectsPage() {
   };
   const projects = useQuery(projectsQuery);
   const invitations = useInvitations();
+  // An account a superadmin let create projects gets the page's one primary action.
+  const creation = useProjectCreation();
   // With no project yet, invitations are the page's main content, not a side note.
   const invitedOnly = projects.data?.length === 0 && !!invitations.data?.length;
   // Projects that left the list without being opened again forget their kept index here.
@@ -383,7 +390,11 @@ export function ProjectsPage() {
   }, [listed]);
   return (
     <div className="mx-auto flex w-full frame:h-full max-w-[120rem] flex-col gap-4">
-      <PageHeader title={<FormattedMessage {...messages.title} />} />
+      {/* With no project yet, the empty state holds the action instead. */}
+      <PageHeader
+        title={<FormattedMessage {...messages.title} />}
+        actions={creation && !!projects.data?.length && <NewProjectAction />}
+      />
       {/* The list comes first in the DOM, as on screen from `lg` (keyboard order); narrower, Needs
           you is shown above it. One column that never grows wider than the screen. */}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-1">
@@ -414,15 +425,21 @@ export function ProjectsPage() {
             <EmptyState
               icon={FolderOpen}
               title={<FormattedMessage {...messages.empty} />}
-              description={<FormattedMessage {...messages.emptyNext} />}
+              description={
+                <FormattedMessage {...(creation ? messages.emptyCreate : messages.emptyNext)} />
+              }
               action={
-                <Link
-                  to="/request"
-                  className={`${buttonClasses("secondary")} hover:bg-subtle focus-visible:focus-ring`}
-                  data-guide="projects-request"
-                >
-                  <FormattedMessage {...messages.request} />
-                </Link>
+                creation ? (
+                  <NewProjectAction />
+                ) : (
+                  <Link
+                    to="/request"
+                    className={`${buttonClasses("secondary")} hover:bg-subtle focus-visible:focus-ring`}
+                    data-guide="projects-request"
+                  >
+                    <FormattedMessage {...messages.request} />
+                  </Link>
+                )
               }
               data-guide="projects-empty"
             />
@@ -669,7 +686,7 @@ function ProjectRow({ project }: { project: Project }) {
       </td>
       <td className="px-3 py-2 max-md:hidden">
         {membership && (
-          <Badge tone="ash" data-guide="project-role">
+          <Badge tone="signal" data-guide="project-role">
             <RoleName role={membership.role} />
           </Badge>
         )}

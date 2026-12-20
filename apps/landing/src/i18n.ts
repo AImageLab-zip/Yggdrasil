@@ -1,6 +1,6 @@
 /**
- * The strings of the landing site's own pages (the landing page, the security policy's frame, the
- * header and footer) in every language the site has. The docs are Starlight content, one
+ * The strings of the landing site's own pages (home, models, agent, privacy by design,
+ * citation, the security policy's frame, the header and footer) in every language the site has. The docs are Starlight content, one
  * file per language under `src/content/docs/<locale>/`; Starlight's own interface strings come with
  * Starlight.
  *
@@ -32,24 +32,23 @@ export function translatePath(pathname: string, lang: Lang): string {
 }
 
 const en = {
-  meta: {
-    title: "Yggdrasil by AImageLab: medical imaging, encrypted in the browser",
-    description:
-      "An open-source platform to collect, view, annotate, process and export medical images. Files are de-identified and encrypted in the browser, so the server stores data it cannot read.",
-  },
   layout: {
     skip: "Skip to content",
-    home: "Yggdrasil by AImageLab, home",
+    home: "Yggdrasil, home",
     mainNav: "Main",
     nav: {
+      models: "Models",
+      agent: "Agent",
       privacy: "Privacy",
-      howItWorks: "How it works",
-      modalities: "Modalities",
+      paper: "Paper",
       docs: "Docs",
     },
     signIn: "Sign in",
     request: "Request a project",
     developedBy: "Developed by",
+    lab: "AImageLab, University of Modena and Reggio Emilia",
+    researchOnly:
+      "Research use only. Not a medical device: never for diagnosis, treatment or any clinical decision.",
   },
   footer: {
     label: "Site",
@@ -60,55 +59,322 @@ const en = {
     terms: "Terms of use",
     source: "Source code (AGPL-3.0)",
   },
-  hero: {
-    titleStart: "Medical images for research,",
-    titleNowrap: "de-identified",
-    titleEnd: "and encrypted in your browser.",
-    lede: "Yggdrasil is an open-source platform to collect, view, annotate, process and export imaging data. The server stores ciphertext: only the members of a project can read its images and annotations.",
-    request: "Request a project",
-    signIn: "Sign in",
-    tryDemo: "Try the demo",
-    selfHost: "Self-host it",
-    institution: (name: string) => `This installation is run by ${name}. `,
-    developedBy: "Developed by",
-    university: ", University of Modena and Reggio Emilia.",
-    shotAlt:
-      "A looping video of the Yggdrasil viewer on public data: a chest CT in axial, sagittal and coronal views, swept through the lungs with a processor's lung segmentation in green and blue; its volume rendering turning; a glioblastoma MRI in four sequences scrolled through the tumour; and a dermoscopy lesion outlined point by point with the polygon tool.",
-    caption:
-      "The viewer on public data: a CT with a processor's lung segmentation, its volume rendering, a four-sequence brain MRI, and a lesion outlined by hand.",
-    pause: "Pause video",
-    play: "Play video",
-    credits: "Images from public research datasets:",
-    datasets: [
-      {
-        name: "LIDC-IDRI",
-        href: "https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX",
-        licence: "CC BY 3.0",
+  home: {
+    meta: {
+      title: "Yggdrasil: AI models and clinicians annotate the same medical images",
+      description:
+        "An open-source research platform where segmentation models, an AI agent and clinicians annotate the same scans. What a machine draws is a proposal; a clinician has the last word.",
+    },
+    hero: {
+      line1: "Models and clinicians",
+      line2: "read the same scan.",
+      sub: "Yggdrasil connects frontier and medical AI models to your images. What a machine draws is a proposal; a clinician has the last word.",
+      request: "Request a project",
+      play: "Watch an agent read this scan",
+      seeAll: "See every step",
+      truth:
+        "Rendered in 3D with VTK: every coloured object is a mask the agent committed, the bones are the CT itself.",
+      objects: {
+        liver: "the liver",
+        tumour: "the tumour",
+        "portal-vein": "the portal vein",
+      } as Record<string, string>,
+      stages: [
+        "A 3D rendering of a public abdominal CT: the ribs and spine in grey, before the agent has committed anything.",
+        "A 3D rendering of a public abdominal CT: the ribs and spine in grey, and the liver the AI agent committed, drawn as red voxel cells.",
+        "A 3D rendering of a public abdominal CT: the ribs and spine in grey, the liver the AI agent committed in red and a round tumour in blue, drawn as voxel cells.",
+        "A 3D rendering of a public abdominal CT: the ribs and spine in grey and the three masks an AI agent committed, drawn as voxel cells: the liver in red, a round tumour in blue and a short stretch of the portal vein in amber.",
+      ],
+    },
+    hub: {
+      title: "One hub, many models",
+      lede: "Built on what the medical imaging community publishes: open models, ready to run on your project.",
+      cells: {
+        click: { label: "Segment with a click", models: "SAM 2 · SAM 3" },
+        scribble: { label: "Segment in 3D from a scribble", models: "nnInteractive" },
+        auto: { label: "Outline structures automatically", models: "CBCT · head CT · video" },
+        agent: { label: "An AI agent reads the scan", models: "Agent reader" },
+        dictate: { label: "Dictate instead of typing", models: "Qwen3-ASR" },
+        yours: { label: "Bring your own model", models: "Python SDK" },
       },
-      { name: "UPENN-GBM", href: "https://doi.org/10.7937/TCIA.709X-DN49", licence: "CC BY 4.0" },
-      { name: "ISIC Archive", href: "https://www.isic-archive.com/", licence: "CC0" },
-    ],
+      more: "Every ability and the models behind it",
+      // The picture above each capability: what it shows, for screen readers.
+      art: {
+        click:
+          "One click on the gallbladder in a frame of surgical video, and the mask that click produced.",
+        scribble:
+          "A scribble on the liver in one CT slice, the liver mask it produced, and the same liver in 3D.",
+        auto: "A dental cone-beam CT slice with the lower jawbone, a molar, both nerve canals and the pharynx outlined at once, each in its own colour.",
+        agent:
+          'An AI agent\'s pointer on a bladder MRI, its note "Tumour, right bladder wall", and the mask it drew.',
+        dictate:
+          "A voice level meter, then the spoken words typed as one line of an example report.",
+        yours: "Four lines of a Python processor written with Yggdrasil's SDK.",
+        agentSays: "Tumour, right bladder wall",
+        dictated: "Liver lesion, right lobe, 4 cm.",
+      },
+      pause: "Pause animations",
+      play: "Play animations",
+    },
+    create: {
+      title: "Let's create",
+      lede: "A project is a manifest: which images it accepts, which tasks readers see, which models run. A short guided flow writes it from a few answers, or from your own description of the project.",
+      example: "Example",
+      steps: [
+        {
+          question: "What is the task?",
+          answer: "Outline the liver, its tumour and the portal vein on abdominal CT.",
+          text: "Start from a project close to yours, or say in a sentence what is on the images and what should be marked.",
+        },
+        {
+          question: "Who annotates, and how?",
+          answer:
+            "Two readers per scan; a model proposes the liver first; a senior reader corrects.",
+          text: "How many readers see each item, whether someone corrects, and which models draw a first proposal.",
+        },
+        {
+          question: "Does it look right?",
+          answer: "3 structures, 2 readers, 1 correction stage, nnInteractive on.",
+          text: "You see the project it built. Change anything, then invite people and upload.",
+        },
+      ],
+      assistant:
+        "You can also explain the project to the assistant and correct its draft. The assistant is optional: it is off unless the operator of the installation turns it on, it never receives patient data, and the flow works without it.",
+      advanced: "For fine control, the full settings editor stays one step away, as Advanced.",
+    },
+    privacy: {
+      title: "Private by design",
+      lines: [
+        "Files are de-identified in your browser, before anything is uploaded.",
+        "Each project chooses its encryption. With end-to-end encryption the server stores only ciphertext, and only the project's people can read its images and annotations.",
+        "The encryption format is published with test vectors, so anyone can check it.",
+      ],
+      link: "How it works",
+    },
+    paper: {
+      title: "Is an AI agent a medical reader?",
+      lede: "We registered eight unmodified AI agents as readers next to four expert annotators: the same scans, the same interactive model, the same guidelines.",
+      watch: "See what was tested and replay the runs",
+      cite: "Cite the paper",
+      read: "Read the paper on arXiv",
+    },
+    open: {
+      title: "Open source. Run your own.",
+      text: "The whole platform is AGPL-3.0, with no closed features. Another institution runs the same release on one machine with Docker Compose, with its own storage and its own keys. Its data never reaches this installation.",
+      source: "Source code",
+      install: "Install guide",
+      sdk: "Processor SDK",
+      specs: "Specifications",
+    },
   },
-  privacy: {
+  replay: {
+    tag: "Real agent run · public dataset",
+    play: "Play",
+    pause: "Pause",
+    restart: "Play again",
+    speed: "Speed",
+    timeline: "Steps of the run",
+    stepOf: (n: number, total: number) => `step ${n} of ${total}`,
+    stepList: "Read this run as text",
+    stepListNote: (shown: number, total: number) =>
+      `${shown} of the run's ${total} steps are shown: the ones where the agent spoke, moved to another slice, placed a prompt, undid one or committed a mask. The rest are the agent looking at montages and 3D views.`,
+    staged:
+      "The pointer and the pace are staged: an agent calls tools, it does not move a mouse, and its waits are cut. Images, prompts, masks and words are the run's own.",
+    loading: "Loading the run",
+    failed: "The run could not be loaded.",
+    noScript: "The replay needs JavaScript. The run is written out as text below.",
+    readout: { slice: "S", frame: "F", coords: "(x, y, z)" },
+    kinds: {
+      say: "Says",
+      view: "Looks at",
+      prompt: "Prompt",
+      undo: "Undo",
+      discard: "Discard",
+      commit: "Commit",
+      delete: "Delete",
+      edit: "Edit",
+    },
+    text: {
+      slice: (n: number) => `slice ${n}`,
+      frame: (n: number) => `frame ${n}`,
+      view: (where: string) => `Looks at ${where}.`,
+      prompt: (sign: string, tool: string, where: string, object: string, voxels: string) =>
+        `${sign} ${tool} on ${where} for ${object}: the mask has ${voxels} voxels.`,
+      positive: "Positive",
+      negative: "Negative",
+      tools: { scribble: "scribble", point: "point", box: "box", lasso: "lasso" } as Record<
+        string,
+        string
+      >,
+      undo: (object: string) => `Undoes its last prompt on ${object}.`,
+      discard: (object: string) => `Discards ${object} and starts it again.`,
+      commit: (object: string, confidence: number) =>
+        `Commits ${object}, confidence ${confidence} of 5.`,
+      delete: (object: string) => `Deletes ${object}.`,
+      edit: (object: string) => `Edits ${object}.`,
+    },
+    credit: (dataset: string, caseId: string, licence: string) =>
+      `Image: ${dataset}, case ${caseId}, ${licence}.`,
+    run: (model: string, harness: string, segmenter: string) =>
+      `Run: ${model} in ${harness}, prompting ${segmenter}.`,
+  },
+  models: {
+    meta: {
+      title: "Model hub: what Yggdrasil's models can do",
+      description:
+        "Segment with a click, in 3D from a scribble or through a video; outline structures automatically; dictate; let an AI agent read the scan; bring your own model. Each ability with the models behind it, their authors and licences.",
+    },
+    title: "One hub, many models",
+    lede: "Built on what the medical imaging community publishes: open models, ready to run on your project.",
+    intro:
+      "Models work as readers on a project: they receive only what the project grants them, and what they draw arrives as a proposal for people to correct. This is what they can do today on this installation.",
+    on: "Works on",
+    by: "By",
+    licence: "Licence",
+    running: "Running today",
+    soon: "Coming soon",
+    soonTitle: "Coming soon",
+    soonLede: "Built or planned, not running on this installation yet.",
+    interactive: "Answers while you work",
+    batch: "Runs as a job",
+    notStated: "not stated in its documentation",
+    research: "Research software: none of these models is a certified medical device.",
+    runningLede:
+      "Each ability, then the models behind it: who made them and the licence their own documentation states.",
+    models: "Models",
+    contents: "Abilities on this page",
+    byo: {
+      title: "Bring your own model",
+      lede: "A processor is your model on your machine. It pulls jobs over HTTPS, so it needs no inbound ports; it decrypts only the inputs it was granted, signs what it writes, and posts its results as proposals.",
+      facts: [
+        "Per-job access is the default: the processor receives only the keys of each job's inputs.",
+        "Every output is signed with the processor's key; an output that does not verify cannot be accepted.",
+        "The HTTP API is the contract, so a processor can be written in another language.",
+      ],
+      install: "Install",
+      write: "Write",
+      run: "Run",
+      docs: "Processor SDK quickstart",
+    },
+  },
+  agent: {
+    meta: {
+      title: "Is an AI agent a medical reader? The study and its replays",
+      description:
+        "Eight unmodified AI agents and four expert annotators segment the same CT, cone-beam CT, MRI and surgical video with the same tools. Replay real agent runs on public cases, with the paper's numbers.",
+    },
+    title: "Is an AI agent a medical reader?",
+    lede: "A general-purpose AI agent can operate an interactive segmentation model: it looks at rendered views, places prompts and refines the mask. We measured whether it can stand in for a human annotator.",
+    testedTitle: "What was tested",
+    tested: [
+      "Eight agents, each unmodified, at medium reasoning effort, with no tools beyond the study's tool server.",
+      "Four expert medical readers, each with at least five years of experience in medical image annotation.",
+      "The same interactive model for everyone: nnInteractive on 3D scans, SAM 3 on video. Readers never edit voxels directly.",
+      "The same guidelines, tools and instrumentation. An agent can render slices, montages, projections and 3D views of its masks, place a point, box or scribble, undo, and commit an object with a confidence from 1 to 5.",
+      "The readers annotated 82 of the 3D scans and 20 clips: half from scratch, half starting from an agent's masks.",
+    ],
+    agentsTitle: "The eight agents",
+    tasksTitle: "The four tasks",
+    tasks: {
+      task: "Task",
+      dataset: "Dataset",
+      items: "Read by the agents",
+      targets: "Targets",
+      total: "Total",
+      scans: (n: number) => `${n} scans`,
+      clips: (n: number) => `${n} clips of 80 frames`,
+    },
+    replayTitle: "Replay the runs",
+    replayLede:
+      "One public case per task, read by all eight agents. Pick a task and a model, then press play.",
+    pickTask: "Task",
+    pickModel: "Model",
+    target: "Asked for",
+    summary: (steps: number, prompts: number, undos: number, seconds: string) =>
+      `${steps} steps, ${prompts} prompts, ${undos} undone or discarded, ${seconds} of agent time.`,
+    nothing: "This agent committed nothing on this case.",
+    committed: "Committed",
+    numbersTitle: "What the paper found",
+    citeTitle: "Cite",
+    citeLink: "Citation, software and licences",
+    findingsTitle: "Also in the paper",
+    fullPaper: "The paper has the full method and its limitations:",
+    howTitle: "How this was made",
+    how: [
+      "The 3D scene on the home page is a public CT (HCC-TACE-Seg, case HCC_054, CC BY 4.0), rendered with VTK. Every coloured object in it is a mask an agent committed on that scan; the bones are the CT itself.",
+      "The images, the masks and the order of the steps are each run's own. The captions are condensed from what the agent did and said at each step, and the animation is staged: each step gets a fixed time, and the growth between two masks is drawn.",
+      "The cost next to each model is that model's average cost of one 3D mask in the study, at the providers' list prices on the day of the run. The runs do not record their own cost.",
+    ],
+    agentCols: { agent: "Agent", maker: "Provider", harness: "Harness" },
+    posterAlt: (task: string, caseId: string) =>
+      `A slice of the public ${task} case ${caseId}, before the run starts.`,
+    noRun: "Pick a task and a model, or press play.",
+    datasetsTitle: "The public cases shown here",
+    datasetsNote:
+      "The images come from their source datasets, under the licences below. The masks, prompts and words are the agents'.",
+  },
+  privacyPage: {
+    meta: {
+      title: "Private by design: de-identified in the browser, encrypted per project",
+      description:
+        "Files are de-identified in the browser before upload. Each project chooses its encryption; with end-to-end encryption the server stores only ciphertext. What the design guarantees.",
+    },
     title: "We store data we cannot read",
-    lede: "Your files are de-identified and encrypted in your browser before anything is uploaded. Here is what happens to one CT series.",
+    lede: "Your files are de-identified in your browser before anything is uploaded. In an end-to-end encrypted project they are also encrypted there, so the server stores only ciphertext. Here is what happens to one CT series.",
+    modesTitle: "Encryption is chosen per project",
+    modes: [
+      {
+        name: "E2E encrypted",
+        text: "Files and annotations are encrypted in the browser with the project's key. The operator cannot read them.",
+      },
+      {
+        name: "Server encrypted",
+        text: "Files are encrypted at rest with keys the server holds. The operator could read them; server-side features work without a member's device.",
+      },
+      {
+        name: "Public demo",
+        text: "For public data only: anyone signed in can open it.",
+      },
+    ],
+    modesNote:
+      "Every project shows its mode. What follows describes an end-to-end encrypted project.",
     guaranteesTitle: "What the design guarantees",
     guarantees: [
       "Identifying metadata is removed on your device before anything is uploaded: DICOM follows the PS3.15 Annex E profile; other formats lose their header text, embedded metadata and original file names.",
-      "Each project has its own key. Only members' devices hold it, unlocked by a known device or a passkey. Signing in with an email code never unlocks data.",
-      "Processors receive keys only for the inputs of their jobs, unless a project admin grants more, which every member sees.",
+      "An end-to-end encrypted project has its own key. Only its people's devices hold it, unlocked by a known device or a passkey. Signing in with an email code never unlocks data.",
+      "Processors receive keys only for the inputs of their jobs, unless a project admin grants more, which everyone in the project sees.",
       "The encryption format is published with test vectors and uses audited libraries only.",
     ],
     modelLink: "Read the privacy and security model",
-    limitsTitle: "The honest limits",
-    limits: [
-      "The operator sees sizes, counts, timing, modality types, task progress and the other metadata the specification lists, but not the content.",
-      "Identifying text burned into pixels, or a face in a head scan, is the uploader's to remove. The upload screen flags the known risks.",
-      "Exports leave the encryption on purpose: an export worker decrypts what an admin chose into a plain archive, kept until its link expires.",
-      "Every member of a project holds its key; a removed member may keep data they had already opened.",
-      "The server delivers the web app, so a malicious operator could ship altered code. Self-hosting removes that trust.",
-      "If every admin of a project loses access to their keys, nobody can recover the data, AImageLab included.",
-    ],
+  },
+  cite: {
+    meta: {
+      title: "Cite Yggdrasil: the paper, the software, licences and team",
+      description:
+        'How to cite the study "Is an AI Agent a Medical Reader?" and the Yggdrasil software, how the platform is licensed, and who builds it.',
+    },
+    title: "Paper and citation",
+    paperTitle: "The paper",
+    paperText: "Cite the study when you use its results, its protocol or the agent reader.",
+    softwareTitle: "The software",
+    softwareText:
+      "No paper describes the Yggdrasil 4 platform on its own yet. To cite the software itself, use this.",
+    repository: "The source code repository",
+    bibtex: "BibTeX",
+    licenceTitle: "Licensing",
+    licenceText:
+      "Research use is free under the AGPL-3.0, with no CLA: contributions come under the Developer Certificate of Origin. For a use the AGPL does not fit, such as a closed product, AImageLab offers a separate licence, agreed case by case.",
+    licenceContact: "For a separate licence, contact",
+    modelsNote: "The models keep their own licences; several weights are non-commercial.",
+    modelsLink: "Licences of the models",
+    teamTitle: "Team",
+    developedBy: "Yggdrasil is developed by",
+    roles: { lead: "Lead developer", maintainer: "Maintainer" },
+    paperCiteLabel: "Citation",
+    creditsTitle: "Image credits",
+    creditsText:
+      "The images on this site are public cases from these datasets, under their licences: the home page's 3D scene and capability pictures, and the agent runs replayed on the study page. The prompts, masks and words drawn on them are the AI agents' own.",
+    creditsCols: { dataset: "Dataset", source: "Source", cases: "Case", licence: "Licence" },
   },
   flow: {
     label: "What happens to a file when it is uploaded",
@@ -133,136 +399,6 @@ const en = {
     notReadable: "Not readable",
     notReadableValue: "Patient, images, annotations, forms",
   },
-  howItWorks: {
-    title: "How it works",
-    lede: "One project, five steps. A versioned manifest says which modalities the project accepts, which tasks its annotators see and which processors run; each page of the app has a guided tour.",
-    steps: {
-      collect: {
-        name: "Collect",
-        text: "Drop files or folders. The browser groups them into patients, studies and series, removes identifying metadata, shows you what it removed, then encrypts and uploads.",
-        alt: "The upload review for one CT series of 133 files: the patient's name and ID are replaced by the pseudonym CHE-014, seven UIDs are replaced, the study and acquisition dates are emptied and 15 other fields are removed.",
-      },
-      view: {
-        name: "View",
-        text: "Volumes open in multiplanar views with crosshairs, a volume rendering and hanging protocols; 2D images and forms open beside them. Decryption happens in the browser.",
-        alt: "The workspace with a public brain MRI study of a glioblastoma: its four sequences, T1, T1c, T2 and FLAIR, in a two by two grid, each showing a tumour with oedema, and the tumour segmentation task.",
-      },
-      annotate: {
-        name: "Annotate",
-        text: "The project's tasks sit next to the image: choices, scales, measurements, shapes and segmentations, each with its guideline. Work saves itself, and other annotators can correct it.",
-        alt: "A dermoscopy image of a pigmented skin lesion with its outline drawn as a polygon, and the task panel listing the outline.",
-      },
-      process: {
-        name: "Process",
-        text: "Processors, your models on your machines, claim jobs over HTTPS, decrypt only the inputs they are granted, and post results as proposals for people to correct.",
-        alt: "The Processors page: a registered lung segmentation processor with per-job access, and its job on a CT series, succeeded.",
-      },
-      export: {
-        name: "Release",
-        text: "An admin freezes a citable snapshot or releases a chosen part of the data: an export worker the project trusts decrypts it into open formats such as DICOM SEG, NIfTI, nnU-Net and COCO, with a dataset card, behind a link that expires.",
-        alt: "The Export page: this server's export worker registered, and the form to choose patients, tasks and labels for a new export.",
-      },
-    },
-  },
-  modalities: {
-    title: "Modalities and annotation types",
-    lede: "Modalities and annotation types are plugins with a public contract, so new ones do not change the core. These pictures are the app on public research data.",
-    shots: {
-      ctMpr: {
-        title: "CT in three planes",
-        text: "A chest CT, crosshairs in the right lung, a processor's lung segmentation overlaid.",
-        alt: "Axial, sagittal and coronal views of a chest CT, with the right lung shown in green and the left in blue.",
-      },
-      ct3d: {
-        title: "Volume rendering",
-        text: "The same CT rendered in 3D.",
-        alt: "A volume rendering of the chest CT showing the spine and ribs.",
-      },
-      brainGrid: {
-        title: "Brain MRI, four sequences",
-        text: "T1, T1 with contrast, T2 and FLAIR side by side, navigation linked.",
-        alt: "Four brain MRI sequences of a glioblastoma in a two by two grid, each showing the tumour and its oedema.",
-      },
-      photo: {
-        title: "Photos and dermoscopy",
-        text: "Photos, dermoscopy and other 2D images, with shapes drawn on them.",
-        alt: "A dermoscopy image of a pigmented skin lesion with its outline.",
-      },
-    },
-    modalitiesTitle: "Modalities",
-    modalities: [
-      { name: "Volumes", detail: "CT, MRI, CBCT and PET/CT, from DICOM, NIfTI or NRRD" },
-      {
-        name: "2D images",
-        detail: "Radiographs, panoramic and cephalometric images, mammograms, photos",
-      },
-      { name: "Forms", detail: "Clinical forms for a patient or a visit, with or without images" },
-    ],
-    annotationsTitle: "Annotation types",
-    annotations: [
-      { name: "Classification", types: "Single and multiple choice, yes or no, ordinal scales" },
-      { name: "Values", types: "Free text, numbers with a unit" },
-      { name: "Geometry", types: "Points, boxes, polygons, in 2D and on volumes" },
-      {
-        name: "Segmentation",
-        types: "Labelmaps painted with brushes, thresholds and interpolation",
-      },
-    ],
-  },
-  use: {
-    title: "Use it",
-    requestTitle: "Request a project here",
-    requestText:
-      "Each installation belongs to one institution and holds only that institution's projects; partners from elsewhere join them as invited members.",
-    requestInstitution: (name: string) => `This one is run by ${name}.`,
-    requestAgreed: "Storage, members, processors and duration are agreed for each project.",
-    requestForm:
-      "The form asks about you, the project, its modalities, data volume, annotators, ethics approval and duration. Your email is verified with a code. Every project admin and uploader is responsible for the data they upload, including its de-identification and its legal basis.",
-    request: "Request a project",
-    ownTitle: "Run your own",
-    ownText:
-      "Another institution runs its own installation of the same release, with no closed features: one machine with Docker Compose, its own storage and its own keys. Its data never reaches this one.",
-    installGuide: "Read the install guide",
-  },
-  openSource: {
-    title: "Open source",
-    source: {
-      title: "Source code",
-      text: "AGPL-3.0 only, free for research use. No CLA.",
-    },
-    specs: {
-      title: "Specifications",
-      text: "Manifest, annotations, plugins, processors and the YGG1 format.",
-    },
-    sdk: { title: "Processor SDK", text: "Run your model on a project's data in Python." },
-    contributing: {
-      title: "Contributing",
-      text: "Contributions under the Developer Certificate of Origin.",
-    },
-  },
-  cite: {
-    title: "How to cite",
-    noPaper: "No paper describes Yggdrasil 4 yet. Until one does, cite the software.",
-    repository: "The source code repository",
-  },
-  team: {
-    title: "Team, partners and sponsors",
-    team: "Team",
-    developedBy: "Yggdrasil is developed by",
-    lab: "AImageLab, University of Modena and Reggio Emilia",
-    roles: { lead: "Lead developer", maintainer: "Maintainer" },
-    partners: "Partners",
-    sponsorsTitle: "Sponsors and funding",
-    sponsorsText:
-      "Donations and sponsorships fund development. Sponsors at the Supporter, Lab and Institution tiers are listed here and in the README, never inside the annotation workspace, and sponsorship confers no control over the roadmap.",
-    tiers: { Institution: "Institution", Lab: "Lab", Supporter: "Supporter" },
-    sponsorContact: "To sponsor the project, contact",
-    licenceTitle: "Licensing",
-    licenceText:
-      "Research use is free under the AGPL-3.0. Companies support development and hosting through sponsorship. For a use the AGPL does not fit, such as a closed product, AImageLab offers a separate licence, agreed case by case.",
-    licenceContact: "For a separate licence, contact",
-    fundedBy: "Funded by",
-  },
   security: {
     title: "Security policy",
     description: "How to report a vulnerability in Yggdrasil privately.",
@@ -276,24 +412,23 @@ const en = {
 export type Dictionary = typeof en;
 
 const it: Dictionary = {
-  meta: {
-    title: "Yggdrasil by AImageLab: imaging medico, cifrato nel browser",
-    description:
-      "Una piattaforma open source per raccogliere, visualizzare, annotare, elaborare ed esportare immagini mediche. I file sono de-identificati e cifrati nel browser, quindi il server conserva dati che non può leggere.",
-  },
   layout: {
     skip: "Vai al contenuto",
-    home: "Yggdrasil by AImageLab, pagina iniziale",
+    home: "Yggdrasil, pagina iniziale",
     mainNav: "Principale",
     nav: {
+      models: "Modelli",
+      agent: "Agente",
       privacy: "Privacy",
-      howItWorks: "Come funziona",
-      modalities: "Modalità",
+      paper: "Articolo",
       docs: "Documentazione",
     },
     signIn: "Accedi",
     request: "Richiedi un progetto",
     developedBy: "Sviluppato da",
+    lab: "AImageLab, Università degli Studi di Modena e Reggio Emilia",
+    researchOnly:
+      "Solo per uso di ricerca. Non è un dispositivo medico: mai per diagnosi, trattamento o decisioni cliniche.",
   },
   footer: {
     label: "Sito",
@@ -304,55 +439,322 @@ const it: Dictionary = {
     terms: "Condizioni d'uso",
     source: "Codice sorgente (AGPL-3.0)",
   },
-  hero: {
-    titleStart: "Immagini mediche per la ricerca,",
-    titleNowrap: "de-identificate",
-    titleEnd: "e cifrate nel tuo browser.",
-    lede: "Yggdrasil è una piattaforma open source per raccogliere, visualizzare, annotare, elaborare ed esportare dati di imaging. Il server conserva solo dati cifrati: soltanto i membri di un progetto possono leggerne le immagini e le annotazioni.",
-    request: "Richiedi un progetto",
-    signIn: "Accedi",
-    tryDemo: "Prova la demo",
-    selfHost: "Installalo sul tuo server",
-    institution: (name: string) => `Questa installazione è gestita da ${name}. `,
-    developedBy: "Sviluppato da",
-    university: ", Università degli Studi di Modena e Reggio Emilia.",
-    shotAlt:
-      "Un video in loop del visualizzatore di Yggdrasil su dati pubblici: una TC del torace nelle viste assiale, sagittale e coronale, percorsa attraverso i polmoni con la segmentazione dei polmoni di un processore in verde e blu; il suo rendering volumetrico che ruota; una RM cerebrale di un glioblastoma in quattro sequenze, scorsa attraverso il tumore; e una lesione dermatoscopica contornata punto per punto con lo strumento poligono.",
-    caption:
-      "Il visualizzatore su dati pubblici: una TC con la segmentazione dei polmoni di un processore, il suo rendering volumetrico, una RM cerebrale in quattro sequenze e una lesione contornata a mano.",
-    pause: "Metti in pausa il video",
-    play: "Riproduci il video",
-    credits: "Immagini da dataset di ricerca pubblici:",
-    datasets: [
-      {
-        name: "LIDC-IDRI",
-        href: "https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX",
-        licence: "CC BY 3.0",
+  home: {
+    meta: {
+      title: "Yggdrasil: modelli di IA e clinici annotano le stesse immagini mediche",
+      description:
+        "Una piattaforma di ricerca open source in cui modelli di segmentazione, un agente di IA e clinici annotano le stesse scansioni. Ciò che una macchina disegna è una proposta; l'ultima parola spetta a un clinico.",
+    },
+    hero: {
+      line1: "Modelli e clinici leggono",
+      line2: "la stessa scansione.",
+      sub: "Yggdrasil collega modelli di IA di frontiera e medici alle tue immagini. Ciò che una macchina disegna è una proposta; l'ultima parola spetta a un clinico.",
+      request: "Richiedi un progetto",
+      play: "Guarda un agente leggere la scansione",
+      seeAll: "Vedi ogni passo",
+      truth:
+        "Resa in 3D con VTK: ogni oggetto colorato è una maschera confermata dall'agente, le ossa sono la TC stessa.",
+      objects: {
+        liver: "il fegato",
+        tumour: "il tumore",
+        "portal-vein": "la vena porta",
+      } as Record<string, string>,
+      stages: [
+        "Una resa 3D di una TC addominale pubblica: costole e colonna in grigio, prima che l'agente abbia confermato qualcosa.",
+        "Una resa 3D di una TC addominale pubblica: costole e colonna in grigio, e il fegato confermato dall'agente di IA, disegnato come celle di voxel rosse.",
+        "Una resa 3D di una TC addominale pubblica: costole e colonna in grigio, il fegato confermato dall'agente di IA in rosso e un tumore rotondo in blu, disegnati come celle di voxel.",
+        "Una resa 3D di una TC addominale pubblica: costole e colonna in grigio e le tre maschere confermate da un agente di IA, disegnate come celle di voxel: il fegato in rosso, un tumore rotondo in blu e un breve tratto della vena porta in ambra.",
+      ],
+    },
+    hub: {
+      title: "Un hub, molti modelli",
+      lede: "Costruito su ciò che pubblica la comunità dell'imaging medico: modelli aperti, pronti da eseguire nel tuo progetto.",
+      cells: {
+        click: { label: "Segmenta con un clic", models: "SAM 2 · SAM 3" },
+        scribble: { label: "Segmenta in 3D da un tratto", models: "nnInteractive" },
+        auto: { label: "Contorna in automatico", models: "CBCT · TC cranio · video" },
+        agent: { label: "Un agente di IA legge la scansione", models: "Agente lettore" },
+        dictate: { label: "Detta invece di scrivere", models: "Qwen3-ASR" },
+        yours: { label: "Porta il tuo modello", models: "SDK Python" },
       },
-      { name: "UPENN-GBM", href: "https://doi.org/10.7937/TCIA.709X-DN49", licence: "CC BY 4.0" },
-      { name: "ISIC Archive", href: "https://www.isic-archive.com/", licence: "CC0" },
-    ],
+      more: "Tutte le capacità e i modelli che le rendono possibili",
+      art: {
+        click:
+          "Un clic sulla colecisti in un frame di video chirurgico, e la maschera prodotta da quel clic.",
+        scribble:
+          "Un tratto sul fegato in una slice di TC, la maschera del fegato che ne è risultata e lo stesso fegato in 3D.",
+        auto: "Una slice di CBCT dentale con la mandibola, un molare, i due canali nervosi e la faringe contornati insieme, ognuno nel suo colore.",
+        agent:
+          "Il puntatore di un agente di IA su una RM della vescica, la sua nota «Tumore, parete vescicale destra» e la maschera che ha disegnato.",
+        dictate:
+          "Un indicatore del livello della voce, poi le parole dette scritte come una riga di un referto di esempio.",
+        yours: "Quattro righe di un processore Python scritto con l'SDK di Yggdrasil.",
+        agentSays: "Tumore, parete vescicale destra",
+        dictated: "Lesione nel lobo destro, 4 cm.",
+      },
+      pause: "Metti in pausa le animazioni",
+      play: "Riproduci le animazioni",
+    },
+    create: {
+      title: "Creiamo",
+      lede: "Un progetto è un manifest: quali immagini accetta, quali attività vedono i lettori, quali modelli vengono eseguiti. Un breve percorso guidato lo scrive a partire da poche risposte, o dalla tua descrizione del progetto.",
+      example: "Esempio",
+      steps: [
+        {
+          question: "Qual è l'attività?",
+          answer: "Contornare il fegato, il suo tumore e la vena porta su TC addominale.",
+          text: "Parti da un progetto simile al tuo, oppure di' in una frase cosa c'è nelle immagini e cosa va segnato.",
+        },
+        {
+          question: "Chi annota, e come?",
+          answer:
+            "Due lettori per scansione; un modello propone prima il fegato; un lettore esperto corregge.",
+          text: "Quanti lettori vedono ogni elemento, se qualcuno corregge, e quali modelli disegnano una prima proposta.",
+        },
+        {
+          question: "Va bene così?",
+          answer: "3 strutture, 2 lettori, 1 fase di correzione, nnInteractive attivo.",
+          text: "Vedi il progetto che è stato costruito. Cambia quello che vuoi, poi invita le persone e carica.",
+        },
+      ],
+      assistant:
+        "Puoi anche spiegare il progetto all'assistente e correggere la sua bozza. L'assistente è facoltativo: è spento finché il gestore dell'installazione non lo attiva, non riceve mai dati dei pazienti, e il percorso funziona anche senza.",
+      advanced:
+        "Per il controllo fine, l'editor completo delle impostazioni resta a un passo, come Avanzate.",
+    },
+    privacy: {
+      title: "Privato per progettazione",
+      lines: [
+        "I file vengono de-identificati nel tuo browser, prima di qualsiasi caricamento.",
+        "Ogni progetto sceglie la propria cifratura. Con la cifratura end-to-end il server conserva solo dati cifrati, e solo le persone del progetto possono leggerne immagini e annotazioni.",
+        "Il formato di cifratura è pubblicato con vettori di test, quindi chiunque può verificarlo.",
+      ],
+      link: "Come funziona",
+    },
+    paper: {
+      title: "Un agente di IA è un lettore medico?",
+      lede: "Abbiamo registrato otto agenti di IA non modificati come lettori accanto a quattro annotatori esperti: le stesse scansioni, lo stesso modello interattivo, le stesse linee guida.",
+      watch: "Guarda cosa è stato testato e rivedi le esecuzioni",
+      cite: "Cita l'articolo",
+      read: "Leggi l'articolo su arXiv",
+    },
+    open: {
+      title: "Open source. Gestiscine uno tuo.",
+      text: "Tutta la piattaforma è AGPL-3.0, senza funzioni chiuse. Un'altra istituzione esegue la stessa release su una sola macchina con Docker Compose, con il proprio spazio di archiviazione e le proprie chiavi. I suoi dati non raggiungono mai questa installazione.",
+      source: "Codice sorgente",
+      install: "Guida all'installazione",
+      sdk: "SDK dei processori",
+      specs: "Specifiche",
+    },
   },
-  privacy: {
+  replay: {
+    tag: "Esecuzione reale di un agente · dataset pubblico",
+    play: "Riproduci",
+    pause: "Pausa",
+    restart: "Riproduci di nuovo",
+    speed: "Velocità",
+    timeline: "Passi dell'esecuzione",
+    stepOf: (n: number, total: number) => `passo ${n} di ${total}`,
+    stepList: "Leggi questa esecuzione come testo",
+    stepListNote: (shown: number, total: number) =>
+      `Sono mostrati ${shown} dei ${total} passi dell'esecuzione: quelli in cui l'agente ha parlato, è passato a un'altra slice, ha inserito un prompt, ne ha annullato uno o ha confermato una maschera. Negli altri l'agente guarda montaggi e viste 3D.`,
+    staged:
+      "Il puntatore e il ritmo sono una messa in scena: un agente chiama strumenti, non muove un mouse, e le sue attese sono tagliate. Immagini, prompt, maschere e parole sono quelli dell'esecuzione.",
+    loading: "Caricamento dell'esecuzione",
+    failed: "Non è stato possibile caricare l'esecuzione.",
+    noScript: "La riproduzione richiede JavaScript. L'esecuzione è scritta come testo qui sotto.",
+    readout: { slice: "S", frame: "F", coords: "(x, y, z)" },
+    kinds: {
+      say: "Dice",
+      view: "Guarda",
+      prompt: "Prompt",
+      undo: "Annulla",
+      discard: "Scarta",
+      commit: "Conferma",
+      delete: "Elimina",
+      edit: "Modifica",
+    },
+    text: {
+      slice: (n: number) => `slice ${n}`,
+      frame: (n: number) => `frame ${n}`,
+      view: (where: string) => `Guarda la ${where}.`,
+      prompt: (sign: string, tool: string, where: string, object: string, voxels: string) =>
+        `${tool} ${sign} sulla ${where} per ${object}: la maschera ha ${voxels} voxel.`,
+      positive: "positivo",
+      negative: "negativo",
+      tools: { scribble: "Tratto", point: "Punto", box: "Riquadro", lasso: "Lazo" } as Record<
+        string,
+        string
+      >,
+      undo: (object: string) => `Annulla il suo ultimo prompt su ${object}.`,
+      discard: (object: string) => `Scarta ${object} e ricomincia.`,
+      commit: (object: string, confidence: number) =>
+        `Conferma ${object}, sicurezza ${confidence} su 5.`,
+      delete: (object: string) => `Elimina ${object}.`,
+      edit: (object: string) => `Modifica ${object}.`,
+    },
+    credit: (dataset: string, caseId: string, licence: string) =>
+      `Immagine: ${dataset}, caso ${caseId}, ${licence}.`,
+    run: (model: string, harness: string, segmenter: string) =>
+      `Esecuzione: ${model} in ${harness}, con prompt a ${segmenter}.`,
+  },
+  models: {
+    meta: {
+      title: "Hub dei modelli: cosa sanno fare i modelli di Yggdrasil",
+      description:
+        "Segmenta con un clic, in 3D da un tratto o lungo un video; contorna le strutture in automatico; detta; fai leggere la scansione a un agente di IA; porta il tuo modello. Ogni capacità con i modelli che la rendono possibile, i loro autori e le licenze.",
+    },
+    title: "Un hub, molti modelli",
+    lede: "Costruito su ciò che pubblica la comunità dell'imaging medico: modelli aperti, pronti da eseguire nel tuo progetto.",
+    intro:
+      "I modelli lavorano in un progetto come lettori: ricevono solo ciò che il progetto concede loro, e ciò che disegnano arriva come proposta che le persone correggono. Ecco cosa sanno fare oggi su questa installazione.",
+    on: "Funziona su",
+    by: "Di",
+    licence: "Licenza",
+    running: "In funzione oggi",
+    soon: "In arrivo",
+    soonTitle: "In arrivo",
+    soonLede: "Costruiti o pianificati, non ancora in funzione su questa installazione.",
+    interactive: "Risponde mentre lavori",
+    batch: "Viene eseguito come elaborazione",
+    notStated: "non indicata nella sua documentazione",
+    research: "Software di ricerca: nessuno di questi modelli è un dispositivo medico certificato.",
+    runningLede:
+      "Ogni capacità, poi i modelli che la rendono possibile: chi li ha realizzati e la licenza indicata dalla loro documentazione.",
+    models: "Modelli",
+    contents: "Le capacità in questa pagina",
+    byo: {
+      title: "Porta il tuo modello",
+      lede: "Un processore è il tuo modello sulla tua macchina. Prende in carico le elaborazioni via HTTPS, quindi non servono porte in ingresso; decifra solo gli input a cui ha accesso, firma ciò che scrive e pubblica i risultati come proposte.",
+      facts: [
+        "L'accesso per singola elaborazione è quello predefinito: il processore riceve solo le chiavi degli input di ogni elaborazione.",
+        "Ogni output è firmato con la chiave del processore; un output che non supera la verifica non può essere accettato.",
+        "Il contratto è l'API HTTP, quindi un processore può essere scritto in un altro linguaggio.",
+      ],
+      install: "Installa",
+      write: "Scrivi",
+      run: "Esegui",
+      docs: "Guida rapida all'SDK dei processori",
+    },
+  },
+  agent: {
+    meta: {
+      title: "Un agente di IA è un lettore medico? Lo studio e le sue esecuzioni",
+      description:
+        "Otto agenti di IA non modificati e quattro annotatori esperti segmentano le stesse TC, CBCT, RM e video chirurgici con gli stessi strumenti. Rivedi esecuzioni reali su casi pubblici, con i numeri dell'articolo.",
+    },
+    title: "Un agente di IA è un lettore medico?",
+    lede: "Un agente di IA generalista può usare un modello di segmentazione interattivo: guarda viste renderizzate, inserisce prompt e rifinisce la maschera. Abbiamo misurato se può sostituire un annotatore umano.",
+    testedTitle: "Cosa è stato testato",
+    tested: [
+      "Otto agenti, ciascuno non modificato, con sforzo di ragionamento medio e nessuno strumento oltre al server di strumenti dello studio.",
+      "Quattro lettori medici esperti, ciascuno con almeno cinque anni di esperienza nell'annotazione di immagini mediche.",
+      "Lo stesso modello interattivo per tutti: nnInteractive sulle scansioni 3D, SAM 3 sui video. I lettori non modificano mai direttamente i voxel.",
+      "Le stesse linee guida, gli stessi strumenti e la stessa strumentazione. Un agente può renderizzare slice, montaggi, proiezioni e viste 3D delle sue maschere, inserire un punto, un riquadro o un tratto, annullare e confermare un oggetto con una sicurezza da 1 a 5.",
+      "I lettori hanno annotato 82 delle scansioni 3D e 20 clip: metà da zero, metà partendo dalle maschere di un agente.",
+    ],
+    agentsTitle: "Gli otto agenti",
+    tasksTitle: "Le quattro attività",
+    tasks: {
+      task: "Attività",
+      dataset: "Dataset",
+      items: "Letti dagli agenti",
+      targets: "Strutture",
+      total: "Totale",
+      scans: (n: number) => `${n} scansioni`,
+      clips: (n: number) => `${n} clip da 80 frame`,
+    },
+    replayTitle: "Rivedi le esecuzioni",
+    replayLede:
+      "Un caso pubblico per attività, letto da tutti gli otto agenti. Scegli un'attività e un modello, poi premi Riproduci.",
+    pickTask: "Attività",
+    pickModel: "Modello",
+    target: "Richiesto",
+    summary: (steps: number, prompts: number, undos: number, seconds: string) =>
+      `${steps} passi, ${prompts} prompt, ${undos} annullati o scartati, ${seconds} di tempo dell'agente.`,
+    nothing: "Questo agente non ha confermato nulla su questo caso.",
+    committed: "Confermato",
+    numbersTitle: "Cosa ha trovato l'articolo",
+    citeTitle: "Cita",
+    citeLink: "Citazione, software e licenze",
+    findingsTitle: "Inoltre, nell'articolo",
+    fullPaper: "L'articolo riporta il metodo completo e i suoi limiti:",
+    howTitle: "Come è stato fatto",
+    how: [
+      "La scena 3D della pagina iniziale è una TC pubblica (HCC-TACE-Seg, caso HCC_054, CC BY 4.0), resa con VTK. Ogni oggetto colorato è una maschera che un agente ha confermato su quella scansione; le ossa sono la TC stessa.",
+      "Le immagini, le maschere e l'ordine dei passi sono quelli di ciascuna esecuzione. Le didascalie sono condensate da ciò che l'agente ha fatto e detto a ogni passo, e l'animazione è una messa in scena: ogni passo ha una durata fissa, e la crescita tra due maschere è disegnata.",
+      "Il costo accanto a ogni modello è il costo medio di una maschera 3D di quel modello nello studio, ai prezzi di listino dei fornitori nel giorno dell'esecuzione. Le esecuzioni non registrano il proprio costo.",
+    ],
+    agentCols: { agent: "Agente", maker: "Fornitore", harness: "Ambiente" },
+    posterAlt: (task: string, caseId: string) =>
+      `Una slice del caso pubblico ${caseId} (${task}), prima dell'inizio dell'esecuzione.`,
+    noRun: "Scegli un'attività e un modello, oppure premi Riproduci.",
+    datasetsTitle: "I casi pubblici mostrati qui",
+    datasetsNote:
+      "Le immagini provengono dai rispettivi dataset, con le licenze indicate sotto. Maschere, prompt e parole sono degli agenti.",
+  },
+  privacyPage: {
+    meta: {
+      title: "Privato per progettazione: de-identificato nel browser, cifrato per progetto",
+      description:
+        "I file vengono de-identificati nel browser prima del caricamento. Ogni progetto sceglie la propria cifratura; con la cifratura end-to-end il server conserva solo dati cifrati. Cosa garantisce l'architettura.",
+    },
     title: "Conserviamo dati che non possiamo leggere",
-    lede: "I tuoi file vengono de-identificati e cifrati nel tuo browser prima di qualsiasi caricamento. Ecco cosa succede a una serie TC.",
+    lede: "I tuoi file vengono de-identificati nel tuo browser prima di qualsiasi caricamento. In un progetto con cifratura end-to-end vengono anche cifrati lì, quindi il server conserva solo dati cifrati. Ecco cosa succede a una serie TC.",
+    modesTitle: "La cifratura si sceglie per progetto",
+    modes: [
+      {
+        name: "Cifratura E2E",
+        text: "File e annotazioni vengono cifrati nel browser con la chiave del progetto. Il gestore non può leggerli.",
+      },
+      {
+        name: "Cifratura lato server",
+        text: "I file sono cifrati a riposo con chiavi in possesso del server. Il gestore potrebbe leggerli; le funzioni lato server funzionano senza il dispositivo di una persona del progetto.",
+      },
+      {
+        name: "Demo pubblica",
+        text: "Solo per dati pubblici: chiunque abbia effettuato l'accesso può aprirla.",
+      },
+    ],
+    modesNote:
+      "Ogni progetto mostra la propria modalità. Quanto segue descrive un progetto con cifratura end-to-end.",
     guaranteesTitle: "Cosa garantisce l'architettura",
     guarantees: [
       "I metadati identificativi vengono rimossi sul tuo dispositivo prima di qualsiasi caricamento: per DICOM si segue il profilo PS3.15 Annex E; gli altri formati perdono il testo delle intestazioni, i metadati incorporati e i nomi originali dei file.",
-      "Ogni progetto ha la propria chiave. Solo i dispositivi dei membri la possiedono, sbloccata da un dispositivo noto o da una passkey. L'accesso con un codice via email non sblocca mai i dati.",
-      "I processori ricevono le chiavi solo per gli input dei propri job, a meno che un amministratore del progetto non conceda di più, e ogni membro lo vede.",
+      "Un progetto con cifratura end-to-end ha la propria chiave. Solo i dispositivi delle sue persone la possiedono, sbloccata da un dispositivo noto o da una passkey. L'accesso con un codice via email non sblocca mai i dati.",
+      "I processori ricevono le chiavi solo per gli input delle proprie elaborazioni, a meno che un amministratore del progetto non conceda di più, e tutte le persone del progetto lo vedono.",
       "Il formato di cifratura è pubblicato con vettori di test e usa solo librerie sottoposte ad audit.",
     ],
     modelLink: "Leggi il modello di privacy e sicurezza",
-    limitsTitle: "I limiti reali",
-    limits: [
-      "L'operatore vede dimensioni, conteggi, tempi, tipi di modalità, avanzamento delle attività e gli altri metadati elencati nella specifica, ma non il contenuto.",
-      "Il testo identificativo impresso nei pixel, o un volto in una scansione della testa, va rimosso da chi carica i dati. La schermata di caricamento segnala i rischi noti.",
-      "Le esportazioni escono dalla cifratura di proposito: un worker di esportazione decifra ciò che un amministratore ha scelto in un archivio in chiaro, conservato finché il suo link non scade.",
-      "Ogni membro di un progetto ne possiede la chiave; un membro rimosso può conservare i dati che aveva già aperto.",
-      "Il server distribuisce l'applicazione web, quindi un operatore malintenzionato potrebbe distribuire codice alterato. Installarla sul proprio server elimina questa fiducia.",
-      "Se tutti gli amministratori di un progetto perdono l'accesso alle proprie chiavi, nessuno può recuperare i dati, AImageLab compresa.",
-    ],
+  },
+  cite: {
+    meta: {
+      title: "Citare Yggdrasil: l'articolo, il software, le licenze e il team",
+      description:
+        'Come citare lo studio "Is an AI Agent a Medical Reader?" e il software Yggdrasil, con quale licenza è distribuita la piattaforma e chi la sviluppa.',
+    },
+    title: "Articolo e citazione",
+    paperTitle: "L'articolo",
+    paperText: "Cita lo studio quando usi i suoi risultati, il suo protocollo o l'agente lettore.",
+    softwareTitle: "Il software",
+    softwareText:
+      "Nessun articolo descrive ancora da solo la piattaforma Yggdrasil 4. Per citare il software, usa questo.",
+    repository: "Il repository del codice sorgente",
+    bibtex: "BibTeX",
+    licenceTitle: "Licenza",
+    licenceText:
+      "L'uso in ricerca è libero secondo la licenza AGPL-3.0, senza CLA: i contributi seguono il Developer Certificate of Origin. Per un uso a cui la AGPL non si adatta, come un prodotto chiuso, AImageLab offre una licenza separata, concordata caso per caso.",
+    licenceContact: "Per una licenza separata, contatta",
+    modelsNote: "I modelli mantengono le proprie licenze; diversi pesi sono non commerciali.",
+    modelsLink: "Licenze dei modelli",
+    teamTitle: "Team",
+    developedBy: "Yggdrasil è sviluppato da",
+    roles: { lead: "Sviluppatore principale", maintainer: "Manutentore" },
+    paperCiteLabel: "Citazione",
+    creditsTitle: "Crediti delle immagini",
+    creditsText:
+      "Le immagini di questo sito sono casi pubblici di questi dataset, con le loro licenze: la scena 3D e le immagini delle capacità della pagina iniziale, e le esecuzioni degli agenti riprodotte nella pagina dello studio. I prompt, le maschere e le parole disegnati sopra sono degli agenti di IA.",
+    creditsCols: { dataset: "Dataset", source: "Fonte", cases: "Caso", licence: "Licenza" },
   },
   flow: {
     label: "Cosa succede a un file quando viene caricato",
@@ -376,144 +778,6 @@ const it: Dictionary = {
     readableValue: "1 serie, 133 file, 70,0 MB, caricata alle 14:02",
     notReadable: "Non leggibile",
     notReadableValue: "Paziente, immagini, annotazioni, moduli",
-  },
-  howItWorks: {
-    title: "Come funziona",
-    lede: "Un progetto, cinque passaggi. Un manifest versionato stabilisce quali modalità accetta il progetto, quali attività vedono i suoi annotatori e quali processori vengono eseguiti; ogni pagina dell'app ha un tour guidato.",
-    steps: {
-      collect: {
-        name: "Raccogli",
-        text: "Trascina file o cartelle. Il browser li raggruppa in pazienti, studi e serie, rimuove i metadati identificativi, ti mostra cosa ha rimosso, poi cifra e carica.",
-        alt: "La revisione del caricamento di una serie TC di 133 file: il nome e l'ID del paziente sono sostituiti dallo pseudonimo CHE-014, sette UID sono sostituiti, le date dello studio e dell'acquisizione sono svuotate e altri 15 campi sono rimossi.",
-      },
-      view: {
-        name: "Visualizza",
-        text: "I volumi si aprono in viste multiplanari con mirino, un rendering volumetrico e hanging protocol; immagini 2D e moduli si aprono accanto. La decifratura avviene nel browser.",
-        alt: "L'area di lavoro con uno studio RM cerebrale pubblico di un glioblastoma: le sue quattro sequenze, T1, T1c, T2 e FLAIR, in una griglia due per due, ognuna con un tumore con edema, e l'attività di segmentazione del tumore.",
-      },
-      annotate: {
-        name: "Annota",
-        text: "Le attività del progetto stanno accanto all'immagine: scelte, scale, misure, forme e segmentazioni, ognuna con le sue linee guida. Il lavoro si salva da solo, e altri annotatori possono correggerlo.",
-        alt: "Un'immagine dermatoscopica di una lesione cutanea pigmentata con il contorno tracciato come poligono, e il pannello dell'attività che elenca il contorno.",
-      },
-      process: {
-        name: "Elabora",
-        text: "I processori, i tuoi modelli sulle tue macchine, prendono in carico i job via HTTPS, decifrano solo gli input a cui hanno accesso e pubblicano i risultati come proposte da correggere.",
-        alt: "La pagina Processori: un processore di segmentazione dei polmoni registrato con accesso per singolo job, e il suo job su una serie TC, completato.",
-      },
-      export: {
-        name: "Rilascia",
-        text: "Un amministratore congela uno snapshot citabile o rilascia una parte scelta dei dati: un worker di esportazione di cui il progetto si fida la decifra in formati aperti come DICOM SEG, NIfTI, nnU-Net e COCO, con una dataset card, dietro un link che scade.",
-        alt: "La pagina Esportazione: il worker di esportazione di questo server registrato, e il modulo per scegliere pazienti, attività ed etichette per una nuova esportazione.",
-      },
-    },
-  },
-  modalities: {
-    title: "Modalità e tipi di annotazione",
-    lede: "Modalità e tipi di annotazione sono plugin con un contratto pubblico, quindi aggiungerne di nuovi non cambia il nucleo. Queste immagini sono l'app su dati di ricerca pubblici.",
-    shots: {
-      ctMpr: {
-        title: "TC in tre piani",
-        text: "Una TC del torace, mirino nel polmone destro, la segmentazione dei polmoni di un processore sovrapposta.",
-        alt: "Viste assiale, sagittale e coronale di una TC del torace, con il polmone destro in verde e il sinistro in blu.",
-      },
-      ct3d: {
-        title: "Rendering volumetrico",
-        text: "La stessa TC resa in 3D.",
-        alt: "Un rendering volumetrico della TC del torace che mostra la colonna vertebrale e le costole.",
-      },
-      brainGrid: {
-        title: "RM cerebrale, quattro sequenze",
-        text: "T1, T1 con contrasto, T2 e FLAIR affiancate, con navigazione collegata.",
-        alt: "Quattro sequenze RM cerebrali di un glioblastoma in una griglia due per due, ognuna con il tumore e il suo edema.",
-      },
-      photo: {
-        title: "Foto e dermatoscopie",
-        text: "Foto, dermatoscopie e altre immagini 2D, con forme disegnate sopra.",
-        alt: "Un'immagine dermatoscopica di una lesione cutanea pigmentata con il suo contorno.",
-      },
-    },
-    modalitiesTitle: "Modalità",
-    modalities: [
-      { name: "Volumi", detail: "TC, RM, CBCT e PET/TC, da DICOM, NIfTI o NRRD" },
-      {
-        name: "Immagini 2D",
-        detail: "Radiografie, ortopanoramiche e teleradiografie, mammografie, foto",
-      },
-      {
-        name: "Moduli",
-        detail: "Moduli clinici per un paziente o una visita, con o senza immagini",
-      },
-    ],
-    annotationsTitle: "Tipi di annotazione",
-    annotations: [
-      { name: "Classificazione", types: "Scelta singola e multipla, sì o no, scale ordinali" },
-      { name: "Valori", types: "Testo libero, numeri con unità di misura" },
-      { name: "Geometria", types: "Punti, riquadri, poligoni, in 2D e sui volumi" },
-      {
-        name: "Segmentazione",
-        types: "Mappe di etichette dipinte con pennelli, soglie e interpolazione",
-      },
-    ],
-  },
-  use: {
-    title: "Usalo",
-    requestTitle: "Richiedi un progetto qui",
-    requestText:
-      "Ogni installazione appartiene a una sola istituzione e ospita solo i progetti di quell'istituzione; i partner di altre sedi vi partecipano come membri invitati.",
-    requestInstitution: (name: string) => `Questa è gestita da ${name}.`,
-    requestAgreed:
-      "Spazio di archiviazione, membri, processori e durata vengono concordati per ogni progetto.",
-    requestForm:
-      "Il modulo chiede informazioni su di te, sul progetto, sulle sue modalità, sul volume di dati, sugli annotatori, sull'approvazione etica e sulla durata. La tua email viene verificata con un codice. Ogni amministratore di progetto e ogni persona che carica dati è responsabile dei dati che carica, inclusa la loro de-identificazione e la loro base giuridica.",
-    request: "Richiedi un progetto",
-    ownTitle: "Gestiscine uno tuo",
-    ownText:
-      "Un'altra istituzione gestisce la propria installazione della stessa release, senza funzioni chiuse: una macchina con Docker Compose, il proprio spazio di archiviazione e le proprie chiavi. I suoi dati non raggiungono mai questa.",
-    installGuide: "Leggi la guida all'installazione",
-  },
-  openSource: {
-    title: "Open source",
-    source: {
-      title: "Codice sorgente",
-      text: "Solo AGPL-3.0, libero per l'uso in ricerca. Nessun CLA.",
-    },
-    specs: {
-      title: "Specifiche",
-      text: "Manifest, annotazioni, plugin, processori e il formato YGG1.",
-    },
-    sdk: {
-      title: "SDK dei processori",
-      text: "Esegui il tuo modello sui dati di un progetto in Python.",
-    },
-    contributing: {
-      title: "Contribuire",
-      text: "Contributi secondo il Developer Certificate of Origin.",
-    },
-  },
-  cite: {
-    title: "Come citare",
-    noPaper:
-      "Nessun articolo descrive ancora Yggdrasil 4. Finché non ce n'è uno, cita il software.",
-    repository: "Il repository del codice sorgente",
-  },
-  team: {
-    title: "Team, partner e sponsor",
-    team: "Team",
-    developedBy: "Yggdrasil è sviluppato da",
-    lab: "AImageLab, Università degli Studi di Modena e Reggio Emilia",
-    roles: { lead: "Sviluppatore principale", maintainer: "Manutentore" },
-    partners: "Partner",
-    sponsorsTitle: "Sponsor e finanziamenti",
-    sponsorsText:
-      "Donazioni e sponsorizzazioni finanziano lo sviluppo. Gli sponsor dei livelli Supporter, Lab e Institution sono elencati qui e nel README, mai nell'area di lavoro di annotazione, e la sponsorizzazione non dà alcun controllo sulla roadmap.",
-    tiers: { Institution: "Institution", Lab: "Lab", Supporter: "Supporter" },
-    sponsorContact: "Per sponsorizzare il progetto, contatta",
-    licenceTitle: "Licenza",
-    licenceText:
-      "L'uso in ricerca è libero secondo la licenza AGPL-3.0. Le aziende sostengono lo sviluppo e l'hosting tramite sponsorizzazioni. Per un uso a cui la AGPL non si adatta, come un prodotto chiuso, AImageLab offre una licenza separata, concordata caso per caso.",
-    licenceContact: "Per una licenza separata, contatta",
-    fundedBy: "Finanziato da",
   },
   security: {
     title: "Politica di sicurezza",

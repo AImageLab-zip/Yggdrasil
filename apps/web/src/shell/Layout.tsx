@@ -74,7 +74,7 @@ function Drawer() {
         isOpen={open}
         onOpenChange={setOpen}
         isDismissable
-        className="fixed inset-0 z-50 bg-bark-950/60"
+        className="fixed inset-0 z-50 bg-ink-950/60"
       >
         <Modal className="fixed inset-y-0 start-0 w-72 max-w-[85vw] border-e border-line bg-surface text-fg shadow-overlay outline-none">
           <Dialog

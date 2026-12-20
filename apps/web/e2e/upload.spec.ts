@@ -8,6 +8,7 @@ import { SITE_URL } from "./env.ts";
 import { FreshProject, openRowMeta } from "./fresh.ts";
 import {
   accountMenu,
+  showWorklist,
   signInWithDevice,
   signInWithOtp,
   unlockHere,
@@ -345,8 +346,10 @@ test("uploads stub files through the ingest seam, resumes, and keeps real IDs lo
   const plaintext = await decryptAsset(deriveObjectKey(secret, large.id), large.id, container);
   expect(Buffer.from(plaintext).equals(Buffer.from(STUBS[1]?.payload ?? []))).toBe(true);
 
-  // The workspace's index has the new patients.
+  // The workspace's index has the new patients: it opens on one of them, its tasks on screen,
+  // and the worklist a press away.
   await page.locator('[data-guide="upload-workspace"]').click();
+  await showWorklist(page);
   const tree = page.locator('[data-guide="worklist-tree"]');
   for (const pseudonym of ["E2E-001", "E2E-002", "E2E-003"]) {
     await expect(tree.getByText(pseudonym)).toBeVisible();

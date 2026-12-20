@@ -53,7 +53,7 @@ function pngSize(png: Uint8Array): [number, number] {
 }
 
 async function openBasics(page: Page, project: FreshProject): Promise<void> {
-  await page.goto(`/projects/${project.id}/setup`);
+  await page.goto(`/projects/${project.id}/setup?step=basics`);
   await unlockHere(page);
   await expect(page.locator('[data-guide="wizard-banner"]')).toBeVisible();
 }

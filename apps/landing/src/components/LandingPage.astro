@@ -1,29 +1,16 @@
 ---
 /**
- * The landing page (spec §16): what Yggdrasil does, its privacy model as a picture, a tour
- * of the workspace, the modalities, and who builds it. Every picture of the app, and the hero's
- * video, is captured from the E2E stack on public research data, credited under the hero
- * (`apps/web/e2e/landing-screenshots.spec.ts`). Rendered once per language (`src/pages/index.astro`,
- * `src/pages/it/index.astro`), with the strings of `src/i18n.ts`.
+ * The home page. Its first screen is the black stage (`HeroStage.astro`): one real agent run on a
+ * public CT, rendered in 3D from the CT and the agent's masks. Then: what the hub's models can do,
+ * how a project is set up, privacy in three lines, the paper's three numbers, and the open source.
+ * Rendered once per language (`src/pages/index.astro`, `src/pages/it/index.astro`).
  */
-import heroMp4 from "../assets/screenshots/hero.mp4?url";
-import heroWebm from "../assets/screenshots/hero.webm?url";
-import heroPoster from "../assets/screenshots/hero.webp";
-import {
-  appUrl,
-  institutionName,
-  requestUrl,
-  signUpUrl,
-  sourceFile,
-  sourceUrl,
-} from "../config.ts";
-import { donate, funders, lab, partners, sponsors, team } from "../data/people.ts";
+import { requestUrl, siteUrl, sourceUrl } from "../config.ts";
+import { ARXIV_ID, headline, PAPER_URL, paper } from "../data/paper.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 import Landing from "../layouts/Landing.astro";
-import Lockup from "./Lockup.astro";
-import PrivacyFlow from "./PrivacyFlow.astro";
-import Section from "./Section.astro";
-import Shot from "./Shot.astro";
+import CapabilityArt, { type Capability } from "./CapabilityArt.astro";
+import HeroStage from "./HeroStage.astro";
 
 interface Props {
   lang: Lang;
@@ -31,466 +18,179 @@ interface Props {
 
 const { lang } = Astro.props;
 const m = t(lang);
-// The software's citation until a paper describes it (the same as CITATION.cff).
-const bibtex = `@misc{yggdrasil4,
-  author       = {{AImageLab, University of Modena and Reggio Emilia}},
-  title        = {Yggdrasil by AImageLab},
-  year         = {2026},
-  howpublished = {\\url{${sourceUrl}}},
-  note         = {Open-source software, AGPL-3.0}
-}`;
+const h = m.home;
 const path = (p: string) => localePath(lang, p);
 
-const steps = [
-  { ...m.howItWorks.steps.collect, shot: "upload-review", themed: false },
-  { ...m.howItWorks.steps.view, shot: "workspace-brain", themed: false },
-  { ...m.howItWorks.steps.annotate, shot: "workspace-photo", themed: false },
-  { ...m.howItWorks.steps.process, shot: "processors", themed: true },
-  { ...m.howItWorks.steps.export, shot: "export", themed: true },
+// The capabilities in plain words, each with its picture; each links to its section of the models
+// page.
+const cells: { label: string; models: string; href: string; art: Capability }[] = [
+  { ...h.hub.cells.click, href: "#click", art: "click" },
+  { ...h.hub.cells.scribble, href: "#scribble", art: "scribble" },
+  { ...h.hub.cells.auto, href: "#auto", art: "auto" },
+  { ...h.hub.cells.agent, href: "#agent", art: "agent" },
+  { ...h.hub.cells.dictate, href: "#dictate", art: "dictate" },
+  { ...h.hub.cells.yours, href: "#bring-your-own", art: "yours" },
 ];
 
-const modalityShots = [
-  { ...m.modalities.shots.ctMpr, shot: "ct-mpr", wide: true },
-  { ...m.modalities.shots.ct3d, shot: "ct-3d", wide: false },
-  { ...m.modalities.shots.brainGrid, shot: "brain-grid", wide: false },
-  { ...m.modalities.shots.photo, shot: "photo-view", wide: false },
-];
-
-const linkClass =
-  "text-ash-700 underline underline-offset-2 hover:text-ash-800 rounded-control focus-visible:focus-ring";
-const primaryButton =
-  "inline-flex h-11 items-center rounded-control border border-ash-600 bg-ash-600 px-5 font-medium text-on-fill hover:border-ash-700 hover:bg-ash-700 focus-visible:focus-ring";
-const secondaryButton =
-  "inline-flex h-11 items-center rounded-control border border-line-strong bg-surface px-5 font-medium text-fg hover:bg-subtle focus-visible:focus-ring";
-const card = "flex flex-col gap-1 rounded-panel border border-line bg-surface p-5";
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Yggdrasil",
+  applicationCategory: "HealthApplication",
+  applicationSubCategory: "Medical image annotation for research",
+  operatingSystem: "Web",
+  description: h.meta.description,
+  url: `${siteUrl}${path("/")}`,
+  image: `${siteUrl}/og.png`,
+  inLanguage: lang,
+  license: "https://www.gnu.org/licenses/agpl-3.0.html",
+  codeRepository: sourceUrl,
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+  author: {
+    "@type": "Organization",
+    name: "AImageLab, University of Modena and Reggio Emilia",
+    url: "https://aimagelab.unimore.it",
+  },
+};
 ---
 
-<Landing lang={lang} title={m.meta.title} description={m.meta.description} image={heroPoster.src}>
-  <section aria-labelledby="hero-title" class="hero overflow-hidden border-b border-line bg-surface">
-    <div class="mx-auto grid max-w-6xl gap-12 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:pt-20 lg:pb-24">
-      <div class="flex flex-col gap-6">
-        <Lockup size="md" />
-        <h1 id="hero-title" class="display">
-          {m.hero.titleStart} <span class="whitespace-nowrap">{m.hero.titleNowrap}</span>{" "}
-          {m.hero.titleEnd}
-        </h1>
-        <p class="lede text-fg-muted">
-          {m.hero.lede}
-        </p>
-        <div class="flex flex-wrap items-center gap-3">
-          <a href={requestUrl} class={primaryButton}>{m.hero.request}</a>
-          {signUpUrl && <a href={signUpUrl} class={secondaryButton}>{m.hero.tryDemo}</a>}
-          <a href={appUrl} class={secondaryButton}>{m.hero.signIn}</a>
-          <a href={path("/docs/install/")} class:list={[linkClass, "ms-2"]}>{m.hero.selfHost}</a>
-        </div>
-        <p class="text-sm text-fg-muted">
-          {institutionName && m.hero.institution(institutionName)}
-          {m.hero.developedBy} <a href={lab.href} class={linkClass}>{lab.name}</a>{m.hero.university}
-        </p>
-      </div>
-      <figure class="flex min-w-0 flex-col gap-3">
-        {/*
-          Muted, so browsers autoplay it; paused for readers who ask for reduced motion. The button
-          pauses and plays it (WCAG 2.2.2): it stays hidden without the script that runs it.
-        */}
-        <div class="hero-player relative">
-          <video
-            class="hero-video frame shadow-overlay"
-            width={heroPoster.width}
-            height={heroPoster.height}
-            poster={heroPoster.src}
-            aria-label={m.hero.shotAlt}
-            autoplay
-            muted
-            loop
-            playsinline
-            preload="metadata"
-          >
-            {/* H.264 first: the smaller file; VP9 for browsers without it. */}
-            <source src={heroMp4} type="video/mp4" />
-            <source src={heroWebm} type="video/webm" />
-          </video>
-          <button
-            type="button"
-            class="hero-toggle absolute end-3 bottom-3 inline-flex min-h-9 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-fg shadow-overlay hover:bg-subtle focus-visible:focus-ring"
-            data-pause={m.hero.pause}
-            data-play={m.hero.play}
-            hidden
-          >
-            <svg class="hero-toggle-pause" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-              <rect x="2" y="1" width="3" height="10" /><rect x="7" y="1" width="3" height="10" />
-            </svg>
-            <svg class="hero-toggle-play" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-              <path d="M2 1 L11 6 L2 11 Z" />
-            </svg>
-            <span class="hero-toggle-label">{m.hero.pause}</span>
-          </button>
-        </div>
-        <figcaption class="flex flex-col gap-1 text-sm text-fg-muted">
-          <span>{m.hero.caption}</span>
-          <span class="text-xs">
-            {m.hero.credits}{" "}
-            {m.hero.datasets.map((d, i) => (
-              <>
-                {i > 0 && ", "}
-                <a href={d.href} class:list={[linkClass, "inline-block py-1"]}>{d.name}</a> ({d.licence})
-              </>
-            ))}.
-          </span>
-        </figcaption>
-      </figure>
-    </div>
-  </section>
+<Landing lang={lang} title={h.meta.title} description={h.meta.description} jsonLd={jsonLd} home>
+  <link
+    slot="head"
+    rel="preload"
+    as="image"
+    type="image/avif"
+    imagesrcset="/hero3d/poster-800.avif 800w, /hero3d/poster.avif 1600w"
+    imagesizes="(min-width: 48rem) 55vw, 100vw"
+    fetchpriority="high"
+  />
+  <HeroStage lang={lang} />
 
-  <Section
-    id="privacy"
-    title={m.privacy.title}
-    lede={m.privacy.lede}
-  >
-    <PrivacyFlow lang={lang} />
-    <div class="mt-16 grid gap-10 lg:grid-cols-2">
-      <div class="flex flex-col gap-4">
-        <h3 class="text-lg font-semibold">{m.privacy.guaranteesTitle}</h3>
-        <ul class="flex list-disc flex-col gap-2 ps-5 text-fg-muted">
-          {m.privacy.guarantees.map((item) => <li>{item}</li>)}
-        </ul>
-        <p>
-          <a href={path("/docs/privacy-security/")} class={linkClass}>{m.privacy.modelLink}</a>
-        </p>
+  <section class="wrap abilities" aria-labelledby="hub-title" data-cap-group>
+    <div class="abilities-head">
+      <div class="abilities-intro">
+        <h2 id="hub-title" class="title">{h.hub.title}</h2>
+        <p class="lede">{h.hub.lede}</p>
       </div>
-      <div class="flex flex-col gap-4 rounded-panel border border-line bg-surface p-6">
-        <h3 class="text-lg font-semibold">{m.privacy.limitsTitle}</h3>
-        <ul class="flex list-disc flex-col gap-2 ps-5 text-sm text-fg-muted">
-          {m.privacy.limits.map((limit) => <li>{limit}</li>)}
-        </ul>
+      <div class="abilities-tools">
+        <a href={path("/models/")} class="link go">{h.hub.more}</a>
+        {/* Shown by the script, which is what moves the pictures. */}
+        <button
+          type="button"
+          class="cap-pause"
+          data-cap-toggle
+          data-label-pause={h.hub.pause}
+          data-label-play={h.hub.play}
+          aria-label={h.hub.pause}
+          hidden
+        >
+          <svg class="when-playing" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1.5 0h2.5v10H1.5zM6 0h2.5v10H6z"></path></svg>
+          <svg class="when-paused" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1 0 L10 5 L1 10 Z"></path></svg>
+        </button>
       </div>
     </div>
-  </Section>
-
-  <Section
-    id="how-it-works"
-    title={m.howItWorks.title}
-    tone="surface"
-    lede={m.howItWorks.lede}
-  >
-    <ol class="flex flex-col gap-16 lg:gap-24">
+    <ul class="abilities-list">
       {
-        steps.map((step, index) => (
-          <li class="step grid items-center gap-6 lg:grid-cols-[2fr_3fr] lg:gap-12">
-            <div class="flex flex-col gap-3">
-              <p class="step-number" aria-hidden="true">
-                {index + 1}
-              </p>
-              <h3 class="heading">{step.name}</h3>
-              <p class="text-fg-muted">{step.text}</p>
-            </div>
-            <Shot
-              name={step.shot}
-              themed={step.themed}
-              class="frame shadow-overlay"
-              sizes="(min-width: 72rem) 40rem, (min-width: 64rem) 58vw, 100vw"
-              alt={step.alt}
-            />
+        cells.map((cell) => (
+          <li>
+            <a href={`${path("/models/")}${cell.href}`} class="ability">
+              <CapabilityArt kind={cell.art} lang={lang} />
+              <span class="ability-label">{cell.label}</span>
+              <span class="ability-models">{cell.models}</span>
+            </a>
           </li>
         ))
       }
-    </ol>
-  </Section>
+    </ul>
+  </section>
 
-  <Section
-    id="modalities"
-    title={m.modalities.title}
-    tone="lightbox"
-    lede={m.modalities.lede}
-  >
-    <div class="gallery grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {
-        modalityShots.map((item) => (
-          <figure class:list={["flex flex-col gap-3", item.wide && "md:col-span-2 lg:row-span-2"]}>
-            <Shot
-              name={item.shot}
-              class="gallery-image"
-              sizes={item.wide ? "(min-width: 72rem) 46rem, (min-width: 48rem) 100vw, 100vw" : "(min-width: 72rem) 22rem, (min-width: 48rem) 50vw, 100vw"}
-              alt={item.alt}
-            />
-            <figcaption class="flex flex-col">
-              <span class="font-semibold">{item.title}</span>
-              <span class="text-sm text-fg-muted">{item.text}</span>
-            </figcaption>
-          </figure>
-        ))
-      }
-      <div class="grid content-start gap-8 pt-2 sm:grid-cols-2 md:col-span-2 lg:col-span-2 lg:ps-6">
-        <div>
-          <h3 class="mb-4 text-lg font-semibold">{m.modalities.modalitiesTitle}</h3>
-          <dl class="grid gap-4">
-            {
-              m.modalities.modalities.map((item) => (
-                <div class="border-s-2 border-ash-500 ps-4">
-                  <dt class="font-semibold">{item.name}</dt>
-                  <dd class="text-sm text-fg-muted">{item.detail}</dd>
-                </div>
-              ))
-            }
-          </dl>
-        </div>
-        <div>
-          <h3 class="mb-4 text-lg font-semibold">{m.modalities.annotationsTitle}</h3>
-          <dl class="grid gap-4">
-            {
-              m.modalities.annotations.map((group) => (
-                <div class="border-s-2 border-ash-500 ps-4">
-                  <dt class="font-semibold">{group.name}</dt>
-                  <dd class="text-sm text-fg-muted">{group.types}</dd>
-                </div>
-              ))
-            }
-          </dl>
-        </div>
+  <section class="band surface" aria-labelledby="create-title">
+    <div class="wrap split">
+      <div class="stack">
+        <h2 id="create-title" class="title">{h.create.title}</h2>
+        <p class="lede">{h.create.lede}</p>
       </div>
-    </div>
-  </Section>
-
-  <Section id="request" title={m.use.title}>
-    <div class="grid gap-6 lg:grid-cols-2">
-      <div class:list={[card, "gap-4 p-6"]}>
-        <h3 class="text-lg font-semibold">{m.use.requestTitle}</h3>
-        <p class="text-fg-muted">
+      <div class="stack" style="--stack: 1.5rem">
+        <ol class="create-flow">
           {
-            [
-              m.use.requestText,
-              institutionName && m.use.requestInstitution(institutionName),
-              m.use.requestAgreed,
-            ]
-              .filter(Boolean)
-              .join(" ")
-          }
-        </p>
-        <p class="text-fg-muted">
-          {m.use.requestForm}
-        </p>
-        <div class="mt-auto pt-2">
-          <a href={requestUrl} class={primaryButton}>{m.use.request}</a>
-        </div>
-      </div>
-      <div class:list={[card, "gap-4 p-6"]}>
-        <h3 class="text-lg font-semibold">{m.use.ownTitle}</h3>
-        <p class="text-fg-muted">
-          {m.use.ownText}
-        </p>
-        <div class="mt-auto pt-2">
-          <a href={path("/docs/install/")} class={secondaryButton}>{m.use.installGuide}</a>
-        </div>
-      </div>
-    </div>
-  </Section>
-
-  <Section id="open-source" title={m.openSource.title} tone="surface">
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <a href={sourceUrl} class:list={[card, "bg-canvas hover:border-line-strong focus-visible:focus-ring"]}>
-        <span class="font-semibold">{m.openSource.source.title}</span>
-        <span class="text-sm text-fg-muted">{m.openSource.source.text}</span>
-      </a>
-      <a href={path("/docs/specs/")} class:list={[card, "bg-canvas hover:border-line-strong focus-visible:focus-ring"]}>
-        <span class="font-semibold">{m.openSource.specs.title}</span>
-        <span class="text-sm text-fg-muted">{m.openSource.specs.text}</span>
-      </a>
-      <a href={path("/docs/processor-sdk/")} class:list={[card, "bg-canvas hover:border-line-strong focus-visible:focus-ring"]}>
-        <span class="font-semibold">{m.openSource.sdk.title}</span>
-        <span class="text-sm text-fg-muted">{m.openSource.sdk.text}</span>
-      </a>
-      <a href={sourceFile("CONTRIBUTING.md")} class:list={[card, "bg-canvas hover:border-line-strong focus-visible:focus-ring"]}>
-        <span class="font-semibold">{m.openSource.contributing.title}</span>
-        <span class="text-sm text-fg-muted">{m.openSource.contributing.text}</span>
-      </a>
-    </div>
-  </Section>
-
-  <Section id="cite" title={m.cite.title}>
-    <div class="grid gap-6 lg:grid-cols-2">
-      <div class="flex flex-col gap-3 text-fg-muted">
-        <p>{m.cite.noPaper}</p>
-        <p>
-          <a href={sourceUrl} class={linkClass}>{m.cite.repository}</a>
-        </p>
-      </div>
-      <pre
-        class="overflow-x-auto rounded-panel border border-line bg-surface p-4 font-mono text-xs"
-        tabindex="0"
-        aria-label="BibTeX"><code>{bibtex}</code></pre>
-    </div>
-  </Section>
-
-  <Section id="team" title={m.team.title} tone="surface">
-    <div class="grid gap-10 lg:grid-cols-2">
-      <div class="flex flex-col gap-3">
-        <h3 class="text-lg font-semibold">{m.team.team}</h3>
-        <p class="text-fg-muted">
-          {m.team.developedBy} <a href={lab.href} class={linkClass}>{m.team.lab}</a>.
-        </p>
-        <ul class="flex flex-col gap-1">
-          {
-            team.map((person) => (
+            h.create.steps.map((step) => (
               <li>
-                {person.href ? (
-                  <a href={person.href} class:list={[linkClass, "inline-block py-0.5"]}>
-                    {person.name}
-                  </a>
-                ) : (
-                  person.name
-                )}
-                <span class="text-fg-muted">, {m.team.roles[person.role]}</span>
+                <h3 class="create-question">{step.question}</h3>
+                <p class="create-answer">
+                  <span class="muted">{h.create.example}:</span> {step.answer}
+                </p>
+                <p class="create-text">{step.text}</p>
               </li>
             ))
           }
-        </ul>
-        {
-          partners.length > 0 && (
-            <>
-              <h3 class="mt-4 text-lg font-semibold">{m.team.partners}</h3>
-              <ul class="flex flex-wrap gap-4">
-                {partners.map((p) => (
-                  <li>
-                    <a href={p.href} class={linkClass}>
-                      {p.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        }
-      </div>
-      <div class="flex flex-col gap-3">
-        <h3 class="text-lg font-semibold">{m.team.sponsorsTitle}</h3>
-        <p class="text-fg-muted">
-          {m.team.sponsorsText}
-        </p>
-        {
-          sponsors.length > 0 && (
-            <ul class="flex flex-wrap gap-4">
-              {sponsors.map((s) => (
-                <li>
-                  <a href={s.href} class={linkClass}>
-                    {s.name}
-                  </a>
-                  <span class="text-sm text-fg-muted"> ({m.team.tiers[s.tier]})</span>
-                </li>
-              ))}
-            </ul>
-          )
-        }
-        {
-          donate.length > 0 ? (
-            <ul class="flex flex-wrap gap-3">
-              {donate.map((d) => (
-                <li>
-                  <a href={d.href} class={secondaryButton}>
-                    {d.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p class="text-fg-muted">
-              {m.team.sponsorContact} <a href={lab.href} class={linkClass}>{lab.name}</a>.
-            </p>
-          )
-        }
-        {
-          funders.length > 0 && (
-            <>
-              <h3 class="mt-4 text-lg font-semibold">{m.team.fundedBy}</h3>
-              <ul class="flex flex-wrap gap-4">
-                {funders.map((f) => (
-                  <li>
-                    <a href={f.href} class={linkClass}>
-                      {f.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        }
-        <h3 id="licensing" class="mt-4 text-lg font-semibold">{m.team.licenceTitle}</h3>
-        <p class="text-fg-muted">{m.team.licenceText}</p>
-        <p class="text-fg-muted">
-          {m.team.licenceContact} <a href={lab.href} class={linkClass}>{lab.name}</a>.
-        </p>
+        </ol>
+        <p class="prose">{h.create.assistant}</p>
+        <p class="prose muted">{h.create.advanced}</p>
+        <a href={requestUrl} class="button">{m.layout.request}</a>
       </div>
     </div>
-  </Section>
+  </section>
+
+  <section class="band" aria-labelledby="privacy-title">
+    <div class="wrap split">
+      <h2 id="privacy-title" class="title">{h.privacy.title}</h2>
+      <div class="stack">
+        <ol class="ruled numbered">
+          {h.privacy.lines.map((line) => <li>{line}</li>)}
+        </ol>
+        <a href={path("/privacy-by-design/")} class="link go">{h.privacy.link}</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="band surface" aria-labelledby="paper-title">
+    <div class="wrap stack" style="--stack: 2rem">
+      <div class="stack">
+        <h2 id="paper-title" class="title">{h.paper.title}</h2>
+        <p class="lede">{h.paper.lede}</p>
+      </div>
+      <dl class="numbers">
+        {
+          headline.map((n) => (
+            <div>
+              <dt>
+                <span class="number">{n.value}</span>
+                <span class="number-label">{n.label[lang]}</span>
+              </dt>
+              <dd>{n.detail[lang]}</dd>
+            </div>
+          ))
+        }
+      </dl>
+      <p class="muted small">
+        {paper.authors.join(", ")}. <cite>{paper.title}</cite> {paper.year}.{" "}
+        <a href={PAPER_URL} rel="noopener" class="link">arXiv:{ARXIV_ID}</a>
+      </p>
+      <ul class="link-row">
+        <li><a href={PAPER_URL} rel="noopener" class="link go">{h.paper.read}</a></li>
+        <li><a href={path("/agent/")} class="link go">{h.paper.watch}</a></li>
+        <li><a href={path("/cite/")} class="link go">{h.paper.cite}</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="open-title">
+    <div class="wrap split">
+      <h2 id="open-title" class="title">{h.open.title}</h2>
+      <div class="stack">
+        <p class="lede">{h.open.text}</p>
+        <ul class="link-row">
+          <li><a href={sourceUrl} class="link go">{h.open.source}</a></li>
+          <li><a href={path("/docs/install/")} class="link go">{h.open.install}</a></li>
+          <li><a href={path("/docs/processor-sdk/")} class="link go">{h.open.sdk}</a></li>
+          <li><a href={path("/docs/specs/")} class="link go">{h.open.specs}</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
 </Landing>
 
 <script>
-  // The hero's video loops by itself: a button pauses and plays it (WCAG 2.2.2, Pause, Stop, Hide),
-  // and a reader who asks for reduced motion gets it paused on its first frame. Autoplay ignores
-  // that setting, so the script stops it, now and whenever the setting changes.
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  for (const player of document.querySelectorAll<HTMLElement>(".hero-player")) {
-    const video = player.querySelector("video");
-    const button = player.querySelector<HTMLButtonElement>(".hero-toggle");
-    const label = button?.querySelector(".hero-toggle-label");
-    if (!video || !button || !label) continue;
-    const show = () => {
-      const paused = video.paused;
-      label.textContent = (paused ? button.dataset.play : button.dataset.pause) ?? "";
-      button.dataset.state = paused ? "paused" : "playing";
-    };
-    const stopForMotion = () => {
-      if (!reduceMotion.matches) return;
-      video.removeAttribute("autoplay");
-      video.pause();
-    };
-    button.addEventListener("click", () => {
-      if (video.paused) void video.play().catch(() => undefined);
-      else video.pause();
-    });
-    video.addEventListener("play", show);
-    video.addEventListener("pause", show);
-    reduceMotion.addEventListener("change", stopForMotion);
-    stopForMotion();
-    show();
-    button.hidden = false;
-  }
+  import "../scripts/capabilities.ts";
 </script>
-
-<style>
-  .hero-video {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  .hero-toggle[hidden] {
-    display: none;
-  }
-  .hero-toggle[data-state="playing"] .hero-toggle-play,
-  .hero-toggle[data-state="paused"] .hero-toggle-pause {
-    display: none;
-  }
-  @media (min-width: 64rem) {
-    .step:nth-child(even) {
-      grid-template-columns: 3fr 2fr;
-    }
-    .step:nth-child(even) > :first-child {
-      order: 2;
-    }
-  }
-  .step-number {
-    color: var(--ygg-ash-600);
-    font-family: var(--ygg-font-mono);
-    font-size: var(--ygg-text-14);
-    font-weight: 500;
-  }
-  .gallery :global(.gallery-image) {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: var(--ygg-radius-panel);
-    background: #000;
-  }
-  .gallery figure {
-    margin: 0;
-  }
-</style>

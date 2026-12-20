@@ -9,8 +9,8 @@ import type { Dictionary } from "../i18n.ts";
 
 export interface Person {
   name: string;
-  /** The role, translated on the page (`team.roles` in `src/i18n.ts`). */
-  role: keyof Dictionary["team"]["roles"];
+  /** The role, translated on the page (`cite.roles` in `src/i18n.ts`). */
+  role: keyof Dictionary["cite"]["roles"];
   /** A public profile, e.g. the person's GitHub page. */
   href?: string;
 }

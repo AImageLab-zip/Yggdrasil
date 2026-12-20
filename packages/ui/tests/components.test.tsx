@@ -410,7 +410,7 @@ describe("Badge, Kbd, ProgressBar, Logo, Lockup", () => {
   test("render accessibly", async () => {
     render(
       <>
-        {(["neutral", "ash", "ok", "warn", "error", "info"] as const).map((tone) => (
+        {(["neutral", "signal", "ok", "warn", "error", "info"] as const).map((tone) => (
           <Badge key={tone} tone={tone} data-guide={`badge-${tone}`}>
             {tone}
           </Badge>
@@ -444,12 +444,12 @@ describe("Spinner", () => {
   test("says what loads, and the bytes read inside a load progress", async () => {
     const { rerender } = render(<Spinner label="Loading the images…" data-guide="spinner" />);
     expect(screen.getByRole("status").textContent).toBe("Loading the images…");
-    // A standard ring, not the old tree; big in viewers by default.
+    // Eight cells lighting in turn, not the old tree; big in viewers by default.
     const ring = document.querySelector('[data-part="ring"]');
     expect(ring?.getAttribute("aria-hidden")).toBe("true");
-    expect(ring?.getAttribute("class")).toContain("animate-spin");
+    expect(ring?.querySelectorAll("rect.animate-cell")).toHaveLength(8);
     expect(ring?.getAttribute("class")).toContain("motion-reduce:animate-pulse");
-    expect(ring?.getAttribute("class")).toContain("size-16");
+    expect(ring?.getAttribute("class")).toContain("size-11");
     expect(document.querySelector('[data-part="tree"]')).toBeNull();
     // Without quips (pages, dialogs) the label is the visible line, and there is no quip.
     expect(screen.getByRole("status").className).not.toContain("sr-only");

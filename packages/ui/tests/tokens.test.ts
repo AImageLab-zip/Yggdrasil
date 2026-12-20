@@ -52,7 +52,7 @@ function contrast(a: Rgb, b: Rgb): number {
 
 const themes: Theme[] = ["light", "dark"];
 const surfaces = ["surface", "canvas", "subtle"];
-const statuses = ["ok", "warn", "error", "info"];
+const statuses = ["ok", "warn", "error", "info", "model"];
 
 describe.each(themes)("%s theme", (theme) => {
   const c = (name: string) => rgb(name, theme);
@@ -62,10 +62,13 @@ describe.each(themes)("%s theme", (theme) => {
     for (const bg of surfaces) {
       for (const fg of ["fg", "fg-muted", ...statuses.map((s) => `${s}-fg`)]) pairs.push([fg, bg]);
     }
-    for (const bg of ["ash-600", "ash-700", "ash-800", "error-fg"]) pairs.push(["on-fill", bg]);
-    pairs.push(["ash-700", "ash-50"]);
-    // Tooltips: inverted, the surface colour on the text colour.
+    for (const bg of ["signal-600", "signal-700", "signal-800", "error-fg"])
+      pairs.push(["on-fill", bg]);
+    pairs.push(["signal-700", "signal-50"]);
+    // Tooltips and the primary button: inverted, the surface colour on the text colour.
     pairs.push(["surface", "fg"]);
+    pairs.push(["surface", "ink-800"]);
+    pairs.push(["surface", "ink-700"]);
     const failing = pairs
       .map(([fg, bg]) => ({ pair: `${fg} on ${bg}`, ratio: contrast(c(fg), c(bg)) }))
       .filter((p) => p.ratio < 4.5);
@@ -82,7 +85,7 @@ describe.each(themes)("%s theme", (theme) => {
   test("control boundaries and indicators are at least 3:1", () => {
     for (const bg of ["surface", "canvas"]) {
       expect(contrast(c("line-strong"), c(bg)), `line-strong on ${bg}`).toBeGreaterThanOrEqual(3);
-      expect(contrast(c("ash-600"), c(bg)), `ash-600 on ${bg}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(c("signal-600"), c(bg)), `signal-600 on ${bg}`).toBeGreaterThanOrEqual(3);
       // The warning icon often stands alone.
       expect(contrast(c("warn"), c(bg)), `warn on ${bg}`).toBeGreaterThanOrEqual(3);
     }
@@ -92,8 +95,10 @@ describe.each(themes)("%s theme", (theme) => {
     for (const bg of ["surface", "canvas"]) {
       expect(contrast(c("track"), c(bg)), `track on ${bg}`).toBeGreaterThanOrEqual(3);
     }
-    // The console's weekly heat map, drawn on a panel, starts its ramp at ash-400.
-    expect(contrast(c("ash-400"), c("surface")), "ash-400 on surface").toBeGreaterThanOrEqual(3);
+    // The console's weekly heat map, drawn on a panel, starts its ramp at signal-400.
+    expect(contrast(c("signal-400"), c("surface")), "signal-400 on surface").toBeGreaterThanOrEqual(
+      3,
+    );
   });
 
   test("the focus ring stands out from every surface", () => {
@@ -108,7 +113,7 @@ describe.each(themes)("%s theme", (theme) => {
 });
 
 test("the viewer surface and the label palette do not change with the theme", () => {
-  for (const name of ["bark-950", ...Array.from({ length: 12 }, (_, i) => `label-${i + 1}`)]) {
+  for (const name of ["ink-950", ...Array.from({ length: 12 }, (_, i) => `label-${i + 1}`)]) {
     expect(resolve(name, "light"), name).toBe(resolve(name, "dark"));
   }
 });

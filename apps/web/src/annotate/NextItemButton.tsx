@@ -31,6 +31,23 @@ const backMessage = defineMessage({ id: "tasks.backToSkipped", defaultMessage: "
 /** How long the note on a skipped item stays. */
 const SKIPPED_MS = 20_000;
 
+/**
+ * The room "Next item" takes in the top bar, kept while the button is at the task panel's foot
+ * (annotation mode): what stands before it in the bar never moves when the mode changes.
+ */
+export function NextItemPlace() {
+  return (
+    <span
+      aria-hidden
+      className="invisible inline-flex h-8 shrink-0 items-center gap-1.5 border px-3 text-sm font-medium whitespace-nowrap max-lg:hidden"
+      data-guide="next-item-place"
+    >
+      <FormattedMessage {...messages.next} />
+      <ArrowRight aria-hidden className="size-4" />
+    </span>
+  );
+}
+
 export interface NextItemButtonProps {
   projectId: string;
   session: AnnotationSession;

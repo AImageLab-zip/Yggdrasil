@@ -23,7 +23,7 @@ function ConsoleWayOut() {
   return (
     <p className="mx-auto mb-4 max-w-2xl text-sm text-fg-muted" data-guide="keys-console">
       <FormattedMessage {...messages.console} />{" "}
-      <Link to="/admin" className="text-ash-600 underline focus-visible:focus-ring">
+      <Link to="/admin" className="text-signal-600 underline focus-visible:focus-ring">
         <FormattedMessage {...messages.openConsole} />
       </Link>
     </p>

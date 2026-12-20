@@ -2,7 +2,7 @@
 
 ## Logo
 
-The mark is the tree of life inside an eye. `logo.png` is the original (owner, 15 October 2026); `logo.svg` is its outline traced into one filled path (potrace), on a 985 × 568 view box, in `ash-600` (#12715B; #3FB894 on dark). `Logo` in `packages/ui/src/components/Logo.tsx` draws the same path in `currentColor`, sized by its height: change both together. The favicons of the web app and the landing site serve `logo.svg`.
+The mark is the tree of life inside an eye. `logo.png` is the original (owner, 15 October 2026); `logo.svg` is its outline traced into one filled path (potrace), on a 985 × 568 view box, in `signal-600` (#12715B; #3FB894 on dark). `Logo` in `packages/ui/src/components/Logo.tsx` draws the same path in `currentColor`, sized by its height: change both together. The favicons of the web app and the landing site serve `logo.svg`.
 
 ## Lockup
 
@@ -16,10 +16,10 @@ The tokens live in `packages/ui/src/tokens.css` (one `light-dark()` declaration 
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `ash-600` | #12715B | #3FB894 | Primary actions, links, logo, selection |
-| `ash-50` … `ash-900` | #E8F5F1 … #08342A | #0D1F1A … #CFEEE4 | Tints and hover or pressed steps |
-| `bark-50` … `bark-900` | #F7F8F8 … #1A2321 | #111716 … #E6EBEA | Surfaces (50) to strongest text (900) |
-| `bark-950` | #0B0F0E | #0B0F0E | Image canvas, always dark |
+| `signal-600` | #12715B | #3FB894 | Primary actions, links, logo, selection |
+| `signal-50` … `signal-900` | #E8F5F1 … #08342A | #0D1F1A … #CFEEE4 | Tints and hover or pressed steps |
+| `ink-50` … `ink-900` | #F7F8F8 … #1A2321 | #111716 … #E6EBEA | Surfaces (50) to strongest text (900) |
+| `ink-950` | #0B0F0E | #0B0F0E | Image canvas, always dark |
 | `guide-amber` | #F5A524 | #F5A524 | Focus ring and walkthrough highlight only |
 | `ok` / `warn` / `error` / `info` | #1F9D55 / #D98E04 / #D93F3F / #2F6FDB | #4CC27F / #F2B33D / #F07070 / #6B9CF0 | Icons, borders, tints |
 | `*-fg` | #167A41 / #8A5A00 / #B42727 / #2459B8 | #5BD08D / #F5BC4F / #F58585 / #85AEF5 | Status text (4.5:1 on surfaces) |

@@ -1,27 +1,42 @@
 ---
 /**
- * The landing page's document: one static page, no scripts, no cookies, no third-party requests.
- * The theme follows the system (the tokens' light-dark()). `lang` picks the strings
- * (`src/i18n.ts`), the links' language and the switch to the same page in the other language.
+ * The document of the landing site's own pages: static, no cookies, no third-party requests.
+ * The pages have one considered look, so they are pinned to the light theme (`data-theme`); the
+ * docs follow the reader's system. `lang` picks the strings (`src/i18n.ts`), the links' language
+ * and the switch to the same page in the other language.
  */
 import "../styles/landing.css";
-import plexRegular from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
-import plexSemibold from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2?url";
+import hostGrotesk from "@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2?url";
+import martianMono from "@fontsource-variable/martian-mono/files/martian-mono-latin-standard-normal.woff2?url";
 import Lockup from "../components/Lockup.astro";
 import SiteFooterLinks from "../components/SiteFooterLinks.astro";
-import { appUrl, requestUrl } from "../config.ts";
+import SiteHeader from "../components/SiteHeader.astro";
 import { lab } from "../data/people.ts";
-import { type Lang, languageNames, languages, localePath, t, translatePath } from "../i18n.ts";
+import { type Lang, languageNames, languages, t, translatePath } from "../i18n.ts";
 
 interface Props {
   lang: Lang;
   title: string;
   description: string;
-  /** A picture for link previews (Open Graph), a same-site path. */
+  /** A picture for link previews (Open Graph), a same-site path; the site's own by default. */
   image?: string;
+  /** schema.org data of the page, as JSON-LD. */
+  jsonLd?: Record<string, unknown>;
+  /** The home page's first screen is laid out against the viewport's width. */
+  home?: boolean;
+  /** Preload the monospace face too, where the first screen sets it. */
+  mono?: boolean;
 }
 
-const { lang, title, description, image } = Astro.props;
+const {
+  lang,
+  title,
+  description,
+  image = "/og.png",
+  jsonLd,
+  home = false,
+  mono = false,
+} = Astro.props;
 const m = t(lang);
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const alternates = languages.map((other) => ({
@@ -35,20 +50,11 @@ const others = languages
     name: languageNames[other],
     href: translatePath(Astro.url.pathname, other),
   }));
-// The section links fit from tablet width on; Docs, the way to the rest of the site, stays on phones.
-const nav = [
-  { href: "#privacy", label: m.layout.nav.privacy, phone: false },
-  { href: "#how-it-works", label: m.layout.nav.howItWorks, phone: false },
-  { href: "#modalities", label: m.layout.nav.modalities, phone: false },
-  { href: localePath(lang, "/docs/"), label: m.layout.nav.docs, phone: true },
-];
-const imageUrl = image ? new URL(image, Astro.site).href : undefined;
-const switchClass =
-  "rounded-control text-fg-muted underline underline-offset-2 hover:text-fg focus-visible:focus-ring";
+const imageUrl = new URL(image, Astro.site).href;
 ---
 
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -63,84 +69,45 @@ const switchClass =
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:locale" content={lang === "it" ? "it_IT" : "en_GB"} />
-    {imageUrl && <meta property="og:image" content={imageUrl} />}
-    <meta name="twitter:card" content={imageUrl ? "summary_large_image" : "summary"} />
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
     <meta name="referrer" content="no-referrer" />
-    {/* The hero's text faces, early: a late font swap would move the page (layout shift). */}
-    <link rel="preload" href={plexSemibold} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={plexRegular} as="font" type="font/woff2" crossorigin />
+    {/* The text faces, early: a late font swap would move the page (layout shift). */}
+    <link rel="preload" href={hostGrotesk} as="font" type="font/woff2" crossorigin />
+    {mono && <link rel="preload" href={martianMono} as="font" type="font/woff2" crossorigin />}
+    <slot name="head" />
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
   </head>
-  <body class="bg-canvas text-fg">
-    <a
-      href="#main"
-      class="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-10 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:focus-ring"
-      >{m.layout.skip}</a
-    >
-    <header class="border-b border-line bg-surface">
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
-        <a
-          href={localePath(lang, "/")}
-          class="rounded-control no-underline focus-visible:focus-ring"
-          aria-label={m.layout.home}
-        >
-          <Lockup size="md" />
-        </a>
-        <nav aria-label={m.layout.mainNav} class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          {
-            nav.map((item) => (
-              <a
-                href={item.href}
-                class:list={[
-                  "min-h-6 items-center rounded-control text-fg-muted hover:text-fg focus-visible:focus-ring",
-                  item.phone ? "inline-flex" : "hidden md:inline-flex",
-                ]}
-              >
-                {item.label}
-              </a>
-            ))
-          }
-          {
-            others.map((other) => (
-              <a href={other.href} hreflang={other.lang} lang={other.lang} class={switchClass}>
-                {other.name}
-              </a>
-            ))
-          }
-          <a
-            href={appUrl}
-            class="inline-flex h-9 items-center rounded-control border border-line-strong bg-surface px-3 font-medium text-fg hover:bg-subtle focus-visible:focus-ring"
-            >{m.layout.signIn}</a
-          >
-          <a
-            href={requestUrl}
-            class="inline-flex h-9 items-center rounded-control border border-ash-600 bg-ash-600 px-3 font-medium text-on-fill hover:border-ash-700 hover:bg-ash-700 focus-visible:focus-ring"
-            >{m.layout.request}</a
-          >
-        </nav>
-      </div>
-    </header>
+  <body class:list={[home && "home"]}>
+    <a href="#main" class="skip">{m.layout.skip}</a>
+    <SiteHeader lang={lang} />
     <main id="main">
       <slot />
     </main>
-    <footer class="border-t border-line bg-surface">
-      <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Lockup size="sm" />
-          <span class="text-fg-muted">
+    <footer class="site-footer">
+      <div class="site-footer-in">
+        <div class="site-footer-brand">
+          <Lockup size="lg" byline />
+          <p>
             {m.layout.developedBy}{" "}
-            <a href={lab.href} class="text-fg-muted underline underline-offset-2 hover:text-fg">{lab.name}</a>
-          </span>
+            <a href={lab.href}>{m.layout.lab}</a>.
+          </p>
+          <p class="research-only">{m.layout.researchOnly}</p>
+        </div>
+        <div class="site-footer-links">
+          <SiteFooterLinks lang={lang} />
           {
             others.map((other) => (
-              <a href={other.href} hreflang={other.lang} lang={other.lang} class={switchClass}>
+              <a href={other.href} hreflang={other.lang} lang={other.lang} class="site-lang">
                 {other.name}
               </a>
             ))
           }
         </div>
-        <SiteFooterLinks lang={lang} />
       </div>
     </footer>
   </body>

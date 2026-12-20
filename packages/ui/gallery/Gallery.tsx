@@ -75,14 +75,14 @@ const GALLERY_LOAD: LoadProgressSource = {
 
 const labels = Array.from({ length: 12 }, (_, i) => `--ygg-label-${i + 1}`);
 const swatches = [
-  "ash-600",
-  "bark-50",
-  "bark-100",
-  "bark-200",
-  "bark-400",
-  "bark-600",
-  "bark-900",
-  "bark-950",
+  "signal-600",
+  "ink-50",
+  "ink-100",
+  "ink-200",
+  "ink-400",
+  "ink-600",
+  "ink-900",
+  "ink-950",
   "guide-amber",
   "ok",
   "warn",
@@ -209,6 +209,10 @@ function Showcase() {
           <span className="text-sm">14 Upload 3 series</span>
           <span className="text-xs text-fg-muted">12 Updated 2 min ago</span>
           <code className="text-sm">1.2.840.113619.2.55.3 · 512 × 512 × 248</code>
+          <span className="mt-2 font-pixel text-2xl leading-none">Slice 045 / 089</span>
+          <span className="font-pixel text-base leading-none text-fg-muted">
+            Step 12 of 27 · the pixel voice, for counters and cell-built display only
+          </span>
         </div>
       </Section>
 
@@ -533,7 +537,7 @@ function Showcase() {
 
       <Section title="Badge">
         <Badge>draft</Badge>
-        <Badge tone="ash">full access</Badge>
+        <Badge tone="signal">full access</Badge>
         <Badge tone="ok">accepted</Badge>
         <Badge tone="warn">proposal</Badge>
         <Badge tone="error">rejected</Badge>
@@ -578,8 +582,8 @@ function Showcase() {
       </Section>
 
       <Section title="Viewer surface">
-        <div className="flex h-24 w-64 items-center justify-center rounded-panel bg-bark-950 text-xs text-white">
-          bark-950
+        <div className="flex h-24 w-64 items-center justify-center rounded-panel bg-ink-950 text-xs text-white">
+          ink-950
         </div>
       </Section>
     </div>

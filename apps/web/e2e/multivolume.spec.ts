@@ -74,7 +74,7 @@ const selector = (page: Page) => page.locator('[data-guide="volume-volume"]');
 
 /**
  * Reaches the volume selector's button with the keyboard: Tab until the focus is in the viewer
- * toolbar (one tab stop), then the arrow keys within it (at most 80 and 20 presses).
+ * toolbar (one tab stop), then the arrow keys along it (at most 80 and 20 presses).
  */
 async function tabToSelector(page: Page): Promise<void> {
   const inside = (guide: string) =>

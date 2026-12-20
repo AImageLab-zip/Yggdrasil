@@ -300,9 +300,12 @@ test("touch on a tablet: taps draw a polygon, a finger paints and grows a mask, 
     await lesion.locator('[data-guide="labelmap-label-scar"]').tap();
     await page.locator('[data-guide="palette-brush-grow"]').tap();
     const range = lesion.locator('[data-guide="labelmap-range"]');
-    // Growing shows no brush diameter, only its tolerance until a range is on.
+    // Growing shows no brush diameter, only its tolerance (the tool's own setting, under the
+    // labels) until a range is on.
     await expect(lesion.locator('[data-guide="labelmap-size"]')).toHaveCount(0);
-    await expect(range.locator('[data-guide="labelmap-tolerance"]')).toBeVisible();
+    await expect(
+      lesion.locator('[data-guide="labelmap-settings"] [data-guide="labelmap-tolerance"]'),
+    ).toBeVisible();
     await range.locator('[data-guide="labelmap-ranged"]').tap();
     // The grey background (luma 128), not the red marker (87) or the blue one (52).
     await range.getByRole("textbox", { name: "From value" }).fill("120");

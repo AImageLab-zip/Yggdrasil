@@ -1,0 +1,366 @@
+---
+name: Yggdrasil
+description: A sharp, clear, modern tool for viewing and annotating medical images, where the image gets the screen.
+colors:
+  ink-50: "#f5f6f8"
+  ink-100: "#eceef2"
+  ink-200: "#dfe2e8"
+  ink-300: "#c6cad3"
+  ink-400: "#9aa0ad"
+  ink-500: "#737a88"
+  ink-600: "#565c69"
+  ink-700: "#3d424d"
+  ink-800: "#272b33"
+  ink-900: "#0c0e12"
+  image-well: "#000000"
+  surface: "#ffffff"
+  track: "#858b98"
+  on-fill: "#ffffff"
+  signal-50: "#eef3ff"
+  signal-200: "#b9cdff"
+  signal-600: "#2156ea"
+  signal-700: "#1a45c2"
+  focus-amber: "#ffb224"
+  focus-ring-light: "#b86e00"
+  focus-core: "#0b0c0f"
+  ok: "#12a05c"
+  ok-fg: "#0b7a44"
+  warn: "#b87503"
+  warn-fg: "#8a5a00"
+  error: "#e5392b"
+  error-fg: "#b3261b"
+  info: "#2156ea"
+  info-fg: "#1a45c2"
+  model: "#6d4df2"
+  model-fg: "#5234d4"
+  label-1: "#e5484d"
+  label-2: "#0091ff"
+  label-3: "#ffb224"
+  label-4: "#8e4ec6"
+  label-5: "#30a46c"
+  label-6: "#f76808"
+  label-7: "#e93d82"
+  label-8: "#12a594"
+  label-9: "#ffe629"
+  label-10: "#5eb0ef"
+  label-11: "#a18072"
+  label-12: "#7ce2fe"
+typography:
+  display:
+    fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "4rem"
+    fontWeight: 600
+    lineHeight: 1.04
+    letterSpacing: "-0.03em"
+  headline:
+    fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 600
+    lineHeight: "2.5rem"
+  title:
+    fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 600
+    lineHeight: "1.5rem"
+  body:
+    fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: "1.25rem"
+  label:
+    fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: "1rem"
+  mono:
+    fontFamily: "Martian Mono Variable, ui-monospace, monospace"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: "1rem"
+    fontVariation: "\"wdth\" 80"
+  counter:
+    fontFamily: "Yggdrasil Pixel, Martian Mono Variable, ui-monospace, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: "1rem"
+    fontFeature: "\"tnum\" 1"
+rounded:
+  control: "0px"
+  panel: "0px"
+  radio: "9999px"
+spacing:
+  unit: "4px"
+  control: "1.75rem"
+  control-x: "0.5rem"
+  control-comfortable: "2.5rem"
+  control-x-comfortable: "0.75rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.ink-900}"
+    textColor: "{colors.surface}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control}"
+    padding: "0 0.5rem"
+  button-primary-hover:
+    backgroundColor: "{colors.ink-700}"
+    textColor: "{colors.surface}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink-900}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control}"
+    padding: "0 0.5rem"
+  button-secondary-hover:
+    backgroundColor: "{colors.ink-100}"
+    textColor: "{colors.ink-900}"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-900}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control}"
+  button-danger:
+    backgroundColor: "{colors.error-fg}"
+    textColor: "{colors.on-fill}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control}"
+    padding: "0 0.5rem"
+  input:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink-900}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    height: "{spacing.control}"
+    padding: "0 0.5rem"
+  badge:
+    backgroundColor: "{colors.ink-100}"
+    textColor: "{colors.ink-600}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    height: "1.25rem"
+    padding: "0 0.375rem"
+  tab-selected:
+    textColor: "{colors.ink-900}"
+    typography: "{typography.body}"
+    height: "{spacing.control}"
+    padding: "0 0.5rem"
+  tooltip:
+    backgroundColor: "{colors.ink-900}"
+    textColor: "{colors.surface}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    padding: "0.25rem 0.5rem"
+  tool-button:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-600}"
+    rounded: "{rounded.control}"
+    size: "2.25rem"
+  tool-button-selected:
+    backgroundColor: "{colors.ink-900}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.control}"
+    size: "2.25rem"
+  kbd:
+    backgroundColor: "{colors.ink-100}"
+    textColor: "{colors.ink-900}"
+    typography: "{typography.mono}"
+    rounded: "{rounded.control}"
+    height: "1.25rem"
+  landing-button:
+    backgroundColor: "{colors.ink-900}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.control}"
+    height: "2.5rem"
+    padding: "0 1rem"
+---
+
+# Design System: Yggdrasil
+
+<!-- Documented from the shipped code on 2026-12-19: packages/ui (tokens.css, styles.css, fonts.css, 35 components, gallery), packages/viewer-shell, packages/cornerstone/src/overlayDetail.tsx, apps/landing. Product truth (users, positioning, binding rules) lives in PRODUCT.md and is not repeated here. -->
+
+## Overview
+
+**Creative North Star: "A Tool That Works"**
+
+Yggdrasil looks like an instrument, not a brochure: sharp, clear and modern. Ink neutrals carry text, lines and the main action; a handful of flat colours each have exactly one job; corners are square everywhere (radio buttons are the one round exception). Surfaces are flat and separated by 1 px lines, and only floating overlays cast a shadow. States snap rather than glide.
+
+The image is the most important thing on any screen that shows one. The image well is true black in both themes, the Workspace is forced dark, and its chrome stays neutral because colour there belongs to the annotation labels. Text over an image is minimal and quiet; detail appears on hover, on focus or when a value changes.
+
+The pixel/voxel style is an accent people notice, never the core: the voxel 3D rendering on the landing stage, the cell-segmented progress and meter tracks, the eight-cell loader, and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.
+
+**Key Characteristics:**
+- Square corners (0 px) on every control and panel; radio buttons stay round.
+- Primary action is an ink fill: black in light, near-white in dark. Blue means selected, current or a link, never "press me".
+- Colour roles are strict: green done, amber focus and tour, red error, violet made by a machine, label colours are data.
+- Flat surfaces with 1 px lines; a single overlay shadow for floating layers.
+- Host Grotesk for all text; Martian Mono set narrow for identifiers and measurements; a pixel cut only for tiny counters.
+- States snap (80 ms); no decorative motion in the app.
+- WCAG 2.2 AA in light and dark, with contrast pairs under test.
+
+## Colors
+
+A cool ink neutral scale plus flat single-purpose hues, every one declared once with `light-dark()` (light value first, dark second); the frontmatter records the light value.
+
+### Primary
+- **Ink** (#0c0e12 light, #f2f3f6 dark; `ink-900` / `fg`): text, lines' strongest step, and the primary action fill. The primary button, a selected toggle and an active Workspace tool are all ink cells with surface-coloured text.
+- **Ink Hover** (#3d424d light, #b1b6c1 dark; `ink-700`): hover step of every ink fill.
+
+### Secondary
+- **Signal Blue** (#2156ea light, #7198ff dark; `signal-600`): selected, current, link. The selected tab's underline, the current page in navigation, progress fill, a 3:1 indicator on any surface. Tints `signal-50` (#eef3ff) and `signal-200` (#b9cdff) mark selected rows and text selection.
+
+### Tertiary (single-job hues)
+- **Done Green** (#12a05c / #3ddc84; `ok`, text step `ok-fg` #0b7a44 / #5be39a): finished, saved, passed.
+- **Guide Amber** (#ffb224; `guide-amber`, outline step `focus-ring` #b86e00 light / #ffb224 dark): the focus ring and the tour highlight, nothing else. A small amber square also marks a tool or panel that has news for the reader.
+- **Error Red** (#e5392b / #ff6b5e; `error`, text and danger-fill step `error-fg` #b3261b / #ff8a80).
+- **Warn** (#b87503 / #ffb224; `warn`, text step `warn-fg` #8a5a00 / #ffc45c) and **Info** (#2156ea / #7198ff; `info`, text step `info-fg`).
+- **Model Violet** (#6d4df2 / #a18cff; `model`, text step `model-fg` #5234d4 / #b9a9ff): anything a machine made (proposals, agent runs, smart segment).
+
+### Neutral
+- **Canvas** (#f5f6f8 / #0e1013; `ink-50`): the page ground.
+- **Surface** (#ffffff / #15171b): panels, cards, inputs, overlays.
+- **Subtle** (#eceef2 / #16181d; `ink-100`): hover and wells.
+- **Line** (#dfe2e8 / #21242b; `ink-200`) and **Line Strong** (#737a88 / #686e7b; `ink-500`, 3:1 for control borders).
+- **Muted Text** (#565c69 / #8d93a0; `ink-600`).
+- **Track** (#858b98 / #636976): the 3:1 edge of progress, meter and chart tracks.
+- **Image Well** (#000000; `ink-950`): true black in both themes, so a scan's own black meets no edge.
+
+### Annotation labels
+Twelve hues (`label-1` #e5484d through `label-12` #7ce2fe), ordered for separation on grey-scale images and identical in both themes. Manifests store them as uppercase `#RRGGBB` (`packages/ui/src/palette.ts`); a label without its own colour takes the next unused one.
+
+### Named Rules
+**The One Job Rule.** Each hue has one meaning. Blue is selection, current place and links; green is done; amber is focus and the tour; red is error; violet is machine-made. If a colour is doing a second job, it is wrong.
+
+**The Ink Action Rule.** The primary action is an ink fill, never a blue one. Test: no button, nav item or call to action is filled with `signal-600`.
+
+**The Labels Own the Colour Rule.** In the Workspace, chrome stays neutral and an active tool is an inverse ink cell, because every saturated colour on the reading-room screen must belong to an annotation label.
+
+## Typography
+
+**Text and Display Font:** Host Grotesk (variable, self-hosted), falling back to `ui-sans-serif, system-ui`. Plain, sharp, modern grotesk for every word of interface and marketing.
+**Identifier and Measurement Font:** Martian Mono (variable, self-hosted), always set narrow (`font-stretch: 80%`) so identifiers, coordinates and key caps sit beside text instead of dominating it.
+**Counter Font:** "Yggdrasil Pixel" (the Square pixel cut of Geist, one weight), only for tiny counters such as the slice position `45 / 89` over an image and the task counter. Never for running text, headings or buttons.
+
+### Hierarchy
+The app's scale is 12 / 14 / 16 / 20 / 24 / 32 px on a 14 px base; Tailwind's defaults are removed so only these sizes exist.
+- **Display** (600, fluid from 2.125rem up to 4rem, line-height 1.04, tracking -0.03em): the landing hero headline only, two lines in every language. Large but not shouting. Landing page titles use the same voice smaller (up to 3.5rem).
+- **Headline** (600, 2rem / 2.5rem): an app page title (`PageHeader`).
+- **Title** (600, 1rem / 1.5rem): dialog and tour titles; section titles at 20 px (`text-lg`) where needed.
+- **Body** (400, 0.875rem / 1.25rem): all interface text, buttons, navigation, menus, table cells. Buttons and navigation are 500 at this size, never larger.
+- **Label** (500, 0.75rem / 1rem): field labels, badges, help and error text, tooltips. Panel headings in the Workspace are 12 px semibold uppercase with wide tracking.
+- **Mono** (Martian Mono 400, 0.75rem, narrow): identifiers, values, key caps, measurements.
+- **Counter** (Yggdrasil Pixel, 0.875rem / 1rem, tabular): tiny counters only.
+
+The landing site runs interface text at 15 px (0.9375rem) and body copy at 16 px with 1.55 line-height, measure 70ch.
+
+### Named Rules
+**The Calm Scale Rule.** Navigation and buttons stay at normal interface size (14 px app, 15 px landing, weight 500 at most); only the landing headline is large.
+
+**The Narrow Mono Rule.** Martian Mono is for things a person might copy or compare (IDs, coordinates, millimetres, keys), always at 80% width; never for prose or headings.
+
+## Layout
+
+- **Grid:** a 4 px spacing unit (`p-1` = 4 px); controls are one cell high: 28 px compact (default) with 8 px horizontal padding, 40 px comfortable with 12 px. `data-density` switches a subtree; a coarse pointer (tablet, pen) gets comfortable everywhere.
+- **App frame:** from 64rem wide and 700 px high (`frame:` variant) a page fills the window and its panels scroll on their own; below that the page grows and the window scrolls.
+- **Workspace:** forced dark. The image takes the screen; a single toolbar row above the image (44 px high) holds icon-only tools in groups; one work column (the task panel) stays in the same place between View and Annotate; the worklist is a drawer (a side panel on wide screens, a dialog on narrow ones); a right rail of 44 px holds panel switches. Side panels have 36-40 px headers with 12 px uppercase titles.
+- **Landing:** max width 84rem with fluid side padding `clamp(1rem, 4vw, 3.5rem)`, a 56 px header, sections with fluid block padding (about 48-88 px). The hero is a dark stage: copy on the left, the real voxel rendering filling the right part edge to edge from 48rem.
+- **Breakpoints:** 40rem, 48rem, 56rem, 64rem, 72rem (landing); 64rem plus 700 px height (app frame).
+
+## Elevation & Depth
+
+Flat by default: depth comes from tonal layering (canvas, surface, subtle) and 1 px lines. Only floating overlays (popovers, menus, tooltips, dialogs, sheets, tour popovers) cast a shadow, and they all cast the same one. Modal scrims are the image-well black at 60% (`ink-950/60`).
+
+**Shadow Vocabulary:**
+- **overlay** (`0 12px 32px rgb(11 12 15 / 0.16), 0 2px 6px rgb(11 12 15 / 0.1)`): every floating layer, nothing else.
+
+**The Overlays Only Rule.** Cards, panels, buttons and inputs never cast a shadow; a shadow means "this floats above the page".
+
+## Shapes
+
+Square corners everywhere: `rounded-control` and `rounded-panel` are both 0 px, and Tailwind's default radii are removed from the theme. The radio button (and its dot) is the only round control. Borders are 1 px (`line` for structure, `line-strong` for control edges); selected tabs use a 2 px underline; toasts carry a 4 px status edge on the start side. Status dots in badges are small squares of `currentColor`.
+
+The cell is the recurring form: the eight-cell loader (3 px squares on a 4 px pitch, lit three beats of eight), the progress and meter tracks cut into 8 px cells with 2 px gaps (`cell-track`), the square lattice behind empty states and the landing ground (never behind text), and the "go" arrow after a link drawn as a clipped cell.
+
+**The Square Corner Rule.** If it is not a radio button, it has no radius.
+
+## Components
+
+### Buttons
+Ink cells with no ornament. One cell high (`h-control`), 14 px medium text, 16 px icons, 1 px border, 0 px radius.
+- **Primary:** ink fill (`fg`), surface text; hover `ink-700`; pressed `ink-600`; disabled becomes a `subtle` fill with muted text.
+- **Secondary (default):** surface fill with a `line-strong` border; hover gains an ink border and `subtle` fill.
+- **Ghost:** transparent; hover `subtle`.
+- **Danger:** `error-fg` fill with `on-fill` text.
+- **Icon button:** square (`w-control`), ghost by default, always carries a tooltip with its name.
+- **Focus:** the amber focus ring (2 px `focus-ring` outline, 1 px offset, 1 px dark core). **Disabled:** 50% opacity and a not-allowed cursor.
+- **Landing button:** the same ink cell at 40 px high, 16 px padding, 15 px text; `outline` variant is transparent with an ink border; on the dark stage the main action is the inverse cell (white fill, black text).
+
+### Toggles and segmented choices
+`ToggleButtonGroup` joins buttons edge to edge; the selected one becomes an ink cell. Checkboxes are 16 px squares that fill with ink when checked; radios are 16 px circles with an ink dot.
+
+### Inputs
+Text field, number, date, combo box and select share one anatomy: one cell high, surface fill, `line-strong` border, 14 px text, muted placeholder, 12 px medium label above, 12 px muted help or `error-fg` message below. Focus shows the amber ring; invalid turns the border `error`.
+
+### Navigation
+Tabs are 14 px medium muted text; the selected tab turns `fg` with a 2 px `signal-600` underline. App navigation marks the current page with a `signal-50` tint. Menus are flat lists in an overlay, items one cell high with a `subtle` focus background.
+
+### Badges and status
+Badges are 20 px high, 12 px medium text, 1 px border, square, with a small square dot. Tones: neutral (`subtle` fill), signal, ok, warn, error, info, model; each status tone is a 10% tint of its hue over the surface with its `-fg` text. Toasts are 320 px surfaces with a 4 px status edge.
+
+### Overlays
+Popover, menu, dialog and sheet: surface, 1 px `line` border, 0 px radius, the overlay shadow. Tooltips are the inverse: ink fill, surface text, 12 px. Dialogs sit on a 60% black scrim with 16 px padding and a 16 px semibold title.
+
+### Progress, meters and loading
+Progress and meter bars are 8 px high on the cell track; progress fills with `signal-600`, meters with signal, warn or error by level; indeterminate slides a 40% bar (off under reduced motion). The loader is the eight-cell ring (64 px in viewers, 32 px elsewhere) with an optional byte bar and, in viewers, a rotating one-line quip.
+
+### Workspace tools (signature)
+Icon-only tools in the toolbar above the image: 36 px square cells (40 px for a finger) with 20 px icons in muted ink; hover `ink-200`; the selected or active tool is an inverse ink cell. The name and key appear in a tooltip on hover and keyboard focus. A tool that cannot act on what is shown is faded to 35% and keeps its place, so the toolbar is the same in every project. In tool popovers the same tools become rows: icon, name, key cap.
+
+### Image overlays (signature)
+Text over the image is kept quiet: orientation letters, the slice position in the pixel counter font at 65% white, and the plane's cell are always present; thickness, zoom, window, scale bar and plane name are hidden (opacity only, so nothing moves) until the pointer is over the view, the view has focus, or a value has just changed (shown for 1.5 s). A per-device "details" preference keeps them on.
+
+### Tour highlight
+Driver.js tours outline the highlighted element in guide amber (2 px, 2 px offset, dark core); the tour popover is an ordinary overlay with ink "Next" and secondary "Back" buttons.
+
+### Logo
+A tree whose branches thin as they divide, like a vascular tree. Two drawings of the same tree, chosen by size: the small one (four generations of branches, legible at 16 px) below 40 px, the full one with fine twigs from 40 px. Drawn in `currentColor` (`text-fg`). The owner may change it later; keep `Logo.tsx` and `docs/brand/logo.svg` / `logo-full.svg` in sync.
+
+### Landing stage and capability pictures (signature)
+The hero is a black stage with light text, an autoplaying real agent run over a real voxel rendering, a model strip to switch runs, and a pause control. Capability boxes each show one capability on real material (real agent runs on public cases, the hero's VTK rendering, the SDK's own example) as a short sequence of at most about 4 s that then holds its end state; the row loops behind a pause control. Without script or with reduced motion, each shows its end state.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** fill the primary action with ink (`fg`: #0c0e12 light, #f2f3f6 dark) and hover to `ink-700`.
+- **Do** use `signal-600` (#2156ea / #7198ff) only for selected, current and links, and for progress fill.
+- **Do** keep every control and panel at 0 px radius; only radio buttons are round.
+- **Do** keep the image well true black (#000000) and the Workspace chrome neutral; show an active tool as an inverse ink cell.
+- **Do** use the amber focus ring (`focus-ring` outline, 1 px dark core) for every focusable element, and guide amber for the tour highlight.
+- **Do** mark machine-made work with model violet (#6d4df2 / #a18cff) and finished work with green.
+- **Do** keep label colours identical in both themes, taken in palette order.
+- **Do** set identifiers and measurements in Martian Mono at 80% width.
+- **Do** let states snap (80 ms) and give anything that moves on the landing a pause control and a reduced-motion end state.
+- **Do** use real material on the landing: real scans, real agent runs, real VTK renders.
+- **Do** check every new colour pair in `packages/ui/tests/tokens.test.ts`: 4.5:1 for text, 3:1 for borders, indicators and focus.
+
+### Don't:
+- **Don't** fill a button, nav item or call to action with blue.
+- **Don't** add a radius, a pill or a rounded dot to a control, badge or status mark.
+- **Don't** use colour for Workspace chrome; colour on the reading-room screen belongs to labels.
+- **Don't** use the pixel font for anything but tiny counters, and don't make the pixel/voxel style the core of a surface.
+- **Don't** add decorative motion, easing flourishes or entrance animations in the app.
+- **Don't** put shadows on cards, panels, buttons or inputs.
+- **Don't** add arbitrary font sizes outside the 12 / 14 / 16 / 20 / 24 / 32 scale in the app.
+- **Don't** label tools with visible text in the Workspace toolbar; name and key go in the tooltip.
+- **Don't** fill the image with text; details appear on hover, focus or change.
+- **Don't** use generated imagery on the landing, lead with model names, or showcase limitations on marketing pages.
+
+## Known Drift
+
+Places where the code does not yet follow the rules above, found by grep on 2026-12-19. Recorded, not fixed.
+
+- **Blue fills where ink or neutral belongs** (`bg-signal-600`, 14 uses in 10 files under `apps/web/src`): `apps/web/src/shell/Rail.tsx` (4: a filled blue primary action at line 84, unread and count pills), `apps/web/src/replay/ReplayPlayer.tsx` (2), `apps/web/src/pages/Projects.tsx`, `apps/web/src/pages/RequestProject.tsx` and `apps/web/src/pages/ProjectSetup.tsx` (filled blue step markers), `apps/web/src/workspace/Worklist.tsx`, `apps/web/src/annotate/SyncIndicator.tsx`, `apps/web/src/annotate/HistorySection.tsx`, `apps/web/src/wizard/ItemList.tsx`, `apps/web/src/admin/WeeklyHeatmap.tsx`. Some are legitimate selection tints; Rail's action button, count pills and step markers are not. Outside the app: `packages/cornerstone/src/VideoBar.tsx` (blue round slider thumb in the Workspace), `packages/ui/src/components/DateField.tsx` (focused segment).
+- **Rounded shapes:** 56 `rounded-full` across 35 files (2 are the legitimate radio in `RadioGroup.tsx`), mostly status dots, count pills, swatches and thumbs (heaviest: `apps/web/src/replay/ReplayPlayer.tsx` 7, `packages/ui/src/components/ColorPicker.tsx` 4, `packages/cornerstone/src/PhaseTimeline.tsx` 4, `apps/web/src/pages/RequestProject.tsx` 4). 7 arbitrary radii (`rounded-[2px]` x3, `[3px]` x2, `[4px]`, `[6px]`). 7 `rounded-sm` uses, which generate nothing because the theme drops default radii (`apps/web/src/workspace/SeriesThumbnail.tsx`, `apps/web/src/upload/ReviewView.tsx`, `packages/cornerstone/src/PhaseTimeline.tsx`, `apps/web/src/replay/ReplayPlayer.tsx`).
+- **Arbitrary font sizes** (58 uses in 21 files: `text-[0.8125rem]` x27, `text-[0.6875rem]` x24, `text-[0.625rem]` x5, `text-[11px]`, `text-[0.9375rem]`): heaviest `apps/web/src/workspace/Worklist.tsx` (12), `apps/web/src/annotate/TaskSwitcher.tsx` (5), `apps/web/src/annotate/Proposals.tsx` (4), `packages/viewer-shell/src/ToolButton.tsx` (3), `packages/viewer-shell/src/CheatSheet.tsx` (3). The landing CSS uses its own 13 / 15 / 17 px steps (0.8125, 0.9375, 1.0625rem) outside the token scale, and its ground lattice is 13 px against the `lattice` utility's 16 px.
+- **Pixel beyond the accent:** `packages/ui/gallery/Gallery.tsx` shows the pixel font at 32 px and 16 px as a display specimen; `packages/ui/src/tokens.css` still introduces the system as "the Voxel grid" with pixel "for cell-built display moments", and `packages/ui/src/styles.css` comments match. The shipped uses (`packages/cornerstone/src/overlayDetail.tsx`, `apps/web/src/annotate/TaskSwitcher.tsx`) are tiny counters and conform.
+- **Motion:** `Button` transitions with `duration-75` rather than the `--ygg-snap` token (80 ms); `Stat` uses `transition-colors` with Tailwind's default duration.
+- **Stale brand notes:** `docs/brand/notes.md` still describes the old "tree inside an eye" mark, IBM Plex lockup and green `signal-600` (#12715B) palette.

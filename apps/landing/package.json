@@ -9,13 +9,14 @@
     "preview": "astro preview --host 127.0.0.1",
     "typecheck": "astro check",
     "test": "astro build && node scripts/pagefind-stable.ts && node scripts/check-links.ts",
-    "a11y": "node scripts/check-a11y.ts"
+    "a11y": "node scripts/check-a11y.ts",
+    "og": "node scripts/og.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "catalog:",
     "@astrojs/starlight": "catalog:",
-    "@fontsource/ibm-plex-mono": "catalog:",
-    "@fontsource/ibm-plex-sans": "catalog:",
+    "@fontsource-variable/host-grotesk": "catalog:",
+    "@fontsource-variable/martian-mono": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@yggdrasil/ui": "workspace:*",
     "astro": "catalog:",

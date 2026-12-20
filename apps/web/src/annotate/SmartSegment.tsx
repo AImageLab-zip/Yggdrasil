@@ -98,19 +98,9 @@ export interface SmartSegmentProps {
   kind: "labelmap" | "polygon";
   canWrite: boolean;
   text: (name: Name) => string;
-  /** Annotation mode's panel: the tool's section, edge to edge with the task's others. */
-  compact?: boolean;
 }
 
-export function SmartSegment({
-  task,
-  target,
-  labels,
-  kind,
-  canWrite,
-  text,
-  compact = false,
-}: SmartSegmentProps) {
+export function SmartSegment({ task, target, labels, kind, canWrite, text }: SmartSegmentProps) {
   const intl = useIntl();
   const assist = useAssist();
   const processors = assist?.processorsFor(task.id) ?? [];
@@ -143,10 +133,7 @@ export function SmartSegment({
   }
 
   const content = (
-    <div
-      className={compact ? "flex flex-col gap-2 px-3" : "flex flex-col gap-2"}
-      data-guide="smart-segment"
-    >
+    <div className="flex flex-col gap-2 px-3" data-guide="smart-segment">
       <div className="flex flex-col gap-2" data-guide="smart-segment-panel">
         <div className="flex min-w-0 items-center gap-2 text-sm">
           <WandSparkles aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -309,7 +296,6 @@ export function SmartSegment({
       </div>
     </div>
   );
-  if (!compact) return content;
   return (
     <PanelSection
       title={intl.formatMessage(smartSegmentMessages.tool)}

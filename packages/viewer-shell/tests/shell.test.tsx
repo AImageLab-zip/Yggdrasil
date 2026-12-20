@@ -2,12 +2,12 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ModalityPlugin, ViewerData, ViewerProps } from "@yggdrasil/plugin-api";
 import type { ModalityDescriptor } from "@yggdrasil/specs";
-import { Button, Popover, PopoverTrigger } from "@yggdrasil/ui";
+import { Button, MenuItem, Popover, PopoverTrigger } from "@yggdrasil/ui";
 import { expectNoAxeViolations } from "@yggdrasil/ui/testing";
 import { Info } from "lucide-react";
 import { Component, type ReactNode, useState } from "react";
 import { IntlProvider } from "react-intl";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   COMPACT_QUERY,
   closePopOut,
@@ -25,6 +25,20 @@ import {
 } from "../src/index.ts";
 
 afterEach(() => vi.unstubAllGlobals());
+// The reader's layout choices (the worklist pinned, the panels' widths) are this browser's.
+beforeEach(() => localStorage.clear());
+
+/** Picks an entry of the top bar's More menu. */
+async function more(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: "More" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
+}
+
+/** Opens the toolbar's Layout entry and returns its choices. */
+async function layoutChoices() {
+  await userEvent.click(screen.getByRole("button", { name: /^Layout/ }));
+  return screen.getByRole("radiogroup", { name: "Layout" });
+}
 
 /** A plugin viewer that uses every shell API. */
 function PointViewer({ target, layout }: ViewerProps) {
@@ -164,11 +178,13 @@ describe("WorkspaceShell", () => {
   test("lays out the four zones with guide anchors; the side zones collapse", async () => {
     renderShell(<Shell />);
     expect(zone("workspace-top-bar")?.textContent).toContain("Demo project");
-    expect(screen.getByRole("complementary", { name: "Worklist" }).textContent).toBe("Patients");
+    expect(screen.getByRole("complementary", { name: "Worklist" }).textContent).toContain(
+      "Patients",
+    );
     const viewer = screen.getByRole("main", { name: "Viewer" });
     expect(zone("workspace")?.getAttribute("data-theme")).toBe("dark");
     expect(viewer.textContent).toContain("mpr viewer of s1: 0 points");
-    // Outside annotation mode the task panel shows nothing of its own: the side bar does.
+    // This page says nothing of a work column: it shows in annotation mode only.
     expect(screen.queryByRole("complementary", { name: "Tasks" })).toBeNull();
     // Plugins fill the toolbar and side panel slots; the page fills the side bar's panels.
     const toolbar = screen.getByRole("toolbar", { name: "Viewer tools" });
@@ -179,7 +195,7 @@ describe("WorkspaceShell", () => {
     expect(within(panel).getByRole("heading", { name: "Info" })).toBeDefined();
     expect(panel.textContent).toContain("About the image");
     expect(within(panel).getByRole("region", { name: "Point list" })).toBeDefined();
-    for (const guide of ["workspace-viewer", "viewer-toolbar", "guide-button", "undo", "redo"]) {
+    for (const guide of ["workspace-viewer", "viewer-toolbar", "workspace-more", "undo", "redo"]) {
       expect(zone(guide), guide).not.toBeNull();
     }
     await expectNoAxeViolations();
@@ -247,13 +263,13 @@ describe("WorkspaceShell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Exit focus mode" }));
     expect(zone("workspace")?.dataset.focusMode).toBeUndefined();
     expect(zone("workspace-top-bar")?.hidden).toBe(false);
-    await userEvent.click(screen.getByRole("button", { name: "Focus mode" }));
+    await more("Focus mode");
     expect(zone("tool-palette")).not.toBeNull();
     await userEvent.keyboard("f");
     expect(zone("viewer-toolbar")).not.toBeNull();
   });
 
-  test("annotation mode hides the worklist and the side panels", async () => {
+  test("annotation mode shows the work column; the worklist becomes a drawer", async () => {
     // Something armed (a brush) is put down by the first Escape.
     let armed = true;
     const cancel = () => {
@@ -270,17 +286,21 @@ describe("WorkspaceShell", () => {
     expect(zone("point-list")).not.toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Annotate" }));
     expect(zone("workspace")?.dataset.annotating).toBe("true");
-    expect(zone("worklist-place")?.hidden).toBe(true);
-    // The task panel takes the worklist's place; a header button folds it, another shows the
-    // worklist beside it.
+    // The work column shows at the start; the worklist, not pinned beside it, is closed.
     expect(zone("workspace-task-panel")?.hidden).toBe(false);
-    expect(zone("toggle-tasks")).not.toBeNull();
+    expect(zone("worklist-place")?.hidden).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Show the worklist" }));
     expect(zone("worklist-place")?.hidden).toBe(false);
+    expect(zone("worklist-place")?.dataset.pinned).toBeUndefined();
     expect(zone("workspace-task-panel")?.hidden).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: "Hide the worklist" }));
     expect(zone("worklist-place")?.hidden).toBe(true);
     expect(zone("point-list")).toBeNull();
+    // The More menu folds the work column and brings it back.
+    await more("Hide the task panel");
+    expect(zone("workspace-task-panel")?.hidden).toBe(true);
+    await more("Show the task panel");
+    expect(zone("workspace-task-panel")?.hidden).toBe(false);
     // The tools stay in the toolbar, above the image; focus mode floats them.
     const toolbar = zone("viewer-toolbar");
     expect(within(toolbar as HTMLElement).getByRole("button", { name: "Point" })).toBeDefined();
@@ -299,6 +319,136 @@ describe("WorkspaceShell", () => {
     expect(zone("workspace")?.dataset.annotating).toBeUndefined();
   });
 
+  test("the work column keeps its place in view and annotation mode", async () => {
+    function Page() {
+      const [active, setActive] = useState(false);
+      return <Shell work annotate={{ active, onChange: setActive }} />;
+    }
+    renderShell(<Page />);
+    const column = () => screen.getByRole("complementary", { name: "Tasks" });
+    expect(column().textContent).toContain("No tasks.");
+    const place = zone("task-panel-place") as HTMLElement;
+    const width = place.style.width;
+    // It comes before the toolbar and the viewer, at the start.
+    const order = (node: Element | null) =>
+      node ? place.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
+    expect(order(zone("viewer-toolbar"))).toBeTruthy();
+    expect(order(zone("workspace-viewer"))).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: "Annotate" }));
+    expect(zone("task-panel-place")).toBe(place);
+    expect(place.hidden).toBe(false);
+    expect(place.style.width).toBe(width);
+    await userEvent.click(screen.getByRole("radio", { name: "View" }));
+    expect(place.hidden).toBe(false);
+    await expectNoAxeViolations();
+  });
+
+  test("the worklist is a drawer that closes on a pick, unless pinned", async () => {
+    function Picker() {
+      const { dismissPanels, keepWorklist } = useShell();
+      return (
+        <>
+          <Button onPress={dismissPanels}>Open P-0001</Button>
+          <Button onPress={keepWorklist}>Unfold P-0002</Button>
+        </>
+      );
+    }
+    const { unmount } = renderShell(<Shell work worklist={<Picker />} />);
+    // With a work column on screen the worklist starts closed, and opens over the start edge.
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Show the worklist" }));
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    expect(document.activeElement).toBe(zone("workspace-worklist"));
+    await expectNoAxeViolations();
+    // Escape closes it; so does its key, a press outside, and picking an item.
+    await userEvent.keyboard("{Escape}");
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    // A press outside closes it and still reaches what was pressed.
+    await userEvent.keyboard("t");
+    await userEvent.click(screen.getByRole("button", { name: "Point" }));
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    expect(screen.getByRole("main").textContent).toContain("1 points");
+    await userEvent.keyboard("t");
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Open P-0001" }));
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    // A row that only unfolds what is under it keeps the drawer open.
+    await userEvent.keyboard("t");
+    await userEvent.click(screen.getByRole("button", { name: "Unfold P-0002" }));
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    await userEvent.keyboard("{Escape}");
+    // Pinned, it docks beside the work column and stays after a pick.
+    await userEvent.keyboard("t");
+    await userEvent.click(screen.getByRole("button", { name: "Keep the worklist open" }));
+    expect(zone("worklist-place")?.dataset.pinned).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: "Open P-0001" }));
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    expect(localStorage.getItem("ygg-workspace-worklist-pin")).toBe("pinned");
+    // The choice is this browser's: the next visit opens the same way.
+    unmount();
+    renderShell(<Shell work worklist={<Picker />} />);
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    expect(zone("worklist-place")?.dataset.pinned).toBe("true");
+  });
+
+  test("the tools are one row of icons above the image, each named by its tooltip", async () => {
+    renderShell(<Shell />);
+    const toolbar = zone("viewer-toolbar") as HTMLElement;
+    // Above the image, inside the viewer's area: not beside it.
+    expect(screen.getByRole("main", { name: "Viewer" }).contains(toolbar)).toBe(true);
+    expect(toolbar.getAttribute("aria-orientation")).toBe("horizontal");
+    // Icons only, with no way to show names in the bar.
+    expect(zone("undo")?.textContent).toBe("");
+    expect(within(toolbar).getByRole("button", { name: "Point" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /tool names/ })).toBeNull();
+    // Undo and redo first, the viewer's tools next, Layout pushed to the end.
+    const end = zone("viewer-toolbar-end") as HTMLElement;
+    const layout = screen.getByRole("button", { name: "Layout: Three planes" });
+    expect(end.contains(layout)).toBe(true);
+    const points = zone("points-tools") as HTMLElement;
+    expect(end.contains(points)).toBe(false);
+    expect(
+      (zone("undo") as HTMLElement).compareDocumentPosition(points) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The keyboard brings each tool's name and key.
+    (zone("undo") as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement?.getAttribute("data-guide")).toBe("redo");
+    await expectNoAxeViolations();
+  });
+
+  test("the More menu holds what is not needed at every moment", async () => {
+    const onAsk = vi.fn();
+    renderShell(
+      <Shell
+        guideUntaken
+        onGuide={() => {}}
+        menu={
+          <MenuItem id="ask" onAction={onAsk}>
+            Ask
+          </MenuItem>
+        }
+      />,
+    );
+    // The tour not taken yet shows on the button itself.
+    const button = screen.getByRole("button", { name: "More" });
+    expect(button.querySelector('[data-guide="guide-dot"]')).not.toBeNull();
+    await userEvent.click(button);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Keyboard shortcuts?",
+      "Focus modeF",
+      "Pop out the viewer",
+      "Guide",
+      "Ask",
+    ]);
+    await expectNoAxeViolations();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Ask" }));
+    expect(onAsk).toHaveBeenCalledOnce();
+    await more("Keyboard shortcuts");
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeDefined();
+  });
+
   test("a closed project shows Annotate unavailable, with the reason", async () => {
     const onChange = vi.fn();
     renderShell(<Shell annotate={{ active: false, onChange, closed: "Read-only." }} />);
@@ -314,12 +464,42 @@ describe("WorkspaceShell", () => {
   test("focus mode keeps where the work stands on screen", async () => {
     renderShell(<Shell focusStatus={<span>All changes synced</span>} />);
     expect(zone("focus-status")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Focus mode" }));
+    await more("Focus mode");
     expect(zone("focus-status")?.textContent).toBe("All changes synced");
   });
 
+  test("with nothing open the worklist is docked; its pin takes the choice for what opens", async () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Shell
+          needsItem={!open}
+          work={open}
+          worklist={<Button onPress={() => setOpen(true)}>Open P-0001</Button>}
+        />
+      );
+    }
+    const { unmount } = renderShell(<Page />);
+    // Docked whatever the choice, and no way to close it: there is nothing else to show.
+    expect(zone("worklist-place")?.dataset.pinned).toBe("true");
+    expect(screen.getByRole("button", { name: "Hide the worklist" }).ariaDisabled).toBe("true");
+    const pin = () => screen.getByRole("button", { name: "Keep the worklist open" });
+    expect(pin().getAttribute("aria-pressed")).toBe("false");
+    // Not pinned: once an item is open, it gives its place to the image.
+    await userEvent.click(screen.getByRole("button", { name: "Open P-0001" }));
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    unmount();
+    // Pinned before picking: it stays beside the work column.
+    renderShell(<Page />);
+    await userEvent.click(pin());
+    expect(pin().getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: "Open P-0001" }));
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    expect(zone("worklist-place")?.dataset.pinned).toBe("true");
+  });
+
   test("annotation mode with nothing open keeps the worklist", () => {
-    renderShell(<Shell annotate={{ active: true, onChange: () => {}, needsItem: true }} />);
+    renderShell(<Shell needsItem annotate={{ active: true, onChange: () => {} }} />);
     expect(zone("worklist-place")?.hidden).toBe(false);
     expect(zone("workspace-task-panel")?.hidden).toBe(false);
   });
@@ -393,16 +573,16 @@ describe("WorkspaceShell", () => {
         </Shell>
       </IntlProvider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Guide" }));
+    await more("Guide");
     expect(
       screen.getByRole("dialog").querySelector('[data-guide="shortcut-test.point"]'),
     ).toBeNull();
   });
 
-  test("the Guide button starts the page's guide when there is one", async () => {
+  test("Guide starts the page's guide when there is one", async () => {
     const onGuide = vi.fn();
     renderShell(<Shell onGuide={onGuide} />);
-    await userEvent.click(screen.getByRole("button", { name: "Guide" }));
+    await more("Guide");
     expect(onGuide).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -475,8 +655,10 @@ describe("WorkspaceShell", () => {
 describe("ViewerSlot", () => {
   test("uses the manifest's layout and switches between the plugin's viewers", async () => {
     renderShell(<Shell />);
-    const layouts = screen.getByRole("radiogroup", { name: "Layout" });
-    // mpr-3d has no viewer component, so it is not offered; known layouts are icons, named.
+    // One entry of the toolbar, which says the layout shown and opens the choices, each named.
+    expect(screen.getByRole("button", { name: "Layout: Three planes" })).toBeDefined();
+    const layouts = await layoutChoices();
+    // mpr-3d has no viewer component, so it is not offered.
     expect(
       within(layouts)
         .getAllByRole("radio")
@@ -486,11 +668,13 @@ describe("ViewerSlot", () => {
       within(layouts).getByRole("radio", { name: "Three planes" }).getAttribute("aria-checked"),
     ).toBe("true");
     await userEvent.click(within(layouts).getByRole("radio", { name: "Image by image" }));
+    await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("main").textContent).toContain("stack viewer");
+    expect(screen.getByRole("button", { name: "Layout: Image by image" })).toBeDefined();
     expect(document.querySelector('[data-guide="points-tools"]')).toBeNull();
   });
 
-  test("offers only the layouts the plugin says suit the series' assets", () => {
+  test("offers only the layouts the plugin says suit the series' assets", async () => {
     const suited: ModalityPlugin = {
       ...plugin,
       layoutsFor: (assets) =>
@@ -513,13 +697,16 @@ describe("ViewerSlot", () => {
     );
     const { rerender } = renderShell(slot("dicom"));
     expect(screen.getByRole("main").textContent).toContain("stack viewer");
-    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual([
-      "Three planes",
-      "Image by image",
-    ]);
+    const layouts = await layoutChoices();
+    expect(
+      within(layouts)
+        .getAllByRole("radio")
+        .map((r) => r.getAttribute("aria-label")),
+    ).toEqual(["Three planes", "Image by image"]);
+    await userEvent.keyboard("{Escape}");
     // A NIfTI file: no stack, and the manifest's stack falls back to the first suited layout.
     rerender(<IntlProvider locale="en">{slot("nifti")}</IntlProvider>);
-    expect(screen.queryByRole("radiogroup", { name: "Layout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Layout/ })).toBeNull();
     expect(screen.getByRole("main").textContent).toContain("mpr viewer");
   });
 
@@ -538,13 +725,14 @@ describe("ViewerSlot", () => {
         />
       </Shell>,
     );
-    const layouts = screen.getByRole("radiogroup", { name: "Layout" });
+    const layouts = await layoutChoices();
     expect(
       within(layouts)
         .getAllByRole("radio")
         .map((r) => r.getAttribute("aria-label")),
     ).toEqual(["Three planes", "Three planes and 3D", "3D", "One plane"]);
     await userEvent.click(within(layouts).getByRole("radio", { name: "3D" }));
+    await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("main").textContent).toContain("3d viewer");
   });
 
@@ -565,7 +753,7 @@ describe("ViewerSlot", () => {
       </Shell>,
     );
     expect(screen.getByRole("main").textContent).toContain("single viewer");
-    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Layout/ })).toBeNull();
     rerender(
       <IntlProvider locale="en">
         <Shell>
@@ -651,7 +839,7 @@ describe("pop-out window", () => {
   test("without Document Picture-in-Picture, only the viewer's window is offered", async () => {
     fakeWindowOpen();
     renderShell(<Shell annotate={{ active: true, onChange: () => {} }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.queryByRole("menuitem", { name: "Pop out panel" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Pop out the viewer" })).toBeDefined();
   });
@@ -663,15 +851,18 @@ describe("pop-out window", () => {
     const win = fakePictureInPicture();
     renderShell(<Shell taskPanel={<Counter />} annotate={{ active: true, onChange: () => {} }} />);
     await userEvent.click(screen.getByRole("button", { name: "Count 0" }));
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out panel" }));
+    await more("Pop out panel");
     const pip = within(win.document.body);
     // The state survived the move: the zone's nodes moved, React kept them.
     expect(pip.getByRole("button", { name: "Count 1" })).toBeDefined();
     expect(pip.getByRole("toolbar", { name: "Viewer tools" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Count 1" })).toBeNull();
     expect(zone("task-panel-place")?.hidden).toBe(true);
+    // The More menu offers the way back, and nothing to fold while the panel is away.
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: "Dock panel" })).toBeDefined();
     expect(zone("toggle-tasks")).toBeNull();
+    await userEvent.keyboard("{Escape}");
     expect(win.document.head.textContent).toContain(".x { color: red }");
     expect(win.document.title).toBe("Tasks and tools");
     // Keys typed in the window reach the shell's shortcuts.
@@ -692,8 +883,7 @@ describe("pop-out window", () => {
     expect(zone("task-panel-place")?.hidden).toBe(false);
 
     // A Lock closes it (`closePopOut`), as the user closing the window does.
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out panel" }));
+    await more("Pop out panel");
     expect(pip.getByRole("button", { name: "Count 1" })).toBeDefined();
     act(() => closePopOut());
     expect(screen.getByRole("button", { name: "Count 1" })).toBeDefined();
@@ -708,19 +898,19 @@ describe("pop-out window", () => {
       <Shell taskPanel={<p>No tasks.</p>} annotate={{ active: true, onChange: () => {} }} />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Point" }));
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out the viewer" }));
+    await more("Pop out the viewer");
     const pip = within(win.document.body);
     // The viewer kept its state; the page keeps the task panel and says where the viewer is.
     expect(pip.getByText("mpr viewer of s1: 1 points")).toBeDefined();
     expect(pip.getByRole("toolbar", { name: "Viewer tools" })).toBeDefined();
     expect(pip.getByRole("main", { name: "Viewer" })).toBeDefined();
     expect(win.document.title).toBe("Viewer");
-    // An ordinary popup window, opened in the press, at the viewer's size at least.
+    // An ordinary popup window, opened in the press, at the viewer's size at least, plus the
+    // toolbar's one row above it.
     expect(open).toHaveBeenCalledOnce();
     const [url, target, features] = open.mock.calls[0] ?? [];
     expect([url, target]).toEqual(["", "_blank"]);
-    expect(features).toMatch(/^popup=yes,width=480,height=404,left=-?\d+,top=-?\d+$/);
+    expect(features).toMatch(/^popup=yes,width=480,height=401,left=-?\d+,top=-?\d+$/);
     expect(screen.queryByText(/mpr viewer of s1/)).toBeNull();
     expect(zone("workspace-task-panel")?.hidden).toBe(false);
     expect(zone("viewer-away")?.textContent).toContain("Viewer is in the pop-out window.");
@@ -757,8 +947,7 @@ describe("pop-out window", () => {
     // While it is out, the page's animation frames go through the relay; closing the window (the
     // user's close button) brings the viewer back and the page's own frames.
     const ownFrames = window.requestAnimationFrame;
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out the viewer" }));
+    await more("Pop out the viewer");
     expect(within(win.document.body).getByText("mpr viewer of s1: 2 points")).toBeDefined();
     expect(window.requestAnimationFrame).not.toBe(ownFrames);
     act(() => win.close());
@@ -770,8 +959,7 @@ describe("pop-out window", () => {
     const { open } = fakeWindowOpen(true);
     const onNotice = vi.fn();
     const { unmount } = renderShell(<Shell onNotice={onNotice} />);
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out the viewer" }));
+    await more("Pop out the viewer");
     expect(open).toHaveBeenCalledOnce();
     expect(onNotice).toHaveBeenCalledWith({
       title: "The browser blocked the window. Allow pop-ups for this site and try again.",
@@ -783,16 +971,14 @@ describe("pop-out window", () => {
 
     // Without the app's toasts, the shell shows it under the top bar.
     renderShell(<Shell />);
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out the viewer" }));
+    await more("Pop out the viewer");
     expect(screen.getByRole("alert").textContent).toContain("The browser blocked the window.");
   });
 
   test("leaving the workspace closes the viewer's window", async () => {
     const { win } = fakeWindowOpen();
     const { unmount } = renderShell(<Shell />);
-    await userEvent.click(screen.getByRole("button", { name: "Pop out" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Pop out the viewer" }));
+    await more("Pop out the viewer");
     expect(win.closed).toBe(false);
     unmount();
     expect(win.closed).toBe(true);

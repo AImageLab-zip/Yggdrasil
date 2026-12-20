@@ -242,3 +242,27 @@ async def test_a_superadmin_can_turn_off_the_feedback_email(
     )
     [message] = await mail_to(operator)
     assert "Turn it off on the console's Feedback page." in message["Text"]
+
+
+async def test_a_problem_carries_what_was_expected(
+    sign_in: SignIn, superadmin: httpx2.AsyncClient
+) -> None:
+    http, _ = await sign_in()
+    problem = await send(
+        http,
+        kind="problem",
+        text="The slice counter jumps.",
+        expected="  One slice per wheel step.  ",
+        context=context(route="/projects/$projectId/workspace", path="", title=""),
+    )
+    assert problem.status_code == 201, problem.text
+    # Only a problem keeps it.
+    idea = await send(http, kind="idea", expected="Ignored.")
+    assert idea.status_code == 201, idea.text
+    items = (await superadmin.get("/v1/admin/feedback")).json()["items"]
+    by_kind = {item["kind"]: item for item in items}
+    assert by_kind["problem"]["expected"] == "One slice per wheel step."
+    assert by_kind["problem"]["context"]["route"] == "/projects/$projectId/workspace"
+    assert by_kind["idea"]["expected"] is None
+    too_long = await send(http, kind="problem", expected="x" * 2001)
+    assert too_long.status_code == 422

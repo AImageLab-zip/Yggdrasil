@@ -465,7 +465,7 @@ export async function approveRequest(
 /** Creates a project shell with `adminEmail` as its first admin, who is emailed (on-prem path). */
 export async function createProject(
   queryClient: QueryClient,
-  project: Approval & { adminEmail: string },
+  project: Approval & { adminEmail: string; brief?: string },
 ): Promise<void> {
   unwrap(await api.POST("/v1/admin/projects", { body: project }));
   await refresh(queryClient);
@@ -585,6 +585,31 @@ export async function setSuperadmin(
     }),
   );
   await refresh(queryClient);
+}
+
+export interface ProjectCreationRight {
+  allowed: boolean;
+  limit: number;
+}
+
+/**
+ * Lets the account create its own projects up to `limit`, changes that limit, or stops it
+ * (never a demo account or a superadmin). Applies at once; each change is audited.
+ */
+export async function setProjectCreation(
+  queryClient: QueryClient,
+  userId: string,
+  right: ProjectCreationRight,
+): Promise<AdminUserDetail> {
+  const user = unwrap(
+    await api.POST("/v1/admin/users/{user_id}/project-creation", {
+      params: { path: { user_id: userId } },
+      body: right,
+    }),
+  );
+  queryClient.setQueryData(adminUserQuery(userId).queryKey, user);
+  await refresh(queryClient);
+  return user;
 }
 
 /**

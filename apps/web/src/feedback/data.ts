@@ -8,12 +8,18 @@ import type { FeedbackContext, FeedbackItem, FeedbackKind } from "./context.ts";
 export type FeedbackStatus = Schemas["FeedbackStatus"];
 export type FeedbackFilter = FeedbackStatus | "all";
 
+/** Sends feedback; `expected` (a problem's "what you expected") is left out when empty. */
 export async function sendFeedback(
   kind: FeedbackKind,
   text: string,
+  expected: string,
   context: FeedbackContext,
 ): Promise<void> {
-  unwrap(await api.POST("/v1/feedback", { body: { kind, text, context } }));
+  unwrap(
+    await api.POST("/v1/feedback", {
+      body: { kind, text, context, ...(expected && { expected }) },
+    }),
+  );
 }
 
 /** One page of the inbox, newest first, with the count of open feedback. */

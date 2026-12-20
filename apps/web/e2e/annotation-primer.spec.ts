@@ -3,7 +3,8 @@
  * polygon task:
  *
  * - An account that has not been through the guide meets it in the middle of the screen as soon
- *   as it annotates; Escape does not close it, only its last step does, and it never comes back.
+ *   as it annotates. It reads it to its last step, or leaves it with Skip or Escape; either way it
+ *   never comes back.
  * - Selecting a polygon, on the image or in the list, arms the polygon tool on it; with the tool
  *   armed and nothing in progress, a click on another polygon selects that one.
  */
@@ -99,10 +100,8 @@ async function openWorkspace(page: Page): Promise<void> {
   });
 }
 
-test("an account meets the guide once, and cannot skip it", async ({ page }) => {
-  test.setTimeout(120_000);
-  await signIn(page);
-  // As a new account: the guide not yet seen, on the server and on this device.
+/** Makes the account one that has not been through the guide, on the server and this device. */
+async function asNewToTheGuide(page: Page): Promise<void> {
   operatorSql(
     "UPDATE users SET guide_tours = array_remove(guide_tours, 'primer.polygon') WHERE email = %s",
     [project.admin.email],
@@ -112,19 +111,26 @@ test("an account meets the guide once, and cannot skip it", async ({ page }) => 
       if (key.startsWith("ygg-guides:")) localStorage.removeItem(key);
     }
   });
+}
+
+test("an account meets the guide once, read to its end", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await asNewToTheGuide(page);
   await page.goto(workspace());
   await unlockHere(page);
   const guide = page.getByRole("alertdialog");
   await expect(guide).toBeVisible({ timeout: 30_000 });
-  await expect(guide).toContainText("cannot be skipped");
+  await expect(guide).toContainText("This guide shows once");
   await expect(guide).toContainText("Step 1 of 4");
-  await page.keyboard.press("Escape");
-  await expect(guide).toBeVisible();
+  // It never holds the reader: Skip is there at every step but the last.
+  await expect(guide.locator('[data-guide="primer-skip"]')).toBeVisible();
   for (let step = 1; step < 4; step++) {
     await guide.getByRole("button", { name: "Next" }).click();
   }
   // The project submits explicitly (the default): Next item submits.
   await expect(guide).toContainText("Next item (N) submits it");
+  await expect(guide.locator('[data-guide="primer-skip"]')).toHaveCount(0);
   await guide.getByRole("button", { name: "Start annotating" }).click();
   await expect(guide).toHaveCount(0);
   // Recorded for the account: not again on this device after a reload.
@@ -134,6 +140,41 @@ test("an account meets the guide once, and cannot skip it", async ({ page }) => 
     timeout: 30_000,
   });
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("Skip and Escape leave the guide for good", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const guide = page.getByRole("alertdialog");
+  const reopened = async () => {
+    await page.goto(workspace());
+    await unlockHere(page);
+    await expect(page.locator('[data-guide="stack-viewer"]')).toHaveAttribute(
+      "data-state",
+      "ready",
+      { timeout: 30_000 },
+    );
+  };
+
+  await asNewToTheGuide(page);
+  await page.goto(workspace());
+  await unlockHere(page);
+  await expect(guide).toBeVisible({ timeout: 30_000 });
+  await guide.locator('[data-guide="primer-skip"]').click();
+  await expect(guide).toHaveCount(0);
+  await reopened();
+  await expect(guide).toHaveCount(0);
+
+  await asNewToTheGuide(page);
+  await page.goto(workspace());
+  await unlockHere(page);
+  await expect(guide).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  // Escape left the guide, not annotation mode.
+  await expect(page.locator('[data-guide="workspace"][data-annotating]')).toBeVisible();
+  await reopened();
+  await expect(guide).toHaveCount(0);
 });
 
 test("selecting a polygon arms the polygon tool; a click on another selects it", async ({

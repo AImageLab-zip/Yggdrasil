@@ -489,7 +489,7 @@
       ]
     },
     "configByType": {
-      "description": "Validates `config` of the built-in types against their config schemas. Other types are checked by their plugin.",
+      "description": "Validates `config` of the built-in types against their config schemas: since 1.72.0 every built-in type (before it, the MVP types only). Other types are checked by their plugin.",
       "allOf": [
         {
           "if": { "properties": { "type": { "const": "ygg.classification.single@1" } } },
@@ -573,6 +573,158 @@
             "required": ["config"],
             "properties": {
               "config": { "$ref": "urn:ygg:schema:types:ygg.segmentation.labelmap:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.line@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.line:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.polyline@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.polyline:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.angle@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.angle:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.cobb@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.cobb:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.bidirectional@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.bidirectional:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.ellipse@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.ellipse:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.freehand@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.freehand:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.probe@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.probe:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.oriented-box@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.oriented-box:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.geometry.mesh-region@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.geometry.mesh-region:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.ontology.term@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.ontology.term:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.attachment.file@1" } } },
+          "then": {
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.attachment.file:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.temporal.phases@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.temporal.phases:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.temporal.interval@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.temporal.interval:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.temporal.frame-tag@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.temporal.frame-tag:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.signal.interval@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.signal.interval:config:1" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ygg.signal.event@1" } } },
+          "then": {
+            "required": ["config"],
+            "properties": {
+              "config": { "$ref": "urn:ygg:schema:types:ygg.signal.event:config:1" }
             }
           }
         }

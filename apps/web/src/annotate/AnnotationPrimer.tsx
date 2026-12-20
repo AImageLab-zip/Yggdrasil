@@ -1,11 +1,11 @@
 /**
  * The first-time guide to fixing outlines (spec §12): the first time an account annotates a
- * polygon task, the workspace opens it in the middle of the screen, before any work. It cannot be
- * closed or skipped, only read to its end: a few steps, each one thing the reader needs (select an
- * outline and the polygon tool is on, redraw a stretch, move a corner, others' work when the task
- * has it, how the work is submitted), with a picture of the gesture. Once finished it is recorded
- * for the account (`useFirstTime`), so it shows on no other device; the page's Guide stays for
- * everything else.
+ * polygon task, the workspace opens it in the middle of the screen, before any work: a few steps,
+ * each one thing the reader needs (select an outline and the polygon tool is on, redraw a stretch,
+ * move a corner, others' work when the task has it, how the work is submitted), with a picture of
+ * the gesture. It never holds the reader: Skip, or Escape, leaves it at any step. Read or left, it
+ * is recorded for the account (`useFirstTime`), so it shows on no other device; the page's Guide
+ * tells the same again.
  */
 import { Button, Modal } from "@yggdrasil/ui";
 import { Pentagon } from "lucide-react";
@@ -44,8 +44,9 @@ const messages = defineMessages({
   title: { id: "primer.title", defaultMessage: "How to fix an outline" },
   once: {
     id: "primer.once",
-    defaultMessage: "Please read every step: this guide shows only once, and it cannot be skipped.",
+    defaultMessage: "This guide shows once. The Guide in the More menu tells it again.",
   },
+  skip: { id: "primer.skip", defaultMessage: "Skip" },
   back: { id: "primer.back", defaultMessage: "Back" },
   next: { id: "primer.next", defaultMessage: "Next" },
   start: { id: "primer.start", defaultMessage: "Start annotating" },
@@ -108,7 +109,7 @@ export function AnnotationPrimer({ others, submits, keys }: AnnotationPrimerProp
   );
 }
 
-/** The guide's steps in a blocking dialog with no way out but its last button. */
+/** The guide's steps in a dialog: read to its end, or left with Skip or Escape. */
 export function PrimerDialog({
   others,
   submits,
@@ -158,8 +159,9 @@ export function PrimerDialog({
   return (
     <Modal
       isOpen
+      // A press outside is too easy to make by accident; Escape and Skip are deliberate.
       isDismissable={false}
-      isKeyboardDismissDisabled
+      onOpenChange={(open) => !open && onFinish()}
       className="max-w-lg"
       data-guide="annotation-primer"
     >
@@ -184,7 +186,7 @@ export function PrimerDialog({
           </p>
         )}
         {step.picture && (
-          <div className="flex justify-center rounded-panel border border-line bg-bark-950 p-2">
+          <div className="flex justify-center rounded-panel border border-line bg-ink-950 p-2">
             {step.picture}
           </div>
         )}
@@ -192,6 +194,11 @@ export function PrimerDialog({
           {step.body}
         </p>
         <div className="flex justify-end gap-2 pt-1">
+          {!last && (
+            <Button variant="ghost" className="me-auto" onPress={onFinish} data-guide="primer-skip">
+              <FormattedMessage {...messages.skip} />
+            </Button>
+          )}
           {index > 0 && (
             <Button onPress={() => setIndex(index - 1)} data-guide="primer-back">
               <FormattedMessage {...messages.back} />

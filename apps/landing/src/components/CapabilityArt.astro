@@ -1,0 +1,196 @@
+---
+/**
+ * The picture of one capability: what it does, shown on real material so it reads without a model's
+ * name. Four are built from the replay player's real agent runs on public cases and the hero's voxel
+ * rendering (`scripts/capabilities/build.py` writes the layers to `public/capabilities/` and their
+ * geometry to `src/data/capability-art.json`); dictation is drawn here (no image exists for it), and
+ * the SDK picture is the SDK's own first example.
+ *
+ * Each sequence moves for at most about 4 s, then holds its end state; `scripts/capabilities.ts`
+ * starts it, and loops it inside a `[data-cap-group]` (the home page's row, with its pause
+ * control). Without script, or with reduced motion, it shows its end state. Every timed layer
+ * carries `--at`, when it appears, in seconds from the start of the sequence.
+ */
+import art from "../data/capability-art.json";
+import { sdkExample } from "../data/models.ts";
+import { type Lang, t } from "../i18n.ts";
+
+export type Capability = "click" | "scribble" | "auto" | "agent" | "dictate" | "yours";
+
+interface Props {
+  kind: Capability;
+  lang: Lang;
+  class?: string;
+}
+
+const { kind, lang, class: className } = Astro.props;
+const a = t(lang).home.hub.art;
+const src = (file: string) => `/capabilities/${file}`;
+const pct = ([x, y]: number[]) =>
+  `--x: ${((x ?? 0) * 100).toFixed(2)}%; --y: ${((y ?? 0) * 100).toFixed(2)}%`;
+const img = {
+  width: art.width,
+  height: art.height,
+  alt: "",
+  loading: "lazy",
+  decoding: "async",
+} as const;
+
+// A mask resolves as in the replay player: coarse cells, finer cells, then the mask.
+const resolve = (files: string[], at: number) =>
+  files.map((file, k) => ({
+    file,
+    flash: k < files.length - 1,
+    style: `--at: ${(at + 0.2 * k).toFixed(2)}s`,
+  }));
+
+// The scribble, drawn in 1.4 s; its two ends are marked when the line reaches them (the player marks
+// every point, too many for a picture this small).
+const line = art.scribble.line.map(
+  ([x, y]) => [(x ?? 0) * art.width, (y ?? 0) * art.height] as const,
+);
+const lengths = line.map((p, k) => {
+  const before = line[k - 1] ?? p;
+  return Math.hypot(p[0] - before[0], p[1] - before[1]);
+});
+const total = lengths.reduce((sum, l) => sum + l, 0);
+let run = 0;
+const marks = art.scribble.line
+  .map((p, k) => {
+    run += lengths[k] ?? 0;
+    return { style: `${pct(p)}; --at: ${(0.4 + (1.4 * run) / total).toFixed(2)}s` };
+  })
+  .filter((_, k, all) => k === 0 || k === all.length - 1);
+
+// Dictation: a level meter of 18 bars of 5 cells. Each bar holds three levels while it plays and
+// rests at the last; the levels are fixed so the page is the same on every load.
+const levels = [
+  [2, 4, 1, 1],
+  [3, 5, 2, 2],
+  [4, 3, 3, 3],
+  [2, 5, 4, 2],
+  [5, 4, 2, 4],
+  [3, 2, 5, 3],
+  [4, 5, 3, 5],
+  [2, 3, 4, 4],
+  [5, 3, 2, 3],
+  [3, 4, 5, 2],
+  [4, 2, 3, 4],
+  [2, 5, 4, 3],
+  [3, 4, 2, 2],
+  [5, 3, 4, 3],
+  [2, 4, 3, 1],
+  [3, 2, 4, 2],
+  [2, 3, 2, 1],
+  [1, 2, 3, 1],
+];
+
+// The SDK: four real lines of its first example (one blank line kept, a trailing comment cut); a
+// line too long for the picture ends in an ellipsis.
+const source = sdkExample.split("\n");
+const code = [source[0], "", source[4], source[5], source[6]?.replace(/\s+#.*$/, "")].map(
+  (text = "") =>
+    text.split(/(\bfrom\b|\bimport\b|\bdef\b|\bfor\b|\bin\b|\bNone\b|"[^"]*")/).map((part) => ({
+      part,
+      kind: /^"/.test(part) ? "str" : /^(from|import|def|for|in|None)$/.test(part) ? "kw" : "",
+    })),
+);
+---
+
+<div class:list={["cap-art", className]} role="img" aria-label={a[kind]}>
+  {/* The state attributes go on this inner layer, not on the size container: Chrome can miss a
+      container's own attribute change when it restyles the container's descendants. */}
+  <div class:list={["cap-in", `cap-${kind}`]} data-cap={kind}>
+  {
+    kind === "click" && (
+      <>
+        <img class="cap-layer" src={src(art.click.base)} {...img} />
+        {resolve(art.click.mask, 1.35).map((m) => (
+          <img class:list={["cap-layer", m.flash ? "cap-flash" : "cap-step"]} style={m.style} src={src(m.file)} {...img} />
+        ))}
+        <span class="cap-mark cap-step" style={`${pct(art.click.point)}; --at: 0.5s`} />
+      </>
+    )
+  }
+  {
+    kind === "scribble" && (
+      <>
+        <img class="cap-layer" src={src(art.scribble.base)} {...img} />
+        {resolve(art.scribble.mask, 2.1).map((m) => (
+          <img class:list={["cap-layer", m.flash ? "cap-flash" : "cap-step"]} style={m.style} src={src(m.file)} {...img} />
+        ))}
+        <svg class="cap-line" viewBox={`0 0 ${art.width} ${art.height}`} preserveAspectRatio="none" style="--at: 0.4s">
+          {["ink", "paper"].map((c) => (
+            <polyline class={c} points={line.map((p) => p.join(",")).join(" ")} pathLength="1" />
+          ))}
+        </svg>
+        {marks.map((m) => (
+          <span class="cap-mark cap-step" style={m.style} />
+        ))}
+        <img
+          class="cap-render cap-step"
+          style={`--at: 3.3s; --share: ${art.scribble.renderShare * 100}%`}
+          src={src(art.scribble.render)}
+          width={Math.round(art.width * art.scribble.renderShare)}
+          height={art.height}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      </>
+    )
+  }
+  {
+    kind === "auto" && (
+      <>
+        <img class="cap-layer" src={src(art.auto.base)} {...img} />
+        {art.auto.outlines.map((file, k) => (
+          <img class="cap-layer cap-step" style={`--at: ${(0.4 + 0.6 * k).toFixed(2)}s`} src={src(file)} {...img} />
+        ))}
+      </>
+    )
+  }
+  {
+    kind === "agent" && (
+      <>
+        <img class="cap-layer" src={src(art.agent.base)} {...img} />
+        {resolve(art.agent.mask, 3.4).map((m) => (
+          <img class:list={["cap-layer", m.flash ? "cap-flash" : "cap-step"]} style={m.style} src={src(m.file)} {...img} />
+        ))}
+        <span class="cap-pointer" style={`${pct(art.agent.pointer)}; --at: 0.2s`}>
+          <svg viewBox="0 0 26 30" width="13" height="15" focusable="false">
+            <path d="M2 2 L2 24 L8.5 18.5 L13 28 L17.5 26 L13 17 L21.5 17 Z" />
+          </svg>
+        </span>
+        <span class="cap-say cap-step" style="--at: 1.35s">
+          <span class="cap-type" style={`--at: 1.4s; --chars: ${a.agentSays.length}`}>{a.agentSays}</span>
+        </span>
+      </>
+    )
+  }
+  {
+    kind === "dictate" && (
+      <>
+        <span class="cap-meter">
+          {levels.map(([l1, l2, l3, rest], k) => (
+            <span class="cap-bar" style={`--l1: ${l1}; --l2: ${l2}; --l3: ${l3}; --rest: ${rest}; --d: ${(k % 3) * 0.1}s`}>
+              <i /><i /><i /><i /><i />
+            </span>
+          ))}
+        </span>
+        <span class="cap-dictated">
+          <span class="cap-type" style={`--at: 2s; --chars: ${a.dictated.length}`}>{a.dictated}</span>
+          <span class="cap-caret" />
+        </span>
+      </>
+    )
+  }
+  {
+    kind === "yours" && (
+      <pre class="cap-code" lang="en"><code>{code.map((parts, k) => (
+        <span class="cap-code-line cap-step" style={`--at: ${(0.3 + 0.5 * k).toFixed(2)}s`}>{parts.map((p) => (p.kind ? <span class={p.kind}>{p.part}</span> : p.part))}</span>
+      ))}</code></pre>
+    )
+  }
+  </div>
+</div>

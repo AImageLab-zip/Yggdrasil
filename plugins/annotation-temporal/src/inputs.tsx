@@ -262,7 +262,7 @@ export function IntervalInput(props: InputProps<TemporalIntervalBody, Labelled>)
               <li
                 // Intervals have no ID; their place in the sorted list names them.
                 key={`${interval.label}-${interval.start}-${interval.end}-${index}`}
-                className={`flex flex-col gap-1 rounded-control border p-2 ${index === openIndex ? "border-ash-600" : "border-border"}`}
+                className={`flex flex-col gap-1 rounded-control border p-2 ${index === openIndex ? "border-signal-600" : "border-border"}`}
                 data-guide="temporal-interval"
                 data-open={index === openIndex || undefined}
               >

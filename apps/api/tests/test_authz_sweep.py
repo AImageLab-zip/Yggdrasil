@@ -112,6 +112,16 @@ GATES: dict[str, GateSpec] = {
     "feedback_submit_feedback": Gate.USER,
     "admin_list_feedback": Gate.SUPERADMIN,
     "admin_update_feedback": Gate.SUPERADMIN,
+    "admin_get_installation_settings": Gate.SUPERADMIN,
+    "admin_apply_llm_setting": Gate.SUPERADMIN,
+    "admin_reset_llm_setting": Gate.SUPERADMIN,
+    "admin_undo_llm_setting": Gate.SUPERADMIN,
+    "admin_test_llm_setting": Gate.SUPERADMIN,
+    "admin_apply_speech_to_text_setting": Gate.SUPERADMIN,
+    "admin_reset_speech_to_text_setting": Gate.SUPERADMIN,
+    "admin_undo_speech_to_text_setting": Gate.SUPERADMIN,
+    "admin_test_speech_to_text_setting": Gate.SUPERADMIN,
+    "instance_get_speech_to_text": Gate.USER,
     "admin_list_admin_projects": Gate.SUPERADMIN,
     "admin_create_project": Gate.SUPERADMIN,
     "admin_delete_project": Gate.SUPERADMIN,
@@ -130,16 +140,12 @@ GATES: dict[str, GateSpec] = {
     "admin_delete_catalog_entry": Gate.SUPERADMIN,
     "catalog_list_offered": Gate.USER,
     # The LLM assistant (architecture §40): whether it is on, for anyone signed in; turns of
-    # the manifest's purposes for those who edit it, the methods paragraph's for those who read
-    # the data, help for any standard account (each answers 404 while off), and a request's
-    # summary for superadmins.
+    # the manifest's purposes (project definition, its only use) for those who edit it (each
+    # answers 404 while off).
     "llm_get_assistant": Gate.USER,
     "llm_describe_turn": P.MANIFEST_EDIT,
     "llm_edit_turn": P.MANIFEST_EDIT,
     "llm_texts_turn": P.MANIFEST_EDIT,
-    "llm_polish_turn": P.DATA_READ,
-    "llm_help_turn": Gate.USER,
-    "admin_summarize_request": Gate.SUPERADMIN,
     # The plugin catalog: enabled plugins and their modules are public.
     "admin_list_plugins": Gate.SUPERADMIN,
     "admin_add_plugin": Gate.SUPERADMIN,
@@ -155,6 +161,7 @@ GATES: dict[str, GateSpec] = {
     "admin_change_user_status": Gate.SUPERADMIN,
     "admin_delete_user": Gate.SUPERADMIN,
     "admin_change_superadmin": Gate.SUPERADMIN,
+    "admin_change_project_creation": Gate.SUPERADMIN,
     "admin_revoke_user_sign_ins": Gate.SUPERADMIN,
     "admin_remove_user_passkey": Gate.SUPERADMIN,
     "admin_get_console_settings": Gate.SUPERADMIN,
@@ -216,6 +223,9 @@ GATES: dict[str, GateSpec] = {
     "me_set_profile": Gate.USER,
     "me_accept_terms": Gate.USER,
     "projects_list_projects": Gate.USER,
+    # Any account reaches it; one a superadmin did not allow is refused by the route itself
+    # (403 `not-allowed-to-create`, owner, 19 Dec 2026).
+    "projects_create_own_project": Gate.USER,
     "users_get_public_keys": Gate.CO_MEMBER,
     # The processor API (specs/processor/api-v1.md).
     "processor_claim_registrations": Gate.PROCESSOR_CLAIM,
@@ -265,6 +275,7 @@ GATES: dict[str, GateSpec] = {
     "projects_list_manifests": P.PROJECT_READ,
     "projects_get_manifest": P.PROJECT_READ,
     "projects_publish_manifest": P.MANIFEST_EDIT,
+    "projects_check_manifest": P.MANIFEST_EDIT,
     "projects_list_sites": P.PROJECT_READ,
     "projects_create_site": P.MANIFEST_EDIT,
     "projects_update_site": P.MANIFEST_EDIT,

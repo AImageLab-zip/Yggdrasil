@@ -14,14 +14,11 @@ import pytest
 from conftest import NewProject, ProjectSetup
 from fastapi import FastAPI
 from pydantic import SecretStr, ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_projects import problem_type
 from test_settings import REQUIRED
 
-from ygg_api.auth.models import AccountTier
 from ygg_api.auth.sessions import get_app_settings
 from ygg_api.errors import ProblemError
-from ygg_api.instance.models import EthicsStatus, ProjectRequest, Support
 from ygg_api.llm import bench, describe
 from ygg_api.settings import Settings
 
@@ -418,15 +415,11 @@ def test_settings_need_a_model_and_an_anthropic_key() -> None:
     assert Settings(llm_provider="openai", llm_model="m", **REQUIRED).llm_api_key is None
 
 
-def openai_reply(content: str) -> dict[str, Any]:
-    return {"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
-
-
 async def test_each_purpose_has_its_own_prompt_and_tools(
     project: ProjectSetup, stub: Stub, configure: Any
 ) -> None:
     configure(**anthropic_settings(stub))
-    for _ in range(4):
+    for _ in range(3):
         stub.replies.append((200, anthropic_message([{"type": "text", "text": "ok"}], "end_turn")))
     edit = await project.admin.post(f"{project.url}/llm/edit", json={"messages": [FIRST]})
     assert edit.status_code == 200, edit.text
@@ -439,8 +432,6 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
         f"{project.url}/llm/texts", json={"messages": [FIRST], "kind": "guidelines"}
     )
     assert guidelines.status_code == 200, guidelines.text
-    polish = await project.admin.post(f"{project.url}/llm/polish", json={"messages": [FIRST]})
-    assert polish.status_code == 200, polish.text
 
     bodies = [body for _, _, body in stub.requests]
     assert "change the manifest" in bodies[0]["system"]
@@ -449,96 +440,11 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
     assert [tool["name"] for tool in bodies[1]["tools"]] == ["write_texts"]
     assert "draft the missing guidelines" in bodies[2]["system"]
     assert "English" in bodies[2]["system"]
-    # Polishing calls no tool: none are sent.
-    assert "methods section" in bodies[3]["system"]
-    assert "tools" not in bodies[3] and "tool_choice" not in bodies[3]
     bad_kind = await project.admin.post(
         f"{project.url}/llm/texts", json={"messages": [FIRST], "kind": "anything"}
     )
     assert bad_kind.status_code == 422
-    assert len(stub.requests) == 4
-
-
-async def test_polishing_without_tools_on_an_openai_compatible_service(
-    project: ProjectSetup, stub: Stub, configure: Any
-) -> None:
-    configure(**openai_settings(stub))
-    stub.replies.append((200, openai_reply("Polished.")))
-    turn = await project.admin.post(f"{project.url}/llm/polish", json={"messages": [FIRST]})
-    assert turn.status_code == 200, turn.text
-    assert turn.json()["content"] == [{"type": "text", "text": "Polished."}]
-    body = stub.requests[0][2]
-    assert "tools" not in body and "tool_choice" not in body
-
-
-async def test_help_answers_standard_accounts_only(
-    project: ProjectSetup, stub: Stub, configure: Any, sign_in: Any
-) -> None:
-    configure(**openai_settings(stub))
-    stub.replies.append((200, openai_reply("See (annotate).")))
-    answer = await project.admin.post("/v1/llm/help", json={"messages": [FIRST]})
-    assert answer.status_code == 200, answer.text
-    body = stub.requests[-1][2]
-    assert {tool["function"]["name"] for tool in body["tools"]} == {"list_docs", "read_doc"}
-    assert "documentation" in body["messages"][0]["content"]
-
-    demo, _ = await sign_in(tier=AccountTier.DEMO)
-    refused = await demo.post("/v1/llm/help", json={"messages": [FIRST]})
-    assert refused.status_code == 403 and problem_type(refused) == "not-for-demo-accounts"
-
-
-async def test_a_request_summary_leaves_the_requester_out(
-    stub: Stub,
-    configure: Any,
-    superadmin: Any,
-    sign_in: Any,
-    sessionmaker: async_sessionmaker[AsyncSession],
-) -> None:
-    async with sessionmaker() as db:
-        row = ProjectRequest(
-            email="requester@example.org",
-            requester_name="Ada Requester",
-            institution="Example Hospital",
-            project_title="Liver CT segmentation",
-            summary="Segment liver lesions on 300 portal-venous CTs.",
-            modalities=["CT (DICOM)"],
-            data_volume="300 patients, 200 GB",
-            annotators=4,
-            ethics=EthicsStatus.PENDING,
-            duration="2 years",
-            support=Support.HOSTED,
-        )
-        db.add(row)
-        await db.commit()
-        request_id = row.id
-    url = f"/v1/admin/project-requests/{request_id}/llm/summary"
-    off = await superadmin.post(url)
-    assert off.status_code == 404 and problem_type(off) == "assistant-off"
-
-    configure(**openai_settings(stub))
-    stub.replies.append((200, openai_reply("A liver CT study. Check: ethics pending.")))
-    summary = await superadmin.post(url, params={"locale": "it"})
-    assert summary.status_code == 200, summary.text
-    assert summary.json() == {
-        "text": "A liver CT study. Check: ethics pending.",
-        "stop": "end",
-        "usage": {"inputTokens": 0, "outputTokens": 0, "cacheReadTokens": 0, "cacheWriteTokens": 0},
-    }
-    body = stub.requests[0][2]
-    assert "tools" not in body
-    assert "Italian" in body["messages"][0]["content"]
-    sent = body["messages"][1]["content"]
-    assert "Liver CT segmentation" in sent and "pending" in sent
-    for identity in ("requester@example.org", "Ada Requester", "Example Hospital"):
-        assert identity not in sent
-    missing = await superadmin.post(
-        "/v1/admin/project-requests/00000000-0000-7000-8000-000000000000/llm/summary"
-    )
-    assert missing.status_code == 404 and problem_type(missing) == "not-found"
-    member, _ = await sign_in()
-    refused = await member.post(url)
-    assert refused.status_code == 403
-    assert len(stub.requests) == 1
+    assert len(stub.requests) == 3
 
 
 async def test_the_benchmark_turn_calls_once_without_retries(

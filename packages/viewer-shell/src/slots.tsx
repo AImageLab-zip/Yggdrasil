@@ -15,13 +15,19 @@ import {
   type LucideIcon,
   Square,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
 import { Group, ToggleButtonGroup } from "react-aria-components";
 import { createPortal } from "react-dom";
 import { defineMessages, type IntlShape, useIntl } from "react-intl";
 import { type ToolbarSection, useShell, useShortcut } from "./context.ts";
 import { useViewerCell } from "./hanging.tsx";
-import { ToolButton } from "./ToolButton.tsx";
+import {
+  TOOL_SET_CLASSES,
+  ToolButton,
+  ToolCaption,
+  ToolDisplayContext,
+  ToolPopover,
+} from "./ToolButton.tsx";
 
 const messages = defineMessages({
   layouts: { id: "viewerShell.layouts", defaultMessage: "Layout" },
@@ -84,7 +90,8 @@ export interface ToolbarGroupProps {
   /**
    * Where in the toolbar the group goes. Every project shows its sections in this one order:
    * `navigate` (moving through the image), `tools` (a viewer's other tools, the default),
-   * `annotate` (the tasks' tools), `layout`, then `view` (what the image looks like).
+   * `annotate` (the tasks' tools); then, pushed to the toolbar's end, `layout`, `view` (what the
+   * image looks like), `overlays` and `reset`.
    */
   section?: ToolbarSection;
   "data-guide"?: string;
@@ -92,10 +99,10 @@ export interface ToolbarGroupProps {
 }
 
 /**
- * A group of controls in the viewer toolbar, or in the floating tool palette in focus mode: a
- * row of controls after a separator. Groups follow the undo and redo buttons by section,
- * in the order they mount within one; the toolbar wraps onto more rows rather than scrolling, and
- * arrow keys move between all its controls.
+ * A group of tools in the toolbar above the image, or in the floating tool palette in focus mode:
+ * a run of icons after a separator, each named by its tooltip. Groups follow the undo and redo
+ * buttons by section, in the order they mount within one. What does not fit one row wraps onto
+ * another rather than scrolling.
  */
 export function ToolbarGroup({
   label,
@@ -115,11 +122,63 @@ export function ToolbarGroup({
 }
 
 /**
- * A toolbar group: one row of 32 px controls, set apart from the group before it by a short
- * separator. Its name is for assistive technology and the tooltips; the toolbar shows no captions.
+ * A group of the toolbar (and of the focus palette, the pop-out window's bar): one row of
+ * control-height icons, set apart from the group before it by a thin separator. Its name is for
+ * assistive technology and the tooltips.
  */
 export const TOOLBAR_GROUP_CLASSES =
-  "relative flex h-8 shrink-0 items-center gap-0.5 ps-2.5 pe-1 before:absolute before:start-0 before:top-1/2 before:h-5 before:w-px before:-translate-y-1/2 before:bg-line first:ps-1 first:before:hidden";
+  "relative flex min-h-control shrink-0 items-center gap-0.5 ps-2.5 pe-1 before:absolute before:start-0 before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-line";
+
+/**
+ * Where a viewer's own layout choices go (`LayoutOptions`): into the Layout entry's popover while
+ * it is open, when the viewer's slot offers one.
+ */
+const LayoutSlotContext = createContext<{ readonly node: HTMLElement | null } | null>(null);
+
+export interface LayoutOptionsProps {
+  /** Names the choices: their caption in the Layout popover, else their own entry's name. */
+  label: string;
+  /** The entry's icon, where the choices get an entry of their own. */
+  icon: LucideIcon;
+  /** What is chosen now, said on that entry. */
+  value?: string;
+  "data-guide"?: string;
+  children: ReactNode;
+}
+
+/**
+ * A viewer's own choices of what its layout shows (the plane of a one-plane volume): they go in
+ * the toolbar's Layout popover, under the layouts. Where there is no Layout entry (a single layout,
+ * a cell of a hanging protocol) they get an entry of their own in its place.
+ */
+export function LayoutOptions({
+  label,
+  icon,
+  value,
+  children,
+  "data-guide": guide,
+}: LayoutOptionsProps) {
+  const slot = useContext(LayoutSlotContext);
+  if (!slot) {
+    return (
+      <ToolbarGroup label={label} section="layout" data-guide={guide}>
+        <ToolPopover icon={icon} label={label} {...(value !== undefined && { value })}>
+          {children}
+        </ToolPopover>
+      </ToolbarGroup>
+    );
+  }
+  if (!slot.node) return null;
+  return createPortal(
+    <ToolDisplayContext.Provider value={{ named: true }}>
+      <ToolCaption>{label}</ToolCaption>
+      <div className="contents" data-guide={guide}>
+        {children}
+      </div>
+    </ToolDisplayContext.Provider>,
+    slot.node,
+  );
+}
 
 export interface SidePanelProps {
   /** The panel's heading (localized by the plugin). */
@@ -214,53 +273,56 @@ export function ViewerSlot({
     (candidate) => candidate !== undefined && layouts.includes(candidate),
   );
   const Viewer = layout === undefined ? undefined : plugin.viewers?.[layout];
+  const offered = layouts.length > 1 && !shared;
+  // Where the viewer's own layout choices render while the Layout popover is open.
+  const [extras, setExtras] = useState<HTMLElement | null>(null);
+  const layoutSlot = useMemo(() => (offered ? { node: extras } : null), [offered, extras]);
   if (layout === undefined || !Viewer) return fallback;
+  const label = intl.formatMessage(messages.layouts);
   return (
-    <>
-      {layouts.length > 1 &&
-        !shared &&
+    <LayoutSlotContext.Provider value={layoutSlot}>
+      {offered &&
         layouts.map((id) => (
-          <LayoutKey
-            key={`key-${id}`}
-            id={id}
-            group={intl.formatMessage(messages.layouts)}
-            onPick={() => setChosen(id)}
-          />
+          <LayoutKey key={`key-${id}`} id={id} group={label} onPick={() => setChosen(id)} />
         ))}
-      {layouts.length > 1 && !shared && (
-        <ToolbarGroup
-          label={intl.formatMessage(messages.layouts)}
-          section="layout"
-          data-guide="viewer-layouts"
-        >
-          <ToggleButtonGroup
-            aria-label={intl.formatMessage(messages.layouts)}
-            selectionMode="single"
-            disallowEmptySelection
-            selectedKeys={[layout]}
-            onSelectionChange={(keys) => {
-              const [next] = keys;
-              if (typeof next === "string") setChosen(next);
-            }}
-            className="flex"
+      {offered && (
+        <ToolbarGroup label={label} section="layout" data-guide="viewer-layouts">
+          <ToolPopover
+            icon={isKnownLayout(layout) ? LAYOUT_ICONS[layout] : Square}
+            label={label}
+            value={layoutLabel(intl, layout)}
+            data-guide="viewer-layout"
           >
-            {layouts.map((id) =>
-              isKnownLayout(id) ? (
-                <ToolButton
-                  key={id}
-                  id={id}
-                  icon={LAYOUT_ICONS[id]}
-                  label={intl.formatMessage(layoutNames[id])}
-                  shortcut={`layout.${id}`}
-                  data-guide={`viewer-layout-${id}`}
-                />
-              ) : (
-                <ToggleButton key={id} id={id} className="font-mono text-xs">
-                  {id}
-                </ToggleButton>
-              ),
-            )}
-          </ToggleButtonGroup>
+            <ToggleButtonGroup
+              aria-label={label}
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={[layout]}
+              onSelectionChange={(keys) => {
+                const [next] = keys;
+                if (typeof next === "string") setChosen(next);
+              }}
+              className={TOOL_SET_CLASSES}
+            >
+              {layouts.map((id) =>
+                isKnownLayout(id) ? (
+                  <ToolButton
+                    key={id}
+                    id={id}
+                    icon={LAYOUT_ICONS[id]}
+                    label={intl.formatMessage(layoutNames[id])}
+                    shortcut={`layout.${id}`}
+                    data-guide={`viewer-layout-${id}`}
+                  />
+                ) : (
+                  <ToggleButton key={id} id={id} className="justify-start font-mono text-xs">
+                    {id}
+                  </ToggleButton>
+                ),
+              )}
+            </ToggleButtonGroup>
+            <div ref={setExtras} className="flex flex-col gap-px" />
+          </ToolPopover>
         </ToolbarGroup>
       )}
       <Viewer
@@ -274,6 +336,6 @@ export function ViewerSlot({
         {...(view ? { view } : {})}
         {...(onView ? { onView } : {})}
       />
-    </>
+    </LayoutSlotContext.Provider>
   );
 }

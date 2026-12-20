@@ -56,7 +56,7 @@ export function TreeItem<T extends object>({
       {...props}
       className={withClassName(
         className,
-        "group flex cursor-pointer items-center rounded-control text-fg outline-none data-hovered:bg-subtle data-selected:bg-ash-50 data-selected:shadow-[inset_2px_0_0_var(--ygg-ash-600)] data-focus-visible:focus-ring data-disabled:opacity-50",
+        "group flex cursor-pointer items-center rounded-control text-fg outline-none data-hovered:bg-subtle data-selected:bg-signal-50 data-selected:text-signal-900 data-focus-visible:focus-ring data-disabled:opacity-50",
       )}
     >
       <TreeItemContent>

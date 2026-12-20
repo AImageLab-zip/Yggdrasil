@@ -1,0 +1,262 @@
+{
+  "id": "liver",
+  "case": "HCC_054",
+  "kind": "volume",
+  "width": 512,
+  "height": 512,
+  "planes": 89,
+  "spacing": [2.5, 0.781, 0.781],
+  "window": [-160, 240],
+  "segmenter": "nnInteractive",
+  "targets": [
+    {
+      "id": "liver",
+      "name": "Liver",
+      "guideline": "The liver parenchyma: the whole organ without the tumour and without the portal vein, which have their own labels."
+    },
+    {
+      "id": "tumour",
+      "name": "Liver tumour",
+      "guideline": "The hepatocellular carcinoma: every tumour mass in the liver, including necrotic parts."
+    },
+    {
+      "id": "portal-vein",
+      "name": "Portal vein",
+      "guideline": "The main portal vein and its branches inside the liver, as far as they can be followed."
+    }
+  ],
+  "images": {
+    "2": "s002.webp",
+    "5": "s005.webp",
+    "7": "s007.webp",
+    "8": "s008.webp",
+    "9": "s009.webp",
+    "10": "s010.webp",
+    "14": "s014.webp",
+    "15": "s015.webp",
+    "20": "s020.webp",
+    "22": "s022.webp",
+    "27": "s027.webp",
+    "29": "s029.webp",
+    "30": "s030.webp",
+    "34": "s034.webp",
+    "39": "s039.webp",
+    "41": "s041.webp",
+    "44": "s044.webp",
+    "46": "s046.webp",
+    "47": "s047.webp",
+    "48": "s048.webp",
+    "49": "s049.webp",
+    "50": "s050.webp",
+    "52": "s052.webp",
+    "53": "s053.webp",
+    "54": "s054.webp",
+    "55": "s055.webp",
+    "56": "s056.webp",
+    "59": "s059.webp",
+    "61": "s061.webp",
+    "62": "s062.webp",
+    "65": "s065.webp",
+    "66": "s066.webp",
+    "71": "s071.webp",
+    "75": "s075.webp",
+    "78": "s078.webp"
+  },
+  "runs": [
+    {
+      "token": "opus",
+      "model": "Claude Opus 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 82,
+      "steps": 31,
+      "shown": 16,
+      "prompts": 3,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 1079545
+        },
+        {
+          "object": "tumour",
+          "voxels": 26271
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 18723
+        }
+      ],
+      "bytes": 22321
+    },
+    {
+      "token": "fable",
+      "model": "Claude Fable 5.2",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 73,
+      "steps": 26,
+      "shown": 10,
+      "prompts": 3,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 1078379
+        },
+        {
+          "object": "tumour",
+          "voxels": 26293
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 18179
+        }
+      ],
+      "bytes": 17477
+    },
+    {
+      "token": "haiku",
+      "model": "Claude Haiku 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 87,
+      "steps": 32,
+      "shown": 14,
+      "prompts": 4,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 1072970
+        },
+        {
+          "object": "tumour",
+          "voxels": 26868
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 9479
+        }
+      ],
+      "bytes": 27145
+    },
+    {
+      "token": "gpt-6.1-sol",
+      "model": "GPT-6.1 Sol",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 271,
+      "steps": 72,
+      "shown": 37,
+      "prompts": 9,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 1036684
+        },
+        {
+          "object": "tumour",
+          "voxels": 28018
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 23042
+        }
+      ],
+      "bytes": 94733
+    },
+    {
+      "token": "gpt-6-luna",
+      "model": "GPT-6 Luna",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 254,
+      "steps": 65,
+      "shown": 35,
+      "prompts": 5,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 1061578
+        },
+        {
+          "object": "tumour",
+          "voxels": 25405
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 2119
+        }
+      ],
+      "bytes": 45224
+    },
+    {
+      "token": "deepseek-v4.1-flash",
+      "model": "DeepSeek v4.1 Flash",
+      "maker": "DeepSeek",
+      "harness": "Codex",
+      "duration": 484,
+      "steps": 92,
+      "shown": 53,
+      "prompts": 6,
+      "undos": 3,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 109442
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 21360
+        },
+        {
+          "object": "liver",
+          "voxels": 959331
+        }
+      ],
+      "bytes": 72388
+    },
+    {
+      "token": "glm-5.3-flash",
+      "model": "GLM-5.3 Flash",
+      "maker": "Z.ai",
+      "harness": "Codex",
+      "duration": 927,
+      "steps": 65,
+      "shown": 44,
+      "prompts": 4,
+      "undos": 0,
+      "committed": [],
+      "bytes": 48971
+    },
+    {
+      "token": "qwen4-max",
+      "model": "Qwen 4 Max",
+      "maker": "Alibaba",
+      "harness": "Codex",
+      "duration": 991,
+      "steps": 77,
+      "shown": 37,
+      "prompts": 5,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 1079006
+        },
+        {
+          "object": "tumour",
+          "voxels": 26769
+        },
+        {
+          "object": "portal-vein",
+          "voxels": 48248
+        }
+      ],
+      "bytes": 27737
+    }
+  ]
+}

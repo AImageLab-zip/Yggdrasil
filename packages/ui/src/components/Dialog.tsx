@@ -22,7 +22,7 @@ export function Modal({ className, children, "data-guide": guide, ...props }: Mo
   return (
     <ModalOverlay
       {...props}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-bark-950/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/60 p-4"
     >
       <RACModal data-guide={guide} className={cn(overlayClasses, "w-full max-w-md", className)}>
         {children}

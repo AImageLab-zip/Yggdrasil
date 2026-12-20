@@ -172,9 +172,14 @@ export function initialConfig(type: string): Record<string, unknown> | undefined
     case "ygg.ontology.term@1":
       return { terms: [{ ...empty("term-1"), code: { system: "", code: "" } }] };
     default:
-      // Every geometry type's config is a list of labels (nine of them measurements and other shapes), and so are the
-      // temporal types'.
-      if (type.startsWith("ygg.geometry.") || type.startsWith("ygg.temporal.")) {
+      // Every geometry type's config is a list of labels (nine of them measurements and other
+      // shapes), and so are the temporal and signal types' (their schemas require one since
+      // contracts 1.72.0 checks them).
+      if (
+        type.startsWith("ygg.geometry.") ||
+        type.startsWith("ygg.temporal.") ||
+        type.startsWith("ygg.signal.")
+      ) {
         return { labels: [{ ...empty("label-1"), color: LABEL_PALETTE[0] }] };
       }
       // A catalog plugin's type gives its own.

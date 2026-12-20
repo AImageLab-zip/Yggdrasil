@@ -10,6 +10,22 @@
       ]
     },
     {
+      "anchor": "projects-new",
+      "body": [
+        {
+          "message": "guide.projects.new"
+        }
+      ]
+    },
+    {
+      "anchor": "projects-limit",
+      "body": [
+        {
+          "message": "guide.projects.limit"
+        }
+      ]
+    },
+    {
       "anchor": "projects-search",
       "body": [
         {

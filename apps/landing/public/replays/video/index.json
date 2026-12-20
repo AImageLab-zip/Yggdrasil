@@ -1,0 +1,251 @@
+{
+  "id": "video",
+  "case": "V0028",
+  "kind": "video",
+  "width": 854,
+  "height": 480,
+  "planes": 80,
+  "spacing": null,
+  "window": null,
+  "segmenter": "SAM 3",
+  "targets": [
+    {
+      "id": "liver",
+      "name": "Liver",
+      "guideline": "The liver as seen in the frame, every visible part of it, including parts seen through thin tissue. Leave out the gallbladder, the liver ligaments and fat."
+    },
+    {
+      "id": "gallbladder",
+      "name": "Gallbladder",
+      "guideline": "The gallbladder, from fundus to neck, including the parts held or lifted by instruments. Leave out the cystic duct, the liver and connective tissue around it."
+    },
+    {
+      "id": "grasper",
+      "name": "Grasper",
+      "guideline": "Every grasper in the frame, jaws and shaft as far as visible, as one structure (several graspers share this label). Not the L-hook electrocautery or other instruments. On a frame without a grasper, leave it empty."
+    }
+  ],
+  "images": {
+    "0": "f000.webp",
+    "10": "f010.webp",
+    "20": "f020.webp",
+    "30": "f030.webp",
+    "32": "f032.webp",
+    "40": "f040.webp",
+    "60": "f060.webp",
+    "65": "f065.webp",
+    "69": "f069.webp",
+    "70": "f070.webp",
+    "79": "f079.webp"
+  },
+  "runs": [
+    {
+      "token": "opus",
+      "model": "Claude Opus 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 61,
+      "steps": 25,
+      "shown": 17,
+      "prompts": 6,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 4095840
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2665122
+        },
+        {
+          "object": "grasper",
+          "voxels": 456497
+        }
+      ],
+      "bytes": 83141
+    },
+    {
+      "token": "fable",
+      "model": "Claude Fable 5.2",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 73,
+      "steps": 22,
+      "shown": 14,
+      "prompts": 5,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 4066137
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2661615
+        },
+        {
+          "object": "grasper",
+          "voxels": 437667
+        }
+      ],
+      "bytes": 72669
+    },
+    {
+      "token": "haiku",
+      "model": "Claude Haiku 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 388,
+      "steps": 58,
+      "shown": 36,
+      "prompts": 5,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 2119506
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2666256
+        },
+        {
+          "object": "grasper",
+          "voxels": 446977
+        }
+      ],
+      "bytes": 63625
+    },
+    {
+      "token": "gpt-6.1-sol",
+      "model": "GPT-6.1 Sol",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 178,
+      "steps": 46,
+      "shown": 28,
+      "prompts": 8,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 15923694
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2652311
+        },
+        {
+          "object": "grasper",
+          "voxels": 452870
+        }
+      ],
+      "bytes": 337755
+    },
+    {
+      "token": "gpt-6-luna",
+      "model": "GPT-6 Luna",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 232,
+      "steps": 38,
+      "shown": 23,
+      "prompts": 7,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 13339292
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2549834
+        },
+        {
+          "object": "grasper",
+          "voxels": 449272
+        }
+      ],
+      "bytes": 109746
+    },
+    {
+      "token": "deepseek-v4.1-flash",
+      "model": "DeepSeek v4.1 Flash",
+      "maker": "DeepSeek",
+      "harness": "Codex",
+      "duration": 721,
+      "steps": 72,
+      "shown": 54,
+      "prompts": 9,
+      "undos": 5,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 13499677
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2641813
+        },
+        {
+          "object": "grasper",
+          "voxels": 431927
+        }
+      ],
+      "bytes": 177318
+    },
+    {
+      "token": "glm-5.3-flash",
+      "model": "GLM-5.3 Flash",
+      "maker": "Z.ai",
+      "harness": "Codex",
+      "duration": 1195,
+      "steps": 74,
+      "shown": 50,
+      "prompts": 10,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 4136941
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2650995
+        },
+        {
+          "object": "grasper",
+          "voxels": 440111
+        }
+      ],
+      "bytes": 92609
+    },
+    {
+      "token": "qwen4-max",
+      "model": "Qwen 4 Max",
+      "maker": "Alibaba",
+      "harness": "Codex",
+      "duration": 1723,
+      "steps": 88,
+      "shown": 65,
+      "prompts": 17,
+      "undos": 6,
+      "committed": [
+        {
+          "object": "liver",
+          "voxels": 6037283
+        },
+        {
+          "object": "gallbladder",
+          "voxels": 2586421
+        },
+        {
+          "object": "grasper",
+          "voxels": 450811
+        }
+      ],
+      "bytes": 459750
+    }
+  ]
+}

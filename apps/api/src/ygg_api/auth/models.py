@@ -77,6 +77,8 @@ class User(IdMixin, TimestampMixin, Base):
         CheckConstraint(
             "affiliation IN ('research', 'company', 'student', 'clinical')", name="affiliation"
         ),
+        CheckConstraint("project_limit >= 0", name="project_limit"),
+        CheckConstraint("NOT (may_create_projects AND tier = 'demo')", name="demo_creates_none"),
         CheckConstraint(
             "(x25519_public IS NULL) = (ed25519_public IS NULL) "
             "AND (x25519_public IS NULL) = (key_bundle IS NULL)",
@@ -148,6 +150,13 @@ class User(IdMixin, TimestampMixin, Base):
     """The latest research-use terms version the account accepted (all are in
     ``terms_acceptances``)."""
     terms_accepted_at: Mapped[datetime | None] = _ts(nullable=True)
+
+    # Creating projects on its own (owner, 19 Dec 2026): granted by a superadmin, never to a
+    # demo account. Superadmins create without it and without a limit.
+    may_create_projects: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    """The account may create its own projects (``POST /v1/projects``)."""
+    project_limit: Mapped[int] = mapped_column(server_default="3", default=3)
+    """How many projects the account may have created that way (those that still exist)."""
 
 
 class TermsAcceptance(Base):

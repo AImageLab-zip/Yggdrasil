@@ -23,13 +23,16 @@ export interface MeterProps
 }
 
 const fills: Record<MeterTone, string> = {
-  accent: "bg-ash-500",
+  accent: "bg-signal-600",
   warn: "bg-warn",
   error: "bg-error",
 };
 
-/** The empty track: an outline at 3:1 against the surface, so "0 of 4" still shows a bar. */
-export const TRACK = "overflow-hidden rounded-full border border-track bg-surface";
+/**
+ * The empty track: a row of outlined cells at 3:1 against the surface, so "0 of 4" still shows a
+ * bar; the fill lights them (`cell-track`, styles.css).
+ */
+export const TRACK = "cell-track overflow-hidden";
 
 /** The tone of a meter at `share` (0–1) of its range. */
 export function meterTone(share: number, warnAt = 0.8, errorAt = 1): MeterTone {
@@ -88,10 +91,7 @@ export function Meter({
         </div>
       )}
       <div className={cn("h-2", TRACK)} data-tone={tone}>
-        <div
-          className={cn("h-full rounded-full", fills[tone])}
-          style={{ width: `${clamped * 100}%` }}
-        />
+        <div className={cn("h-full", fills[tone])} style={{ width: `${clamped * 100}%` }} />
       </div>
     </div>
   );

@@ -12,6 +12,8 @@
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts",
     "./ingest": "./src/ingest.ts",
+    "./manifest-rules": "./src/manifest-rules.ts",
+    "./refs": "./src/refs.ts",
     "./rpc": "./src/rpc.ts",
     "./testing": "./tests/harness.tsx"
   },

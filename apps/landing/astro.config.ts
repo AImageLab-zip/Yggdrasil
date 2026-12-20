@@ -11,6 +11,8 @@ import { editLinks, siteUrl, sourceFile } from "./src/config.ts";
 export default defineConfig({
   site: siteUrl,
   trailingSlash: "always",
+  // The dev toolbar would sit on the page in the design captures.
+  devToolbar: { enabled: false },
   // Images are committed already sized and compressed; no build-time image processing.
   image: { service: passthroughImageService() },
   integrations: [

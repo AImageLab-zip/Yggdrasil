@@ -18,8 +18,9 @@ exports[`the brain-tumour-mri template > generates the upload tour > upload brai
 
 exports[`the brain-tumour-mri template > generates the workspace tour > workspace brain-tumour-mri 1`] = `
 [
-  "workspace-worklist | Patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. Drag the panel's edge to resize it.",
-  "workspace-viewer | The open item's images. Tools and layouts are in the toolbar; ? lists every key.",
+  "toggle-worklist | The worklist opens from here (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
+  "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
+  "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
   "video-bar | The player of videos and cine loops: Space or K plays and pauses, ← and → (or ↑ and ↓) step one frame, Page Up and Page Down step between the frames the tasks annotate, J and L jump 10 seconds, the # button goes to a typed frame or time, and the bar below seeks. Frames are decoded on this device.",
   "stack-regions | Dashed outlines: the regions the ultrasound scanner calibrated. Shapes drawn inside one measure in millimetres; elsewhere in pixels.",
@@ -27,9 +28,9 @@ exports[`the brain-tumour-mri template > generates the workspace tour > workspac
   "mesh-canvas | The mesh viewer: drag to turn the mesh, right-drag (or Shift-drag) to pan, scroll or pinch to zoom; the arrow keys turn it, = and − zoom, R shows it from the front. With a tool armed, right-drag turns it. The mesh is decrypted and drawn on this device.",
   "signal-canvas | The waveform viewer: one lane per channel over an ECG grid. Drag or scroll to move along the recording, click to set the cursor; the toolbar sets the paper speed ([ and ]), the gain (= and −) and display filters, which change only what is drawn. The recording is decrypted and drawn on this device.",
   "slide-planes | This slide holds several planes (a confocal stack, focal planes or channels): Page Up and Page Down step between them. Shapes belong to the plane they are drawn on.",
-  "rail-answers | Tasks for the open item, one section per level. Answers are saved as you go, on this device first.",
-  "rail | The side bar opens a panel beside the images: what is open, the answers, the opinions, the guidelines and the history. Press an icon again to close it.",
-  "annotate-mode | Annotate (Shift+A) to answer: the task panel takes the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+  "workspace-task-panel | The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+  "rail | The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
+  "annotate-mode | Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   "labelmap-label-core (in task-tumor-seg) | Tumour segmentation | Segment Necrotic core with the brush (B). | Segment on T1c and FLAIR. Edema is the FLAIR hyperintensity outside the enhancing rim. | Required before the section can be submitted.",
   "labelmap-label-edema (in task-tumor-seg) | Tumour segmentation | Segment Edema with the brush.",
   "labelmap-label-enhancing (in task-tumor-seg) | Tumour segmentation | Segment Enhancing tumour with the brush.",
@@ -47,9 +48,7 @@ exports[`the brain-tumour-mri template > generates the workspace tour > workspac
   "rail-guidelines | Guidelines shows the written guidance of the tasks on screen, one section per task, with each label's examples. The task open in the panel is unfolded; click a task's name to unfold or fold it.",
   "rail-replay | Replay lists the AI agent runs attached to this series. Replay one to watch it in the viewer, read-only: what the agent said and looked at, its prompts, each object's mask and each commit with its confidence. The player under the images plays, pauses, steps and changes speed; pauses between steps are shortened unless Real time is on.",
   "rail-history | History lists the annotation sessions that changed this item: who, when, for how long and what. Preview shows a session's masks and shapes as they were at its end; Restore brings that state back, and Delete this session reverts one of yours.",
-  "pop-out-menu | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
-  "focus-mode | Focus mode (F) hides everything but the images.",
-  "guide-button | Open this guide again at any time. It covers the tasks on screen.",
+  "workspace-more | More holds what you need now and then: the keyboard shortcuts (?), focus mode (F), which hides everything but the images, this guide, which covers the tasks on screen, and your account. | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
 ]
 `;
 
@@ -70,8 +69,9 @@ exports[`the dental-cbct template > generates the upload tour > upload dental-cb
 
 exports[`the dental-cbct template > generates the workspace tour > workspace dental-cbct 1`] = `
 [
-  "workspace-worklist | Patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. Drag the panel's edge to resize it.",
-  "workspace-viewer | The open item's images. Tools and layouts are in the toolbar; ? lists every key.",
+  "toggle-worklist | The worklist opens from here (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
+  "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
+  "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
   "video-bar | The player of videos and cine loops: Space or K plays and pauses, ← and → (or ↑ and ↓) step one frame, Page Up and Page Down step between the frames the tasks annotate, J and L jump 10 seconds, the # button goes to a typed frame or time, and the bar below seeks. Frames are decoded on this device.",
   "stack-regions | Dashed outlines: the regions the ultrasound scanner calibrated. Shapes drawn inside one measure in millimetres; elsewhere in pixels.",
@@ -79,9 +79,9 @@ exports[`the dental-cbct template > generates the workspace tour > workspace den
   "mesh-canvas | The mesh viewer: drag to turn the mesh, right-drag (or Shift-drag) to pan, scroll or pinch to zoom; the arrow keys turn it, = and − zoom, R shows it from the front. With a tool armed, right-drag turns it. The mesh is decrypted and drawn on this device.",
   "signal-canvas | The waveform viewer: one lane per channel over an ECG grid. Drag or scroll to move along the recording, click to set the cursor; the toolbar sets the paper speed ([ and ]), the gain (= and −) and display filters, which change only what is drawn. The recording is decrypted and drawn on this device.",
   "slide-planes | This slide holds several planes (a confocal stack, focal planes or channels): Page Up and Page Down step between them. Shapes belong to the plane they are drawn on.",
-  "rail-answers | Tasks for the open item, one section per level. Answers are saved as you go, on this device first.",
-  "rail | The side bar opens a panel beside the images: what is open, the answers, the opinions, the guidelines and the history. Press an icon again to close it.",
-  "annotate-mode | Annotate (Shift+A) to answer: the task panel takes the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+  "workspace-task-panel | The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+  "rail | The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
+  "annotate-mode | Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   "labelmap-label-canal-left (in task-canal-seg) | Inferior alveolar canals | Segment Left canal with the brush (B). | Required before the section can be submitted.",
   "labelmap-label-canal-right (in task-canal-seg) | Inferior alveolar canals | Segment Right canal with the brush.",
   "palette-tools | Paint with the brush (B), erase (E), grow a region from the point you click (L), or drag an outline that fills with the label: a lasso (Shift+L), a rectangle (Shift+R) or a circle (Shift+C).",
@@ -102,9 +102,7 @@ exports[`the dental-cbct template > generates the workspace tour > workspace den
   "rail-guidelines | Guidelines shows the written guidance of the tasks on screen, one section per task, with each label's examples. The task open in the panel is unfolded; click a task's name to unfold or fold it.",
   "rail-replay | Replay lists the AI agent runs attached to this series. Replay one to watch it in the viewer, read-only: what the agent said and looked at, its prompts, each object's mask and each commit with its confidence. The player under the images plays, pauses, steps and changes speed; pauses between steps are shortened unless Real time is on.",
   "rail-history | History lists the annotation sessions that changed this item: who, when, for how long and what. Preview shows a session's masks and shapes as they were at its end; Restore brings that state back, and Delete this session reverts one of yours.",
-  "pop-out-menu | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
-  "focus-mode | Focus mode (F) hides everything but the images.",
-  "guide-button | Open this guide again at any time. It covers the tasks on screen.",
+  "workspace-more | More holds what you need now and then: the keyboard shortcuts (?), focus mode (F), which hides everything but the images, this guide, which covers the tasks on screen, and your account. | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
 ]
 `;
 
@@ -123,8 +121,9 @@ exports[`the dermatology-photo template > generates the upload tour > upload der
 
 exports[`the dermatology-photo template > generates the workspace tour > workspace dermatology-photo 1`] = `
 [
-  "workspace-worklist | Patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. Drag the panel's edge to resize it.",
-  "workspace-viewer | The open item's images. Tools and layouts are in the toolbar; ? lists every key.",
+  "toggle-worklist | The worklist opens from here (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
+  "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
+  "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
   "video-bar | The player of videos and cine loops: Space or K plays and pauses, ← and → (or ↑ and ↓) step one frame, Page Up and Page Down step between the frames the tasks annotate, J and L jump 10 seconds, the # button goes to a typed frame or time, and the bar below seeks. Frames are decoded on this device.",
   "stack-regions | Dashed outlines: the regions the ultrasound scanner calibrated. Shapes drawn inside one measure in millimetres; elsewhere in pixels.",
@@ -132,9 +131,9 @@ exports[`the dermatology-photo template > generates the workspace tour > workspa
   "mesh-canvas | The mesh viewer: drag to turn the mesh, right-drag (or Shift-drag) to pan, scroll or pinch to zoom; the arrow keys turn it, = and − zoom, R shows it from the front. With a tool armed, right-drag turns it. The mesh is decrypted and drawn on this device.",
   "signal-canvas | The waveform viewer: one lane per channel over an ECG grid. Drag or scroll to move along the recording, click to set the cursor; the toolbar sets the paper speed ([ and ]), the gain (= and −) and display filters, which change only what is drawn. The recording is decrypted and drawn on this device.",
   "slide-planes | This slide holds several planes (a confocal stack, focal planes or channels): Page Up and Page Down step between them. Shapes belong to the plane they are drawn on.",
-  "rail-answers | Tasks for the open item, one section per level. Answers are saved as you go, on this device first.",
-  "rail | The side bar opens a panel beside the images: what is open, the answers, the opinions, the guidelines and the history. Press an icon again to close it.",
-  "annotate-mode | Annotate (Shift+A) to answer: the task panel takes the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+  "workspace-task-panel | The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+  "rail | The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
+  "annotate-mode | Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   "task-diagnosis | Diagnosis | Click an option, or press 1 to 6. | Required before the section can be submitted.",
   "task-abcd | ABCD criteria | Click an option, or press 1 to 4.",
   "shape-label-lesion (in task-lesion) | Lesion | Pick Lesion, then drag a box on the image, or click two opposite corners (O).",
@@ -147,9 +146,7 @@ exports[`the dermatology-photo template > generates the workspace tour > workspa
   "rail-guidelines | Guidelines shows the written guidance of the tasks on screen, one section per task, with each label's examples. The task open in the panel is unfolded; click a task's name to unfold or fold it.",
   "rail-replay | Replay lists the AI agent runs attached to this series. Replay one to watch it in the viewer, read-only: what the agent said and looked at, its prompts, each object's mask and each commit with its confidence. The player under the images plays, pauses, steps and changes speed; pauses between steps are shortened unless Real time is on.",
   "rail-history | History lists the annotation sessions that changed this item: who, when, for how long and what. Preview shows a session's masks and shapes as they were at its end; Restore brings that state back, and Delete this session reverts one of yours.",
-  "pop-out-menu | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
-  "focus-mode | Focus mode (F) hides everything but the images.",
-  "guide-button | Open this guide again at any time. It covers the tasks on screen.",
+  "workspace-more | More holds what you need now and then: the keyboard shortcuts (?), focus mode (F), which hides everything but the images, this guide, which covers the tasks on screen, and your account. | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
 ]
 `;
 
@@ -166,8 +163,9 @@ exports[`the forms-only template > generates the upload tour > upload forms-only
 
 exports[`the forms-only template > generates the workspace tour > workspace forms-only 1`] = `
 [
-  "workspace-worklist | Patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. Drag the panel's edge to resize it.",
-  "workspace-viewer | The open item's images. Tools and layouts are in the toolbar; ? lists every key.",
+  "toggle-worklist | The worklist opens from here (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
+  "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
+  "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
   "video-bar | The player of videos and cine loops: Space or K plays and pauses, ← and → (or ↑ and ↓) step one frame, Page Up and Page Down step between the frames the tasks annotate, J and L jump 10 seconds, the # button goes to a typed frame or time, and the bar below seeks. Frames are decoded on this device.",
   "stack-regions | Dashed outlines: the regions the ultrasound scanner calibrated. Shapes drawn inside one measure in millimetres; elsewhere in pixels.",
@@ -175,9 +173,9 @@ exports[`the forms-only template > generates the workspace tour > workspace form
   "mesh-canvas | The mesh viewer: drag to turn the mesh, right-drag (or Shift-drag) to pan, scroll or pinch to zoom; the arrow keys turn it, = and − zoom, R shows it from the front. With a tool armed, right-drag turns it. The mesh is decrypted and drawn on this device.",
   "signal-canvas | The waveform viewer: one lane per channel over an ECG grid. Drag or scroll to move along the recording, click to set the cursor; the toolbar sets the paper speed ([ and ]), the gain (= and −) and display filters, which change only what is drawn. The recording is decrypted and drawn on this device.",
   "slide-planes | This slide holds several planes (a confocal stack, focal planes or channels): Page Up and Page Down step between them. Shapes belong to the plane they are drawn on.",
-  "rail-answers | Tasks for the open item, one section per level. Answers are saved as you go, on this device first.",
-  "rail | The side bar opens a panel beside the images: what is open, the answers, the opinions, the guidelines and the history. Press an icon again to close it.",
-  "annotate-mode | Annotate (Shift+A) to answer: the task panel takes the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+  "workspace-task-panel | The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+  "rail | The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
+  "annotate-mode | Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   "task-symptoms | Symptoms | Click an option, or press 1 to 4.",
   "task-qol | Quality of life | Click an option, or press 1 to 5. | Required before the section can be submitted.",
   "task-comments | Comments | Type the answer.",
@@ -188,9 +186,7 @@ exports[`the forms-only template > generates the workspace tour > workspace form
   "rail-guidelines | Guidelines shows the written guidance of the tasks on screen, one section per task, with each label's examples. The task open in the panel is unfolded; click a task's name to unfold or fold it.",
   "rail-replay | Replay lists the AI agent runs attached to this series. Replay one to watch it in the viewer, read-only: what the agent said and looked at, its prompts, each object's mask and each commit with its confidence. The player under the images plays, pauses, steps and changes speed; pauses between steps are shortened unless Real time is on.",
   "rail-history | History lists the annotation sessions that changed this item: who, when, for how long and what. Preview shows a session's masks and shapes as they were at its end; Restore brings that state back, and Delete this session reverts one of yours.",
-  "pop-out-menu | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
-  "focus-mode | Focus mode (F) hides everything but the images.",
-  "guide-button | Open this guide again at any time. It covers the tasks on screen.",
+  "workspace-more | More holds what you need now and then: the keyboard shortcuts (?), focus mode (F), which hides everything but the images, this guide, which covers the tasks on screen, and your account. | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
 ]
 `;
 
@@ -209,8 +205,9 @@ exports[`the surgical-phase-recognition template > generates the upload tour > u
 
 exports[`the surgical-phase-recognition template > generates the workspace tour > workspace surgical-phase-recognition 1`] = `
 [
-  "workspace-worklist | Patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. Drag the panel's edge to resize it.",
-  "workspace-viewer | The open item's images. Tools and layouts are in the toolbar; ? lists every key.",
+  "toggle-worklist | The worklist opens from here (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
+  "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
+  "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
   "video-bar | The player of videos and cine loops: Space or K plays and pauses, ← and → (or ↑ and ↓) step one frame, Page Up and Page Down step between the frames the tasks annotate, J and L jump 10 seconds, the # button goes to a typed frame or time, and the bar below seeks. Frames are decoded on this device.",
   "stack-regions | Dashed outlines: the regions the ultrasound scanner calibrated. Shapes drawn inside one measure in millimetres; elsewhere in pixels.",
@@ -218,9 +215,9 @@ exports[`the surgical-phase-recognition template > generates the workspace tour 
   "mesh-canvas | The mesh viewer: drag to turn the mesh, right-drag (or Shift-drag) to pan, scroll or pinch to zoom; the arrow keys turn it, = and − zoom, R shows it from the front. With a tool armed, right-drag turns it. The mesh is decrypted and drawn on this device.",
   "signal-canvas | The waveform viewer: one lane per channel over an ECG grid. Drag or scroll to move along the recording, click to set the cursor; the toolbar sets the paper speed ([ and ]), the gain (= and −) and display filters, which change only what is drawn. The recording is decrypted and drawn on this device.",
   "slide-planes | This slide holds several planes (a confocal stack, focal planes or channels): Page Up and Page Down step between them. Shapes belong to the plane they are drawn on.",
-  "rail-answers | Tasks for the open item, one section per level. Answers are saved as you go, on this device first.",
-  "rail | The side bar opens a panel beside the images: what is open, the answers, the opinions, the guidelines and the history. Press an icon again to close it.",
-  "annotate-mode | Annotate (Shift+A) to answer: the task panel takes the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+  "workspace-task-panel | The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+  "rail | The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
+  "annotate-mode | Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   "task-phases | Surgical phases | Split the video or recording into phases: pick a phase, step to where it starts, then Start here; it lasts until the next phase starts. On the timeline under the player, drag a start (or focus it and press ← →) to move it by one frame, and right-click it to change its phase or remove it. Each change autosaves. | Required before the section can be submitted. | Start each phase where it begins: a phase lasts until the next one starts. Step frame by frame with ← and → to put each start on the phase's first frame.",
   "task-events | Events | Tag single frames of the video: pick a label, step to the frame, then Tag this frame. Each tag autosaves.",
   "task-notes | Notes | Type the answer.",
@@ -231,8 +228,6 @@ exports[`the surgical-phase-recognition template > generates the workspace tour 
   "rail-guidelines | Guidelines shows the written guidance of the tasks on screen, one section per task, with each label's examples. The task open in the panel is unfolded; click a task's name to unfold or fold it.",
   "rail-replay | Replay lists the AI agent runs attached to this series. Replay one to watch it in the viewer, read-only: what the agent said and looked at, its prompts, each object's mask and each commit with its confidence. The player under the images plays, pauses, steps and changes speed; pauses between steps are shortened unless Real time is on.",
   "rail-history | History lists the annotation sessions that changed this item: who, when, for how long and what. Preview shows a session's masks and shapes as they were at its end; Restore brings that state back, and Delete this session reverts one of yours.",
-  "pop-out-menu | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
-  "focus-mode | Focus mode (F) hides everything but the images.",
-  "guide-button | Open this guide again at any time. It covers the tasks on screen.",
+  "workspace-more | More holds what you need now and then: the keyboard shortcuts (?), focus mode (F), which hides everything but the images, this guide, which covers the tasks on screen, and your account. | Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
 ]
 `;

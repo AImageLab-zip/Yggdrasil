@@ -1,7 +1,7 @@
 /**
  * The signed-in app's navigation rail: home, the pages of the project on screen (only those the
  * member's role may open), the console for superadmins, and at the bottom the guide offer, the
- * Help menu and the account menu. It folds to icons (`collapsed`); on a phone it opens as a
+ * Feedback button (every signed-in account, always in view), the Help menu and the account menu. It folds to icons (`collapsed`); on a phone it opens as a
  * drawer from the layout's top bar.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import {
   Activity,
   Archive,
   BarChart3,
+  Cog,
   Cpu,
   FolderKanban,
   Inbox,
@@ -34,6 +35,7 @@ import { defineMessage, defineMessages, type MessageDescriptor, useIntl } from "
 import { consoleSettingsQuery } from "../admin/settings.ts";
 import { meQuery } from "../auth/session.ts";
 import { openFeedbackQuery } from "../feedback/data.ts";
+import { FeedbackButton } from "../feedback/FeedbackDialog.tsx";
 import { GuideOffer } from "../guides/GuideContext.tsx";
 import { isVisitor, type Project, projectQuery } from "../projects/data.ts";
 import { hasData, type ProjectPageKey, primaryAction, projectPages } from "../projects/home.ts";
@@ -67,6 +69,7 @@ const messages = defineMessages({
   consoleProcessors: { id: "shell.console.processors", defaultMessage: "Processors" },
   consolePlugins: { id: "shell.console.plugins", defaultMessage: "Plugins" },
   consoleStatus: { id: "shell.console.status", defaultMessage: "Status" },
+  consoleSettings: { id: "shell.console.settings", defaultMessage: "Settings" },
   collapse: { id: "shell.rail.collapse", defaultMessage: "Collapse the menu" },
   expand: { id: "shell.rail.expand", defaultMessage: "Expand the menu" },
 });
@@ -81,11 +84,11 @@ const unreadMessage = defineMessage<{ count: number }>({
  * since it leaves the project's pages for the full-screen workspace.
  */
 const accentClasses =
-  "flex h-9 items-center gap-2.5 rounded-control bg-ash-600 px-2.5 text-sm font-medium text-on-fill outline-none transition-colors hover:bg-ash-700 focus-visible:focus-ring [&_svg]:size-4 [&_svg]:shrink-0";
+  "flex h-9 items-center gap-2.5 rounded-control bg-signal-600 px-2.5 text-sm font-medium text-on-fill outline-none transition-colors hover:bg-signal-700 focus-visible:focus-ring [&_svg]:size-4 [&_svg]:shrink-0";
 
 /** The current page carries a start bar too: its background alone is under 3:1 (light and dark). */
 const itemClasses =
-  "flex h-9 items-center gap-2.5 rounded-control px-2.5 text-sm text-fg-muted outline-none transition-colors hover:bg-subtle hover:text-fg focus-visible:focus-ring aria-[current=page]:bg-ash-50 aria-[current=page]:font-semibold aria-[current=page]:text-ash-800 before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full aria-[current=page]:before:bg-ash-600 [&_svg]:size-4 [&_svg]:shrink-0";
+  "flex h-9 items-center gap-2.5 rounded-control px-2.5 text-sm text-fg-muted outline-none transition-colors hover:bg-subtle hover:text-fg focus-visible:focus-ring aria-[current=page]:bg-signal-50 aria-[current=page]:font-semibold aria-[current=page]:text-signal-800 before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full aria-[current=page]:before:bg-signal-600 [&_svg]:size-4 [&_svg]:shrink-0";
 
 function Item({
   to,
@@ -313,7 +316,7 @@ function UnreadCount({ collapsed }: { collapsed: boolean }) {
     <span
       className={cn(
         "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums",
-        unread ? "bg-ash-600 text-on-fill" : "border border-line-strong text-fg",
+        unread ? "bg-signal-600 text-on-fill" : "border border-line-strong text-fg",
         collapsed ? "absolute end-0.5 top-0.5 min-w-4 px-1 text-[0.625rem]" : "ms-auto",
       )}
       data-guide={unread ? "console-unread" : "console-open-requests"}
@@ -345,7 +348,7 @@ function OpenFeedbackCount({ collapsed }: { collapsed: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex min-w-5 items-center justify-center rounded-full bg-ash-600 px-1.5 text-xs font-medium text-on-fill tabular-nums",
+        "inline-flex min-w-5 items-center justify-center rounded-full bg-signal-600 px-1.5 text-xs font-medium text-on-fill tabular-nums",
         collapsed ? "absolute end-0.5 top-0.5 min-w-4 px-1 text-[0.625rem]" : "ms-auto",
       )}
       data-guide="console-feedback-count"
@@ -408,6 +411,12 @@ function ConsoleNav({ collapsed }: { collapsed: boolean }) {
       icon: Activity,
       label: messages.consoleStatus,
       guide: "console-nav-status",
+    },
+    {
+      to: "/admin/settings",
+      icon: Cog,
+      label: messages.consoleSettings,
+      guide: "console-nav-settings",
     },
   ] as const;
   return (
@@ -514,6 +523,7 @@ export function Rail({
       <div className="flex flex-col gap-1 border-t border-line pt-2">
         {offer && !collapsed && <GuideOffer stacked />}
         {footer}
+        <FeedbackButton collapsed={collapsed} />
         <HelpMenu collapsed={collapsed} />
         <AccountMenu rail collapsed={collapsed} />
         <div

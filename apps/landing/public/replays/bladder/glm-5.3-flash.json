@@ -1,0 +1,215 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "GLM-5.3 Flash",
+  "maker": "Z.ai",
+  "harness": "Codex",
+  "modelId": "z-ai/glm-5.3-flash",
+  "effort": "medium",
+  "duration": 121,
+  "steps": 28,
+  "shown": 19,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 6044 }],
+  "frames": [
+    {
+      "n": 1,
+      "t": 0,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "I'll load the MRI and orient myself first."
+    },
+    {
+      "n": 3,
+      "t": 6,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "The bladder with an intraluminal tumour mass is visible on the right wall around slices 12–17. Let me zoom in to trace it."
+    },
+    { "n": 4, "t": 6, "kind": "view", "slice": 14, "mask": null, "view": [150, 150, 120.0] },
+    {
+      "n": 6,
+      "t": 16.9,
+      "kind": "say",
+      "slice": 14,
+      "mask": null,
+      "view": [150, 150, 120.0],
+      "text": "Tumour spans roughly slices 13–18 on the right/anterior bladder wall. Starting segmentation with a scribble in slice 14."
+    },
+    {
+      "n": 9,
+      "t": 30,
+      "kind": "say",
+      "slice": 14,
+      "mask": null,
+      "view": [150, 150, 120.0],
+      "text": "The line sat near the medial edge; I'll shift it into the tumour's center and re-preview."
+    },
+    {
+      "n": 11,
+      "t": 35.7,
+      "kind": "prompt",
+      "slice": 14,
+      "mask": 0,
+      "view": [150, 150, 120.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [
+        [122, 143],
+        [119, 148],
+        [119, 153],
+        [121, 158],
+        [123, 163],
+        [128, 168],
+        [133, 173],
+        [139, 178]
+      ],
+      "voxels": 89506
+    },
+    {
+      "n": 12,
+      "t": 40.1,
+      "kind": "say",
+      "slice": 14,
+      "mask": 0,
+      "view": [150, 150, 120.0],
+      "text": "The model leaked massively into the bladder wall. Undoing and retrying with a tighter prompt."
+    },
+    {
+      "n": 13,
+      "t": 40.1,
+      "kind": "undo",
+      "slice": 14,
+      "mask": null,
+      "view": [150, 150, 120.0],
+      "object": "tumour",
+      "voxels": 0
+    },
+    {
+      "n": 14,
+      "t": 46.1,
+      "kind": "prompt",
+      "slice": 14,
+      "mask": 1,
+      "view": [150, 150, 120.0],
+      "tool": "point",
+      "positive": true,
+      "object": "tumour",
+      "points": [[124, 158]],
+      "voxels": 6044
+    },
+    {
+      "n": 15,
+      "t": 52,
+      "kind": "say",
+      "slice": 14,
+      "mask": 1,
+      "view": [150, 150, 120.0],
+      "text": "Size looks plausible (~6k voxels). Checking coverage slice by slice."
+    },
+    {
+      "n": 17,
+      "t": 63,
+      "kind": "say",
+      "slice": 14,
+      "mask": 1,
+      "view": [150, 150, 120.0],
+      "text": "The mask extends down to slice 11 where I'm unsure the tumour exists. Checking the inferior extent closely."
+    },
+    { "n": 19, "t": 68, "kind": "view", "slice": 11, "mask": 2, "view": [125, 165, 100.0] },
+    {
+      "n": 20,
+      "t": 88,
+      "kind": "say",
+      "slice": 11,
+      "mask": 2,
+      "view": [125, 165, 100.0],
+      "text": "The inferior extension into the bladder base looks contiguous with the mass. Checking the 3D shape and ends."
+    },
+    { "n": 22, "t": 89, "kind": "view", "slice": 18, "mask": 3, "view": [138, 162, 90.0] },
+    { "n": 23, "t": 97, "kind": "view", "slice": 11, "mask": 2, "view": [120, 165, 80.0] },
+    { "n": 24, "t": 107, "kind": "view", "slice": 9, "mask": null, "view": [120, 165, 90.0] },
+    {
+      "n": 25,
+      "t": 116.4,
+      "kind": "say",
+      "slice": 9,
+      "mask": null,
+      "view": [120, 165, 90.0],
+      "text": "The inferior end matches the dark mass on sagittal views; the mask stops with it. Committing."
+    },
+    {
+      "n": 26,
+      "t": 116.4,
+      "kind": "commit",
+      "slice": 9,
+      "mask": null,
+      "view": [120, 165, 90.0],
+      "object": "tumour",
+      "confidence": 3,
+      "text": "Bladder tumour: intraluminal mass on the right/anterior wall, slices 11-18, plus contiguous inferior extension to the bladder base (slices 11-12, where no urine surrounds it) — that basal part is uncertain and could include …",
+      "voxels": 6044
+    },
+    {
+      "n": 28,
+      "t": 121,
+      "kind": "say",
+      "slice": 9,
+      "mask": null,
+      "view": [120, 165, 90.0],
+      "text": "Done — segmented and saved."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        111, 145, 2, 112, 131, 26, 113, 129, 43, 114, 128, 53, 115, 127, 59, 116, 126, 63, 117, 125,
+        66, 118, 124, 69, 119, 124, 71, 120, 124, 72, 121, 123, 74, 122, 123, 75, 123, 121, 78, 124,
+        120, 80, 125, 119, 82, 126, 118, 83, 127, 117, 85, 128, 117, 86, 129, 116, 88, 130, 115, 89,
+        131, 115, 89, 132, 114, 91, 133, 110, 95, 134, 110, 96, 135, 110, 96, 136, 110, 96, 137,
+        110, 97, 138, 109, 98, 139, 109, 98, 140, 109, 98, 141, 109, 99, 142, 108, 100, 143, 108,
+        100, 144, 107, 101, 145, 107, 101, 146, 107, 102, 147, 106, 103, 148, 105, 104, 149, 104,
+        105, 150, 104, 106, 151, 103, 107, 152, 102, 108, 153, 102, 109, 154, 102, 109, 155, 101,
+        110, 156, 101, 110, 157, 101, 108, 158, 101, 107, 159, 101, 106, 160, 101, 106, 161, 101,
+        105, 162, 101, 105, 163, 101, 104, 164, 101, 102, 165, 101, 101, 166, 101, 100, 167, 101,
+        98, 168, 101, 98, 169, 101, 96, 170, 101, 95, 171, 101, 94, 172, 101, 94, 173, 102, 92, 174,
+        102, 91, 175, 103, 90, 176, 103, 91, 177, 104, 90, 178, 104, 91, 179, 105, 90, 180, 106, 89,
+        181, 108, 88, 182, 109, 87, 183, 110, 86, 184, 112, 84, 185, 114, 82, 186, 115, 81, 187,
+        117, 78, 188, 119, 76, 189, 124, 71, 190, 126, 68, 191, 128, 65, 192, 128, 65, 193, 128, 64,
+        193, 196, 1, 194, 127, 65, 195, 127, 65, 196, 127, 64, 197, 129, 61, 198, 131, 58, 199, 132,
+        57, 200, 134, 54, 201, 135, 51, 202, 136, 49, 203, 137, 47, 204, 138, 45, 205, 145, 36, 206,
+        147, 32, 207, 153, 24, 208, 158, 11
+      ]
+    },
+    {
+      "1": [
+        138, 116, 5, 139, 113, 10, 140, 112, 13, 141, 111, 15, 142, 111, 15, 143, 110, 16, 144, 110,
+        17, 145, 110, 17, 146, 109, 19, 147, 108, 20, 148, 108, 20, 149, 107, 21, 150, 107, 21, 151,
+        105, 23, 152, 104, 26, 153, 103, 29, 154, 103, 30, 155, 102, 32, 156, 102, 32, 157, 102, 32,
+        158, 103, 32, 159, 103, 33, 160, 104, 32, 161, 103, 33, 162, 103, 33, 163, 103, 32, 164,
+        103, 32, 165, 103, 32, 166, 103, 31, 167, 103, 31, 168, 103, 31, 169, 103, 31, 170, 103, 31,
+        171, 103, 31, 172, 103, 30, 173, 104, 29, 174, 104, 29, 175, 105, 27, 176, 106, 26, 177,
+        111, 20, 178, 112, 19, 179, 113, 18, 180, 114, 17, 181, 116, 14, 182, 117, 12, 183, 119, 9
+      ]
+    },
+    {
+      "1": [
+        161, 122, 1, 162, 120, 9, 163, 120, 9, 164, 119, 10, 165, 122, 8, 166, 123, 6, 167, 124, 5,
+        168, 124, 5, 169, 124, 4, 170, 123, 5, 171, 124, 3
+      ]
+    },
+    {
+      "1": [
+        148, 122, 2, 149, 115, 1, 149, 119, 5, 150, 114, 11, 151, 113, 13, 152, 112, 15, 153, 111,
+        17, 154, 111, 17, 155, 111, 17, 156, 110, 19, 157, 110, 20, 158, 110, 22, 159, 109, 24, 160,
+        107, 26, 161, 107, 25, 162, 108, 24, 163, 108, 23, 164, 109, 21, 165, 109, 22, 166, 110, 20,
+        167, 110, 20, 168, 111, 19, 169, 112, 17, 170, 114, 14, 171, 119, 9, 172, 123, 2
+      ]
+    }
+  ]
+}

@@ -8,6 +8,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./palette": "./src/palette.ts",
     "./styles.css": "./src/styles.css",
     "./tokens.css": "./src/tokens.css",
     "./fonts.css": "./src/fonts.css",
@@ -19,8 +20,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "catalog:",
-    "@fontsource/ibm-plex-sans": "catalog:",
+    "@fontsource-variable/host-grotesk": "catalog:",
+    "@fontsource-variable/martian-mono": "catalog:",
     "@internationalized/date": "catalog:",
     "@internationalized/number": "catalog:",
     "driver.js": "catalog:",

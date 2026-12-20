@@ -96,7 +96,7 @@ const moreReleases = defineMessage<{ count: number }>({
 
 const bigAction = cn(
   buttonClasses("primary"),
-  "h-10 gap-2 px-5 hover:border-ash-700 hover:bg-ash-700 focus-visible:focus-ring",
+  "h-10 gap-2 px-5 hover:border-signal-700 hover:bg-signal-700 focus-visible:focus-ring",
 );
 
 /**

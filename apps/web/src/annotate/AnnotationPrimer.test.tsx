@@ -20,16 +20,12 @@ function renderDialog(others: boolean) {
 }
 
 describe("the first-time guide to fixing outlines", () => {
-  it("cannot be closed or skipped: only its last step ends it", async () => {
+  it("is read to its last step, which ends it", async () => {
     const onFinish = renderDialog(true);
     const user = userEvent.setup();
     expect(screen.getByRole("alertdialog")).toBeTruthy();
-    expect(screen.getByText(/cannot be skipped/)).toBeTruthy();
+    expect(screen.getByText(/shows once/)).toBeTruthy();
     expect(screen.getByText("Step 1 of 5")).toBeTruthy();
-    // No close button; Escape leaves it open.
-    expect(screen.queryByRole("button", { name: /close/i })).toBeNull();
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("alertdialog")).toBeTruthy();
     const titles: string[] = [];
     for (let step = 0; step < 4; step++) {
       titles.push(screen.getByRole("heading").textContent ?? "");
@@ -45,8 +41,22 @@ describe("the first-time guide to fixing outlines", () => {
     ]);
     expect(screen.getByText(/Next item \(N\) submits it/)).toBeTruthy();
     expect(onFinish).not.toHaveBeenCalled();
+    // The last step has nothing left to skip.
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Start annotating" }));
     expect(onFinish).toHaveBeenCalledOnce();
+  });
+
+  it("never holds the reader: Skip leaves it at any step, and so does Escape", async () => {
+    const user = userEvent.setup();
+    const skipped = renderDialog(true);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(skipped).toHaveBeenCalledOnce();
+    cleanup();
+    const escaped = renderDialog(false);
+    await user.keyboard("{Escape}");
+    expect(escaped).toHaveBeenCalledOnce();
   });
 
   it("leaves out others' work where no task has it", () => {

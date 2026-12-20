@@ -30,7 +30,7 @@ export interface SliderProps<T extends number | number[]>
 }
 
 const thumbClasses =
-  "top-1/2 size-4 rounded-full border-2 border-ash-600 bg-surface outline-none transition-colors data-dragging:bg-ash-100 data-focus-visible:focus-ring data-disabled:border-bark-400";
+  "top-1/2 size-3.5 border-2 border-fg bg-surface outline-none data-dragging:bg-fg data-focus-visible:focus-ring data-disabled:border-ink-400";
 
 /**
  * A value, or a range of two, picked along a track (spec §17: window/level, brush size). Arrow
@@ -61,11 +61,11 @@ export function Slider<T extends number | number[]>({
             <SliderTrack className="relative h-control min-w-0 flex-1 data-disabled:opacity-50">
               <div
                 aria-hidden
-                className="absolute top-1/2 h-0.5 w-full -translate-y-1/2 rounded-full bg-bark-200"
+                className="absolute top-1/2 h-0.5 w-full -translate-y-1/2 bg-ink-300"
               />
               <SliderFill
                 style={({ defaultStyle }) => ({ ...defaultStyle, height: undefined })}
-                className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-ash-600"
+                className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-fg"
               />
               {state.values.map((_, index) => (
                 <SliderThumb
@@ -108,13 +108,13 @@ export function Slider<T extends number | number[]>({
           <SliderTrack className="relative h-control w-full data-disabled:opacity-50">
             <div
               aria-hidden
-              className="absolute top-1/2 h-0.5 w-full -translate-y-1/2 rounded-full bg-bark-200"
+              className="absolute top-1/2 h-0.5 w-full -translate-y-1/2 bg-ink-300"
             />
             <SliderFill
               // React Aria sizes the fill to the whole track (`height: 100%`): drop that so the
               // fill is as thin as the track it covers.
               style={({ defaultStyle }) => ({ ...defaultStyle, height: undefined })}
-              className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-ash-600"
+              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-fg"
             />
             {state.values.map((_, index) => (
               <SliderThumb

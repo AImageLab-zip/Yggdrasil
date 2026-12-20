@@ -239,21 +239,38 @@ export async function signInWithOtp(
 }
 
 /**
- * The guides an account goes through once before annotating (`AnnotationPrimer`), recorded as
- * done for `email` on the server, as for an account that went through them: they block the
- * workspace until read to the end, which specs about something else would have to do first.
- * Nothing for an account not created yet. annotation-primer.spec.ts shows the guide itself.
+ * The guides an account goes through once in the workspace (its tour, which starts by itself the
+ * first time, and `AnnotationPrimer` before the first polygon task), recorded as done for `email`
+ * on the server, as for an account that went through them: they open over the workspace, and
+ * specs about something else would have to leave them first. Nothing for an account not created
+ * yet. annotation-primer.spec.ts and workspace-entry.spec.ts show the guides themselves.
  * Nothing on the production smoke test's stack (`YGG_E2E_ADMIN`): its database is out of the
  * suite's reach, and its specs open no polygon task.
  */
 export function passedFirstTimeGuides(email: string): void {
   if (process.env.YGG_E2E_ADMIN) return;
-  operatorSql(
-    "UPDATE users SET guide_tours = array_append(guide_tours, 'primer.polygon')" +
-      " WHERE email = %s AND NOT 'primer.polygon' = ANY(guide_tours)",
-    [email],
-  );
+  for (const guide of FIRST_TIME_GUIDES) {
+    operatorSql(
+      `UPDATE users SET guide_tours = array_append(guide_tours, '${guide}')` +
+        ` WHERE email = %s AND NOT '${guide}' = ANY(guide_tours)`,
+      [email],
+    );
+  }
 }
+
+/**
+ * The first-time guides of the workspace: the polygon primer, and the workspace tour's first run
+ * for each role a member may have in a project (a tour offered is one "seen": it no longer starts
+ * by itself, and its Guide entry keeps its dot).
+ */
+const FIRST_TIME_GUIDES = [
+  "primer.polygon",
+  "workspace.admin",
+  "workspace.annotator",
+  "workspace.viewer",
+  "workspace.visitor",
+  "workspace.member",
+] as const;
 
 /**
  * Answers the upload's "Same patient?" question (several picked items with no patient) with
@@ -378,6 +395,20 @@ export async function clickClosing(window: Page, button: Locator): Promise<void>
   await closed;
 }
 
+/**
+ * From guided project creation, the setup a project without a published version opens on, to
+ * the full editor (the same draft). Its tour starts by itself the first time: it is left first.
+ */
+export async function openFullEditor(page: Page): Promise<void> {
+  await expect(page.locator('[data-guide="guided-setup"]')).toBeVisible();
+  const tour = page.locator(".driver-popover");
+  // The tour starts once the draft is loaded: wait for it, briefly, then leave it.
+  await tour.waitFor({ timeout: 3000 }).catch(() => undefined);
+  if (await tour.isVisible()) await page.keyboard.press("Escape");
+  await page.locator('[data-guide="guided-full-editor"]').click();
+  await expect(page.locator('[data-guide="wizard-steps"]')).toBeVisible();
+}
+
 /** After a manual lock, unlocks again with this browser's device key. */
 export async function unlockAgain(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Continue on this browser" }).click();
@@ -464,13 +495,61 @@ export async function unlockWithPassword(page: Page, password = SEED_PASSWORD): 
 
 /** Opens the account menu and picks `item`. */
 export async function accountMenu(page: Page, email: string, item: string): Promise<void> {
-  // The rail's button carries the email; the workspace's compact one is "Account".
+  // The rail's button carries the email; in the workspace the account's entries are the More
+  // menu's.
   await page
     .getByRole("button", { name: email })
-    .or(page.getByRole("button", { name: "Account", exact: true }))
+    .or(page.locator('[data-guide="workspace-more"]'))
     .first()
     .click();
   await page.getByRole("menuitem", { name: item }).click();
+}
+
+/**
+ * Picks an entry of the workspace's More menu (spec §12) by its `data-guide`: `open-shortcuts`,
+ * `focus-mode`, `toggle-tasks`, `pop-out`, `pop-out-viewer`, `pop-in`, `guide-button`.
+ */
+export async function more(page: Page, guide: string): Promise<void> {
+  await page.locator('[data-guide="workspace-more"]').click();
+  await page.locator(`[role="menuitem"][data-guide="${guide}"]`).click();
+}
+
+/**
+ * Opens an entry of the toolbar that holds its choices in a popover (spec §12), unless it is
+ * open already, and returns the popover: `viewer-layout` (the layouts, and a one-plane volume's
+ * planes), `volume-image-menu` and `stack-image-menu` (the window presets, Invert, the view's
+ * turns), `overlays-menu`, `hanging-layout` (a study's hanging protocols). Escape closes it.
+ */
+export async function toolbarMenu(page: Page, guide: string): Promise<Locator> {
+  const popover = page.locator(`[data-guide="${guide}-popover"]`);
+  if ((await popover.count()) === 0) await page.locator(`[data-guide="${guide}"]`).click();
+  await expect(popover).toBeVisible();
+  return popover;
+}
+
+/**
+ * Picks the viewer layout named `name` ("Three planes", "One plane", "Image by image", "Side by
+ * side"…) in the toolbar's Layout entry, and closes the entry, so the keys and the pointer are the
+ * viewer's again.
+ */
+export async function pickLayout(page: Page, name: string): Promise<void> {
+  const layouts = await toolbarMenu(page, "viewer-layout");
+  await layouts.getByRole("radio", { name, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(layouts).toBeHidden();
+}
+
+/**
+ * Shows the worklist (spec §12) and returns it. With an item's tasks on screen it is a drawer
+ * that closes after each pick: opened here again from the top bar when it is closed.
+ */
+export async function showWorklist(page: Page): Promise<Locator> {
+  const worklist = page.locator('[data-guide="workspace-worklist"]');
+  const toggle = page.locator('[data-guide="toggle-worklist"]');
+  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(worklist).toBeVisible();
+  return worklist;
 }
 
 /**
@@ -544,10 +623,16 @@ export async function showTask(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Opens the workspace side bar's panel `id` (spec §12): `info`, `answers`, `opinions`,
- * `guidelines` or `history`. Returns the panel.
+ * Opens the workspace side bar's panel `id` (spec §12): `info`, `opinions`, `guidelines` or
+ * `history`. Returns the panel. `answers` is the work column, at the start in view and annotation
+ * mode alike: nothing to open, and it is what is returned.
  */
 export async function openPanel(page: Page, id: string): Promise<Locator> {
+  if (id === "answers") {
+    const column = page.locator('[data-guide="workspace-task-panel"]');
+    await expect(column).toBeVisible({ timeout: 30_000 });
+    return column;
+  }
   const button = page.locator(`[data-guide="rail-${id}"]`);
   if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
   const panel = page.locator(`[data-guide="rail-panel"][data-panel="${id}"]`);
@@ -556,13 +641,11 @@ export async function openPanel(page: Page, id: string): Promise<Locator> {
 }
 
 /**
- * Where the open item's tasks show: the task panel in annotation mode, else the side bar's
- * Answers, opened (spec §12).
+ * Where the open item's tasks show: the work column, in view and annotation mode alike (spec
+ * §12).
  */
 export async function showAnswers(page: Page): Promise<void> {
-  const shell = page.locator('[data-guide="workspace"]');
-  await expect(shell).toBeVisible({ timeout: 30_000 });
-  if ((await shell.getAttribute("data-annotating")) === null) await openPanel(page, "answers");
+  await openPanel(page, "answers");
 }
 
 /** A workspace path in annotation mode: `path` with `mode=annotate` added to its query. */

@@ -1,0 +1,64 @@
+{
+  "width": 512,
+  "height": 320,
+  "click": {
+    "base": "click.webp",
+    "mask": ["click-mask-c32.webp", "click-mask-c16.webp", "click-mask.webp"],
+    "point": [0.4872, 0.626],
+    "source": {
+      "case": "V0028",
+      "run": "Claude Opus 5.5",
+      "step": 16,
+      "frame": 40
+    }
+  },
+  "scribble": {
+    "base": "scribble.webp",
+    "mask": ["scribble-mask-c32.webp", "scribble-mask-c16.webp", "scribble-mask.webp"],
+    "line": [
+      [0.2488, 0.1619],
+      [0.1774, 0.3524],
+      [0.1298, 0.5048],
+      [0.094, 0.6],
+      [0.2012, 0.8095],
+      [0.2726, 0.9048]
+    ],
+    "render": "scribble-3d.webp",
+    "renderShare": 0.4004,
+    "source": {
+      "case": "HCC_054",
+      "run": "Claude Opus 5.5",
+      "step": 6,
+      "slice": 55,
+      "render": "hero3d/turn-opus.webm at 6 s"
+    }
+  },
+  "auto": {
+    "base": "auto.webp",
+    "outlines": [
+      "auto-lower-jawbone.webp",
+      "auto-tooth-36.webp",
+      "auto-left-iac.webp",
+      "auto-right-iac.webp",
+      "auto-pharynx.webp"
+    ],
+    "source": {
+      "case": "ToothFairy3S_0013",
+      "run": "GPT-6 Luna",
+      "step": 337,
+      "slice": 110
+    }
+  },
+  "agent": {
+    "base": "agent.webp",
+    "mask": ["agent-mask-c32.webp", "agent-mask-c16.webp", "agent-mask.webp"],
+    "pointer": [0.3297, 0.5414],
+    "source": {
+      "case": "C4_19",
+      "run": "Claude Opus 5.5",
+      "step": 7,
+      "slice": 15,
+      "said": "The tumour sits on the right lateral bladder wall, roughly slices 13–19. I'm starting the segmentation with a scribble on slice 15."
+    }
+  }
+}

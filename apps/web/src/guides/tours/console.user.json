@@ -16,6 +16,14 @@
           "message": "guide.console.user.actions"
         }
       ]
+    },
+    {
+      "anchor": "console-user-creation",
+      "body": [
+        {
+          "message": "guide.console.user.creation"
+        }
+      ]
     }
   ]
 }

@@ -44,7 +44,7 @@ export interface RailProps {
 
 /**
  * Shows `children` in the side bar's panel while item `id` is open there, or where it stands with
- * `here` (the task panel in annotation mode). They stay mounted meanwhile, in a node of their own
+ * `here` (the work column). They stay mounted meanwhile, in a node of their own
  * that only moves (as the pop-out's zones do): what they hold goes on across a change of mode or
  * panel, such as a section's submission on leaving annotation mode.
  */
@@ -109,7 +109,7 @@ export function Rail({
             <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line ps-3 pe-1.5">
               <h2
                 id={headingId}
-                className="min-w-0 flex-1 truncate text-xs font-semibold tracking-wider text-fg-muted uppercase"
+                className="min-w-0 flex-1 wrap-break-word text-xs font-semibold tracking-wider text-fg-muted uppercase"
               >
                 {current.label}
               </h2>
@@ -202,7 +202,7 @@ export function ModeSwitch() {
   const closedId = useId();
   if (!mode) return null;
   const segment =
-    "inline-flex h-6.5 items-center gap-1.5 rounded-[5px] px-2.5 text-[0.8125rem] font-medium whitespace-nowrap text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-ash-600 data-selected:text-on-fill [&_svg]:size-[0.9375rem]";
+    "inline-flex h-6.5 items-center gap-1.5 rounded-control px-2.5 text-[0.8125rem] font-medium whitespace-nowrap text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-fg data-selected:text-surface [&_svg]:size-[0.9375rem]";
   return (
     <ToggleButtonGroup
       aria-label={intl.formatMessage(messages.mode)}
@@ -214,7 +214,7 @@ export function ModeSwitch() {
         if (key === "annotate" && mode.closed !== undefined) return;
         if (key !== undefined) mode.onChange(key === "annotate");
       }}
-      className="flex shrink-0 gap-0.5 rounded-[7px] border border-line-strong/60 bg-canvas p-0.5"
+      className="flex shrink-0 gap-0.5 rounded-control border border-line-strong/60 bg-canvas p-0.5"
       data-guide="mode-switch"
     >
       <Tooltip

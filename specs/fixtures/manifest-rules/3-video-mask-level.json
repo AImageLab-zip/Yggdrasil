@@ -1,0 +1,48 @@
+{
+  "rule": 3,
+  "description": "Masks of videos lie on single frames of the video asset: a mask task on an entry whose descriptor has the media-time coordinate space is at the asset level (code video-mask-level, at the task's level; since 1.72.0 clients check it too). Other entries, other levels and other types are left alone.",
+  "latestVersion": 0,
+  "epoch": 0,
+  "manifest": {
+    "manifestVersion": 1,
+    "modalities": [
+      { "id": "laparoscopy", "plugin": "ygg.video@1", "formats": ["mp4"], "layout": "player" },
+      { "id": "ct", "plugin": "ygg.volume@1" }
+    ],
+    "tasks": [
+      {
+        "id": "tools-mask",
+        "name": "Instrument masks",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "series",
+        "modality": "laparoscopy",
+        "config": { "labels": [{ "id": "grasper", "name": "Grasper", "color": "#30A46C" }] }
+      },
+      {
+        "id": "frame-mask",
+        "name": "Instrument masks per frame",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "asset",
+        "modality": "laparoscopy",
+        "config": { "labels": [{ "id": "grasper", "name": "Grasper", "color": "#30A46C" }] }
+      },
+      {
+        "id": "tools",
+        "name": "Instruments",
+        "type": "ygg.geometry.box@1",
+        "level": "series",
+        "modality": "laparoscopy",
+        "config": { "labels": [{ "id": "grasper", "name": "Grasper", "color": "#30A46C" }] }
+      },
+      {
+        "id": "organs",
+        "name": "Organs",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "series",
+        "modality": "ct",
+        "config": { "labels": [{ "id": "liver", "name": "Liver", "color": "#E5484D" }] }
+      }
+    ]
+  },
+  "problems": [{ "pointer": "/tasks/0/level", "code": "video-mask-level" }]
+}

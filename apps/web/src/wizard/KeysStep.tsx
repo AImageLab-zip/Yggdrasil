@@ -94,7 +94,7 @@ const anotherAdminMessage = defineMessage({
   defaultMessage: "another admin",
 });
 
-function Declarations({ wizard }: { wizard: WizardState }) {
+export function Declarations({ wizard }: { wizard: WizardState }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
   const projectId = wizard.project.id;
@@ -166,7 +166,7 @@ function ProtectionCard({
   return (
     <Radio
       value={value}
-      className="flex flex-col gap-1 rounded-panel border-2 border-line bg-surface p-3 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong data-selected:border-ash-600 data-selected:bg-ash-50"
+      className="flex flex-col gap-1 rounded-panel border-2 border-line bg-surface p-3 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong data-selected:border-signal-600 data-selected:bg-signal-50"
     >
       <span className="text-sm font-semibold">
         <FormattedMessage {...title} />
@@ -178,12 +178,22 @@ function ProtectionCard({
   );
 }
 
-function ProjectKey({ wizard }: { wizard: WizardState }) {
+export function ProjectKey({
+  wizard,
+  preselect = true,
+}: {
+  wizard: WizardState;
+  /**
+   * Whether server-managed keys start chosen (the full editor's default). Guided creation never
+   * preselects the permanent choice: the person picks one.
+   */
+  preselect?: boolean;
+}) {
   const intl = useIntl();
   const queryClient = useQueryClient();
   const { project } = wizard;
   // Server-managed keys are the default where the installation offers them (an escrow key).
-  const [choice, setChoice] = useState<"open" | "e2e">("open");
+  const [choice, setChoice] = useState<"open" | "e2e" | null>(preselect ? "open" : null);
   const escrow = useQuery({ ...escrowKeyQuery(project.id), enabled: project.epoch === 0 });
   const open = choice === "open" && !!escrow.data;
   const create = useMutation({
@@ -218,6 +228,7 @@ function ProjectKey({ wizard }: { wizard: WizardState }) {
               aria-label={intl.formatMessage(messages.readers)}
               value={choice}
               onChange={(value) => setChoice(value === "e2e" ? "e2e" : "open")}
+              isRequired={!preselect}
               className="grid w-full gap-3 lg:grid-cols-2"
               data-guide="project-open-choice"
             >
@@ -235,14 +246,14 @@ function ProjectKey({ wizard }: { wizard: WizardState }) {
           )}
           <Button
             variant="primary"
-            isDisabled={!wizard.declared}
+            isDisabled={!wizard.declared || (!!escrow.data && choice === null)}
             isPending={create.isPending}
             onPress={() => create.mutate()}
             data-guide="project-key-create"
           >
             <KeyRound aria-hidden />
             <FormattedMessage
-              {...(!escrow.data
+              {...(!escrow.data || choice === null
                 ? messages.create
                 : open
                   ? messages.createOpen

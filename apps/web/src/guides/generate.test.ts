@@ -252,7 +252,7 @@ describe("generated tours", () => {
 
   it("tell viewers they only read, and leave out submitting and the queue", () => {
     const lines = readable(workspaceTour({ ...options, manifest: brain, canWrite: false }));
-    expect(lines.some((line) => line.includes("not change them"))).toBe(true);
+    expect(lines.some((line) => line.includes("change nothing"))).toBe(true);
     expect(lines.some((line) => line.startsWith("sync-state"))).toBe(false);
     expect(lines.some((line) => line.startsWith("next-item"))).toBe(false);
   });

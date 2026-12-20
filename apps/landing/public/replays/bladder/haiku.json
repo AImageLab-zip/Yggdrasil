@@ -1,0 +1,66 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "Claude Haiku 5.5",
+  "maker": "Anthropic",
+  "harness": "Claude Code",
+  "modelId": "claude-haiku-5-5",
+  "effort": "medium",
+  "duration": 16,
+  "steps": 11,
+  "shown": 4,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 4689 }],
+  "frames": [
+    { "n": 2, "t": 2, "kind": "view", "slice": 15, "mask": null, "view": [125, 165, 90.0] },
+    {
+      "n": 6,
+      "t": 9.2,
+      "kind": "prompt",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 165, 90.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[117, 150], [120, 158], [122, 166], [120, 174]],
+      "voxels": 4689
+    },
+    {
+      "n": 9,
+      "t": 16.5,
+      "kind": "commit",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 165, 90.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Single dark (T2-hypointense) lobulated mass on the right-anterolateral bladder wall, slices 13-19 (largest ~15). Segmented from one positive scribble in slice 15; checked in montage and 3D. …",
+      "voxels": 4689
+    },
+    {
+      "n": 11,
+      "t": 16.5,
+      "kind": "say",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 165, 90.0],
+      "text": "The bladder tumour is segmented, committed as object tumour (#1), and saved."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 116, 4, 139, 113, 10, 140, 112, 13, 141, 111, 15, 142, 111, 15, 143, 110, 17, 144, 110,
+        17, 145, 109, 19, 146, 109, 20, 147, 109, 20, 148, 108, 21, 149, 107, 22, 150, 104, 25, 151,
+        103, 27, 152, 103, 28, 153, 102, 30, 154, 102, 31, 155, 102, 31, 156, 102, 32, 157, 102, 32,
+        158, 102, 33, 159, 102, 33, 160, 102, 33, 161, 102, 33, 162, 102, 33, 163, 101, 34, 164,
+        101, 34, 165, 101, 33, 166, 101, 33, 167, 101, 33, 168, 101, 33, 169, 102, 32, 170, 102, 32,
+        171, 102, 32, 172, 102, 32, 173, 103, 30, 174, 103, 30, 175, 105, 27, 176, 109, 22, 177,
+        112, 19, 178, 113, 17, 179, 114, 16, 180, 115, 15, 181, 116, 13, 182, 117, 11, 183, 120, 7
+      ]
+    }
+  ]
+}

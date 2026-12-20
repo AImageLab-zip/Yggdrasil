@@ -1,0 +1,225 @@
+/**
+ * Review and create: the project in plain sentences (`describeManifest`), what is still open,
+ * the draft's problems with the server's dry run of the publication's checks, then "Create
+ * project", which publishes version 1 exactly as the full editor's Review step does (`publish`).
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Button } from "@yggdrasil/ui";
+import { ArrowLeft, Send } from "lucide-react";
+import { useMemo } from "react";
+import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import { registry } from "../../plugins.ts";
+import { blocksPublishing, type DraftProblem } from "../check.ts";
+import { useText } from "../items.tsx";
+import { readDraft } from "../model.ts";
+import { ProblemList } from "../ProblemList.tsx";
+import { Failure, type WizardState } from "../parts.tsx";
+import { serverProblems } from "../ReviewStep.tsx";
+import { manifestCheckQuery, publish } from "../setup.ts";
+import { decisionNames } from "./Decisions.tsx";
+import { type DecisionStatus, type PrivacyFacts, privacyMissing } from "./decisions.ts";
+import { describeManifest } from "./describeManifest.ts";
+import { DECISIONS, type DecisionId } from "./driver.ts";
+import { deleteConversation } from "./store.ts";
+
+const messages = defineMessages({
+  title: { id: "guided.review.title", defaultMessage: "Review and create" },
+  project: { id: "guided.review.project", defaultMessage: "Your project" },
+  before: { id: "guided.review.before", defaultMessage: "Before you create it" },
+  checking: { id: "guided.review.checking", defaultMessage: "The server is checking the draft…" },
+  ready: {
+    id: "guided.review.ready",
+    defaultMessage: "Nothing is missing. The server checked the draft.",
+  },
+  create: { id: "guided.review.create", defaultMessage: "Create project" },
+  back: { id: "guided.review.back", defaultMessage: "Back to the questions" },
+  permanent: {
+    id: "guided.review.permanent",
+    defaultMessage:
+      "Creating publishes version 1. Tasks and settings can change later as new versions; the encryption choice cannot.",
+  },
+  title_: { id: "guided.review.missing.title", defaultMessage: "Give the project a title." },
+  sites: { id: "guided.review.missing.sites", defaultMessage: "Add at least one site." },
+  declarations: {
+    id: "guided.review.missing.declarations",
+    defaultMessage: "Record the declarations.",
+  },
+  encryption: {
+    id: "guided.review.missing.encryption",
+    defaultMessage: "Choose and turn on encryption.",
+  },
+});
+
+const openMessage = defineMessage<{ decision: string }>({
+  id: "guided.review.open",
+  defaultMessage: "{decision} is still open.",
+});
+const waitingMessage = defineMessage<{ decision: string }>({
+  id: "guided.review.waiting",
+  defaultMessage: "{decision} has a proposal waiting.",
+});
+const goToMessage = defineMessage<{ decision: string }>({
+  id: "guided.review.goTo",
+  defaultMessage: "Go to {decision}",
+});
+
+export function Review({
+  wizard,
+  states,
+  facts,
+  problems,
+  onBack,
+  onGoTo,
+  readOnly,
+}: {
+  wizard: WizardState;
+  states: Readonly<Record<DecisionId, DecisionStatus>>;
+  facts: PrivacyFacts;
+  /** The client's blocking problems. */
+  problems: readonly DraftProblem[];
+  onBack: () => void;
+  onGoTo: (decision: DecisionId) => void;
+  readOnly: boolean;
+}) {
+  const intl = useIntl();
+  const text = useText();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { project } = wizard;
+  const sentences = useMemo(
+    () => describeManifest(readDraft(wizard.text), registry, intl, text),
+    [wizard.text, intl, text],
+  );
+  const clientBlocking = problems.filter(blocksPublishing);
+  const dryRun = useQuery({
+    ...manifestCheckQuery(project, wizard.text),
+    enabled: clientBlocking.length === 0 && !readOnly,
+  });
+  const create = useMutation({
+    mutationFn: () => publish(queryClient, project.id, wizard.text, 1, wizard.encryptText),
+    onSuccess: async () => {
+      await deleteConversation(queryClient, project.id).catch(() => undefined);
+      await navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
+    },
+    onError: (error) => wizard.refuse(serverProblems(error)),
+  });
+  const shown = [
+    ...clientBlocking,
+    ...(dryRun.data ?? []),
+    ...wizard.problems.filter((p) => !blocksPublishing(p)),
+  ];
+  const open = DECISIONS.filter(
+    (decision) => decision !== "privacy" && states[decision].state === "open",
+  );
+  const waiting = DECISIONS.filter((decision) => states[decision].state === "proposed");
+  const missing = privacyMissing(facts);
+  const blocked =
+    readOnly ||
+    open.length > 0 ||
+    waiting.length > 0 ||
+    missing.length > 0 ||
+    shown.length > 0 ||
+    dryRun.isPending ||
+    dryRun.isError;
+  const todo = [
+    ...open.map((decision) => ({
+      decision,
+      text: intl.formatMessage(openMessage, {
+        decision: intl.formatMessage(decisionNames[decision]),
+      }),
+    })),
+    ...waiting.map((decision) => ({
+      decision,
+      text: intl.formatMessage(waitingMessage, {
+        decision: intl.formatMessage(decisionNames[decision]),
+      }),
+    })),
+    ...missing.map((part) => ({
+      decision: "privacy" as const,
+      text: intl.formatMessage(messages[part === "title" ? "title_" : part]),
+    })),
+  ];
+  return (
+    <section
+      aria-labelledby="guided-review-title"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 lg:px-5"
+      data-guide="guided-review"
+    >
+      <div className="flex max-w-[34rem] flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <Button variant="ghost" className="-ms-2 self-start" onPress={onBack}>
+            <ArrowLeft aria-hidden className="rtl:rotate-180" />
+            {intl.formatMessage(messages.back)}
+          </Button>
+          <h2 id="guided-review-title" className="text-xl font-semibold">
+            {intl.formatMessage(messages.title)}
+          </h2>
+        </div>
+        <section aria-labelledby="guided-review-project" className="flex flex-col gap-2">
+          <h3 id="guided-review-project" className="text-sm font-semibold">
+            {intl.formatMessage(messages.project)}
+          </h3>
+          <div className="flex flex-col gap-1.5 text-sm" data-guide="guided-review-sentences">
+            {sentences.map((sentence) => (
+              <p key={sentence}>{sentence}</p>
+            ))}
+          </div>
+        </section>
+        <section aria-labelledby="guided-review-before" className="flex flex-col gap-2">
+          <h3 id="guided-review-before" className="text-sm font-semibold">
+            {intl.formatMessage(messages.before)}
+          </h3>
+          {todo.length > 0 && (
+            <ul className="flex flex-col gap-1 text-sm" data-guide="guided-review-todo">
+              {todo.map((item) => (
+                <li key={item.text} className="flex flex-wrap items-center gap-x-2">
+                  <span>{item.text}</span>
+                  <button
+                    type="button"
+                    className="rounded-control underline outline-none focus-visible:focus-ring"
+                    onClick={() => onGoTo(item.decision)}
+                  >
+                    {intl.formatMessage(goToMessage, {
+                      decision: intl.formatMessage(decisionNames[item.decision]),
+                    })}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ProblemList problems={shown} />
+          <Failure error={dryRun.error} />
+          {clientBlocking.length === 0 && dryRun.isPending && !readOnly && (
+            <p role="status" className="text-sm text-fg-muted">
+              {intl.formatMessage(messages.checking)}
+            </p>
+          )}
+          {!blocked && (
+            <p role="status" className="text-sm text-ok-fg" data-guide="guided-review-ready">
+              {intl.formatMessage(messages.ready)}
+            </p>
+          )}
+        </section>
+        <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
+          <p className="text-xs text-fg-muted">
+            <FormattedMessage {...messages.permanent} />
+          </p>
+          {create.error && serverProblems(create.error).length === 0 && (
+            <Failure error={create.error} />
+          )}
+          <Button
+            variant="primary"
+            isDisabled={blocked}
+            isPending={create.isPending}
+            onPress={() => create.mutate()}
+            data-guide="guided-create"
+          >
+            <Send aria-hidden />
+            {intl.formatMessage(messages.create)}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}

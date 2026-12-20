@@ -57,7 +57,7 @@ const icons: Record<Light, LucideIcon> = {
 };
 
 const tones: Record<Light, string> = {
-  running: "text-ash-600 motion-safe:animate-pulse",
+  running: "text-signal-600 motion-safe:animate-pulse",
   succeeded: "text-ok-fg",
 };
 

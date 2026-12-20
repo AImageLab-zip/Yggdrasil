@@ -1,0 +1,310 @@
+---
+/**
+ * The agent page (`/agent/`): "Is an AI agent a medical reader?". What was tested, the slice-by-slice
+ * replay of real runs on one public case per task with a task picker and a model picker, the
+ * paper's three numbers with their exact meaning, its other findings, a link to the paper on arXiv,
+ * the public cases' credits, and the citation (`src/data/paper.ts`).
+ */
+import { siteUrl } from "../../config.ts";
+import {
+  ARXIV_ID,
+  agents,
+  findings,
+  headline,
+  PAPER_URL,
+  paper,
+  paperBibtex,
+  tasks,
+} from "../../data/paper.ts";
+import { clock, replayCase, replayRun } from "../../data/replays.ts";
+import { type Lang, localePath, t } from "../../i18n.ts";
+import Landing from "../../layouts/Landing.astro";
+import ReplayPlayer from "../ReplayPlayer.astro";
+import ReplaySteps from "../ReplaySteps.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = t(lang);
+const a = m.agent;
+const path = (x: string) => localePath(lang, x);
+const locale = lang === "it" ? "it-IT" : "en-GB";
+
+const FIRST = { case: "liver", token: "gpt-6.1-sol" } as const;
+const cases = tasks.map((task) => ({ task, replay: replayCase(task.id) }));
+const first = cases.find((c) => c.task.id === FIRST.case)!;
+const run = replayRun(FIRST.case, FIRST.token);
+const firstMeta = first.replay.runs.find((r) => r.token === FIRST.token)!;
+const models = first.replay.runs.map((r) => ({ token: r.token, model: r.model }));
+
+// What the page's script needs to describe any picked run: each case's targets and runs.
+const catalog = Object.fromEntries(
+  cases.map(({ task, replay }) => [
+    task.id,
+    {
+      name: task.name[lang],
+      case: replay.case,
+      video: replay.kind === "video",
+      credit: m.replay.credit(task.dataset, replay.case, task.licence),
+      targets: Object.fromEntries(replay.targets.map((tg) => [tg.id, tg.name])),
+      runs: Object.fromEntries(replay.runs.map((r) => [r.token, r])),
+    },
+  ]),
+);
+const templates = {
+  summary: a.summary(
+    "{steps}" as unknown as number,
+    "{prompts}" as unknown as number,
+    "{undos}" as unknown as number,
+    "{seconds}",
+  ),
+  stepNote: m.replay.stepListNote("{shown}" as unknown as number, "{total}" as unknown as number),
+  nothing: a.nothing,
+  locale,
+};
+const summary = (r: typeof firstMeta) => a.summary(r.steps, r.prompts, r.undos, clock(r.duration));
+const committedText = (r: typeof firstMeta, targets: Record<string, string>) =>
+  r.committed.length
+    ? r.committed
+        .map((c) => `${targets[c.object] ?? c.object} (${c.voxels.toLocaleString(locale)})`)
+        .join(", ")
+    : a.nothing;
+
+const url = `${siteUrl}${path("/agent/")}`;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  headline: paper.title,
+  alternativeHeadline: paper.subtitle,
+  name: `${paper.title} ${paper.subtitle}`,
+  author: paper.authors.map((name) => ({
+    "@type": "Person",
+    name,
+    affiliation: { "@type": "Organization", name: paper.affiliation },
+  })),
+  datePublished: String(paper.year),
+  inLanguage: "en",
+  about: ["Medical image segmentation", "AI agents", "Annotation", "Reader study"],
+  isAccessibleForFree: true,
+  ...(paper.url ? { url: paper.url, sameAs: paper.url } : { url }),
+  identifier: { "@type": "PropertyValue", propertyID: "arXiv", value: ARXIV_ID },
+  mainEntityOfPage: url,
+  image: `${siteUrl}/og.png`,
+};
+---
+
+<Landing lang={lang} title={a.meta.title} description={a.meta.description} jsonLd={jsonLd}>
+  <header class="wrap page-head">
+    <h1 class="page-title">{a.title}</h1>
+    <p class="lede">{a.lede}</p>
+    <p class="muted small">
+      {paper.authors.join(", ")}. <cite lang="en">{paper.title}</cite> {paper.year}.{" "}
+      <a href={PAPER_URL} rel="noopener" class="link">arXiv:{ARXIV_ID}</a>
+    </p>
+  </header>
+
+  <section class="band surface" aria-labelledby="tested-title">
+    <div class="wrap split">
+      <h2 id="tested-title" class="title">{a.testedTitle}</h2>
+      <div class="stack" style="--stack: 2.5rem">
+        <ul class="ruled">
+          {a.tested.map((line) => <li>{line}</li>)}
+        </ul>
+        <div class="stack" style="--stack: 0.75rem">
+          <h3 class="subtitle">{a.tasksTitle}</h3>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th scope="col">{a.tasks.task}</th>
+                  <th scope="col">{a.tasks.dataset}</th>
+                  <th scope="col">{a.tasks.items}</th>
+                  <th scope="col" class="num">{a.tasks.targets}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.map((task) => (
+                  <tr>
+                    <th scope="row">{task.name[lang]}</th>
+                    <td>{task.dataset}</td>
+                    <td>{task.scans ? a.tasks.scans(task.scans) : a.tasks.clips(task.clips ?? 0)}</td>
+                    <td class="num">{task.targets}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">{a.tasks.total}</th>
+                  <td></td>
+                  <td>
+                    {a.tasks.scans(tasks.reduce((n, task) => n + (task.scans ?? 0), 0))},{" "}
+                    {a.tasks.clips(tasks.reduce((n, task) => n + (task.clips ?? 0), 0))}
+                  </td>
+                  <td class="num">{tasks.reduce((n, task) => n + task.targets, 0)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="stack" style="--stack: 0.75rem">
+          <h3 class="subtitle">{a.agentsTitle}</h3>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th scope="col">{a.agentCols.agent}</th>
+                  <th scope="col">{a.agentCols.maker}</th>
+                  <th scope="col">{a.agentCols.harness}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {agents.map((agent) => (
+                  <tr>
+                    <th scope="row">{agent.name}</th>
+                    <td>{agent.maker}</td>
+                    <td>{agent.harness}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="replay" aria-labelledby="replay-title">
+    <div class="wrap stack" style="--stack: 1.5rem">
+      <div class="stack" style="--stack: 0.75rem">
+        <h2 id="replay-title" class="title">{a.replayTitle}</h2>
+        <p class="lede">{a.replayLede}</p>
+      </div>
+      <form class="pickers" data-replay-picker="agent-replay" data-catalog={JSON.stringify(catalog)} data-templates={JSON.stringify(templates)}>
+        <fieldset class="picker">
+          <legend>{a.pickTask}</legend>
+          {
+            cases.map(({ task }) => (
+              <label>
+                <input type="radio" name="replay-case" value={task.id} checked={task.id === FIRST.case} />
+                {task.name[lang]}
+              </label>
+            ))
+          }
+        </fieldset>
+        <fieldset class="picker">
+          <legend>{a.pickModel}</legend>
+          {
+            models.map((model) => (
+              <label>
+                <input type="radio" name="replay-model" value={model.token} checked={model.token === FIRST.token} />
+                {model.model}
+              </label>
+            ))
+          }
+        </fieldset>
+      </form>
+      <div class="stack" style="--stack: 0.75rem; justify-items: stretch">
+        <ReplayPlayer
+          lang={lang}
+          id="agent-replay"
+          replay={first.replay}
+          run={run}
+          token={FIRST.token}
+          playLabel={m.replay.play}
+          alt={a.posterAlt(first.task.name[lang], first.replay.case)}
+        />
+        <div class="run-facts" aria-live="polite" data-run-facts>
+          <p><strong>{a.target}:</strong> <span data-run-targets>{first.replay.targets.map((tg) => tg.name).join(", ")}</span></p>
+          <p data-run-summary>{summary(firstMeta)}</p>
+          <p><strong>{a.committed}:</strong> <span data-run-committed>{committedText(firstMeta, catalog.liver!.targets)}</span></p>
+        </div>
+        <p class="muted small">
+          <span data-run-credit>{m.replay.credit(first.task.dataset, first.replay.case, first.task.licence)}</span>{" "}
+          {m.replay.staged}
+        </p>
+        <ReplaySteps lang={lang} run={run} video={false} for="agent-replay" />
+      </div>
+    </div>
+  </section>
+
+  <section class="band surface" id="how-made" aria-labelledby="how-title">
+    <div class="wrap split">
+      <h2 id="how-title" class="title">{a.howTitle}</h2>
+      <ul class="ruled">
+        {a.how.map((line) => <li>{line}</li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="numbers-title">
+    <div class="wrap stack" style="--stack: 2rem">
+      <h2 id="numbers-title" class="title">{a.numbersTitle}</h2>
+      <dl class="numbers">
+        {
+          headline.map((n) => (
+            <div>
+              <dt>
+                <span class="number">{n.value}</span>
+                <span class="number-label">{n.label[lang]}</span>
+              </dt>
+              <dd>{n.detail[lang]}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+    <div class="wrap split" style="margin-block-start: 3rem">
+      <h3 class="subtitle">{a.findingsTitle}</h3>
+      <ul class="ruled">
+        {findings.map((f) => <li>{f[lang]}</li>)}
+      </ul>
+    </div>
+    <div class="wrap split" style="margin-block-start: 2rem">
+      <span></span>
+      <p class="muted">
+        {a.fullPaper} <a href={PAPER_URL} rel="noopener" class="link">arXiv:{ARXIV_ID}</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="band surface" aria-labelledby="datasets-title">
+    <div class="wrap split">
+      <div class="stack">
+        <h2 id="datasets-title" class="title">{a.datasetsTitle}</h2>
+        <p class="muted">{a.datasetsNote}</p>
+      </div>
+      <dl class="terms">
+        {
+          cases.map(({ task, replay }) => (
+            <div>
+              <dt>{task.name[lang]}</dt>
+              <dd>
+                {task.href ? <a href={task.href} class="link">{task.dataset}</a> : task.dataset}, {replay.case}.{" "}
+                {task.credit}. {task.licence}.
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="band" id="cite" aria-labelledby="cite-title">
+    <div class="wrap split">
+      <h2 id="cite-title" class="title">{a.citeTitle}</h2>
+      <div class="stack">
+        <pre class="code" lang="en" tabindex="0" role="region" aria-label={m.cite.bibtex}><code>{paperBibtex}</code></pre>
+        <ul class="link-row">
+          <li><a href={PAPER_URL} rel="noopener" class="link go">{m.home.paper.read}</a></li>
+          <li><a href={path("/cite/")} class="link go">{a.citeLink}</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</Landing>
+
+<script>
+  import "../../scripts/agent.ts";
+</script>

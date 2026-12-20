@@ -147,10 +147,13 @@ export function TaskPanelPreview({
   entry,
   guide = "guides-preview-tasks",
   projectId,
+  changed,
 }: {
   draft: Draft;
   entry?: string;
   guide?: string;
+  /** Tasks just changed: outlined in guide amber until the set empties. */
+  changed?: ReadonlySet<string>;
   /** The project, whose example images the guideline cards show. */
   projectId?: string;
 }) {
@@ -187,8 +190,13 @@ export function TaskPanelPreview({
             return (
               <div
                 key={task.id}
-                className="flex flex-col gap-1.5"
+                className={
+                  changed?.has(task.id)
+                    ? "flex flex-col gap-1.5 outline-2 outline-offset-4 outline-guide-amber outline-solid"
+                    : "flex flex-col gap-1.5"
+                }
                 data-guide={`preview-task-${task.id}`}
+                data-changed={changed?.has(task.id) ? "" : undefined}
               >
                 {type?.shape || type?.labelmap ? (
                   <DrawnTask task={task} />

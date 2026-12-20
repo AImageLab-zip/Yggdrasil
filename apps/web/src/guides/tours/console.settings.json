@@ -1,0 +1,77 @@
+{
+  "id": "console.settings",
+  "steps": [
+    {
+      "anchor": "settings-assistant-glance",
+      "body": [
+        {
+          "message": "guide.console.settings.glance"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-assistant-leaves",
+      "body": [
+        {
+          "message": "guide.console.settings.leaves"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-environment",
+      "body": [
+        {
+          "message": "guide.console.settings.environment"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-provider",
+      "body": [
+        {
+          "message": "guide.console.settings.provider"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-key",
+      "body": [
+        {
+          "message": "guide.console.settings.key"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-advanced",
+      "body": [
+        {
+          "message": "guide.console.settings.advanced"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-test",
+      "body": [
+        {
+          "message": "guide.console.settings.test"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-actions",
+      "body": [
+        {
+          "message": "guide.console.settings.apply"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-speech",
+      "body": [
+        {
+          "message": "guide.console.settings.speech"
+        }
+      ]
+    }
+  ]
+}

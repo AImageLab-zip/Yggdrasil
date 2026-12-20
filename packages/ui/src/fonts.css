@@ -1,5 +1,18 @@
-/* IBM Plex, self-hosted: no request leaves the origin. */
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-mono/400.css";
+/*
+ * Self-hosted, so no request leaves the origin; all under the SIL Open Font License 1.1.
+ * Host Grotesk: text and display. Martian Mono: identifiers, coordinates and measurements.
+ */
+@import "@fontsource-variable/host-grotesk/wght.css";
+@import "@fontsource-variable/martian-mono/standard.css";
+
+/*
+ * The cell-built display voice (the pixel cut of Geist; fonts/OFL.txt). One weight; never for
+ * running text.
+ */
+@font-face {
+  font-family: "Yggdrasil Pixel";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/GeistPixel-Square.woff2") format("woff2");
+}

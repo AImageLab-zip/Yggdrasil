@@ -1,8 +1,9 @@
 /**
- * Annotation mode's task switcher (spec §12): the task panel shows one task at a time, each drawn
- * task (shapes, masks) on its own and a section's form questions together, picked at the top of
- * the panel. The footer shows how many are done and moves to the next task, then, after the last,
- * to the next item.
+ * The work column's header (spec §12), the same in view and annotation mode: the open item's
+ * tasks as cells, one per task (filled when done, outlined when not, the current one ringed).
+ * Annotation mode shows one task at a time, each drawn task (shapes, masks) on its own and a
+ * section's form questions together, picked here. The footer shows how many are done and moves to
+ * the next task, then, after the last, to the next item.
  */
 import { Button, cn } from "@yggdrasil/ui";
 import { ToolAction } from "@yggdrasil/viewer-shell";
@@ -28,6 +29,7 @@ export const taskPageMessages = defineMessages({
 });
 
 const messages = defineMessages({
+  tasks: { id: "tasks.page.tasks", defaultMessage: "Tasks" },
   questions: { id: "tasks.page.questions", defaultMessage: "Questions" },
   done: { id: "tasks.page.done", defaultMessage: "Tasks done" },
   required: { id: "tasks.page.required", defaultMessage: "required" },
@@ -48,6 +50,14 @@ const questionsOf = defineMessage<{ level: string }>({
 const doneOf = defineMessage<{ done: number; total: number }>({
   id: "tasks.page.doneOf",
   defaultMessage: "{done} of {total}",
+});
+const doneTasks = defineMessage<{ done: number; total: number }>({
+  id: "tasks.page.doneTasks",
+  defaultMessage: "{done} of {total, plural, one {# task} other {# tasks}} done",
+});
+const countOf = defineMessage<{ done: number; total: number }>({
+  id: "tasks.page.count",
+  defaultMessage: "{done} / {total}",
 });
 
 /** One page of the switcher: a drawn task, or a section's questions. */
@@ -123,17 +133,54 @@ export function useQuestionsName(): (level: SectionLevel | null, levelName: stri
       : intl.formatMessage(questionsOf, { level: levelName });
 }
 
+/**
+ * The tasks as cells, one each in the panel's order: filled when done, outlined when not, the
+ * current one ringed. A picture of the count; its sentence is its name for assistive technology.
+ */
+function TaskCells({
+  pages,
+  current,
+}: {
+  pages: readonly TaskPage[];
+  current: TaskPage | undefined;
+}) {
+  const intl = useIntl();
+  const done = pages.filter((page) => page.done).length;
+  return (
+    <div
+      role="img"
+      aria-label={intl.formatMessage(doneTasks, { done, total: pages.length })}
+      className="flex flex-wrap gap-1 px-2.5 pb-2.5"
+      data-guide="task-steps"
+    >
+      {pages.map((page) => (
+        <i
+          key={page.id}
+          className={cn(
+            "size-2.5 border",
+            page.done ? "border-fg bg-fg" : "border-line-strong bg-transparent",
+            page === current && "outline-1 outline-offset-2 outline-fg",
+          )}
+          data-done={page.done || undefined}
+          data-current={page === current || undefined}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function TaskSwitcher({
   pages,
   current,
   onChange,
 }: {
   pages: readonly TaskPage[];
-  current: TaskPage;
+  /** The task shown, in annotation mode; none outside it, where every task shows, read-only. */
+  current: TaskPage | undefined;
   onChange: (id: string) => void;
 }) {
   const intl = useIntl();
-  const index = pages.indexOf(current);
+  const index = current ? pages.indexOf(current) : -1;
   const n = index + 1;
   const before = pages[index - 1];
   const after = pages[index + 1];
@@ -143,127 +190,132 @@ export function TaskSwitcher({
     // the list has closed and put the focus back on its button.
     giveKeysBack();
   };
-  // One task: its name, and nothing to switch.
-  if (pages.length < 2) {
+  const required = current?.required && (
+    <span className="shrink-0 text-error-fg">
+      <span aria-hidden>*</span>
+      <span className="sr-only">{intl.formatMessage(messages.required)}</span>
+    </span>
+  );
+  // Outside annotation mode: the column's name and how many tasks are done.
+  if (!current) {
+    const done = pages.filter((page) => page.done).length;
     return (
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-2.5">
-        <h2
-          className="min-w-0 flex-1 wrap-anywhere text-[0.8125rem] font-semibold"
-          title={current.name}
-          data-guide="task-switcher"
-        >
-          {current.name}
-        </h2>
-        {current.required && (
-          <span className="shrink-0 text-error-fg">
-            <span aria-hidden>*</span>
-            <span className="sr-only">{intl.formatMessage(messages.required)}</span>
-          </span>
-        )}
+      <div className="shrink-0 border-b border-line" data-guide="task-overview">
+        <div className="flex h-11 items-center gap-2 px-2.5">
+          <h2 className="min-w-0 flex-1 wrap-break-word text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase">
+            {intl.formatMessage(messages.tasks)}
+          </h2>
+          {pages.length > 0 && (
+            <span
+              aria-hidden
+              className="shrink-0 font-pixel text-sm whitespace-nowrap text-fg-muted tabular-nums"
+              data-guide="task-count"
+            >
+              {intl.formatMessage(countOf, { done, total: pages.length })}
+            </span>
+          )}
+        </div>
+        {pages.length > 0 && <TaskCells pages={pages} current={undefined} />}
       </div>
     );
   }
   return (
     <div className="shrink-0 border-b border-line">
       <div className="flex h-11 items-center gap-1 ps-2.5 pe-1.5">
-        <RACSelect
-          aria-label={intl.formatMessage(pageOf, { n, total: pages.length })}
-          selectedKey={current.id}
-          onSelectionChange={(key) => key !== null && turn(String(key))}
-          isDisabled={pages.length < 2}
-          className="min-w-0 flex-1"
-          data-guide="task-switcher"
-        >
-          <RACButton className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control border border-line-strong/50 bg-bark-950/50 px-2 text-start outline-none data-disabled:opacity-100 data-focus-visible:focus-ring data-hovered:border-line-strong">
-            <span className="shrink-0 font-mono text-[0.6875rem] whitespace-nowrap text-fg-muted tabular-nums">
-              {n} / {pages.length}
-            </span>
-            <span
+        {pages.length < 2 ? (
+          // One task: its name, and nothing to switch.
+          <>
+            <h2
               className="min-w-0 flex-1 wrap-anywhere text-[0.8125rem] font-semibold"
               title={current.name}
+              data-guide="task-switcher"
             >
               {current.name}
-            </span>
-            {current.required && (
-              <span className="shrink-0 text-error-fg">
-                <span aria-hidden>*</span>
-                <span className="sr-only">{intl.formatMessage(messages.required)}</span>
-              </span>
-            )}
-            {pages.length > 1 && (
-              <ChevronDown aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
-            )}
-          </RACButton>
-          <RACPopover className="min-w-(--trigger-width) rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none">
-            <ListBox className="max-h-80 overflow-auto p-1 outline-none">
-              {pages.map((page, i) => (
-                <ListBoxItem
-                  key={page.id}
-                  id={page.id}
-                  textValue={page.name}
-                  className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 text-[0.8125rem] text-fg outline-none data-focused:bg-subtle data-selected:bg-ash-600/12"
-                  data-guide="task-page"
+            </h2>
+            {required}
+          </>
+        ) : (
+          <>
+            <RACSelect
+              aria-label={intl.formatMessage(pageOf, { n, total: pages.length })}
+              selectedKey={current.id}
+              onSelectionChange={(key) => key !== null && turn(String(key))}
+              className="min-w-0 flex-1"
+              data-guide="task-switcher"
+            >
+              <RACButton className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control border border-line-strong/50 bg-ink-950/50 px-2 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong">
+                <span className="shrink-0 font-pixel text-sm whitespace-nowrap text-fg-muted tabular-nums">
+                  {intl.formatMessage(countOf, { done: n, total: pages.length })}
+                </span>
+                <span
+                  className="min-w-0 flex-1 wrap-anywhere text-[0.8125rem] font-semibold"
+                  title={current.name}
                 >
-                  <span
-                    aria-hidden
-                    className="w-4 shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 flex-1 wrap-anywhere">{page.name}</span>
-                  {page.required && (
-                    <span className="shrink-0 text-error-fg">
-                      <span aria-hidden>*</span>
-                      <span className="sr-only">{intl.formatMessage(messages.required)}</span>
-                    </span>
-                  )}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-2 shrink-0 rounded-full",
-                      page.done ? "bg-ash-600" : "shadow-[inset_0_0_0_1.5px_var(--ygg-bark-500)]",
-                    )}
-                  />
-                  {page.done && (
-                    <span className="sr-only">{intl.formatMessage(messages.doneOne)}</span>
-                  )}
-                </ListBoxItem>
-              ))}
-            </ListBox>
-          </RACPopover>
-        </RACSelect>
-        <ToolAction
-          icon={ChevronLeft}
-          label={intl.formatMessage(taskPageMessages.previousTask)}
-          className="size-6.5 rtl:[&_svg]:rotate-180"
-          shortcut="tasks.previous-page"
-          isDisabled={!before}
-          onPress={() => before && turn(before.id)}
-          data-guide="task-previous"
-        />
-        <ToolAction
-          icon={ChevronRight}
-          label={intl.formatMessage(taskPageMessages.nextTask)}
-          className="size-6.5 rtl:[&_svg]:rotate-180"
-          shortcut="tasks.next-page"
-          isDisabled={!after}
-          onPress={() => after && turn(after.id)}
-          data-guide="task-next"
-        />
-      </div>
-      {pages.length > 1 && (
-        <div aria-hidden className="flex gap-0.75 px-2.5 pb-2.5" data-guide="task-steps">
-          {pages.map((page) => (
-            <i
-              key={page.id}
-              className={cn(
-                "h-0.75 flex-1 rounded-full",
-                page === current ? "bg-fg-muted" : page.done ? "bg-ash-600" : "bg-bark-200",
-              )}
+                  {current.name}
+                </span>
+                {required}
+                <ChevronDown aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
+              </RACButton>
+              <RACPopover className="min-w-(--trigger-width) rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none">
+                <ListBox className="max-h-80 overflow-auto p-1 outline-none">
+                  {pages.map((page, i) => (
+                    <ListBoxItem
+                      key={page.id}
+                      id={page.id}
+                      textValue={page.name}
+                      className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 text-[0.8125rem] text-fg outline-none data-focused:bg-subtle data-selected:bg-ink-200"
+                      data-guide="task-page"
+                    >
+                      <span
+                        aria-hidden
+                        className="w-4 shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">{page.name}</span>
+                      {page.required && (
+                        <span className="shrink-0 text-error-fg">
+                          <span aria-hidden>*</span>
+                          <span className="sr-only">{intl.formatMessage(messages.required)}</span>
+                        </span>
+                      )}
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "size-2.5 shrink-0 border",
+                          page.done ? "border-fg bg-fg" : "border-line-strong",
+                        )}
+                      />
+                      {page.done && (
+                        <span className="sr-only">{intl.formatMessage(messages.doneOne)}</span>
+                      )}
+                    </ListBoxItem>
+                  ))}
+                </ListBox>
+              </RACPopover>
+            </RACSelect>
+            <ToolAction
+              icon={ChevronLeft}
+              label={intl.formatMessage(taskPageMessages.previousTask)}
+              className="size-6.5 rtl:[&_svg]:rotate-180"
+              shortcut="tasks.previous-page"
+              isDisabled={!before}
+              onPress={() => before && turn(before.id)}
+              data-guide="task-previous"
             />
-          ))}
-        </div>
-      )}
+            <ToolAction
+              icon={ChevronRight}
+              label={intl.formatMessage(taskPageMessages.nextTask)}
+              className="size-6.5 rtl:[&_svg]:rotate-180"
+              shortcut="tasks.next-page"
+              isDisabled={!after}
+              onPress={() => after && turn(after.id)}
+              data-guide="task-next"
+            />
+          </>
+        )}
+      </div>
+      <TaskCells pages={pages} current={current} />
     </div>
   );
 }

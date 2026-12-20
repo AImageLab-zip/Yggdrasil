@@ -1,7 +1,8 @@
 /**
- * "Suggest a change": a member sends feedback from the Help menu on a project's page, with the
- * page attached but never its query string; a superadmin reads it in the console's inbox, sees
- * the prefilled GitHub issue link, keeps the issue's address and closes it.
+ * Feedback: a member reports a problem from the rail's Feedback button on a project's page, with
+ * the route attached (never the concrete page, its IDs or its query string) and what they
+ * expected; a superadmin reads it in the console's inbox, sees the prefilled GitHub issue link,
+ * keeps the issue's address and closes it. The Workspace's More menu has the same entry.
  */
 import { expect, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
@@ -19,23 +20,32 @@ test("a member sends feedback and a superadmin closes it", async ({ page, browse
   await unlockWithDeviceKey(page, project.admin.device);
   await page.goto(`/projects/${project.id}?q=Rossi`);
   await expect(page.getByRole("heading", { name: project.title })).toBeVisible();
-  await page.locator('[data-guide="guide-button"]').click();
-  await page.getByRole("menuitem", { name: "Suggest a change…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Suggest a change" });
+  await page.locator('[data-guide="feedback-button"]').click();
+  const dialog = page.getByRole("dialog", { name: "Feedback to the administrators" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Not encrypted. No patient data.")).toBeVisible();
+  await expect(
+    dialog.getByText("No images or patient data are sent.", { exact: false }),
+  ).toBeVisible();
   const send = dialog.getByRole("button", { name: "Send" });
   await expect(send).toBeDisabled();
-  await dialog.getByRole("radio", { name: "Problem" }).click();
-  await dialog.getByRole("textbox", { name: "What should change?" }).fill(text);
-  await dialog.getByText("What is sent").click();
+  await dialog.getByRole("radio", { name: "A problem" }).click();
+  await dialog.getByRole("textbox", { name: "What went wrong?" }).fill(text);
+  // Closing keeps the draft; the dialog opens again with it.
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.locator('[data-guide="feedback-button"]').click();
+  await expect(dialog.getByRole("textbox", { name: "What went wrong?" })).toHaveValue(text);
+  await dialog
+    .getByRole("textbox", { name: "What did you expect? (optional)" })
+    .fill("Room for the long names");
   const facts = dialog.locator('[data-guide="feedback-context"]');
-  await expect(facts).toContainText(`/projects/${project.id}`);
+  await expect(facts).toBeVisible();
+  await expect(facts).toContainText("/projects/$projectId");
   await expect(facts).toContainText(`${project.title} (${slug})`);
+  await expect(facts).not.toContainText(project.id);
   await expect(facts).not.toContainText("Rossi");
   await expectNoViolations(page);
   await send.click();
-  await expect(page.getByText("Thanks, sent")).toBeVisible();
+  await expect(page.getByText("Thanks, sent to the administrators.")).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
   // The superadmin's inbox.
@@ -47,12 +57,14 @@ test("a member sends feedback and a superadmin closes it", async ({ page, browse
   await expect(admin.getByRole("heading", { name: "Feedback" })).toBeVisible();
   const row = admin.locator('[data-guide="console-feedback-row"]', { hasText: text });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Problem");
+  await expect(row).toContainText("A problem");
   await expect(row).toContainText("Erika Tester");
   await row.getByText(text).click();
   const panel = admin.locator('[data-guide="console-feedback-panel"]');
   await expect(panel).toContainText(text);
-  await expect(panel).toContainText(`/projects/${project.id}`);
+  await expect(panel).toContainText("Room for the long names");
+  await expect(panel).toContainText("/projects/$projectId");
+  await expect(panel).not.toContainText(project.id);
   await expect(panel).not.toContainText("Rossi");
   await expect(panel).toContainText(project.admin.email);
 
@@ -61,7 +73,7 @@ test("a member sends feedback and a superadmin closes it", async ({ page, browse
   );
   expect(issue.pathname).toMatch(/\/issues\/new$/);
   expect(issue.searchParams.get("labels")).toBe("feedback");
-  expect(issue.searchParams.get("title")).toContain("Problem: The table should be wider");
+  expect(issue.searchParams.get("title")).toContain("A problem: The table should be wider");
   // Public by default: no sender, no project, no concrete page (CON-10).
   const body = issue.searchParams.get("body") ?? "";
   for (const hidden of [project.admin.email, "Erika Tester", project.title, project.id]) {

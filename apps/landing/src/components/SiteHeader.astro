@@ -1,0 +1,61 @@
+---
+/**
+ * The header of the landing site's own pages: the mark and name, the main links, the language
+ * switch, "Sign in" and "Request a project". Its own component so it can be replaced on its own
+ * (its styles are the `.site-header*` rules of `styles/landing.css`).
+ */
+import { appUrl, requestUrl } from "../config.ts";
+import { type Lang, languageNames, languages, localePath, t, translatePath } from "../i18n.ts";
+import Lockup from "./Lockup.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = t(lang);
+const path = (p: string) => localePath(lang, p);
+const nav = [
+  { href: path("/models/"), label: m.layout.nav.models },
+  { href: path("/agent/"), label: m.layout.nav.agent },
+  { href: path("/privacy-by-design/"), label: m.layout.nav.privacy },
+  { href: path("/cite/"), label: m.layout.nav.paper },
+  { href: path("/docs/"), label: m.layout.nav.docs },
+];
+const here = Astro.url.pathname;
+const others = languages
+  .filter((other) => other !== lang)
+  .map((other) => ({ lang: other, name: languageNames[other], href: translatePath(here, other) }));
+---
+
+<header class="site-header">
+  <div class="site-header-in">
+    <a href={path("/")} class="site-home" aria-label={m.layout.home}>
+      <Lockup />
+    </a>
+    <nav aria-label={m.layout.mainNav} class="site-nav">
+      <ul>
+        {
+          nav.map((item) => (
+            <li>
+              <a href={item.href} aria-current={here === item.href ? "page" : undefined}>
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <div class="site-actions">
+      {
+        others.map((other) => (
+          <a href={other.href} hreflang={other.lang} lang={other.lang} class="site-lang">
+            {other.name}
+          </a>
+        ))
+      }
+      <a href={appUrl} class="site-signin">{m.layout.signIn}</a>
+      <a href={requestUrl} class="button">{m.layout.request}</a>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,45 @@
+{
+  "id": "setup.guided",
+  "steps": [
+    {
+      "anchor": "guided-start",
+      "body": [
+        {
+          "message": "guide.setupGuided.start"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-conversation",
+      "body": [
+        {
+          "message": "guide.setupGuided.conversation"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-decisions",
+      "body": [
+        {
+          "message": "guide.setupGuided.decisions"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-preview",
+      "body": [
+        {
+          "message": "guide.setupGuided.preview"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-full-editor",
+      "body": [
+        {
+          "message": "guide.setupGuided.fullEditor"
+        }
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { orientationPhantom } from "../../../scripts/seed/synthetic.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import { signInWithOtp, toolbarMenu, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
 import { LOCAL_SERVICES_ARGS } from "./viewer.ts";
 
 const MANIFEST = JSON.stringify({
@@ -50,8 +50,8 @@ test("a NIfTI series offers no stack layout and opens in MPR", async ({ page }) 
   const viewer = page.locator('[data-guide="volume-viewer"]');
   await expect(viewer).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(viewer).toHaveAttribute("data-layout", "mpr");
-  const layouts = page.locator('[data-guide="viewer-layouts"]');
-  // Icons, each named.
+  // One entry of the toolbar, which opens the layouts, each by its name.
+  const layouts = await toolbarMenu(page, "viewer-layout");
   await expect
     .poll(() =>
       layouts
@@ -62,15 +62,19 @@ test("a NIfTI series offers no stack layout and opens in MPR", async ({ page }) 
   await expect(page.locator('[data-guide="stack-viewer"]')).toHaveCount(0);
   await expect(page.getByText(/Unsupported format/)).toHaveCount(0);
 
-  // A button shows the hand. Switching layout leaves the layouts' buttons where they are (the
-  // one plane's Axial, Sagittal and Coronal come after them): the pointer stays on the button.
-  const layoutsAt = () =>
-    layouts
-      .getByRole("radio")
-      .evaluateAll((radios) => radios.map((radio) => radio.getBoundingClientRect().left));
+  // A button shows the hand. The one plane's Axial, Sagittal and Coronal come under the layouts,
+  // in the same entry, once that layout shows, each with its key.
   const button = page.locator('[data-guide="viewer-layout-plane"]');
   expect(await button.evaluate((element) => getComputedStyle(element).cursor)).toBe("pointer");
-  const before = await layoutsAt();
+  await button.click();
+  await expect(viewer).toHaveAttribute("data-layout", "plane");
+  await expect(layouts.locator('[data-guide="volume-planes"]').getByRole("radio")).toHaveText([
+    "AxialA",
+    "SagittalS",
+    "CoronalC",
+  ]);
+  // The entry closed, each layout has its key.
+  await page.keyboard.press("Escape");
   for (const [key, layout] of [
     ["Shift+S", "plane"],
     ["Shift+T", "mpr-3d"],
@@ -78,6 +82,5 @@ test("a NIfTI series offers no stack layout and opens in MPR", async ({ page }) 
   ] as const) {
     await page.keyboard.press(key);
     await expect(viewer).toHaveAttribute("data-layout", layout);
-    expect(await layoutsAt(), layout).toEqual(before);
   }
 });

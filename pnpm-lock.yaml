@@ -209,12 +209,12 @@ catalogs:
     '@emnapi/runtime':
       specifier: 1.11.3
       version: 1.11.3
-    '@fontsource/ibm-plex-mono':
-      specifier: 5.3.0
-      version: 5.3.0
-    '@fontsource/ibm-plex-sans':
-      specifier: 5.3.0
-      version: 5.3.0
+    '@fontsource-variable/host-grotesk':
+      specifier: 5.3.1
+      version: 5.3.1
+    '@fontsource-variable/martian-mono':
+      specifier: 5.3.1
+      version: 5.3.1
     '@formatjs/cli':
       specifier: 6.16.32
       version: 6.16.32
@@ -381,6 +381,7 @@ overrides:
   undici@>=8.0.0 <8.12.2: 8.12.2
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
   seroval@<1.6.11: 1.7.7
+  semver@>=7.0.0 <7.8.6: 7.8.6
 
 patchedDependencies:
   '@cornerstonejs/dicom-image-loader@5.11.4': d1c753c298402d042374d6a024e81df4fa09e0921e7fbdf7a31a18f87e4fd05f
@@ -471,12 +472,12 @@ importers:
       '@astrojs/starlight':
         specifier: 'catalog:'
         version: 0.42.5(@astrojs/markdown-remark@7.3.1(supports-color@10.2.2))(astro@7.4.10(@astrojs/markdown-remark@7.3.1(supports-color@10.2.2))(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)(typescript@6.0.3)
-      '@fontsource/ibm-plex-mono':
+      '@fontsource-variable/host-grotesk':
         specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/ibm-plex-sans':
+        version: 5.3.1
+      '@fontsource-variable/martian-mono':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 5.3.1
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.3(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -967,12 +968,12 @@ importers:
 
   packages/ui:
     dependencies:
-      '@fontsource/ibm-plex-mono':
+      '@fontsource-variable/host-grotesk':
         specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/ibm-plex-sans':
+        version: 5.3.1
+      '@fontsource-variable/martian-mono':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 5.3.1
       '@internationalized/date':
         specifier: 'catalog:'
         version: 3.12.4
@@ -2463,11 +2464,11 @@ packages:
   '@expressive-code/plugin-text-markers@0.44.2':
     resolution: {integrity: sha512-SNI7EgUSiADqbqUzzMbj1ZeC/r2pa5eg3KyFOGAd3a7EsIA4qzjXQLp+ODWQtHVDKFCdGs4J3ovSJUqvKIK96g==}
 
-  '@fontsource/ibm-plex-mono@5.3.0':
-    resolution: {integrity: sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q==}
+  '@fontsource-variable/host-grotesk@5.3.1':
+    resolution: {integrity: sha512-tIMo3xWZ8VIZTXdnD7RGBTb4AuiyGOeoyaMLAbPu1bH1hM4mH9HZTHRv3rvg6HsJ3TTHTpKqdKafV+tmN74GAg==}
 
-  '@fontsource/ibm-plex-sans@5.3.0':
-    resolution: {integrity: sha512-CbE4CbbEEZJX860XyUiRpsksXIQR8Rp2XDva2VO53NJox9tVNtusrysd2x5YkUEY3ErQ66W1IiiQL8/wihhw5w==}
+  '@fontsource-variable/martian-mono@5.3.1':
+    resolution: {integrity: sha512-9SNMM0/LeboU5IAey0nbKeiM6jkdEsC3vFb9SURbWggcotSB26lvtLIPDKS8V5a43epWabJZalZCUVhjvYsaqA==}
 
   '@formatjs/cli-native-darwin-arm64@1.1.26':
     resolution: {integrity: sha512-NWngBSWyhM5BPi2wOZznDdZG5rCVJceWwNoOhYwn2mTyNMkjxYOuZaBta8/sdaVsLoQMdFCa9A0iLl6H1Rse0Q==}
@@ -5016,8 +5017,8 @@ packages:
   seedrandom@3.0.5:
     resolution: {integrity: sha512-8OwmbklUNzwezjGInmZ+2clQmExQPvomqjL7LFqOYqtmuxRgQYqOD3mHaU+MvZn5FLUeVxVfQjwLZW/n/JFuqg==}
 
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -6355,9 +6356,9 @@ snapshots:
     dependencies:
       '@expressive-code/core': 0.44.2
 
-  '@fontsource/ibm-plex-mono@5.3.0': {}
+  '@fontsource-variable/host-grotesk@5.3.1': {}
 
-  '@fontsource/ibm-plex-sans@5.3.0': {}
+  '@fontsource-variable/martian-mono@5.3.1': {}
 
   '@formatjs/cli-native-darwin-arm64@1.1.26':
     optional: true
@@ -9270,7 +9271,7 @@ snapshots:
 
   seedrandom@3.0.5: {}
 
-  semver@7.8.5: {}
+  semver@7.8.6: {}
 
   seroval-plugins@1.6.8(seroval@1.7.7):
     dependencies:
@@ -9282,7 +9283,7 @@ snapshots:
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.35.5
       '@img/sharp-darwin-x64': 0.35.5
@@ -9454,7 +9455,7 @@ snapshots:
 
   typescript-auto-import-cache@0.3.6:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   typescript@5.9.3: {}
 
@@ -9692,7 +9693,7 @@ snapshots:
   volar-service-typescript@0.0.71(@volar/language-service@2.4.28(typescript@6.0.3))(typescript@6.0.3):
     dependencies:
       path-browserify: 1.0.1
-      semver: 7.8.5
+      semver: 7.8.6
       typescript-auto-import-cache: 0.3.6
       vscode-languageserver-textdocument: 1.0.15
       vscode-nls: 5.2.0

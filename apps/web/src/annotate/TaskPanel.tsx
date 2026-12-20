@@ -1,8 +1,9 @@
 /**
- * The workspace's task panel (spec §12): generated from the manifest for the open item, it shows
- * the tasks of each level on the item's path with the reader's answers, which autosave (device
- * first, then server) and are submitted per target, under what is open. Answers change only in
- * annotation mode; outside it the panel shows them read-only. Opinions mode shows the readers'
+ * The workspace's task panel (spec §12), in the work column: generated from the manifest for the
+ * open item, it shows the tasks of each level on the item's path with the reader's answers, which
+ * autosave (device first, then server) and are submitted per target, under what is open. Answers
+ * change only in annotation mode; outside it the same column, under the same header, shows them
+ * read-only. Opinions mode shows the readers'
  * submitted work, the corrections and the consensus, which admins record. "Next item" (the top bar's) walks the reader's queue; progress is
  * the top bar's and the Statistics page's. Digits pick the options of the active task. In annotation
  * mode, the tools of the tasks on screen are also in the viewer toolbar (the floating palette in
@@ -120,6 +121,7 @@ import type { DraftSync } from "./sync.ts";
 import { TaskGuidelines } from "./TaskGuidelines.tsx";
 import {
   TaskFooter,
+  type TaskPage,
   TaskSwitcher,
   taskPageMessages,
   taskPages,
@@ -364,6 +366,7 @@ function DigitShortcut({ digit, label, run }: { digit: string; label: string; ru
 }
 
 const NO_SERIES: readonly { readonly id: string; readonly name: string }[] = [];
+const NO_PAGES: readonly TaskPage[] = [];
 
 export function TaskPanel({
   project,
@@ -553,25 +556,26 @@ export function TaskPanel({
     [],
   );
   const questionsName = useQuestionsName();
-  const pages = useMemo(
+  // The open item's task pages, whatever the mode: the work column's header counts them.
+  const itemPages = useMemo(
     () =>
-      drawing
-        ? taskPages(
-            sections.map((section) => ({
-              key: sectionKey(section),
-              level: section.level,
-              tasks: reports.get(sectionKey(section)),
-            })),
-            ({ task }) => nameOf(task.name, placeholder),
-            (level) =>
-              questionsName(
-                level,
-                level ? intl.formatMessage(messages[level === "asset" ? "image" : level]) : "",
-              ),
-          )
-        : [],
-    [drawing, sections, reports, placeholder, questionsName, intl],
+      taskPages(
+        sections.map((section) => ({
+          key: sectionKey(section),
+          level: section.level,
+          tasks: reports.get(sectionKey(section)),
+        })),
+        ({ task }) => nameOf(task.name, placeholder),
+        (level) =>
+          questionsName(
+            level,
+            level ? intl.formatMessage(messages[level === "asset" ? "image" : level]) : "",
+          ),
+      ),
+    [sections, reports, placeholder, questionsName, intl],
   );
+  // Annotation mode turns them one at a time.
+  const pages = drawing ? itemPages : NO_PAGES;
   // The host's page (the address'), else none yet: settled below once the answers are in.
   const [pageKind, setPageKind] = useState<string | null>(taskPage ?? null);
   // The page picked, else the first required one not done, else the first not done, else the
@@ -1379,30 +1383,32 @@ export function TaskPanel({
     ) : null;
   const assetSection = sections.some((section) => section.level === "asset");
 
-  let body: ReactNode;
+  // What stands in for the tasks until they can show: no manifest, an error, the wait.
+  let pending: ReactNode;
+  let waits = true;
   if (!manifest) {
-    body = (
+    pending = (
       <p className="text-sm text-fg-muted">
         <FormattedMessage {...messages.noManifest} />
       </p>
     );
   } else if (!patientId) {
-    body = null;
+    pending = null;
   } else if (annotations.isError && !unreachable) {
-    body = (
+    pending = (
       <p role="alert" className="text-sm text-error-fg">
         {errorMessage(intl, annotations.error)}
       </p>
     );
   } else if (!ready) {
-    body = (
+    pending = (
       <p role="status" className="text-sm text-fg-muted" data-guide="tasks-loading">
         <FormattedMessage {...messages.loading} />
       </p>
     );
   } else if (sections.length === 0 && !imagePicker && seriesWithTasks.length > 0) {
     // A study shown in its grid: the tasks are on its series, each a press away.
-    body = (
+    pending = (
       <div className="flex flex-col gap-2" data-guide="series-tasks">
         <p className="text-sm text-fg-muted">
           <FormattedMessage {...messages.seriesTasks} />
@@ -1424,7 +1430,7 @@ export function TaskPanel({
       </div>
     );
   } else if (sections.length === 0 && !imagePicker) {
-    body = (
+    pending = (
       <EmptyState
         size="compact"
         title={<FormattedMessage {...messages.noTasks} />}
@@ -1432,29 +1438,40 @@ export function TaskPanel({
         data-guide="no-tasks"
       />
     );
-  } else if (mode === "opinions") {
-    body = sections.map((section) => (
-      <OpinionsSection
-        key={`${section.level}-${section.target.id}`}
-        projectId={project.id}
-        section={section}
-        heading={heading(section)}
-        annotations={annotations.data ?? []}
-        registry={registry}
-        userId={userId}
-        names={names}
-        readers={readers}
-        canDecide={canDecide}
-        canPublish={canPublish}
-        taskName={(task) => nameOf(task.name, placeholder)}
-        labelmaps={labelmaps}
-        regionTasks={regionTasksFor}
-        manifestVersion={manifest.manifestVersion}
-        onRecorded={refresh}
-      />
-    ));
   } else {
-    body = (
+    waits = false;
+  }
+  // The readers' submitted work, the corrections and the consensus (the side bar's Opinions).
+  const opinionsBody =
+    mode !== "opinions"
+      ? null
+      : waits || !manifest
+        ? pending
+        : sections.map((section) => (
+            <OpinionsSection
+              key={`${section.level}-${section.target.id}`}
+              projectId={project.id}
+              section={section}
+              heading={heading(section)}
+              annotations={annotations.data ?? []}
+              registry={registry}
+              userId={userId}
+              names={names}
+              readers={readers}
+              canDecide={canDecide}
+              canPublish={canPublish}
+              taskName={(task) => nameOf(task.name, placeholder)}
+              labelmaps={labelmaps}
+              regionTasks={regionTasksFor}
+              manifestVersion={manifest.manifestVersion}
+              onRecorded={refresh}
+            />
+          ));
+  // The reader's own answers: read-only outside annotation mode.
+  const answersBody =
+    waits || !manifest ? (
+      pending
+    ) : (
       <>
         {unreachable && (
           <p role="status" className="text-xs text-fg-muted" data-guide="tasks-offline">
@@ -1507,11 +1524,9 @@ export function TaskPanel({
         )}
       </>
     );
-  }
 
-  // On a desktop, what the panel shows outside its tasks is the side bar's: what is open, the
-  // answers outside annotation mode, the opinions, the history and the guidelines. On a phone the
-  // task sheet shows it all.
+  // On a desktop, what the panel shows beside its tasks is the side bar's: what is open, the
+  // opinions, the history and the guidelines. On a phone the task sheet shows it all.
   const part = (id: string, node: ReactNode, padded = true) =>
     compact ? (
       node
@@ -1551,27 +1566,35 @@ export function TaskPanel({
       />
     );
 
-  // Annotation mode on a desktop (or in the pop-out window): the task's sections fill the panel,
-  // edge to edge, between the switcher and the foot. Elsewhere the panel's parts are padded.
-  const panelLayout = drawing && !compact;
+  // On a desktop (or in the pop-out window) the panel is the work column: its header, the tasks
+  // between it and the foot, edge to edge in annotation mode (one task at a time) and as a list of
+  // cards outside it. On a phone its parts are padded, in the task sheet.
+  const column = !compact;
   const answers = (
     <ProcessorNamesProvider projectId={project.id}>
-      {/* In place while annotating, else the side bar's: the same node, never remounted, so a
-          section's submission on leaving annotation mode goes on. */}
       {compact ? (
-        body
+        mode === "opinions" ? (
+          opinionsBody
+        ) : (
+          answersBody
+        )
       ) : (
-        <RailPanel id={mode === "opinions" ? "opinions" : "answers"} here={annotating}>
-          {/* One wrapper whatever the mode: a change of element would remount the sections. */}
-          <div className={panelLayout ? "flex flex-col" : "flex flex-col gap-3 p-3"}>{body}</div>
-        </RailPanel>
+        <>
+          {/* One wrapper whatever the mode (only its classes change): a change of element would
+              remount the sections, and their submission on leaving annotation mode would not
+              go on. */}
+          <div className={drawing ? "flex flex-col" : "flex flex-col gap-3 p-3"}>{answersBody}</div>
+          <RailPanel id="opinions">
+            <div className="flex flex-col gap-3 p-3">{opinionsBody}</div>
+          </RailPanel>
+        </>
       )}
     </ProcessorNamesProvider>
   );
   return (
     <AnnotationServicesContext.Provider value={services}>
       <div
-        className={cn("flex flex-col", panelLayout ? "min-h-0 flex-1" : "flex-1 gap-3 p-3")}
+        className={cn("flex flex-col", column ? "min-h-0 flex-1" : "flex-1 gap-3 p-3")}
         data-guide="task-panel"
       >
         {DIGITS.slice(0, activeCount).map((digit, index) => (
@@ -1588,7 +1611,7 @@ export function TaskPanel({
         {drawing && (
           <TaskTools
             brush={brushTarget && { mode: labelmaps.tool ? labelmaps.brush.mode : null }}
-            // The toolbar's buttons choose a mode, radio-like: pressing the armed one keeps it
+            // The toolbar's tools choose a mode, radio-like: pressing the armed one keeps it
             // (a label picked first arms the brush; Escape or the key puts it down).
             onBrush={(mode) => {
               if (labelmaps.tool && labelmaps.brush.mode === mode) return;
@@ -1621,8 +1644,13 @@ export function TaskPanel({
           />
         )}
         {part("info", summary, false)}
-        {/* Annotation mode: one task at a time, chosen here (the top bar names the item). */}
-        {drawing && page && <TaskSwitcher pages={pages} current={page} onChange={turnTo} />}
+        {/* The column's header, in the same place in both modes: annotation mode's switcher (one
+            task at a time, chosen here; the top bar names the item), else the tasks' count. */}
+        {column ? (
+          <TaskSwitcher pages={itemPages} current={drawing ? page : undefined} onChange={turnTo} />
+        ) : (
+          drawing && page && <TaskSwitcher pages={pages} current={page} onChange={turnTo} />
+        )}
         {compact && (canDecide || opinions) && !annotating && (
           <ToggleButtonGroup
             label={intl.formatMessage(messages.mode)}
@@ -1646,11 +1674,11 @@ export function TaskPanel({
         {/* The same elements in every mode (only their classes change): the answers below must
             never remount when annotation mode ends, or their explicit submission would not run. */}
         <div
-          className={panelLayout ? "flex min-h-0 flex-1 flex-col overflow-y-auto" : "contents"}
+          className={column ? "flex min-h-0 flex-1 flex-col overflow-y-auto" : "contents"}
           data-guide="task-scroll"
         >
           {canWrite && (
-            <div className={panelLayout ? "px-3 pt-2 empty:hidden" : "contents"}>
+            <div className={column ? "px-3 pt-2 empty:hidden" : "contents"}>
               <DeviceDraftsNotice device={session.device} />
             </div>
           )}
@@ -1669,7 +1697,7 @@ export function TaskPanel({
               taskName={(task) => nameOf(task.name, placeholder)}
             />,
           )}
-        {/* The way on, with nothing open too: Next item opens the first item of the queue. */}
+        {/* The way on, pinned at the column's foot. */}
         {drawing && (ready || !patientId) && (pages.length > 0 || nextItem) && (
           <TaskFooter
             pages={pages}

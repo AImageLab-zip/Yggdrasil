@@ -118,29 +118,44 @@ function useQuip(count: number, deck: QuipDeck): { index: number; reduced: boole
   return { index, reduced };
 }
 
-/** A rotating arc on a faint track; with reduced motion, a whole ring that gently pulses. */
+/** The eight outer cells of a 3 by 3 block, clockwise from the top-left one. */
+const CELLS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [1, 0],
+  [2, 0],
+  [2, 1],
+  [2, 2],
+  [1, 2],
+  [0, 2],
+  [0, 1],
+];
+
+/**
+ * Cells lighting in turn around a square, three at a time, in steps; with reduced motion, the
+ * whole block gently pulses.
+ */
 function Ring({ size }: { size: "sm" | "lg" }) {
   return (
     <svg
-      viewBox="0 0 48 48"
+      viewBox="0 0 11 11"
       aria-hidden
       className={cn(
-        "shrink-0 animate-spin motion-reduce:animate-pulse",
-        size === "lg" ? "size-16" : "size-8",
+        "shrink-0 fill-fg motion-reduce:animate-pulse",
+        size === "lg" ? "size-11" : "size-5.5",
       )}
       data-part="ring"
     >
-      <circle cx="24" cy="24" r="20" fill="none" strokeWidth="4" className="stroke-ash-500/20" />
-      <circle
-        cx="24"
-        cy="24"
-        r="20"
-        fill="none"
-        strokeWidth="4"
-        strokeLinecap="round"
-        pathLength={100}
-        className="stroke-ash-500 [stroke-dasharray:28_72] motion-reduce:[stroke-dasharray:100_0]"
-      />
+      {CELLS.map(([x, y], i) => (
+        <rect
+          key={`${x}-${y}`}
+          x={x * 4}
+          y={y * 4}
+          width="3"
+          height="3"
+          className="animate-cell motion-reduce:animate-none"
+          style={{ animationDelay: `${(i - 8) * 0.12}s` }}
+        />
+      ))}
     </svg>
   );
 }
@@ -163,9 +178,9 @@ function Bytes({ source, label }: { source: LoadProgressSource; label: string })
       className="flex w-48 max-w-full flex-col items-center gap-1"
       data-part="bytes"
     >
-      <div className="h-1 w-full overflow-hidden rounded-full bg-bark-200">
+      <div className="h-1 w-full overflow-hidden bg-ink-200">
         <div
-          className="h-full rounded-full bg-ash-500 transition-[width] duration-200 motion-reduce:transition-none"
+          className="h-full bg-fg transition-[width] duration-200 motion-reduce:transition-none"
           style={{ width: `${(loaded / progress.total) * 100}%` }}
         />
       </div>

@@ -49,7 +49,6 @@ import {
   FolderOpen,
   History,
   Info,
-  ListChecks,
   MessagesSquare,
 } from "lucide-react";
 import {
@@ -67,6 +66,7 @@ import { formatBytes } from "../admin/format.ts";
 import { AnnotationPrimer } from "../annotate/AnnotationPrimer.tsx";
 import {
   type NextItem,
+  nextItem,
   type OpenedAnnotation,
   patientAnnotationsQuery,
   taskIdOf,
@@ -80,7 +80,7 @@ import { useLabelColours } from "../annotate/labelColours.ts";
 import { type LabelmapIo, labelmapSelector, useWorkspaceLabelmaps } from "../annotate/labelmaps.ts";
 import { LeaveHooks } from "../annotate/leave.ts";
 import { useAutosaveLifecycle } from "../annotate/lifecycle.ts";
-import { NextItemButton } from "../annotate/NextItemButton.tsx";
+import { NextItemButton, NextItemPlace } from "../annotate/NextItemButton.tsx";
 import { OverlaysControl } from "../annotate/Overlays.tsx";
 import { derivesAny } from "../annotate/Proposals.tsx";
 import { useWorkspacePhases } from "../annotate/phases.ts";
@@ -115,15 +115,20 @@ import {
   sectionsOf,
 } from "../annotate/tasks.ts";
 import { storeTransform, transformOf } from "../annotate/transform.ts";
-import { HelpButton } from "../assistant/HelpDialog.tsx";
 import { meQuery } from "../auth/session.ts";
 import { onLock } from "../crypto/keys.ts";
 import { assetLoader, plaintextSize, seriesAssetsQuery } from "../data/assets.ts";
 import type { ProjectIndex, StudyEntry } from "../data/projectIndex.ts";
 import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
+import { useFeedbackEntry } from "../feedback/FeedbackDialog.tsx";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
-import { useGuideUntaken, usePageGuide, useStartGuide } from "../guides/GuideContext.tsx";
+import {
+  useGuideBusy,
+  useGuideUntaken,
+  usePageGuide,
+  useStartGuide,
+} from "../guides/GuideContext.tsx";
 import { keyText, workspaceTour } from "../guides/generate.ts";
 import { useTourOptions } from "../guides/hooks.ts";
 import { registry } from "../plugins.ts";
@@ -139,7 +144,7 @@ import { type ReplayFile, replayFiles } from "../replay/load.ts";
 import { ReplayList } from "../replay/ReplayList.tsx";
 import { ReplayStage } from "../replay/ReplayPlayer.tsx";
 import { useReplay } from "../replay/useReplay.ts";
-import { AccountMenu } from "../shell/Layout.tsx";
+import { useAccountEntries } from "../shell/AccountMenu.tsx";
 import { usePhone } from "../shell/phone.tsx";
 import { toasts } from "../toasts.ts";
 import { AdjudicateButton } from "../workspace/AdjudicateButton.tsx";
@@ -154,6 +159,7 @@ import {
   studyMessage,
   studyName,
 } from "../workspace/names.ts";
+import { opensNextItem } from "../workspace/openNext.ts";
 import { inSequenceOrder } from "../workspace/order.ts";
 import { CanvasNote, PatientOverview } from "../workspace/PatientOverview.tsx";
 import { SeriesThumbnail } from "../workspace/SeriesThumbnail.tsx";
@@ -222,6 +228,7 @@ const messages = defineMessages({
     id: "workspace.noItemNext",
     defaultMessage: "Pick an item in the worklist.",
   },
+  openingNext: { id: "workspace.openingNext", defaultMessage: "Opening your next item…" },
   viewOnly: { id: "workspace.viewOnly", defaultMessage: "View only" },
   closedReadOnly: {
     id: "workspace.closedReadOnly",
@@ -240,7 +247,6 @@ const messages = defineMessages({
 /** The side bar's items (spec §12). */
 const railMessages = defineMessages({
   info: { id: "workspace.rail.info", defaultMessage: "Item details" },
-  answers: { id: "workspace.rail.answers", defaultMessage: "Answers" },
   opinions: { id: "workspace.rail.opinions", defaultMessage: "Opinions" },
   guidelines: { id: "workspace.rail.guidelines", defaultMessage: "Guidelines" },
   history: { id: "workspace.rail.history", defaultMessage: "History" },
@@ -328,8 +334,11 @@ function ViewerArea({
   studyEntry,
   canUpload,
   visitor,
+  opening,
 }: {
   projectId: string;
+  /** The reader's next item is being looked up, to open it: the canvas says so meanwhile. */
+  opening: boolean;
   /** A study's hanging protocol and its cells' views, as the address keeps them. */
   hanging: HangingAddress;
   /** The modality entry a study is laid out by (`?entry=`); absent, its first with series. */
@@ -407,7 +416,7 @@ function ViewerArea({
           <Link
             to="/projects/$projectId/upload"
             params={{ projectId }}
-            className={`${buttonClasses("primary")} hover:bg-ash-700 focus-visible:focus-ring`}
+            className={`${buttonClasses("primary")} hover:bg-ink-700 focus-visible:focus-ring`}
           >
             <FormattedMessage {...messages.uploadData} />
           </Link>
@@ -418,7 +427,7 @@ function ViewerArea({
   if (!series) {
     return (
       <CanvasNote>
-        <FormattedMessage {...messages.noItemNext} />
+        <FormattedMessage {...(opening ? messages.openingNext : messages.noItemNext)} />
       </CanvasNote>
     );
   }
@@ -809,6 +818,12 @@ function ItemSummary({
   );
 }
 
+/**
+ * The top bar's content, between the shell's worklist toggle and its More menu: what is open (the
+ * project, the pseudonym, the study and series, where a derived series came from), then, at the
+ * end, the sync state, the processors, View | Annotate and "Next item". The words of what is open
+ * yield their room before any control does.
+ */
 function TopBar({
   project,
   manifest,
@@ -825,7 +840,7 @@ function TopBar({
   located: Located;
   /** The image or video on screen, when one is. */
   assetId: string | undefined;
-  /** "Next item", for readers who annotate. */
+  /** "Next item", for readers who annotate (view mode; its place is kept in annotation mode). */
   next: ReactNode;
   /** The sync cloud: where the reader's work stands. */
   sync: ReactNode;
@@ -833,7 +848,6 @@ function TopBar({
   viewOnly?: boolean;
 }) {
   const intl = useIntl();
-  const me = useQuery(meQuery);
   // Below 1440px the provenance of a derived series yields its words first (to a popover), so the
   // project, the pseudonym and every control keep their room.
   const crowded = useMediaQuery(CROWDED_QUERY);
@@ -856,9 +870,9 @@ function TopBar({
     <>
       <nav
         aria-label={intl.formatMessage(messages.breadcrumb)}
-        // Its parts are the top bar's own: the project is an icon (its name in the tooltip), the
-        // pseudonym keeps its width, and the study and series wrap rather than being cut.
-        className="contents"
+        // The project is an icon (its name in the tooltip); the pseudonym keeps its width, and the
+        // study and series wrap, then are cut by the bar, rather than pushing a control out.
+        className="flex h-full min-w-0 items-center gap-1.5 overflow-hidden max-md:shrink-0"
       >
         {/* The app's tooltip, not a native title: keyboard users see the name too. */}
         <Tooltip content={project.title} placement="bottom" delay={300}>
@@ -882,7 +896,8 @@ function TopBar({
           <>
             <ChevronRight aria-hidden className="size-3.5 shrink-0 text-fg-muted rtl:rotate-180" />
             <span
-              className="max-w-48 shrink-0 wrap-anywhere font-mono text-sm font-semibold"
+              // It keeps its width: the study and series beside it yield theirs.
+              className="max-w-48 shrink-0 wrap-anywhere font-mono text-sm leading-4 font-semibold"
               title={patient.meta.pseudonym}
               data-guide="workspace-patient"
             >
@@ -892,7 +907,7 @@ function TopBar({
         )}
         {context && (
           <span
-            className="min-w-24 shrink-[2] wrap-break-word text-[0.8125rem] leading-4 text-fg-muted max-md:hidden"
+            className="min-w-0 shrink wrap-break-word text-[0.8125rem] leading-4 text-fg-muted max-md:hidden"
             title={context}
             data-guide="workspace-context"
           >
@@ -910,16 +925,12 @@ function TopBar({
         />
       )}
       {!isVisitor(project) && <FullAccessBadges project={project} />}
-      <div className="min-w-2 flex-1" />
-      {/* Before the mode switch, so the switch stays in place when Next item leaves the bar
-          (annotation mode has it in the task panel). */}
-      {next}
+      <div className="min-w-1 flex-1" />
       {sync}
       {!isVisitor(project) && (
         <ItemJobs projectId={project.id} located={located} assetId={assetId} />
       )}
       <RunProcessorButton project={project} manifest={manifest} located={located} iconOnly />
-      <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />
       <ModeSwitch />
       {viewOnly && (
         <span
@@ -931,13 +942,9 @@ function TopBar({
           <span className="sr-only">: {intl.formatMessage(messages.viewOnlyHint)}</span>
         </span>
       )}
-      {/* No tour offer here: the bar's Guide button starts the same tour, and a sparkle and a bare
-          X beside the mode switch read as an AI feature and as "leave". */}
-      {/* The app's own buttons, at the top bar's height. */}
-      <div className="flex shrink-0 items-center [&>button]:h-8 [&>button]:min-w-8 [&>button]:text-fg-muted">
-        <HelpButton me={me.data} compact guide="workspace-help" />
-        <AccountMenu compact />
-      </div>
+      {/* After the mode switch, in a place it keeps in annotation mode (where "Next item" is the
+          task panel's last step), so the switch never moves under the pointer. */}
+      {next}
     </>
   );
 }
@@ -1020,7 +1027,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         ...(form && { form }),
         ...(previous.status && { status: previous.status }),
         ...(previous.site && { site: previous.site }),
-        ...(previous.mode && { mode: previous.mode }),
+        // A move may ask for annotation mode (the next item, opened as the workspace opens).
+        ...((search.mode ?? previous.mode) && { mode: "annotate" as const }),
       }),
       ...(replace && { replace }),
     });
@@ -1050,6 +1058,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }, [located, asset, repeat, manifest]);
   const visitor = isVisitor(project);
   const queryClient = useQueryClient();
+  // The More menu's entries of the app: Feedback, then the account's.
+  const account = useAccountEntries();
+  const feedbackEntry = useFeedbackEntry();
   const { session, sync, recorder, masks } = useAnnotationSession(project.id, userId, visitor);
   // The task sheet's choice on a phone; on a desktop, the side bar's Opinions panel.
   const [panelMode, setPanelMode] = useState<PanelMode>("annotate");
@@ -1177,7 +1188,18 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       }),
     [tasksOnScreen],
   );
-  usePageGuide(tour, `workspace.${project.membership?.role ?? "member"}`);
+  // Whether the workspace is still opening the reader's next item (below): the address names none
+  // and the queue has not answered yet.
+  const [enters, setEnters] = useState(
+    () => item === undefined && canWrite && !visitor && !small && opensNextItem(),
+  );
+  const entering = enters && item === undefined;
+  // The tour starts by itself the first time the account opens the workspace, once what it shows
+  // is on screen (it can be left at any step), and stays in the More menu's Guide.
+  usePageGuide(tour, `workspace.${project.membership?.role ?? "member"}`, {
+    autoStart: !entering && index.data !== undefined,
+  });
+  const guideBusy = useGuideBusy();
   const startGuide = useStartGuide();
   const guideUntaken = useGuideUntaken();
   const patientId = located.patient?.id;
@@ -1793,7 +1815,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     if (selectedShape === null) selectShape(first);
   }, [selectPending, onScreen, pendingShapes, selectedShape, annotations.data]);
 
-  const openQueued = (next: NextItem) => {
+  const openQueued = (next: NextItem, onEntry = false) => {
     setQueued({ after: next.after, target: next.target.id });
     const regionTask = next.tasks.some(
       (ref) => manifest?.tasks.find((task) => task.id === ref.split("@")[0])?.level === "region",
@@ -1813,12 +1835,55 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         ? { repeat: { target: next.target.id, tasks: next.tasks.map((ref) => taskIdOf(ref)) } }
         : {};
     void navigate({
-      search: { item: id, ...(next.assetId && { asset: next.assetId }), ...reading },
+      search: {
+        item: id,
+        ...(next.assetId && { asset: next.assetId }),
+        ...reading,
+        // As the workspace opens: straight into the work, and Back leaves the workspace.
+        ...(onEntry && { mode: "annotate" as const }),
+      },
+      ...(onEntry && { replace: true }),
     });
   };
 
-  // The side bar (spec §12): what is open, and outside annotation mode the answers, the readers'
-  // opinions and the history; the guidelines when the tasks have some.
+  // Opening the workspace with no item in its address: a reader who may annotate goes straight
+  // to their queue's next item, in annotation mode, as "Next item" would take them; with nothing
+  // left in the queue (or no right to annotate) the worklist shows instead. Once per visit: an
+  // item closed later leaves the worklist.
+  const openQueuedRef = useRef(openQueued);
+  openQueuedRef.current = openQueued;
+  const enterReady = entering && manifest !== undefined && index.data !== undefined;
+  useEffect(() => {
+    if (!enterReady) return;
+    let current = true;
+    nextItem(project.id)
+      .then((next) => {
+        if (current && next) openQueuedRef.current(next, true);
+      })
+      // Offline, or the queue refused: the worklist is the way in.
+      .catch(() => undefined)
+      .finally(() => {
+        if (current) setEnters(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [enterReady, project.id]);
+  // The address names an item (the next one, or one picked meanwhile): nothing left to open.
+  useEffect(() => {
+    if (item !== undefined) setEnters(false);
+  }, [item]);
+  // Nothing open, and the worklist is the way to open something.
+  const noItem = item === undefined || (index.data !== undefined && !located.patient);
+  // The work column: the open item's tasks, for a member with answers of their own to give. It
+  // stands ready while the next item is looked up, so nothing moves when the item opens.
+  // (While the manifest and the index load too: an address that names an item opens with its
+  // column in place, rather than with a worklist that leaves a moment later.)
+  const hasWork =
+    canWrite && (manifest === undefined || manifest.tasks.length > 0) && (!noItem || entering);
+
+  // The side bar (spec §12): what is open, and outside annotation mode the readers' opinions and
+  // the history; the guidelines when the tasks have some.
   const railItems = useMemo((): RailItem[] => {
     const items: RailItem[] = [
       {
@@ -1831,17 +1896,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ];
     if (!manifest) return items;
     if (!annotating) {
-      // A member who may not annotate has no answers of their own: the readers' are under
-      // Opinions instead.
-      if (canWrite) {
-        items.push({
-          id: "answers",
-          icon: ListChecks,
-          label: intl.formatMessage(railMessages.answers),
-          keys: "shift+n",
-          "data-guide": "rail-answers",
-        });
-      }
+      // The reader's own answers are the work column's; the readers', under Opinions.
       if (decides || !canWrite || seesOpinions(project, manifest)) {
         items.push({
           id: "opinions",
@@ -1992,7 +2047,6 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                               />
                             )
                           }
-                          // In annotation mode "Next item" is the task panel's last step.
                           next={
                             adjudicating && !annotating ? (
                               <AdjudicateButton
@@ -2003,11 +2057,12 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                   setRailOpen("opinions");
                                 }}
                               />
-                            ) : (
-                              canWrite &&
-                              !visitor &&
-                              !annotating &&
-                              manifest && (
+                            ) : canWrite && !visitor && manifest ? (
+                              annotating && !noItem ? (
+                                // In annotation mode "Next item" is the task panel's last step:
+                                // the bar keeps its place, so nothing beside it moves.
+                                <NextItemPlace />
+                              ) : (
                                 <NextItemButton
                                   projectId={project.id}
                                   session={session}
@@ -2018,7 +2073,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                   shown={shownTargets}
                                 />
                               )
-                            )
+                            ) : null
                           }
                         />
                       }
@@ -2043,6 +2098,16 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                             unsaved={unsaved}
                           />
                         )
+                      }
+                      work={hasWork}
+                      // Nothing open: the worklist is the way in (not while the next item is on
+                      // its way).
+                      needsItem={noItem && !entering}
+                      menu={
+                        <>
+                          {feedbackEntry}
+                          {account?.entries}
+                        </>
                       }
                       worklist={worklist}
                       rail={{ items: railItems, open: railShown, onOpenChange: setRailOpen }}
@@ -2083,7 +2148,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           timeAxis={timeAxis}
                           previewing={preview?.id ?? null}
                           onPreview={(id, states) => setPreview(id ? { id, states } : null)}
-                          {...(canWrite && !visitor && manifest !== undefined
+                          {...(canWrite && !visitor && manifest !== undefined && !noItem
                             ? {
                                 nextItem: (hidden: boolean, submits: boolean, missing: number) => (
                                   <NextItemButton
@@ -2130,9 +2195,6 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                         !small && {
                           annotate: {
                             active: annotating,
-                            // Nothing open: the worklist stays beside the task panel.
-                            needsItem:
-                              item === undefined || (index.data !== undefined && !located.patient),
                             onChange: setAnnotating,
                             tool: annotationTool,
                             // Escape discards a smart segment prompt, cancels picking a value from
@@ -2181,6 +2243,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                             !!project.membership?.permissions.includes("data.upload")
                           }
                           visitor={visitor}
+                          opening={entering}
                           index={index.data}
                           item={item ?? lostItem ?? undefined}
                           onOpenItem={(id) => void navigate({ search: { item: id } })}
@@ -2212,7 +2275,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                         />
                       </ReplayStage>
                     </WorkspaceShell>
-                    {annotating && polygonTasks.length > 0 && (
+                    {account?.dialog}
+                    {/* After the workspace's own tour, when both are new to the account. */}
+                    {annotating && polygonTasks.length > 0 && !guideBusy && (
                       <AnnotationPrimer
                         others={polygonTasks.some(derivesAny)}
                         submits={manifest?.settings?.submission === "explicit"}

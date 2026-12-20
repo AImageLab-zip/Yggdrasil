@@ -86,7 +86,7 @@ export function SetupFirst({ project, page }: { project: Project; page?: GatedPa
             to="/projects/$projectId/setup"
             params={{ projectId: project.id }}
             search={next ? { step: next } : {}}
-            className={`${buttonClasses("primary")} hover:bg-ash-700 focus-visible:focus-ring`}
+            className={`${buttonClasses("primary")} hover:bg-signal-700 focus-visible:focus-ring`}
           >
             <Settings2 aria-hidden />
             <FormattedMessage {...messages.setUp} />

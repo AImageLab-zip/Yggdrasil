@@ -537,7 +537,7 @@ export function Worklist({
           />
           <Input
             placeholder={intl.formatMessage(messages.search)}
-            className="h-7.5 w-full min-w-0 rounded-control border border-line-strong/50 bg-[light-dark(var(--ygg-surface),color-mix(in_oklab,var(--ygg-bark-950)_50%,transparent))] ps-8 pe-2 text-[0.8125rem] text-fg outline-none placeholder:text-fg-muted data-focused:border-ash-600 [&::-webkit-search-cancel-button]:hidden"
+            className="h-7.5 w-full min-w-0 rounded-control border border-line-strong/50 bg-[light-dark(var(--ygg-surface),color-mix(in_oklab,var(--ygg-ink-950)_50%,transparent))] ps-8 pe-2 text-[0.8125rem] text-fg outline-none placeholder:text-fg-muted data-focused:border-signal-600 [&::-webkit-search-cancel-button]:hidden"
           />
         </SearchField>
         {controls.length > 0 && form && (
@@ -547,14 +547,14 @@ export function Worklist({
               label={intl.formatMessage(filtersMessage, { count: activeFilters })}
               aria-expanded={filtersOpen}
               aria-controls={filtersId}
-              className={filtersOpen ? "bg-bark-200 text-fg" : undefined}
+              className={filtersOpen ? "bg-ink-200 text-fg" : undefined}
               onPress={() => update({ filtersOpen: !filtersOpen })}
               data-guide="worklist-filters-toggle"
             />
             {activeFilters > 0 && (
               <span
                 aria-hidden
-                className="pointer-events-none absolute -end-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-ash-600 font-mono text-[0.625rem] text-on-fill"
+                className="pointer-events-none absolute -end-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-signal-600 font-mono text-[0.625rem] text-on-fill"
               >
                 {activeFilters}
               </span>
@@ -659,7 +659,11 @@ export function Worklist({
           if (node?.kind === "group") onSelect(node.study, node.modality);
           else if (!isGroupKey(id)) onSelect(id);
           else return;
-          shell?.dismissPanels();
+          // What was opened to pick from closes once a series is picked. A patient, a study or a
+          // modality's row unfolds what is under it: the reader is still on their way down the
+          // list (a phone's sheet closes all the same, to show what opened).
+          if (shell?.compact || node?.kind === "series") shell?.dismissPanels();
+          else shell?.keepWorklist();
         }}
         expandedKeys={expanded}
         onExpandedChange={(keys) => update({ expanded: keys })}

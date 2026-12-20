@@ -543,7 +543,7 @@ export function DraftBar({
   const intl = useIntl();
   return (
     <section
-      className="flex flex-wrap items-center gap-2 rounded-panel border border-ash-600 bg-surface px-3 py-2"
+      className="flex flex-wrap items-center gap-2 rounded-panel border border-signal-600 bg-surface px-3 py-2"
       aria-live="polite"
       aria-label={intl.formatMessage(messages.unsaved)}
       data-guide="pipeline-draft"

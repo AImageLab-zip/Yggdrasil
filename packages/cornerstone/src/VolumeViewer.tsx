@@ -30,14 +30,17 @@ import {
 } from "@cornerstonejs/tools";
 import type { ViewerProps } from "@yggdrasil/plugin-api";
 import type { VolumeGeometry, VolumeKey } from "@yggdrasil/specs";
-import { Button, cn, ToggleButton } from "@yggdrasil/ui";
+import { Button, cn } from "@yggdrasil/ui";
 import {
+  LayoutOptions,
   LOADING_ONLY,
   releaseFocus,
   SizeObserver,
+  TOOL_SET_CLASSES,
   ToolAction,
   ToolButton,
   ToolbarGroup,
+  ToolPopover,
   useFollowView,
   useLabelmapLayer,
   useShapeLayer,
@@ -56,6 +59,7 @@ import {
   Crosshair,
   Hand,
   RotateCcw,
+  Square,
   ZoomIn,
 } from "lucide-react";
 import {
@@ -97,6 +101,13 @@ import {
 import { LabelmapOverlay, type Sampler } from "./LabelmapOverlay.tsx";
 import { sameGeometry } from "./labelmapFile.ts";
 import {
+  OVERLAY_QUIET,
+  OVERLAY_TEXT,
+  OVERLAY_VIEW,
+  OverlayDetail,
+  OverlayPosition,
+} from "./overlayDetail.tsx";
+import {
   Drafts,
   ShapeKeys,
   ShapeOverlay,
@@ -120,12 +131,15 @@ import { showGrey, useRenderingSurfaces } from "./volumeRendering.ts";
 import { loadVolume, type Volume, type VolumeErrorCode, VolumeLoadError } from "./volumes.ts";
 import {
   appliedPreset,
+  DetailsButton,
   exactWindow,
+  IMAGE_ICON,
   IMAGE_WINDOW,
   InvertButton,
   presetName,
   type ShownWindow,
   useImageKeys,
+  useViewKey,
   WindowPresetButtons,
 } from "./WindowPresets.tsx";
 import { useCtrlWheel } from "./wheel.ts";
@@ -451,11 +465,34 @@ function VolumeSelector({
   const label = intl.formatMessage(messages.volume);
   return (
     <ToolbarGroup label={label} data-guide="volume-volumes">
+      <VolumeControls label={label} labels={labels} selected={selected} onSelect={onSelect} />
+    </ToolbarGroup>
+  );
+}
+
+/** The selector's controls, on one row of the toolbar: the volume's name between the two steps. */
+function VolumeControls({
+  label,
+  labels,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  labels: readonly string[];
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
+  const intl = useIntl();
+  const last = labels.length - 1;
+  return (
+    <div className="flex items-center gap-0.5">
       <ToolAction
         icon={ChevronLeft}
         label={intl.formatMessage(messages.previousVolume)}
+        shortcut="volume.previous-volume"
         isDisabled={selected <= 0}
         onPress={() => onSelect(selected - 1)}
+        className="rtl:[&_svg]:rotate-180"
         data-guide="volume-previous-volume"
       />
       <RACSelect
@@ -464,11 +501,12 @@ function VolumeSelector({
         onSelectionChange={(key) => {
           if (typeof key === "number") onSelect(key);
         }}
+        className="min-w-0"
         data-guide="volume-volume"
         data-volume={selected}
       >
-        <RACButton className="inline-flex h-9 max-w-48 items-center gap-1 rounded-control px-2 text-sm text-fg outline-none hover:bg-surface-hover focus-visible:focus-ring">
-          <SelectValue className="truncate" />
+        <RACButton className="inline-flex min-h-control max-w-48 min-w-0 items-center gap-1 rounded-control px-2 text-start text-[0.8125rem] text-fg outline-none hover:bg-ink-200 focus-visible:focus-ring">
+          <SelectValue className="min-w-0 wrap-anywhere" />
           <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-muted" />
         </RACButton>
         <Popover className="min-w-(--trigger-width) rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none">
@@ -490,11 +528,13 @@ function VolumeSelector({
       <ToolAction
         icon={ChevronRight}
         label={intl.formatMessage(messages.nextVolume)}
+        shortcut="volume.next-volume"
         isDisabled={selected >= last}
         onPress={() => onSelect(selected + 1)}
+        className="rtl:[&_svg]:rotate-180"
         data-guide="volume-next-volume"
       />
-    </ToolbarGroup>
+    </div>
   );
 }
 
@@ -1424,6 +1464,7 @@ function VolumeViews({
   };
 
   const group = intl.formatMessage(messages.group);
+  const viewKey = useViewKey();
   const shortcut = (id: string, keys: string, label: string, run: () => void) =>
     controls ? { id: `volume.${id}`, keys, label, group, run } : null;
   /** A shortcut of the views of slices, which `3d` has none of. */
@@ -1475,7 +1516,8 @@ function VolumeViews({
   useShortcut(
     mpr
       ? null
-      : sliceShortcut("sagittal", "s", intl.formatMessage(planeNames.sagittal), () =>
+      : // In annotation mode S arms smart segment: the plane's key moves under Alt there.
+        sliceShortcut("sagittal", viewKey("s"), intl.formatMessage(planeNames.sagittal), () =>
           showPlane("sagittal"),
         ),
   );
@@ -1511,7 +1553,7 @@ function VolumeViews({
       ref={root}
       className={cn(
         "absolute inset-0 grid",
-        mpr && "grid-cols-2 grid-rows-2 gap-px bg-bark-900",
+        mpr && "grid-cols-2 grid-rows-2 gap-px bg-ink-900",
         // Until the first image, only the spinner: no pane borders, crosshairs or overlays.
         status.kind === "loading" && `bg-black ${LOADING_ONLY}`,
         // A tall, narrow viewer (a tablet in portrait, beside the task panel): the axial plane
@@ -1543,7 +1585,7 @@ function VolumeViews({
               if (typeof next !== "string") return;
               selectTool(next as Tool);
             }}
-            className="flex"
+            className={TOOL_SET_CLASSES}
           >
             {tools.map(([id, Icon, label, key]) => (
               <ToolButton
@@ -1560,12 +1602,12 @@ function VolumeViews({
           </ToggleButtonGroup>
         </ToolbarGroup>
       )}
-      {/* The plane shown, in one plane: after the layouts, so switching layout does not move
-          their buttons from under the pointer. */}
+      {/* The plane shown, in one plane: with the layouts, in the toolbar's Layout entry. */}
       {controls && slices && !mpr && (
-        <ToolbarGroup
+        <LayoutOptions
           label={intl.formatMessage(messages.planes)}
-          section="view"
+          icon={Square}
+          value={intl.formatMessage(planeNames[plane])}
           data-guide="volume-plane-picker"
         >
           <ToggleButtonGroup
@@ -1577,39 +1619,59 @@ function VolumeViews({
               const [next] = selected;
               if (typeof next === "string" && next !== plane) showPlane(next as Plane);
             }}
-            className="flex"
+            className={TOOL_SET_CLASSES}
             data-guide="volume-planes"
           >
             {PLANES.map((id) => (
-              <ToggleButton key={id} id={id} className="px-2 text-xs">
-                {intl.formatMessage(planeNames[id])}
-              </ToggleButton>
+              <ToolButton
+                key={id}
+                id={id}
+                icon={Square}
+                label={intl.formatMessage(planeNames[id])}
+                shortcut={`volume.${id}`}
+                data-guide={`volume-plane-${id}`}
+              />
             ))}
           </ToggleButtonGroup>
-        </ToolbarGroup>
+        </LayoutOptions>
       )}
+      {/* One entry for what the image looks like: the window presets, the slab, Invert and the
+          texts over the image, each by its name and key. */}
       {controls && (
         <ToolbarGroup
           label={intl.formatMessage(messages.image)}
           section="view"
           data-guide="volume-image"
         >
-          {slices && (
-            <>
-              <WindowPresetButtons
-                presets={presets}
-                selected={appliedPreset(presets, shownWindow, chosen)}
-                shown={shownWindow}
-                onApply={applyPreset}
-                guide="volume"
-              />
-              <SlabButton slab={slab} onChange={setSlab} />
-              <InvertButton inverted={inverted} onChange={invert} guide="volume" />
-            </>
-          )}
+          <ToolPopover
+            icon={IMAGE_ICON}
+            label={intl.formatMessage(messages.image)}
+            active={slices && (inverted || slab !== null)}
+            data-guide="volume-image-menu"
+          >
+            {slices && (
+              <>
+                <WindowPresetButtons
+                  presets={presets}
+                  selected={appliedPreset(presets, shownWindow, chosen)}
+                  shown={shownWindow}
+                  onApply={applyPreset}
+                  guide="volume"
+                />
+                <SlabButton slab={slab} onChange={setSlab} />
+                <InvertButton inverted={inverted} onChange={invert} guide="volume" />
+              </>
+            )}
+            <DetailsButton />
+          </ToolPopover>
+        </ToolbarGroup>
+      )}
+      {controls && (
+        <ToolbarGroup label={intl.formatMessage(messages.reset)} section="reset">
           <ToolAction
             icon={RotateCcw}
             label={intl.formatMessage(messages.reset)}
+            shortcut="volume.reset"
             onPress={resetView}
             data-guide="volume-reset"
           />
@@ -1624,6 +1686,8 @@ function VolumeViews({
           className={cn(
             // A size container: a narrow view drops its window and scale texts (`Overlays`).
             "@container relative min-h-0 min-w-0 bg-black outline-none focus-visible:focus-ring focus-visible:outline-offset-[-2px]",
+            // Its details show while the pointer is over it or it has the keyboard focus.
+            OVERLAY_VIEW,
             mpr && !threeD && key === "axial" && (tall ? "col-span-2" : "row-span-2"),
           )}
           // Focusable: the focused view is the current one, which the arrow keys and the other
@@ -1680,7 +1744,7 @@ function VolumeViews({
       {threeD && (
         <section
           aria-label={intl.formatMessage(messages.rendering)}
-          className="relative min-h-0 min-w-0 bg-black"
+          className={`${OVERLAY_VIEW} relative min-h-0 min-w-0 bg-black`}
           data-guide="volume-3d"
         >
           <div
@@ -1688,10 +1752,11 @@ function VolumeViews({
             className="absolute inset-0 [&_canvas]:cursor-grab"
             data-guide="volume-canvas"
           />
+          {/* The view's name is a detail: the rendering alone until the pointer is over it. */}
           {ready && (
-            <p className="pointer-events-none absolute end-2 top-2 font-mono text-xs text-white/85 [text-shadow:0_0_2px_black]">
+            <OverlayDetail className={`${OVERLAY_TEXT} end-2 top-2`} data-guide="volume-3d-name">
               {intl.formatMessage(messages.rendering)}
-            </p>
+            </OverlayDetail>
           )}
         </section>
       )}
@@ -1778,6 +1843,12 @@ function useTallPlanes(element: RefObject<HTMLElement | null>, enabled: boolean)
  */
 const NARROW_HIDDEN = "@max-[16rem]:hidden";
 
+/**
+ * The texts over a plane (`overlayDetail.tsx`). Always there, small and muted: the orientation
+ * letters, the slice (`45 / 89`) and the plane's cell in its colour. Details, shown on the pointer,
+ * the keyboard focus, a change or the reader's choice: the plane's name, the thickness and the
+ * zoom, the window and the scale bar.
+ */
 function Overlays({ overlay, slab }: { overlay: Overlay; slab: Slab | null }) {
   const intl = useIntl();
   const { plane, index, count, voi, scale, edges, zoom } = overlay;
@@ -1789,46 +1860,61 @@ function Overlays({ overlay, slab }: { overlay: Overlay; slab: Slab | null }) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const text =
-    "pointer-events-none absolute font-mono text-xs text-white/90 [text-shadow:0_0_2px_black,0_0_1px_black,1px_1px_0_black,-1px_-1px_0_black]";
+  const text = OVERLAY_TEXT;
+  const planeName = intl.formatMessage(planeNames[plane]);
+  const windowText = voi ? intl.formatMessage(windowValue, voi) : undefined;
   return (
     <>
-      <p
-        className={`${text} end-2 top-2`}
-        style={{ color: PLANE_COLORS[plane] }}
-        data-guide="volume-plane"
-      >
-        {intl.formatMessage(planeNames[plane])}
-      </p>
+      {/* The cell stays at the corner: the name appears before it, moving nothing. */}
+      <div className={`${text} end-2 top-2 flex items-center gap-1.5`} data-guide="volume-plane">
+        <OverlayDetail aria-hidden="true">{planeName}</OverlayDetail>
+        <span
+          role="img"
+          aria-label={planeName}
+          title={planeName}
+          className="block size-2 opacity-90 [box-shadow:0_0_0_1px_rgb(0_0_0/0.5)]"
+          style={{ backgroundColor: PLANE_COLORS[plane] }}
+          data-guide="volume-plane-cell"
+        />
+      </div>
       <div className={`${text} start-2 bottom-2 flex max-w-[calc(50%-0.75rem)] flex-col`}>
         {details && (
-          <p className={`${NARROW_HIDDEN} truncate`} data-guide="volume-details">
+          <OverlayDetail
+            value={details}
+            className={`${NARROW_HIDDEN} truncate`}
+            data-guide="volume-details"
+          >
             {details}
-          </p>
+          </OverlayDetail>
         )}
-        <p className="truncate" data-guide="volume-position">
-          {intl.formatMessage(position, { index: index + 1, count })}
-        </p>
+        <OverlayPosition
+          label={intl.formatMessage(position, { index: index + 1, count })}
+          index={index + 1}
+          count={count}
+          data-guide="volume-position"
+        />
       </div>
-      {voi && (
-        <p
+      {windowText && (
+        <OverlayDetail
+          value={windowText}
           className={`${text} ${NARROW_HIDDEN} end-2 bottom-2 max-w-[calc(50%-0.75rem)] truncate`}
           data-guide="volume-voi"
         >
-          {intl.formatMessage(windowValue, voi)}
-        </p>
+          {windowText}
+        </OverlayDetail>
       )}
       {scale && (
-        <div
+        <OverlayDetail
+          value={`${scale.mm}:${Math.round(scale.pixels)}`}
           className={`${text} ${NARROW_HIDDEN} bottom-8 end-2 flex flex-col items-end gap-0.5`}
           data-guide="volume-scale"
         >
           <span>{intl.formatMessage(scaleValue, { mm: scale.mm })}</span>
           <span
-            className="block h-1.5 border-x border-b border-white/90 [filter:drop-shadow(0_0_1px_black)]"
+            className="block h-1.5 border-x border-b border-white/85 [filter:drop-shadow(0_0_1px_black)]"
             style={{ width: `${scale.pixels}px` }}
           />
-        </div>
+        </OverlayDetail>
       )}
       {edges &&
         (
@@ -1842,7 +1928,7 @@ function Overlays({ overlay, slab }: { overlay: Overlay; slab: Slab | null }) {
         ).map(([edge, place]) => (
           <span
             key={edge}
-            className={`${text} ${place} text-sm`}
+            className={`${OVERLAY_QUIET} ${place}`}
             data-guide={`volume-orientation-${edge}`}
           >
             {edges[edge]}

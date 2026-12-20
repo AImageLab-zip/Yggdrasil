@@ -9,7 +9,7 @@ import { indexToWorld } from "../../../packages/cornerstone/src/geometry.ts";
 import { readVolumeFile } from "../../../packages/cornerstone/src/volumeFile.ts";
 import { newUid, orientationCt, orientationEnhancedCt } from "../../../scripts/seed/synthetic.ts";
 import type { FreshProject } from "./fresh.ts";
-import { annotate, openPanel } from "./helpers.ts";
+import { annotate } from "./helpers.ts";
 import { volumeHook } from "./viewer.ts";
 
 export type Point3 = [number, number, number];
@@ -107,10 +107,12 @@ export async function openSeries(
   }
   await page.locator('[data-guide="worklist-series"]').first().click();
   await volumeLoaded(page);
+  // Outside annotation mode the series' tasks, where the project has some, are in the work
+  // column already: nothing to open.
   if (annotating) {
     await annotate(page);
     await volumeLoaded(page);
-  } else await openPanel(page, "answers");
+  }
   return new URL(page.url()).searchParams.get("item") ?? "";
 }
 

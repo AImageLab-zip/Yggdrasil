@@ -55,7 +55,7 @@ const shortMessages = defineMessages({
 });
 
 const dots: Record<SyncKind, string> = {
-  synced: "bg-ash-600",
+  synced: "bg-signal-600",
   syncing: "bg-fg-muted motion-safe:animate-pulse",
   offline: "bg-warn",
   server: "bg-warn",
@@ -63,7 +63,7 @@ const dots: Record<SyncKind, string> = {
 };
 
 const tones: Record<SyncKind, string> = {
-  synced: "text-ash-600",
+  synced: "text-signal-600",
   syncing: "text-fg-muted motion-safe:animate-pulse",
   offline: "text-warn-fg",
   server: "text-warn-fg",

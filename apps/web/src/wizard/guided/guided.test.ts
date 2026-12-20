@@ -1,0 +1,371 @@
+// @vitest-environment node
+// Guided creation without a language model: the scripted driver's questions and answers, the
+// moves on the log through the typed operations, the decisions' states, the plain sentences of
+// "Review and create", and an example applied as accepted changes.
+import { createIntl } from "react-intl";
+import { describe, expect, it } from "vitest";
+import { registry } from "../../plugins.ts";
+import { serialize } from "../canonical.ts";
+import { readDraft } from "../model.ts";
+import { STARTER_TEMPLATES } from "../templates.ts";
+import { canCreate, decisionStates, type PrivacyFacts } from "./decisions.ts";
+import { describeManifest } from "./describeManifest.ts";
+import {
+  type Answer,
+  type DriverContext,
+  type LogEntry,
+  type Memory,
+  openQuestion,
+  type ProposalEntry,
+  pendingProposals,
+} from "./driver.ts";
+import {
+  applyOperations,
+  closeQuestions,
+  collect,
+  playTurn,
+  takeTurn,
+  undoOperations,
+} from "./engine.ts";
+import { applyExample, exampleLine, exampleParts } from "./examples.ts";
+import { formatSay } from "./say.ts";
+import { nextQuestion, offeredIntents, parseNames, scriptedDriver } from "./scripted.ts";
+
+const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
+const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
+const operations = { registry };
+const UNDECIDED: PrivacyFacts = { titled: true, sites: 0, declared: false, keyed: false };
+const DECIDED: PrivacyFacts = { titled: true, sites: 1, declared: true, keyed: true };
+
+interface State {
+  entries: readonly LogEntry[];
+  memory: Memory;
+  text: string;
+}
+
+function contextFor(state: State, privacy = UNDECIDED): DriverContext {
+  const states = decisionStates({ ...state, problems: [], privacy });
+  return {
+    text: state.text,
+    registry,
+    decisions: {
+      images: states.images.state,
+      marks: states.marks.state,
+      readers: states.readers.state,
+      models: states.models.state,
+      privacy: states.privacy.state,
+    },
+    memory: state.memory,
+    models: [],
+    format: (say) => formatSay(intl, registry, say),
+  };
+}
+
+let ids = 0;
+const newId = () => `e${++ids}`;
+const driver = scriptedDriver();
+
+/** The person's answer to the open question, as the screen plays it. */
+async function answer(state: State, given: Answer, privacy = UNDECIDED): Promise<State> {
+  const next = {
+    ...state,
+    entries: [
+      ...closeQuestions(state.entries),
+      { id: newId(), kind: "answer" as const, text: { plain: "" } },
+    ],
+  };
+  return takeTurn(
+    driver,
+    next,
+    (sink) => driver.receive(given, contextFor(next, privacy), sink),
+    (s) => contextFor(s, privacy),
+    operations,
+    newId,
+  );
+}
+
+async function begin(text = EMPTY): Promise<State> {
+  const state = { entries: [], memory: {}, text };
+  return playTurn(
+    state,
+    await collect((sink) => driver.next(contextFor(state), sink)),
+    operations,
+    newId,
+  );
+}
+
+const keyOf = (state: State) => openQuestion(state.entries)?.question.key;
+
+describe("the scripted driver", () => {
+  it("asks for the images first, offering every registered modality plugin", async () => {
+    const state = await begin();
+    const question = openQuestion(state.entries)?.question;
+    expect(question?.key).toBe("images");
+    expect(question?.options?.map((option) => option.id)).toEqual(
+      registry.modalities().map((plugin) => `${plugin.descriptor.id}@1`),
+    );
+  });
+
+  it("offers only what the images take, grouped by intent", () => {
+    const withVolume = applyOperations(
+      EMPTY,
+      [{ name: "add_modality", input: { plugin: "ygg.volume@1" } }],
+      operations,
+    ).text;
+    expect(offeredIntents(withVolume, registry).map((intent) => intent.id)).toEqual([
+      "outline",
+      "boxes",
+      "points",
+      "classify",
+      "grade",
+      "measure",
+      "note",
+    ]);
+    const withVideo = applyOperations(
+      EMPTY,
+      [{ name: "add_modality", input: { plugin: "ygg.video@1" } }],
+      operations,
+    ).text;
+    expect(offeredIntents(withVideo, registry).map((intent) => intent.id)).toContain("phases");
+    // Forms only: answers per patient, nothing drawn.
+    const forms = applyOperations(
+      EMPTY,
+      [{ name: "add_modality", input: { plugin: "ygg.forms@1" } }],
+      operations,
+    ).text;
+    expect(offeredIntents(forms, registry).map((intent) => intent.id)).toEqual([
+      "classify",
+      "grade",
+      "measure",
+      "note",
+    ]);
+  });
+
+  it("walks the decisions in order, each answer a chosen change applied at once", async () => {
+    let state = await begin();
+    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
+    expect(readDraft(state.text).modalities.map((m) => m.plugin)).toEqual(["ygg.volume@1"]);
+    expect(keyOf(state)).toBe("marks");
+
+    state = await answer(state, { kind: "option", key: "marks", option: "outline" });
+    expect(keyOf(state)).toBe("marks.names");
+    state = await answer(state, {
+      kind: "input",
+      key: "marks.names",
+      values: { names: "Liver\nTumour, Portal vein\nliver" },
+      context: { intent: "outline" },
+    });
+    const [task] = readDraft(state.text).tasks;
+    expect(task).toMatchObject({
+      type: "ygg.segmentation.labelmap@1",
+      name: "Structures",
+      modality: "volume",
+    });
+    expect(((task?.config?.labels ?? []) as { name: string }[]).map((label) => label.name)).toEqual(
+      ["Liver", "Tumour", "Portal vein"],
+    );
+    expect(keyOf(state)).toBe("marks.more");
+
+    state = await answer(state, { kind: "option", key: "marks.more", option: "done" });
+    expect(keyOf(state)).toBe("readers");
+    state = await answer(state, { kind: "option", key: "readers", option: "two" });
+    expect(readDraft(state.text).tasks[0]).toMatchObject({
+      readers: 2,
+      split: { design: "balanced" },
+    });
+    // Two readers on an outline: a correction stage is proposed, not applied.
+    const [waiting] = pendingProposals(state.entries);
+    expect(waiting?.proposal.chosen).toBe(false);
+    expect(readDraft(state.text).tasks[0]?.correction).toBeUndefined();
+    expect(keyOf(state)).toBe("models");
+
+    state = await answer(state, { kind: "option", key: "models", option: "none" });
+    expect(state.memory.models).toBe("none");
+    expect(keyOf(state)).toBe("privacy");
+    // Privacy decided outside the log (the full editor's pieces): the review is offered.
+    const done = await collect((sink) => driver.next(contextFor(state, DECIDED), sink));
+    expect(done).toEqual([{ ask: expect.objectContaining({ key: "done" }) }]);
+  });
+
+  it("names a classification's question and its answers", async () => {
+    let state = await begin();
+    state = await answer(state, { kind: "option", key: "images", option: "ygg.image2d@1" });
+    state = await answer(state, { kind: "option", key: "marks", option: "classify" });
+    state = await answer(state, {
+      kind: "input",
+      key: "marks.names",
+      values: { name: "Diagnosis", names: "Melanoma\nNevus" },
+      context: { intent: "classify", asksName: "true" },
+    });
+    expect(readDraft(state.text).tasks[0]).toMatchObject({
+      name: "Diagnosis",
+      type: "ygg.classification.single@1",
+    });
+  });
+
+  it("reads names one per line, or by commas, once each", () => {
+    expect(parseNames(" Liver \n\nTumour;  portal   vein ,LIVER")).toEqual([
+      "Liver",
+      "Tumour",
+      "portal vein",
+    ]);
+  });
+});
+
+describe("moves on the log", () => {
+  it("logs a refused operation with its reason and leaves the draft unchanged", async () => {
+    let state = await begin();
+    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
+    state = await answer(state, { kind: "option", key: "marks", option: "note" });
+    const images = state.entries.find(
+      (entry): entry is ProposalEntry =>
+        entry.kind === "proposal" && entry.proposal.decision === "images",
+    );
+    if (!images) throw new Error("no images card");
+    // Undo the images now that a task is on them: removing the entry is refused.
+    const reverse = undoOperations(images);
+    expect(reverse).toEqual([{ name: "remove_modality", input: { modality: "volume" } }]);
+    const result = applyOperations(state.text, reverse ?? [], operations);
+    expect(result.applied).toBe(false);
+    expect(result.text).toBe(state.text);
+    expect(result.problems[0]?.code).toBe("in-use");
+  });
+
+  it("puts a task's reading plan back on Undo", async () => {
+    let state = await begin();
+    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
+    state = await answer(state, { kind: "option", key: "marks", option: "note" });
+    state = await answer(state, { kind: "option", key: "marks.more", option: "done" });
+    state = await answer(state, { kind: "option", key: "readers", option: "everyone" });
+    const plan = state.entries.find(
+      (entry): entry is ProposalEntry =>
+        entry.kind === "proposal" && entry.proposal.decision === "readers",
+    );
+    const reverse = undoOperations(plan as ProposalEntry) ?? [];
+    const undone = applyOperations(state.text, reverse, operations);
+    expect(undone.applied).toBe(true);
+    expect(readDraft(undone.text).tasks[0]?.split).toBeUndefined();
+  });
+});
+
+describe("decisions", () => {
+  it("start open, turn decided, violet while a proposal waits, amber on a problem", () => {
+    const base = { entries: [], memory: {}, problems: [], privacy: UNDECIDED };
+    const empty = decisionStates({ ...base, text: EMPTY });
+    expect(Object.values(empty).map((status) => status.state)).toEqual([
+      "open",
+      "open",
+      "open",
+      "open",
+      "open",
+    ]);
+    const volume = applyOperations(
+      EMPTY,
+      [{ name: "add_modality", input: { plugin: "ygg.volume@1" } }],
+      operations,
+    ).text;
+    expect(decisionStates({ ...base, text: volume }).images.state).toBe("decided");
+    // A problem in what was decided needs attention; one in an open decision does not.
+    const problem = {
+      pointer: "/modalities/0/formats",
+      code: "x",
+      source: "schema" as const,
+      detail: "",
+    };
+    expect(decisionStates({ ...base, text: volume, problems: [problem] }).images.state).toBe(
+      "attention",
+    );
+    expect(decisionStates({ ...base, text: EMPTY, problems: [problem] }).images.state).toBe("open");
+    const waiting: LogEntry = {
+      id: "p",
+      kind: "proposal",
+      status: "pending",
+      proposal: { decision: "readers", chosen: false, operations: [] },
+    };
+    expect(decisionStates({ ...base, text: volume, entries: [waiting] }).readers.state).toBe(
+      "proposed",
+    );
+    expect(
+      decisionStates({ ...base, text: volume, privacy: { ...DECIDED, sites: 0 } }).privacy.state,
+    ).toBe("open");
+    expect(decisionStates({ ...base, text: volume, privacy: DECIDED }).privacy.state).toBe(
+      "decided",
+    );
+  });
+});
+
+describe("describeManifest", () => {
+  it("says the project in plain sentences", () => {
+    const text = applyOperations(
+      EMPTY,
+      [
+        { name: "add_modality", input: { plugin: "ygg.volume@1", name: "CT" } },
+        {
+          name: "add_task",
+          input: {
+            type: "ygg.segmentation.labelmap@1",
+            name: "Structures",
+            items: ["Liver", "Tumour", "Portal vein"],
+          },
+        },
+        {
+          name: "set_reading_plan",
+          input: { task: "structures", plan: { kind: "n-independent", n: 2 } },
+        },
+        { name: "set_settings", input: { retentionMonths: 60 } },
+      ],
+      operations,
+    ).text;
+    expect(describeManifest(readDraft(text), registry, intl)).toEqual([
+      "Readers see CT (volumes).",
+      "Readers outline Liver, Tumour and Portal vein on CT.",
+      "Each item is read by 2 readers, independently.",
+      "The data is kept 60 months after the project ends.",
+    ]);
+  });
+
+  it("describes every starter template without falling back to type names", () => {
+    for (const template of STARTER_TEMPLATES) {
+      const sentences = describeManifest(readDraft(template.text), registry, intl);
+      expect(sentences.length, template.id).toBeGreaterThan(2);
+      expect(sentences.join(" "), template.id).not.toMatch(/ygg\./);
+    }
+    const brain = STARTER_TEMPLATES.find((t) => t.id === "brain-tumour-mri")?.text ?? "";
+    expect(describeManifest(readDraft(brain), registry, intl)).toContain(
+      "Readers answer “Grade” for each patient, choosing one of Low-grade glioma and High-grade glioma.",
+    );
+  });
+});
+
+describe("examples", () => {
+  const brain = STARTER_TEMPLATES.find((t) => t.id === "brain-tumour-mri");
+  if (!brain) throw new Error("no brain template");
+
+  it("say in one line what they set up", () => {
+    expect(exampleLine(brain.text, registry, intl)).toBe(
+      "Brain MRI: outline 3 structures, classify and a patient form of 2 fields",
+    );
+  });
+
+  it("apply through the normaliser as accepted changes, then the open decisions are asked", async () => {
+    const applied = applyExample(brain, { registry, legacyProcessors: false }, {});
+    expect(applied.memory).toEqual({ marksDone: true, readersDone: true });
+    expect(exampleParts(applied.text, registry, intl)).toEqual([
+      "Images: Brain MRI (Volumes), 4 sequences",
+      "Task “Tumour segmentation”: outline 3 structures",
+      "Task “Grade”: classify",
+      "Patient form: Age at diagnosis and IDH status",
+      "Timepoints: Baseline and Follow-up",
+      "Reading: 2 readers per item",
+    ]);
+    const state = { entries: [], memory: applied.memory, text: applied.text };
+    const states = decisionStates({ ...state, problems: [], privacy: UNDECIDED });
+    expect([states.images.state, states.marks.state, states.readers.state]).toEqual([
+      "decided",
+      "decided",
+      "decided",
+    ]);
+    expect(canCreate(states)).toBe(false);
+    expect(nextQuestion(contextFor(state)).key).toBe("models");
+  });
+});

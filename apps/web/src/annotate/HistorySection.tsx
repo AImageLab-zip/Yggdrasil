@@ -191,7 +191,7 @@ export function HistorySection({
               key={entry.id}
               className={cn(
                 "flex flex-col border-b border-line py-1.5 ps-3 pe-1.5",
-                shown && "bg-ash-600/10",
+                shown && "bg-signal-600/10",
               )}
               data-guide="history-session"
             >
@@ -214,7 +214,7 @@ export function HistorySection({
                 </span>
                 {entry.endedAt === null &&
                   (idle(entry) ? (
-                    <Badge tone="ash" data-guide="history-idle">
+                    <Badge tone="signal" data-guide="history-idle">
                       <span title={intl.formatMessage(messages.idleHint)}>
                         <FormattedMessage {...messages.idle} />
                       </span>
@@ -225,7 +225,7 @@ export function HistorySection({
                     </Badge>
                   ))}
                 {entry.discardedAt !== null && (
-                  <Badge tone="ash" data-guide="history-discarded">
+                  <Badge tone="signal" data-guide="history-discarded">
                     <FormattedMessage {...messages.discarded} />
                   </Badge>
                 )}
@@ -249,7 +249,7 @@ export function HistorySection({
                       icon={shown ? EyeOff : Eye}
                       label={intl.formatMessage(shown ? messages.hidePreview : messages.preview)}
                       placement="start"
-                      className={cn(ROW_ACTION, shown && "text-ash-600")}
+                      className={cn(ROW_ACTION, shown && "text-signal-600")}
                       isDisabled={busy}
                       onPress={() => (shown ? onPreview(null, []) : preview.mutate(entry))}
                       data-guide="history-preview"

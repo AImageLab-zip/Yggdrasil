@@ -505,7 +505,7 @@ function Problems({ wizard }: { wizard: WizardState }) {
 }
 
 /** The server's refusal of a manifest, as draft problems. */
-function serverProblems(error: unknown): DraftProblem[] {
+export function serverProblems(error: unknown): DraftProblem[] {
   if (!(error instanceof ApiError) || error.slug !== "manifest-invalid") return [];
   return error.errors.map((problem) => ({
     pointer: problem.pointer.replace(/^\/manifest/, ""),
@@ -724,7 +724,7 @@ function NextActions({ project }: { project: WizardState["project"] }) {
         <Link
           to="/projects/$projectId/upload"
           params={params}
-          className={`${buttonClasses("primary")} hover:bg-ash-700 focus-visible:focus-ring`}
+          className={`${buttonClasses("primary")} hover:bg-signal-700 focus-visible:focus-ring`}
           data-guide="manifest-next-upload"
         >
           <Upload aria-hidden />

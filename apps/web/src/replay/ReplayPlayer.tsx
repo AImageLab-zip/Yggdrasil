@@ -127,7 +127,7 @@ function firstLine(text: string, max = 160): string {
 }
 
 const smallButton =
-  "inline-flex h-7 min-w-9 items-center justify-center gap-1 rounded-control border border-line px-2 text-xs outline-none data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:border-ash-600 data-selected:bg-ash-600 data-selected:text-on-fill";
+  "inline-flex h-7 min-w-9 items-center justify-center gap-1 rounded-control border border-line px-2 text-xs outline-none data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:border-signal-600 data-selected:bg-signal-600 data-selected:text-on-fill";
 
 /** The player's controls over a replay's clock. */
 export function ReplayControls({
@@ -193,7 +193,7 @@ export function ReplayControls({
           />
           <div
             aria-hidden
-            className="absolute start-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ash-600"
+            className="absolute start-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-signal-600"
             style={{ width: `${(Math.min(time, total) / total) * 100}%` }}
           />
           {commits.map((n) => (
@@ -209,7 +209,7 @@ export function ReplayControls({
               data-guide="replay-commit-mark"
             />
           ))}
-          <SliderThumb className="top-1/2 size-3.5 rounded-full border-2 border-ash-600 bg-surface outline-none data-focus-visible:focus-ring" />
+          <SliderThumb className="top-1/2 size-3.5 rounded-full border-2 border-signal-600 bg-surface outline-none data-focus-visible:focus-ring" />
         </SliderTrack>
       </Slider>
       <span className="font-mono text-xs text-fg-muted tabular-nums" data-guide="replay-clock">

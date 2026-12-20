@@ -37,6 +37,9 @@ export interface WorkspaceTourOptions extends GenerateOptions {
   readonly annotating?: boolean;
 }
 
+/** The key that opens and closes the worklist drawer (the shell's `shell.worklist`). */
+const WORKLIST_KEY = "T";
+
 const message = (id: string, values?: Record<string, string | number>): TourText =>
   values ? { message: `guide.${id}`, values } : { message: `guide.${id}` };
 
@@ -99,7 +102,7 @@ export function taskSteps(
     (entry) =>
       entry.trigger === "interactive" && (entry.outputs ?? []).some((o) => o.task === task.id),
   );
-  // Its button is the viewer toolbar's, once for every task that has it (`workspaceTour`).
+  // Its button is the toolbar's, once for every task that has it (`workspaceTour`).
   const smart = () =>
     assisted
       ? step("palette-smart-segment", [
@@ -208,7 +211,7 @@ export function taskSteps(
       ...(video
         ? step("labelmap-frames", [message("task.frameMasks"), ...frames], { within })
         : []),
-      // The brush modes are the viewer toolbar's.
+      // The brush modes are the toolbar's.
       ...step("palette-tools", [
         message("task.brushModes", {
           brush: MODE_KEYS.brush.toUpperCase(),
@@ -308,9 +311,10 @@ export function regionSteps(task: Task, options: GenerateOptions): TourStep[] {
 }
 
 /**
- * The workspace tour: the project's introduction, the zones, the tasks on screen in the panel's
- * order (with their keys and guidelines, and the region tasks of their shapes), then submitting
- * and the queue.
+ * The workspace tour: the project's introduction, the zones (the worklist drawer, the viewer, its
+ * toolbar, the work column, the side bar), the tasks on screen in the panel's order (with their
+ * keys and guidelines, and the region tasks of their shapes), then submitting, the queue and the
+ * More menu.
  */
 export function workspaceTour(options: WorkspaceTourOptions): Tour {
   const { manifest, registry, text } = options;
@@ -351,8 +355,11 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     ...step("workspace-top-bar", plain(text, manifest.guides?.intro), {
       title: message("workspace.introTitle"),
     }),
-    ...step("workspace-worklist", [message("workspace.worklist")]),
+    // The worklist is a drawer: its way in is the top bar's first button.
+    ...step("toggle-worklist", [message("workspace.worklist", { key: WORKLIST_KEY })]),
     ...step("workspace-viewer", [message("workspace.viewer")]),
+    // The toolbar, above the image.
+    ...step("viewer-toolbar", [message("workspace.toolbar")]),
     // Shown only on a picture, to members who may upload.
     ...step("stack-picture", [message("workspace.picture")]),
     // Shown only on a video or an ultrasound cine loop.
@@ -367,11 +374,11 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     ...step("signal-canvas", [message("workspace.signal")]),
     // Shown only on a slide of several planes, a confocal stack.
     ...step("slide-planes", [message("workspace.slidePlanes")]),
-    // The task panel shows in annotation mode; outside it, the side bar's Answers.
-    ...step(annotating ? "workspace-task-panel" : "rail-answers", [
-      message("workspace.tasks"),
-      ...(canWrite ? [] : [message("workspace.readOnly")]),
-    ]),
+    // The work column holds the item's tasks in view and annotation mode alike; a member who
+    // may not annotate has none, and is told so on the bar's View only.
+    ...(canWrite
+      ? step("workspace-task-panel", [message("workspace.tasks")])
+      : step("view-only", [message("workspace.readOnly")])),
     ...step("rail", [message("workspace.rail")]),
     // Annotation mode shows one task at a time.
     ...(annotating ? step("task-switcher", [message("workspace.switcher")]) : []),
@@ -398,16 +405,15 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     ...(annotating ? [] : step("rail-replay", [message("workspace.replay")])),
     // An item's annotation sessions, in view mode.
     ...(annotating ? [] : step("rail-history", [message("workspace.history")])),
-    // The top bar's Pop out menu, shown only where the browser has Document Picture-in-Picture:
-    // the task panel (annotation mode) and the viewer.
-    ...step("pop-out-menu", [
+    // The top bar's More menu: the keyboard shortcuts, focus mode, pop out (the task panel in
+    // annotation mode, and the viewer; where the browser can), this guide and the account.
+    ...step("workspace-more", [
+      message("workspace.more"),
       ...(annotating ? [message("workspace.popOut")] : []),
       message("workspace.popOutViewer"),
     ]),
-    ...step("focus-mode", [message("workspace.focus")]),
-    ...step("guide-button", [message("workspace.guide")]),
   ];
-  // A toolbar control told by several tasks (smart segment, the brush) is told once.
+  // A toolbar tool told by several tasks (smart segment, the brush) is told once.
   const told = new Set<string>();
   const once = steps.filter(({ anchor, within }) => {
     if (within !== undefined || !anchor.startsWith("palette-")) return true;

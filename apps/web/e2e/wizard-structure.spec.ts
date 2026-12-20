@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { openFullEditor, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 
 // The structure, modalities and tasks steps of the setup wizard (spec §11 steps 3–5): each starter
 // template is built from an empty draft through the UI, and the exported draft equals it. Then the
@@ -23,6 +23,7 @@ async function openWizard(browser: Browser, label: string): Promise<[Page, Fresh
   const card = page.locator('[data-guide="project-card"]').filter({ hasText: project.title });
   await card.locator('[data-guide="project-setup"]').click();
   await expect(page.getByRole("heading", { name: `Set up ${project.title}` })).toBeVisible();
+  await openFullEditor(page);
   return [page, project];
 }
 

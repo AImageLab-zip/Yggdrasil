@@ -26,6 +26,7 @@ import {
   createUser,
   downloadSettings,
   expectSynced,
+  openFullEditor,
   openPanel,
   readMail,
   readOtp,
@@ -249,6 +250,7 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     const card = requester.locator('[data-guide="project-card"]').filter({ hasText: title });
     await card.locator('[data-guide="project-setup"]').click();
     await expect(requester.getByRole("heading", { name: `Set up ${title}` })).toBeVisible();
+    await openFullEditor(requester);
     projectId = new URL(requester.url()).pathname.split("/")[2] ?? "";
     expect(projectId).toMatch(/^[0-9a-f-]{36}$/);
 

@@ -17,7 +17,6 @@ import {
   Button,
   ComboBox,
   cn,
-  IconButton,
   Kbd,
   Select,
   SelectItem,
@@ -29,7 +28,7 @@ import { ChevronRight, CircleAlert, Copy, Eraser, EyeOff, Scissors, Trash2 } fro
 import { type ReactNode, useId } from "react";
 import { defineMessage, defineMessages, type IntlShape, useIntl } from "react-intl";
 import { ClearButton } from "./ClearButton.tsx";
-import { LabelChooser, LabelList, lastLabel } from "./LabelChooser.tsx";
+import { LabelList, lastLabel } from "./LabelChooser.tsx";
 import { LabelColoursButton } from "./LabelColourPicker.tsx";
 import { FieldRow, PanelNote, PanelSection } from "./PanelSection.tsx";
 import { NothingOnSlice, SliceScope, useSliceScope } from "./SliceScope.tsx";
@@ -149,7 +148,6 @@ export interface ShapeTaskFieldProps {
   states: readonly (readonly [string, SlotState])[];
   shapes: WorkspaceShapes;
   canWrite: boolean;
-  required: boolean;
   /** Says why the task is not answered (no shapes), once the reader tried to submit. */
   missing: boolean;
   /** The key that arms the task's tool. */
@@ -159,8 +157,6 @@ export interface ShapeTaskFieldProps {
   text: (name: Name) => string;
   /** The selected shape's region-level tasks, shown under it. */
   region?: ReactNode;
-  /** Annotation mode's switcher shows the task alone and names it: the field is leaner. */
-  compact?: boolean;
   /** Names the task in its first section's heading (outside the switcher, which names it). */
   heading?: string;
 }
@@ -173,13 +169,11 @@ export function ShapeTaskField({
   states,
   shapes,
   canWrite,
-  required,
   missing,
   toolKey,
   active,
   text,
   region,
-  compact = false,
   heading,
 }: ShapeTaskFieldProps) {
   const intl = useIntl();
@@ -205,9 +199,7 @@ export function ShapeTaskField({
     ? listed
     : listed.filter(([key, state]) => key === selected || state.conflict);
   const listId = useId();
-  const toggle = (
-    <ShapeListToggle open={listOpen} count={states.length} controls={listId} dense={compact} />
-  );
+  const toggle = <ShapeListToggle open={listOpen} count={states.length} controls={listId} />;
   /** Selects shape `key` and brings it on screen: its slice, image or video frame. */
   const focus = (key: string) => {
     shapes.focus(key);
@@ -275,7 +267,7 @@ export function ShapeTaskField({
     </div>
   );
   /** The reader's shapes, one row each: select, measure, delete; the selected one's edits under it. */
-  const shapeList = (dense: boolean) => (
+  const shapeList = (
     <ul className="flex flex-col" data-guide="shape-list">
       {rows.map(([key, state]) => {
         const label = labels.get(labelOf(entry, state.value) ?? "");
@@ -289,30 +281,16 @@ export function ShapeTaskField({
         return (
           <li
             key={key}
-            className={
-              dense
-                ? "relative flex flex-col before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-[selected]:bg-ash-600/12 data-[selected]:before:bg-ash-600"
-                : "flex flex-col rounded-control data-[selected]:bg-subtle"
-            }
+            className="relative flex flex-col before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-[selected]:bg-ink-200 data-[selected]:before:bg-fg"
             data-guide="shape-item"
             data-annotation={state.id}
             data-selected={isSelected || undefined}
             data-pending={pending || undefined}
           >
-            <div
-              className={
-                dense
-                  ? "flex min-h-[max(2.125rem,var(--ygg-control-height))] items-center gap-1 pe-1.5"
-                  : "flex items-center gap-1"
-              }
-            >
+            <div className="flex min-h-[max(2.125rem,var(--ygg-control-height))] items-center gap-1 pe-1.5">
               <button
                 type="button"
-                className={
-                  dense
-                    ? "flex min-h-[max(2.125rem,var(--ygg-control-height))] self-stretch min-w-0 flex-1 items-center gap-2.5 ps-3 py-1 text-start text-[0.8125rem] outline-none hover:bg-subtle focus-visible:focus-ring"
-                    : "flex min-h-control min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-start text-sm outline-none hover:bg-subtle focus-visible:focus-ring"
-                }
+                className="flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-[0.8125rem] outline-none hover:bg-subtle focus-visible:focus-ring"
                 aria-pressed={isSelected}
                 aria-keyshortcuts={canWrite && editable(state) ? "Delete" : undefined}
                 onClick={() => (isSelected ? shapes.select(null) : focus(key))}
@@ -357,34 +335,20 @@ export function ShapeTaskField({
                   />
                 )}
               </button>
-              {canWrite &&
-                (dense ? (
-                  <ToolAction
-                    icon={Trash2}
-                    label={intl.formatMessage(deleteShape, { name })}
-                    placement="start"
-                    className="size-6.5 [&_svg]:size-3.5"
-                    onPress={() => shapes.remove(key)}
-                    isDisabled={!editable(state)}
-                    data-guide="shape-delete"
-                  />
-                ) : (
-                  <IconButton
-                    icon={Trash2}
-                    label={intl.formatMessage(deleteShape, { name })}
-                    onPress={() => shapes.remove(key)}
-                    isDisabled={!editable(state)}
-                    data-guide="shape-delete"
-                  />
-                ))}
+              {canWrite && (
+                <ToolAction
+                  icon={Trash2}
+                  label={intl.formatMessage(deleteShape, { name })}
+                  placement="start"
+                  className="size-6.5 [&_svg]:size-3.5"
+                  onPress={() => shapes.remove(key)}
+                  isDisabled={!editable(state)}
+                  data-guide="shape-delete"
+                />
+              )}
             </div>
             {isSelected && canWrite && editable(state) && (
-              <div
-                className={
-                  dense ? "flex flex-col gap-2 px-3 pb-2" : "flex flex-col gap-2 px-2 pb-2"
-                }
-                data-guide="shape-edit"
-              >
+              <div className="flex flex-col gap-2 px-3 pb-2" data-guide="shape-edit">
                 <div className="flex flex-wrap items-end gap-2">
                   {entry.labels.length > 1 && (
                     <LabelPicker
@@ -423,10 +387,7 @@ export function ShapeTaskField({
             )}
             {state.conflict && (
               <div
-                className={cn(
-                  "mb-1 flex flex-col gap-1 rounded-control border border-warn/40 bg-warn/10 p-2",
-                  dense ? "mx-3" : "mx-2",
-                )}
+                className="mx-3 mb-1 flex flex-col gap-1 rounded-control border border-warn/40 bg-warn/10 p-2"
                 data-guide="annotation-conflict"
               >
                 <p className="text-xs">{intl.formatMessage(messages[state.conflict.reason])}</p>
@@ -444,277 +405,175 @@ export function ShapeTaskField({
                 </div>
               </div>
             )}
-            {isSelected && region && (
-              <div className={dense ? "px-3 pb-2" : "px-2 pb-2"}>{region}</div>
-            )}
+            {isSelected && region && <div className="px-3 pb-2">{region}</div>}
           </li>
         );
       })}
     </ul>
   );
 
-  if (compact) {
-    const counts = new Map<string, number>();
-    for (const [, state] of states) {
-      const id = labelOf(entry, state.value) ?? "";
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-    const editableAny = canWrite && states.some(([, state]) => editable(state));
-    // The label armed, else the one arming would use (the last used, else the first).
-    const toolLabel = labels.get(tool?.labelId ?? lastLabel(task.id) ?? entry.labels[0]?.id ?? "");
-    return (
-      <div className="flex flex-col">
-        <PanelSection
-          title={heading ?? intl.formatMessage(messages.labels)}
-          actions={
-            <>
-              <LabelColoursButton
-                projectId={projectId}
-                taskId={task.id}
-                labels={entry.labels}
-                text={text}
-              />
-              {editableAny && (
-                <ClearButton
-                  title={intl.formatMessage(clearTaskTitle, { task: text(task.name) })}
-                  label={intl.formatMessage(messages.clearTask)}
-                  description={intl.formatMessage(messages.clearTaskText)}
-                  onClear={() => {
-                    for (const [key] of states) shapes.remove(key);
-                  }}
-                  data-guide="shape-clear"
-                />
-              )}
-            </>
-          }
-        >
-          <LabelList
-            taskId={task.id}
-            label={intl.formatMessage(messages.label)}
-            labels={entry.labels}
-            name={(label) => text(label.name)}
-            armed={armed}
-            onArm={(id) => (id === null ? shapes.disarm() : shapes.arm(task.id, id))}
-            isDisabled={!canWrite}
-            errorMessage={missing ? intl.formatMessage(messages.missing) : undefined}
-            active={active}
-            guide="shape"
-            size={(label) => {
-              const count = counts.get(label.id) ?? 0;
-              return count > 0 ? intl.formatNumber(count) : undefined;
-            }}
-          />
-        </PanelSection>
-        <PanelSection
-          title={states.length > 0 ? toggle : intl.formatMessage(messages.shapes)}
-          actions={
-            <>
-              {pendingKeys.length > 0 && (
-                <Button
-                  variant="ghost"
-                  className="h-6 px-1.5 text-xs"
-                  onPress={() => focus(pendingKeys[0] ?? "")}
-                  data-guide="shape-pending-next"
-                >
-                  <Badge tone="warn">
-                    {intl.formatMessage(pendingCount, { count: pendingKeys.length })}
-                  </Badge>
-                </Button>
-              )}
-              {offered && states.length > 0 && <SliceScope scope={scope} onChange={setScope} />}
-              {states.length > 0 && (
-                <span
-                  className="px-1 font-mono text-[0.6875rem] whitespace-nowrap text-fg-muted tabular-nums"
-                  data-guide="shape-count"
-                >
-                  {intl.formatMessage(shapeCount, { count: states.length })}
-                </span>
-              )}
-            </>
-          }
-          data-guide="shape-section"
-        >
-          {states.length === 0 ? (
-            <p className="wrap-break-word px-3 py-1 text-xs text-fg-muted">
-              {intl.formatMessage(messages.none)}
-            </p>
-          ) : (
-            <div id={listId}>{listed.length === 0 ? <NothingOnSlice /> : shapeList(true)}</div>
-          )}
-        </PanelSection>
-        {canWrite && (
-          <PanelSection
-            title={intl.formatMessage(toolMessages[kind])}
-            icon={SHAPE_KIND_ICONS[kind]}
-            data-guide="shape-tool"
-          >
-            <FieldRow label={intl.formatMessage(messages.label)}>
-              <span className="flex min-w-0 flex-1 items-center gap-2">
-                {toolLabel ? (
-                  <>
-                    <span
-                      aria-hidden
-                      className="size-3 shrink-0 rounded-[3px]"
-                      style={{ backgroundColor: toolLabel.color }}
-                    />
-                    <span className={cn("wrap-anywhere", !tool && "text-fg-muted")}>
-                      {text(toolLabel.name)}
-                    </span>
-                  </>
-                ) : (
-                  <span className="wrap-break-word text-fg-muted">–</span>
-                )}
-              </span>
-              {/* The key as the toolbar's tooltips write it: one cap per key ("Shift" "K"). */}
-              {toolKey && (
-                <span aria-hidden className="flex shrink-0 items-center gap-0.5">
-                  {toolKey.split("+").map((cap, index) => (
-                    <Kbd
-                      // Caps are positional and never reorder.
-                      key={index}
-                      className="h-4.5 text-[0.6875rem] text-fg-muted"
-                    >
-                      {cap.length === 1 ? cap.toUpperCase() : cap[0]?.toUpperCase() + cap.slice(1)}
-                    </Kbd>
-                  ))}
-                </span>
-              )}
-            </FieldRow>
-            {brushControls}
-            {tool?.hole !== undefined && (
-              <PanelNote data-guide="shape-hole-hint">
-                {intl.formatMessage(holeHint, { name: names.get(tool.hole) ?? "" })}
-              </PanelNote>
-            )}
-            {copyable && typeof frame === "number" && (
-              <div className="flex px-3 py-1">
-                <Button
-                  className="min-w-0"
-                  onPress={() => shapes.copyToFrame(copyable.keys, frame)}
-                  data-guide="shape-copy-frame"
-                >
-                  <Copy aria-hidden />
-                  <span className="wrap-break-word">
-                    {intl.formatMessage(copyFrame, {
-                      count: copyable.keys.length,
-                      frame: copyable.from + 1,
-                    })}
-                  </span>
-                </Button>
-              </div>
-            )}
-            {selected !== null && shapes.interpolated.get(selected)?.taskId === task.id && (
-              <div className="flex px-3 py-1" data-guide="shape-tween">
-                <Button onPress={() => shapes.outOfView(selected)} data-guide="shape-out-of-view">
-                  <EyeOff aria-hidden />
-                  {intl.formatMessage(messages.outOfView)}
-                </Button>
-              </div>
-            )}
-          </PanelSection>
-        )}
-      </div>
-    );
+  const counts = new Map<string, number>();
+  for (const [, state] of states) {
+    const id = labelOf(entry, state.value) ?? "";
+    counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-
+  const editableAny = canWrite && states.some(([, state]) => editable(state));
+  // The label armed, else the one arming would use (the last used, else the first).
+  const toolLabel = labels.get(tool?.labelId ?? lastLabel(task.id) ?? entry.labels[0]?.id ?? "");
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start gap-1">
-        <LabelChooser
+    <div className="flex flex-col">
+      <PanelSection
+        title={heading ?? intl.formatMessage(messages.labels)}
+        actions={
+          <>
+            <LabelColoursButton
+              projectId={projectId}
+              taskId={task.id}
+              labels={entry.labels}
+              text={text}
+            />
+            {editableAny && (
+              <ClearButton
+                title={intl.formatMessage(clearTaskTitle, { task: text(task.name) })}
+                label={intl.formatMessage(messages.clearTask)}
+                description={intl.formatMessage(messages.clearTaskText)}
+                // Each shape is its own undo step: it asks first.
+                onClear={() => {
+                  for (const [key] of states) shapes.remove(key);
+                  return undefined;
+                }}
+                data-guide="shape-clear"
+              />
+            )}
+          </>
+        }
+      >
+        <LabelList
           taskId={task.id}
-          // With the switcher, it names the task already.
-          label={compact ? intl.formatMessage(messages.label) : text(task.name)}
+          label={intl.formatMessage(messages.label)}
           labels={entry.labels}
           name={(label) => text(label.name)}
           armed={armed}
           onArm={(id) => (id === null ? shapes.disarm() : shapes.arm(task.id, id))}
           isDisabled={!canWrite}
-          isRequired={required}
           errorMessage={missing ? intl.formatMessage(messages.missing) : undefined}
           active={active}
           guide="shape"
-        />
-        <LabelColoursButton
-          projectId={projectId}
-          taskId={task.id}
-          labels={entry.labels}
-          text={text}
-        />
-      </div>
-      {toolKey && canWrite && !compact && (
-        <p className="text-xs text-fg-muted">
-          <Kbd aria-hidden>{toolKey.toUpperCase()}</Kbd> {entry.type.name}
-        </p>
-      )}
-      {tool && canWrite && brushControls}
-      {tool?.hole !== undefined && (
-        <p className="text-xs text-fg-muted" data-guide="shape-hole-hint">
-          {intl.formatMessage(holeHint, { name: names.get(tool.hole) ?? "" })}
-        </p>
-      )}
-      {copyable && typeof frame === "number" && (
-        <Button
-          className="self-start text-xs"
-          onPress={() => shapes.copyToFrame(copyable.keys, frame)}
-          data-guide="shape-copy-frame"
-        >
-          <Copy aria-hidden />
-          {intl.formatMessage(copyFrame, {
-            count: copyable.keys.length,
-            frame: copyable.from + 1,
-          })}
-        </Button>
-      )}
-      {canWrite && selected !== null && shapes.interpolated.get(selected)?.taskId === task.id && (
-        <div className="flex flex-col items-start gap-1" data-guide="shape-tween">
-          <Button
-            className="text-xs"
-            onPress={() => shapes.outOfView(selected)}
-            data-guide="shape-out-of-view"
-          >
-            <EyeOff aria-hidden />
-            {intl.formatMessage(messages.outOfView)}
-          </Button>
-        </div>
-      )}
-      {(compact || offered) && states.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs" data-guide="shape-count">
-          {compact && <span>{intl.formatMessage(shapeCount, { count: states.length })}</span>}
-          {compact && pendingKeys.length > 0 && (
-            <Button
-              variant="ghost"
-              className="px-2 text-xs"
-              onPress={() => focus(pendingKeys[0] ?? "")}
-              data-guide="shape-pending-next"
-            >
-              <Badge tone="warn">
-                {intl.formatMessage(pendingCount, { count: pendingKeys.length })}
-              </Badge>
-            </Button>
-          )}
-          {offered && <SliceScope scope={scope} onChange={setScope} />}
-        </div>
-      )}
-      {states.length === 0 ? (
-        !compact && <p className="text-xs text-fg-muted">{intl.formatMessage(messages.none)}</p>
-      ) : (
-        <div className="flex flex-col gap-1">
-          {toggle}
-          <div id={listId}>{listed.length === 0 ? <NothingOnSlice /> : shapeList(false)}</div>
-        </div>
-      )}
-      {compact && canWrite && states.some(([, state]) => editable(state)) && (
-        <ClearButton
-          text
-          title={intl.formatMessage(clearTaskTitle, { task: text(task.name) })}
-          label={intl.formatMessage(messages.clearTask)}
-          description={intl.formatMessage(messages.clearTaskText)}
-          onClear={() => {
-            for (const [key] of states) shapes.remove(key);
+          size={(label) => {
+            const count = counts.get(label.id) ?? 0;
+            return count > 0 ? intl.formatNumber(count) : undefined;
           }}
-          data-guide="shape-clear"
         />
+      </PanelSection>
+      {/* Directly under the labels, the tool's own settings; then the shapes drawn. */}
+      {canWrite && (
+        <PanelSection
+          title={intl.formatMessage(toolMessages[kind])}
+          icon={SHAPE_KIND_ICONS[kind]}
+          data-guide="shape-tool"
+        >
+          <FieldRow label={intl.formatMessage(messages.label)}>
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              {toolLabel ? (
+                <>
+                  <span
+                    aria-hidden
+                    className="size-3 shrink-0 rounded-[3px]"
+                    style={{ backgroundColor: toolLabel.color }}
+                  />
+                  <span className={cn("wrap-anywhere", !tool && "text-fg-muted")}>
+                    {text(toolLabel.name)}
+                  </span>
+                </>
+              ) : (
+                <span className="wrap-break-word text-fg-muted">–</span>
+              )}
+            </span>
+            {/* The key as the toolbar's tooltips write it: one cap per key ("Shift" "K"). */}
+            {toolKey && (
+              <span aria-hidden className="flex shrink-0 items-center gap-0.5">
+                {toolKey.split("+").map((cap, index) => (
+                  <Kbd
+                    // Caps are positional and never reorder.
+                    key={index}
+                    className="h-4.5 text-[0.6875rem] text-fg-muted"
+                  >
+                    {cap.length === 1 ? cap.toUpperCase() : cap[0]?.toUpperCase() + cap.slice(1)}
+                  </Kbd>
+                ))}
+              </span>
+            )}
+          </FieldRow>
+          {brushControls}
+          {tool?.hole !== undefined && (
+            <PanelNote data-guide="shape-hole-hint">
+              {intl.formatMessage(holeHint, { name: names.get(tool.hole) ?? "" })}
+            </PanelNote>
+          )}
+          {copyable && typeof frame === "number" && (
+            <div className="flex px-3 py-1">
+              <Button
+                className="min-w-0"
+                onPress={() => shapes.copyToFrame(copyable.keys, frame)}
+                data-guide="shape-copy-frame"
+              >
+                <Copy aria-hidden />
+                <span className="wrap-break-word">
+                  {intl.formatMessage(copyFrame, {
+                    count: copyable.keys.length,
+                    frame: copyable.from + 1,
+                  })}
+                </span>
+              </Button>
+            </div>
+          )}
+          {selected !== null && shapes.interpolated.get(selected)?.taskId === task.id && (
+            <div className="flex px-3 py-1" data-guide="shape-tween">
+              <Button onPress={() => shapes.outOfView(selected)} data-guide="shape-out-of-view">
+                <EyeOff aria-hidden />
+                {intl.formatMessage(messages.outOfView)}
+              </Button>
+            </div>
+          )}
+        </PanelSection>
       )}
+      <PanelSection
+        title={states.length > 0 ? toggle : intl.formatMessage(messages.shapes)}
+        actions={
+          <>
+            {pendingKeys.length > 0 && (
+              <Button
+                variant="ghost"
+                className="h-6 px-1.5 text-xs"
+                onPress={() => focus(pendingKeys[0] ?? "")}
+                data-guide="shape-pending-next"
+              >
+                <Badge tone="warn">
+                  {intl.formatMessage(pendingCount, { count: pendingKeys.length })}
+                </Badge>
+              </Button>
+            )}
+            {offered && states.length > 0 && <SliceScope scope={scope} onChange={setScope} />}
+            {states.length > 0 && (
+              <span
+                className="px-1 font-mono text-[0.6875rem] whitespace-nowrap text-fg-muted tabular-nums"
+                data-guide="shape-count"
+              >
+                {intl.formatMessage(shapeCount, { count: states.length })}
+              </span>
+            )}
+          </>
+        }
+        data-guide="shape-section"
+      >
+        {states.length === 0 ? (
+          <p className="wrap-break-word px-3 py-1 text-xs text-fg-muted">
+            {intl.formatMessage(messages.none)}
+          </p>
+        ) : (
+          <div id={listId}>{listed.length === 0 ? <NothingOnSlice /> : shapeList}</div>
+        )}
+      </PanelSection>
     </div>
   );
 }
@@ -727,12 +586,10 @@ function ShapeListToggle({
   open,
   count,
   controls,
-  dense,
 }: {
   open: boolean;
   count: number;
   controls: string;
-  dense: boolean;
 }) {
   const intl = useIntl();
   return (
@@ -741,10 +598,7 @@ function ShapeListToggle({
       aria-expanded={open}
       aria-controls={controls}
       onClick={() => setShapeListOpen(!open)}
-      className={cn(
-        "-ms-1 flex min-w-0 items-center gap-1 rounded-control px-1 text-start outline-none hover:text-fg focus-visible:focus-ring",
-        dense ? "tracking-wider uppercase" : "self-start py-0.5 text-xs font-medium text-fg-muted",
-      )}
+      className="-ms-1 flex min-w-0 items-center gap-1 rounded-control px-1 text-start tracking-wider uppercase outline-none hover:text-fg focus-visible:focus-ring"
       data-guide="shape-list-toggle"
     >
       <ChevronRight

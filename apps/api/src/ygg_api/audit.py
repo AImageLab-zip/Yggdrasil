@@ -71,6 +71,8 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 class AuditAction(StrEnum):
     PROJECT_CREATE = "project.create"
+    """A project shell was created: by a superadmin (from the console or a request's approval),
+    by a command (no actor), or by its first admin on their own (note `self`)."""
     PROJECT_UPDATE = "project.update"
     PROJECT_GENESIS = "project.genesis"
     PROJECT_EPOCH = "project.epoch"
@@ -225,6 +227,12 @@ class AuditAction(StrEnum):
     """A superadmin ended every session of an account without suspending it."""
     USER_PASSKEY_REMOVE = "user.passkey-remove"
     """A superadmin removed one of an account's passkeys, alone or with an identity reset."""
+    USER_PROJECTS_GRANT = "user.projects-grant"
+    """A superadmin let an account create its own projects (the note gives its limit)."""
+    USER_PROJECTS_REVOKE = "user.projects-revoke"
+    """A superadmin stopped an account creating its own projects."""
+    USER_PROJECT_LIMIT = "user.project-limit"
+    """A superadmin changed how many projects an account may create (the note: old and new)."""
     USER_PURGE = "user.purge"
     """The retention sweep deleted an idle demo account (instance chain, no actor)."""
     USER_DELETE = "user.delete"
@@ -262,6 +270,13 @@ class AuditAction(StrEnum):
     FEEDBACK_CLOSE = "feedback.close"
     """A superadmin closed a piece of feedback (instance chain)."""
     FEEDBACK_REOPEN = "feedback.reopen"
+    SETTING_APPLY = "setting.apply"
+    """A superadmin set an installation setting in the console (instance chain; the note names
+    the group, provider, model and whether the key was replaced or removed, never the key)."""
+    SETTING_RESET = "setting.reset"
+    """A superadmin made a group of installation settings follow the environment again."""
+    SETTING_UNDO = "setting.undo"
+    """A superadmin undid the last change of a group of installation settings."""
 
 
 SITE_SCOPED = ("patient", "study", "series", "asset", "annotation", "job")

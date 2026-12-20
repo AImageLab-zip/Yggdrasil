@@ -22,6 +22,7 @@ import {
   type SignalTaskLayer,
   SizeObserver,
   ToolAction,
+  ToolButton,
   ToolbarGroup,
   useShortcut,
   useSignalLayer,
@@ -30,13 +31,7 @@ import {
 } from "@yggdrasil/viewer-shell";
 import { Filter, Gauge, Grid3x3, MoveHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  type Key,
-  Button as RACButton,
-  Slider,
-  SliderThumb,
-  SliderTrack,
-} from "react-aria-components";
+import { type Key, Slider, SliderThumb, SliderTrack } from "react-aria-components";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
 import { PhaseTimeline } from "./PhaseTimeline.tsx";
 import {
@@ -736,8 +731,6 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
     ...(filters.notch === 60 ? ["notch60"] : []),
   ]);
   const markable = tasks.filter(({ task }) => task.editable);
-  const button =
-    "inline-flex h-control items-center gap-1 rounded-control px-2 font-mono text-xs text-fg outline-none hover:bg-subtle focus-visible:focus-ring";
   const marksList = tasks.flatMap(({ task, names }) =>
     task.marks.map((mark, index) => ({
       task,
@@ -755,14 +748,13 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
       {controls && (
         <ToolbarGroup label={intl.formatMessage(messages.tools)} data-guide="signal-tools">
           <MenuTrigger>
-            <RACButton
-              aria-label={intl.formatMessage(messages.speed)}
-              className={button}
+            <ToolAction
+              icon={MoveHorizontal}
+              label={intl.formatMessage(messages.speed)}
+              value={intl.formatMessage(speedValue, { speed })}
+              opens
               data-guide="signal-speed"
-            >
-              <MoveHorizontal aria-hidden className="size-4" />
-              {intl.formatMessage(speedValue, { speed })}
-            </RACButton>
+            />
             <Menu
               aria-label={intl.formatMessage(messages.speed)}
               selectionMode="single"
@@ -777,14 +769,13 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
             </Menu>
           </MenuTrigger>
           <MenuTrigger>
-            <RACButton
-              aria-label={intl.formatMessage(messages.gain)}
-              className={button}
+            <ToolAction
+              icon={Gauge}
+              label={intl.formatMessage(messages.gain)}
+              value={intl.formatMessage(gainValue, { gain })}
+              opens
               data-guide="signal-gain"
-            >
-              <Gauge aria-hidden className="size-4" />
-              {intl.formatMessage(gainValue, { gain })}
-            </RACButton>
+            />
             <Menu
               aria-label={intl.formatMessage(messages.gain)}
               selectionMode="single"
@@ -799,14 +790,13 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
             </Menu>
           </MenuTrigger>
           <MenuTrigger>
-            <RACButton
-              aria-label={intl.formatMessage(messages.filters)}
-              className={button}
+            <ToolAction
+              icon={Filter}
+              label={intl.formatMessage(messages.filters)}
+              {...(filterKeys.size > 0 && { value: intl.formatNumber(filterKeys.size) })}
+              opens
               data-guide="signal-filters"
-            >
-              <Filter aria-hidden className="size-4" />
-              {filterKeys.size > 0 ? filterKeys.size : ""}
-            </RACButton>
+            />
             <Menu
               aria-label={intl.formatMessage(messages.filters)}
               selectionMode="multiple"
@@ -836,11 +826,11 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
               <MenuItem id="notch60">{intl.formatMessage(messages.notch60)}</MenuItem>
             </Menu>
           </MenuTrigger>
-          <ToolAction
+          <ToolButton
             icon={Grid3x3}
             label={intl.formatMessage(messages.grid)}
-            onPress={() => setGrid((on) => !on)}
-            aria-pressed={grid}
+            isSelected={grid}
+            onChange={setGrid}
             data-guide="signal-grid"
           />
         </ToolbarGroup>
@@ -848,23 +838,22 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
       {controls && markable.length > 0 && (
         <ToolbarGroup label={intl.formatMessage(messages.mark)} data-guide="signal-mark">
           <MenuTrigger>
-            <RACButton
-              aria-label={intl.formatMessage(messages.mark)}
-              className={button}
-              data-guide="signal-arm"
-            >
-              <Pencil aria-hidden className="size-4" />
-              <span className="max-w-40 truncate font-sans">
-                {armed && armedTask
+            <ToolAction
+              icon={Pencil}
+              label={intl.formatMessage(messages.mark)}
+              value={
+                armed && armedTask
                   ? intl.formatMessage(markValue, {
                       task: armedTask.name,
                       label:
                         armedTask.labels.find((label) => label.id === armed.label)?.name ??
                         armed.label,
                     })
-                  : intl.formatMessage(messages.markOff)}
-              </span>
-            </RACButton>
+                  : intl.formatMessage(messages.markOff)
+              }
+              opens
+              data-guide="signal-arm"
+            />
             <Menu
               aria-label={intl.formatMessage(messages.mark)}
               onAction={(key) => {

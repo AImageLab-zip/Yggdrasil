@@ -98,7 +98,7 @@ export function SelectItem<T extends object>({
       {composeRenderProps(children, (children, { isSelected }) => (
         <>
           <span className="flex-1 wrap-break-word">{children}</span>
-          {isSelected && !hideCheck && <Check aria-hidden className="size-4 text-ash-600" />}
+          {isSelected && !hideCheck && <Check aria-hidden className="size-4 text-signal-600" />}
         </>
       ))}
     </ListBoxItem>

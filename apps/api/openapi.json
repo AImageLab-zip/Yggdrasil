@@ -1390,6 +1390,12 @@
             ],
             "title": "Lastsigninat"
           },
+          "mayCreateProjects": {
+            "default": false,
+            "description": "A superadmin let the account create its own projects (superadmins need not be).",
+            "title": "Maycreateprojects",
+            "type": "boolean"
+          },
           "passkeyCount": {
             "title": "Passkeycount",
             "type": "integer"
@@ -1408,6 +1414,18 @@
           "projectCount": {
             "description": "Projects the account is a member of or invited to (removed memberships excluded).",
             "title": "Projectcount",
+            "type": "integer"
+          },
+          "projectLimit": {
+            "default": 3,
+            "description": "How many projects it may have created on its own.",
+            "title": "Projectlimit",
+            "type": "integer"
+          },
+          "projectsCreated": {
+            "default": 0,
+            "description": "Projects it created on its own that still exist.",
+            "title": "Projectscreated",
             "type": "integer"
           },
           "status": {
@@ -1514,6 +1532,12 @@
             ],
             "title": "Lastsigninat"
           },
+          "mayCreateProjects": {
+            "default": false,
+            "description": "A superadmin let the account create its own projects (superadmins need not be).",
+            "title": "Maycreateprojects",
+            "type": "boolean"
+          },
           "memberships": {
             "items": {
               "$ref": "#/components/schemas/AdminMembership"
@@ -1546,6 +1570,18 @@
           "projectCount": {
             "description": "Projects the account is a member of or invited to (removed memberships excluded).",
             "title": "Projectcount",
+            "type": "integer"
+          },
+          "projectLimit": {
+            "default": 3,
+            "description": "How many projects it may have created on its own.",
+            "title": "Projectlimit",
+            "type": "integer"
+          },
+          "projectsCreated": {
+            "default": 0,
+            "description": "Projects it created on its own that still exist.",
+            "title": "Projectscreated",
             "type": "integer"
           },
           "sessions": {
@@ -2867,7 +2903,7 @@
         "additionalProperties": false,
         "properties": {
           "enabled": {
-            "description": "Whether the assistant is on (`YGG_LLM_PROVIDER`).",
+            "description": "Whether the assistant is on: an endpoint set in the console's Settings, else\n`YGG_LLM_PROVIDER`.",
             "title": "Enabled",
             "type": "boolean"
           },
@@ -3098,6 +3134,9 @@
           "user.superadmin-revoke",
           "user.sessions-revoke",
           "user.passkey-remove",
+          "user.projects-grant",
+          "user.projects-revoke",
+          "user.project-limit",
           "user.purge",
           "user.delete",
           "project-request.approve",
@@ -3120,7 +3159,10 @@
           "maintenance.end",
           "maintenance.missed",
           "feedback.close",
-          "feedback.reopen"
+          "feedback.reopen",
+          "setting.apply",
+          "setting.reset",
+          "setting.undo"
         ],
         "title": "AuditAction",
         "type": "string"
@@ -3679,6 +3721,23 @@
         "title": "ChainEventOut",
         "type": "object"
       },
+      "CheckManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "description": "The draft as the exact JSON text the client would publish.",
+            "maxLength": 1000000,
+            "minLength": 2,
+            "title": "Manifest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest"
+        ],
+        "title": "CheckManifest",
+        "type": "object"
+      },
       "ClaimResponse": {
         "additionalProperties": false,
         "description": "`urn:ygg:schema:processor:api:claim-registrations-response:1`.",
@@ -3837,6 +3896,108 @@
           "lease"
         ],
         "title": "CompleteRequest",
+        "type": "object"
+      },
+      "ConnectionCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: not checked, since an earlier step failed.",
+            "title": "Ok"
+          },
+          "step": {
+            "enum": [
+              "reached",
+              "signed-in",
+              "model-found",
+              "tool-calling"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "ok"
+        ],
+        "title": "ConnectionCheck",
+        "type": "object"
+      },
+      "ConnectionTest": {
+        "additionalProperties": false,
+        "description": "One minimal call with the settings being edited; nothing of it is stored.",
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "latencyMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latencyms"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no-key",
+                  "unreachable",
+                  "timeout",
+                  "unauthorized",
+                  "model-missing",
+                  "refused",
+                  "busy",
+                  "no-tool-call",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first failing step's cause, in plain categories the console explains.",
+            "title": "Problem"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The endpoint's HTTP status, when it answered with an error.",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "ok",
+          "checks"
+        ],
+        "title": "ConnectionTest",
         "type": "object"
       },
       "ConsensusRule": {
@@ -4112,6 +4273,19 @@
             "description": "The first admin, who keys the project. Created as an account if needed.",
             "title": "Adminemail",
             "type": "string"
+          },
+          "brief": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was asked for, as plain text, which the project's admins read to start the setup\n(a request's approval copies the request's own project fields here). Never sent anywhere.",
+            "title": "Brief"
           },
           "quotas": {
             "$ref": "#/components/schemas/Quotas"
@@ -6758,7 +6932,7 @@
           },
           "path": {
             "default": "",
-            "description": "The page's path; the server drops any query string or fragment.",
+            "description": "The page's path (older apps sent it; the app now sends the route only, since a path's\nIDs name patients or items); the server drops any query string or fragment.",
             "maxLength": 500,
             "title": "Path",
             "type": "string"
@@ -6776,14 +6950,14 @@
           },
           "route": {
             "default": "",
-            "description": "The route pattern, for example `/p/$slug/data`.",
+            "description": "The route pattern, for example `/projects/$projectId/data`.",
             "maxLength": 200,
             "title": "Route",
             "type": "string"
           },
           "title": {
             "default": "",
-            "description": "The page's title.",
+            "description": "The page's title (older apps only).",
             "maxLength": 200,
             "title": "Title",
             "type": "string"
@@ -6826,6 +7000,19 @@
           "context": {
             "$ref": "#/components/schemas/FeedbackContext"
           },
+          "expected": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a problem: what the sender expected instead (optional; dropped for other kinds).",
+            "title": "Expected"
+          },
           "kind": {
             "$ref": "#/components/schemas/FeedbackKind"
           },
@@ -6862,6 +7049,18 @@
             "format": "date-time",
             "title": "Createdat",
             "type": "string"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a problem: what the sender expected instead.",
+            "title": "Expected"
           },
           "githubIssueUrl": {
             "anyOf": [
@@ -6913,6 +7112,7 @@
           "userId",
           "kind",
           "text",
+          "expected",
           "context",
           "status",
           "githubIssueUrl",
@@ -7340,6 +7540,23 @@
             "$ref": "#/components/schemas/AnnotationObject"
           }
         ]
+      },
+      "InstallationSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "llm": {
+            "$ref": "#/components/schemas/LlmSetting"
+          },
+          "speechToText": {
+            "$ref": "#/components/schemas/SttSetting"
+          }
+        },
+        "required": [
+          "llm",
+          "speechToText"
+        ],
+        "title": "InstallationSettings",
+        "type": "object"
       },
       "InstalledFile": {
         "additionalProperties": false,
@@ -8470,6 +8687,38 @@
         "title": "KeyMode",
         "type": "string"
       },
+      "KeyState": {
+        "additionalProperties": false,
+        "description": "An API key, never returned: whether one is set, and its last four characters.",
+        "properties": {
+          "last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last4"
+          },
+          "set": {
+            "title": "Set",
+            "type": "boolean"
+          },
+          "unreadable": {
+            "default": false,
+            "description": "Stored, but it cannot be opened: the server's pepper changed. Enter the key again.",
+            "title": "Unreadable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "set"
+        ],
+        "title": "KeyState",
+        "type": "object"
+      },
       "KeysIn": {
         "additionalProperties": false,
         "properties": {
@@ -8819,6 +9068,249 @@
           "version"
         ],
         "title": "Liveness",
+        "type": "object"
+      },
+      "LlmApply": {
+        "additionalProperties": false,
+        "description": "The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key set here\nis kept while the base URL stays the same.",
+        "properties": {
+          "apiKey": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "^[!-~]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apikey"
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^https?://[^\\s/?#@]+(/[^\\s?#]*)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for `custom`; a preset's own URL (or nothing) otherwise.",
+            "title": "Baseurl"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/LlmLimits"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "anthropic",
+                  "openai",
+                  "openrouter",
+                  "mistral",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null turns the assistant off.",
+            "title": "Provider"
+          },
+          "removeApiKey": {
+            "default": false,
+            "title": "Removeapikey",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "LlmApply",
+        "type": "object"
+      },
+      "LlmLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "maxTokens": {
+            "default": 16000,
+            "description": "Longest answer the model may write per turn.",
+            "maximum": 128000.0,
+            "minimum": 1000.0,
+            "title": "Maxtokens",
+            "type": "integer"
+          },
+          "maxTurns": {
+            "default": 16,
+            "description": "Turns one conversation may take.",
+            "maximum": 64.0,
+            "minimum": 2.0,
+            "title": "Maxturns",
+            "type": "integer"
+          },
+          "timeoutSeconds": {
+            "default": 180,
+            "maximum": 900.0,
+            "minimum": 10.0,
+            "title": "Timeoutseconds",
+            "type": "integer"
+          },
+          "tokenLimitField": {
+            "default": "max_tokens",
+            "description": "For OpenAI-compatible endpoints: the request field carrying `maxTokens`.",
+            "enum": [
+              "max_tokens",
+              "max_completion_tokens"
+            ],
+            "title": "Tokenlimitfield",
+            "type": "string"
+          },
+          "turnsPerDay": {
+            "default": 200,
+            "description": "Model calls one account may make per UTC day.",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Turnsperday",
+            "type": "integer"
+          }
+        },
+        "title": "LlmLimits",
+        "type": "object"
+      },
+      "LlmSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingChanged"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when `source` is `set-here`."
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the environment provides (null: nothing, the defaults apply when not set here)."
+          },
+          "source": {
+            "enum": [
+              "default",
+              "environment",
+              "set-here"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "undoable": {
+            "description": "The last change can be undone (`POST \u2026/undo`).",
+            "title": "Undoable",
+            "type": "boolean"
+          },
+          "value": {
+            "$ref": "#/components/schemas/LlmValues",
+            "description": "What applies now."
+          }
+        },
+        "required": [
+          "source",
+          "value",
+          "environment",
+          "changed",
+          "undoable"
+        ],
+        "title": "LlmSetting",
+        "type": "object"
+      },
+      "LlmValues": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "$ref": "#/components/schemas/KeyState"
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseurl"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/LlmLimits"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "enum": [
+                  "anthropic",
+                  "openai",
+                  "openrouter",
+                  "mistral",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the assistant is off.",
+            "title": "Provider"
+          }
+        },
+        "required": [
+          "provider",
+          "baseUrl",
+          "model",
+          "apiKey",
+          "limits"
+        ],
+        "title": "LlmValues",
         "type": "object"
       },
       "LocaleChange": {
@@ -9299,6 +9791,24 @@
         "title": "Manifest",
         "type": "object"
       },
+      "ManifestCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "problems": {
+            "description": "What publishing this text now would refuse, pointers rooted at `/manifest`; empty when\nnothing (but a race, or annotations a migration must first archive) stands in the way.",
+            "items": {
+              "$ref": "#/components/schemas/InvalidParam"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems"
+        ],
+        "title": "ManifestCheck",
+        "type": "object"
+      },
       "ManifestInfo": {
         "additionalProperties": false,
         "properties": {
@@ -9443,6 +9953,17 @@
               }
             ],
             "description": "Who the person is; null until given (the web app asks before anything else)."
+          },
+          "projectCreation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectCreation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the account may create its own projects and how many it has; null where it\nwas not counted (`GET /v1/me` always counts)."
           },
           "termsAcceptedAt": {
             "anyOf": [
@@ -10259,6 +10780,29 @@
           "output"
         ],
         "title": "OutputTask",
+        "type": "object"
+      },
+      "OwnProject": {
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "default": "",
+            "description": "Public summary, which members see; it can be written later in the setup.",
+            "maxLength": 2000,
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "OwnProject",
         "type": "object"
       },
       "PairingCompletion": {
@@ -11533,6 +12077,70 @@
         "title": "ProjectAdmin",
         "type": "object"
       },
+      "ProjectCreation": {
+        "additionalProperties": false,
+        "description": "Whether the account may create its own projects, and how many it has (spec \u00a711).",
+        "properties": {
+          "allowed": {
+            "description": "A superadmin gave it the right (never to a demo account), or it is a superadmin.",
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "created": {
+            "description": "Projects it created on its own (``POST /v1/projects``) that still exist.",
+            "title": "Created",
+            "type": "integer"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many such projects it may have; null for a superadmin, who has no limit.",
+            "title": "Limit"
+          }
+        },
+        "required": [
+          "allowed",
+          "created",
+          "limit"
+        ],
+        "title": "ProjectCreation",
+        "type": "object"
+      },
+      "ProjectCreationChange": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "`true` lets the account create its own projects; `false` stops it (the projects it\ncreated stay).",
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many projects it may have created on its own; unchanged when absent.",
+            "title": "Limit"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "title": "ProjectCreationChange",
+        "type": "object"
+      },
       "ProjectJob": {
         "additionalProperties": false,
         "description": "A job as members list it: the contract's fields, its creator and site.",
@@ -11750,6 +12358,18 @@
             ],
             "description": "The project's banner image (spec \u00a74): an encrypted asset of role `banner`, the project's;\nnull for none, when clients draw a generated one.",
             "title": "Bannerassetid"
+          },
+          "brief": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For the project's admins: plaintext history of what was asked for (a request's own\nproject fields, or what a superadmin wrote creating it), to start the setup from; null when\nthere is none, and for everyone else.",
+            "title": "Brief"
           },
           "createdAt": {
             "format": "date-time",
@@ -13605,35 +14225,6 @@
         "title": "RequestStep",
         "type": "object"
       },
-      "RequestSummary": {
-        "additionalProperties": false,
-        "properties": {
-          "stop": {
-            "enum": [
-              "end",
-              "max-tokens",
-              "refusal"
-            ],
-            "title": "Stop",
-            "type": "string"
-          },
-          "text": {
-            "description": "The model's summary; empty when it wrote none.",
-            "title": "Text",
-            "type": "string"
-          },
-          "usage": {
-            "$ref": "#/components/schemas/Usage"
-          }
-        },
-        "required": [
-          "text",
-          "stop",
-          "usage"
-        ],
-        "title": "RequestSummary",
-        "type": "object"
-      },
       "RescheduleMaintenance": {
         "additionalProperties": false,
         "description": "Members present are changed.",
@@ -14848,6 +15439,61 @@
         "title": "SessionStart",
         "type": "object"
       },
+      "SetBy": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the account is deleted.",
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SetBy",
+        "type": "object"
+      },
+      "SettingChanged": {
+        "additionalProperties": false,
+        "description": "Who set the group here, and when.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetBy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ],
+        "title": "SettingChanged",
+        "type": "object"
+      },
       "SignInMethod": {
         "enum": [
           "otp",
@@ -15731,6 +16377,46 @@
         "title": "SnapshotSealRequest",
         "type": "object"
       },
+      "SpeechToTextInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "Whether the installation has a speech-to-text endpoint.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where audio would go: the endpoint's host.",
+            "title": "Host"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "enabled",
+          "host",
+          "model"
+        ],
+        "title": "SpeechToTextInfo",
+        "type": "object"
+      },
       "Splits": {
         "additionalProperties": false,
         "properties": {
@@ -16044,6 +16730,151 @@
           "updatedAt"
         ],
         "title": "StoredKeys",
+        "type": "object"
+      },
+      "SttApply": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "^[!-~]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apikey"
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^https?://[^\\s/?#@]+(/[^\\s?#]*)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: no speech-to-text endpoint.",
+            "title": "Baseurl"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "removeApiKey": {
+            "default": false,
+            "title": "Removeapikey",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "baseUrl"
+        ],
+        "title": "SttApply",
+        "type": "object"
+      },
+      "SttSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingChanged"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SttValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "enum": [
+              "default",
+              "environment",
+              "set-here"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "undoable": {
+            "title": "Undoable",
+            "type": "boolean"
+          },
+          "value": {
+            "$ref": "#/components/schemas/SttValues"
+          }
+        },
+        "required": [
+          "source",
+          "value",
+          "environment",
+          "changed",
+          "undoable"
+        ],
+        "title": "SttSetting",
+        "type": "object"
+      },
+      "SttValues": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "$ref": "#/components/schemas/KeyState"
+          },
+          "baseUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: no speech-to-text endpoint.",
+            "title": "Baseurl"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "baseUrl",
+          "model",
+          "apiKey"
+        ],
+        "title": "SttValues",
         "type": "object"
       },
       "StudyIn": {
@@ -19206,7 +20037,7 @@
     },
     "/v1/admin/project-requests/{request_id}/approve": {
       "post": {
-        "description": "Approve: create the project shell with the requester as its first admin (creating the\naccount if needed) and email them the invitation.",
+        "description": "Approve: create the project shell with the requester as its first admin (creating the\naccount if needed) and email them the invitation. The request's own project fields become\nthe project's brief, which its admins read to start the setup.",
         "operationId": "admin_approve_request",
         "parameters": [
           {
@@ -19391,74 +20222,6 @@
           }
         },
         "summary": "Decline Request",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/v1/admin/project-requests/{request_id}/llm/summary": {
-      "post": {
-        "description": "A summary of a project request by the LLM assistant, for the superadmin deciding on it.\nThe provider gets the request's project fields, never the requester's name, address or\ninstitution; the summary is not stored.",
-        "operationId": "admin_summarize_request",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "request_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Request Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "locale",
-            "required": false,
-            "schema": {
-              "default": "en",
-              "enum": [
-                "en",
-                "it"
-              ],
-              "title": "Locale",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Summarize Request",
         "tags": [
           "admin"
         ]
@@ -20218,6 +20981,420 @@
         ]
       }
     },
+    "/v1/admin/settings": {
+      "get": {
+        "description": "The installation settings a superadmin may change here, where each comes from, and\nnever a key (only whether one is set and its last four characters).",
+        "operationId": "admin_get_installation_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Get Installation Settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/llm": {
+      "delete": {
+        "description": "Use the environment's LLM settings again (or the defaults: off).",
+        "operationId": "admin_reset_llm_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Reset Llm Setting",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "Set the LLM endpoint here, in place of the environment's; it applies at once. Presets\nlock the base URL; `custom` names any OpenAI-compatible endpoint. A preset needs an API\nkey. Changing the address needs the key again.",
+        "operationId": "admin_apply_llm_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Apply Llm Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/llm/test": {
+      "post": {
+        "description": "Call the endpoint being edited once, with a tiny prompt that must come back with one\ntool call. Uses the key typed, or the one that applies now for the same address. Neither\nthe prompt nor the answer is stored. A few per hour.",
+        "operationId": "admin_test_llm_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Test Llm Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/llm/undo": {
+      "post": {
+        "description": "Undo the last change of the LLM settings (not one that replaced or removed the key).",
+        "operationId": "admin_undo_llm_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Undo Llm Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/speech-to-text": {
+      "delete": {
+        "description": "Use the environment's speech-to-text settings again (or none).",
+        "operationId": "admin_reset_speech_to_text_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SttSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Reset Speech To Text Setting",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "Set the speech-to-text endpoint here (OpenAI-compatible `POST {base}/audio/\ntranscriptions`), in place of the environment's. Nothing uses it yet.",
+        "operationId": "admin_apply_speech_to_text_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SttApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SttSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Apply Speech To Text Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/speech-to-text/test": {
+      "post": {
+        "description": "Check the speech-to-text endpoint being edited: `GET {base}/models` (no audio), then,\nwhen that does not list the model, one second of silence to `{base}/audio/transcriptions`.\nNothing is stored. A few per hour.",
+        "operationId": "admin_test_speech_to_text_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SttApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Test Speech To Text Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/speech-to-text/undo": {
+      "post": {
+        "description": "Undo the last change of the speech-to-text settings.",
+        "operationId": "admin_undo_speech_to_text_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SttSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Undo Speech To Text Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/terms-notice": {
       "post": {
         "description": "Email the admins of every project that the terms of use change on\n`effectiveOn`, with `summary` (the terms' promise). Audited `instance.terms-notice`.",
@@ -20562,6 +21739,70 @@
           }
         },
         "summary": "Remove User Passkey",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users/{user_id}/project-creation": {
+      "post": {
+        "description": "Let an account create its own projects up to a limit, change that limit, or stop it.\nNever a demo account (409 `demo-account`) and never a superadmin (409 `superadmin-account`:\nsuperadmins create projects without a limit). Setting the current values changes nothing;\neach change is audited in the instance chain.",
+        "operationId": "admin_change_project_creation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Change Project Creation",
         "tags": [
           "admin"
         ]
@@ -21575,58 +22816,6 @@
           }
         },
         "summary": "Get Assistant",
-        "tags": [
-          "llm"
-        ]
-      }
-    },
-    "/v1/llm/help": {
-      "post": {
-        "description": "One turn of in-app help: the model answers from the documentation, which the browser\nreads for it. Not for demo accounts, which anyone can create. Never send patient data.",
-        "operationId": "llm_help_turn",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Conversation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantTurn"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Help Turn",
         "tags": [
           "llm"
         ]
@@ -25436,6 +26625,56 @@
           }
         },
         "summary": "List Projects",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "Create a project shell with the caller as its first admin, for an account a superadmin\nallowed to (403 `not-allowed-to-create`), while it has fewer than its limit of such projects\n(409 `project-limit-reached`; superadmins have none). The slug comes from the title (a\nnumber is added when another project has it) and the quotas are the installation's\ndefaults; the instance chain records `project.create` with the note `self`.",
+        "operationId": "projects_create_own_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Create Own Project",
         "tags": [
           "projects"
         ]
@@ -30342,70 +31581,6 @@
         ]
       }
     },
-    "/v1/projects/{project_id}/llm/polish": {
-      "post": {
-        "description": "One turn of polishing the statistics page's methods paragraph (aggregates only): the\nmodel answers with the paragraph.",
-        "operationId": "llm_polish_turn",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Conversation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantTurn"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Polish Turn",
-        "tags": [
-          "llm"
-        ]
-      }
-    },
     "/v1/projects/{project_id}/llm/texts": {
       "post": {
         "description": "One turn of drafting missing guidelines or translating the manifest's texts: the model\nanswers with a `write_texts` call. Never send patient data.",
@@ -30668,6 +31843,70 @@
           }
         },
         "summary": "Publish Manifest",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/manifests/check": {
+      "post": {
+        "description": "The publication's checks on a draft, writing nothing: the JSON text (duplicate members\nincluded), the schema, the rules beyond it against the latest version, the first version's\nsite, and what the project's pipeline needs. Not checked: the signed record and the log's\nhead (a race), and annotations that use what the draft removes (rule 6), which the client\nsurveys and migrates when it publishes.",
+        "operationId": "projects_check_manifest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckManifest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Check Manifest",
         "tags": [
           "projects"
         ]
@@ -35111,6 +36350,48 @@
         "summary": "Get Wrap",
         "tags": [
           "keys"
+        ]
+      }
+    },
+    "/v1/speech-to-text": {
+      "get": {
+        "description": "Whether this installation has a speech-to-text endpoint, and which. Nothing uses it\nyet.",
+        "operationId": "instance_get_speech_to_text",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechToTextInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Get Speech To Text",
+        "tags": [
+          "instance"
         ]
       }
     },

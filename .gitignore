@@ -34,3 +34,15 @@ packages/deid/.cache/
 
 # Astro (apps/landing): generated types
 .astro/
+
+# Impeccable (design tooling): its working files. Tracked: .impeccable/config.json,
+# .impeccable/design.json and the surfaces/ notes (root and apps/*)
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/build/
+.impeccable/questions/
+.impeccable/config.local.json
+apps/*/.impeccable/hook.cache.json
+
+# Claude Code: per-machine settings
+.claude/settings.local.json

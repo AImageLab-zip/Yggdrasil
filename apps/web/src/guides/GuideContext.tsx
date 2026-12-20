@@ -1,7 +1,9 @@
 /**
  * The in-page guides of the app (spec §12): every page registers its tour (`usePageGuide`), the
  * Guide button starts it, and the page's first-run tour or the "what's new" tour is offered once
- * per account (on any of its devices), in the header, without starting on its own.
+ * per account (on any of its devices), in the header, without starting on its own. A page may ask
+ * for its first-run tour to start by itself instead (the workspace's): once per account too, and
+ * it can be left at any step.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
@@ -44,6 +46,8 @@ import { WHATS_NEW, type WhatsNew } from "./whatsNew.ts";
 export interface PageGuide {
   readonly tour: Tour;
   readonly firstRun?: string;
+  /** The first-run tour starts by itself, once per account, instead of being offered. */
+  readonly autoStart?: boolean;
 }
 
 export type GuideOfferKind = "first-run" | "whats-new";
@@ -62,6 +66,8 @@ interface GuideApi {
   readonly untaken: boolean;
   /** A walkthrough is on screen (pages may show examples for it, `useGuideRunning`). */
   readonly running: boolean;
+  /** A walkthrough is on screen or about to start by itself: other first-time guides wait. */
+  readonly busy: boolean;
   /**
    * Whether the account has been through guide `key` (`useFirstTime`); undefined until its
    * state is known.
@@ -181,9 +187,22 @@ export function GuideProvider({
     ? null
     : newsTour
       ? "whats-new"
-      : firstRun && !state.seen.includes(firstRun)
+      : firstRun && !state.seen.includes(firstRun) && !current.autoStart
         ? "first-run"
         : null;
+
+  // A page whose first-run tour starts by itself: once the account's state is known and says it
+  // has not been through it, and nothing else is running. Starting records it as taken, so
+  // leaving it at any step is final; the Guide button still shows it again.
+  const autoStart =
+    state !== null &&
+    current.autoStart === true &&
+    firstRun !== undefined &&
+    !state.seen.includes(firstRun) &&
+    running === null;
+  useEffect(() => {
+    if (autoStart) start();
+  }, [autoStart, start]);
 
   const startNews = () => {
     const tour = concatTours(
@@ -213,6 +232,7 @@ export function GuideProvider({
     },
     untaken: state !== null && firstRun !== undefined && !tourTaken(state, firstRun),
     running: running !== null,
+    busy: running !== null || autoStart,
     done: (key) => (state ? state.seen.includes(key) : undefined),
     finish: (key) => update((s) => withSeen(s, key)),
   };
@@ -236,6 +256,7 @@ const NO_GUIDES: GuideApi = {
   dismissOffer: () => {},
   untaken: false,
   running: false,
+  busy: false,
   done: () => true,
   finish: () => {},
 };
@@ -249,12 +270,16 @@ function useGuideApi(): GuideApi {
  * renders (a module constant or a memoized value). `firstRun` names the page's first-run offer,
  * per role where the page differs by role.
  */
-export function usePageGuide(tour: Tour | null | undefined, firstRun?: string): void {
+export function usePageGuide(
+  tour: Tour | null | undefined,
+  firstRun?: string,
+  { autoStart = false }: { autoStart?: boolean } = {},
+): void {
   const { register } = useGuideApi();
   const id = useRef(Symbol("page-guide"));
   const guide = useMemo(
-    () => (tour ? { tour, ...(firstRun && { firstRun }) } : null),
-    [tour, firstRun],
+    () => (tour ? { tour, ...(firstRun && { firstRun }), ...(autoStart && { autoStart }) } : null),
+    [tour, firstRun, autoStart],
   );
   useEffect(() => register(id.current, guide), [register, guide]);
   useEffect(() => {
@@ -300,6 +325,14 @@ export function GuideDot({ className }: { className?: string }) {
 export function useFirstTime(key: string): { due: boolean; finish: () => void } {
   const { done, finish } = useGuideApi();
   return { due: done(key) === false, finish: () => finish(key) };
+}
+
+/**
+ * Whether a walkthrough is on screen or about to start by itself: a page's other first-time guide
+ * (`AnnotationPrimer`) waits for it rather than opening over it.
+ */
+export function useGuideBusy(): boolean {
+  return useGuideApi().busy;
 }
 
 /** Whether a walkthrough is on screen: pages show examples of what their tour points at. */
@@ -351,7 +384,7 @@ export function GuideOffer({
   if (stacked) {
     return (
       <div
-        className="flex flex-col gap-1.5 rounded-panel border border-ash-200 bg-ash-50 p-2 text-sm"
+        className="flex flex-col gap-1.5 rounded-panel border border-signal-200 bg-signal-50 p-2 text-sm"
         data-guide="guide-offer"
       >
         <div className="flex items-center justify-between gap-1">

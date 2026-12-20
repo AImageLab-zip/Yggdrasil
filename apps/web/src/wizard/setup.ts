@@ -3,7 +3,7 @@
  * signed log and epoch 1 (specs/ygg1 §12.1, §13.3), and the first manifest version. Records are
  * signed by the crypto worker on the log it verified.
  */
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { Manifest } from "@yggdrasil/specs";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import { KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
@@ -17,6 +17,7 @@ import {
   refreshMembers,
   signed,
 } from "../projects/members.ts";
+import type { DraftProblem } from "./check.ts";
 import { deleteDraft } from "./draft.ts";
 import { sealManifestText } from "./text.ts";
 
@@ -151,11 +152,7 @@ export async function publishManifest(
   // Uploads de-identify with it; creating it now means it exists before any data.
   await ensureDeidSecret(queryClient, projectId);
   const project = await queryClient.fetchQuery({ ...projectQuery(projectId), staleTime: 0 });
-  const parsed = JSON.parse(draft) as Partial<Manifest>;
-  const text =
-    project.pipelineVersion && parsed.processors !== undefined
-      ? `${JSON.stringify({ ...parsed, processors: undefined }, null, 2)}\n`
-      : draft;
+  const text = publicationText(project, draft);
   const manifest = encryptText ? await sealManifestText(projectId, text) : text;
   const bytes = new TextEncoder().encode(manifest);
   const sha256 = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -186,6 +183,53 @@ export async function publishManifest(
   ]);
   await queryClient.invalidateQueries({ queryKey: processorsQuery(projectId).queryKey });
 }
+
+/**
+ * The text publishing `draft` sends, before its names are sealed: once the project has a pipeline
+ * (YGG1 1.14) its processors are the pipeline's, so a draft's own are left out.
+ */
+export function publicationText(
+  project: { readonly pipelineVersion?: number | null | undefined },
+  draft: string,
+): string {
+  const parsed = JSON.parse(draft) as Partial<Manifest>;
+  return project.pipelineVersion && parsed.processors !== undefined
+    ? `${JSON.stringify({ ...parsed, processors: undefined }, null, 2)}\n`
+    : draft;
+}
+
+/**
+ * The server's dry run of the publication's checks on a draft that passes the client's own
+ * (`POST …/manifests/check`, contracts 1.72.0): what only the server knows, such as duplicate JSON
+ * members and what the project's pipeline needs. Writes nothing. The first version's site is
+ * left out: the review step says it already. Pointers are into the manifest.
+ */
+export const manifestCheckQuery = (
+  project: { readonly id: string; readonly pipelineVersion?: number | null | undefined },
+  draft: string,
+) =>
+  queryOptions({
+    queryKey: ["projects", project.id, "manifest-check", draft],
+    queryFn: async (): Promise<DraftProblem[]> => {
+      const checked = unwrap(
+        await api.POST("/v1/projects/{project_id}/manifests/check", {
+          params: { path: { project_id: project.id } },
+          body: { manifest: publicationText(project, draft) },
+        }),
+      );
+      return checked.problems
+        .filter((problem) => problem.code !== "site-required")
+        .map((problem) => ({
+          pointer: problem.pointer.replace(/^\/manifest/, ""),
+          code: problem.code,
+          source: "check",
+          detail: problem.detail,
+        }));
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 60_000,
+    retry: false,
+  });
 
 export { escrowKeyQuery } from "../projects/members.ts";
 export { manifestQuery } from "../projects/published.ts";

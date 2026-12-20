@@ -29,7 +29,7 @@ export function ProgressBar({ label, showValue = false, className, ...props }: P
           <div className={cn("h-2", TRACK)}>
             <div
               className={cn(
-                "h-full rounded-full bg-ash-600",
+                "h-full bg-signal-600",
                 isIndeterminate && "w-2/5 animate-indeterminate motion-reduce:animate-none",
               )}
               style={isIndeterminate ? undefined : { width: `${percentage ?? 0}%` }}

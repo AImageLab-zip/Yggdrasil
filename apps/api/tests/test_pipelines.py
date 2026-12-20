@@ -133,9 +133,22 @@ async def test_a_pipeline_takes_over_the_manifests_processors(bench: Bench) -> N
     assert any(e["code"] == "processors-moved" for e in moved.json()["errors"])
     await ring.resync()
 
+    # The dry run says so before any publication, and writes nothing.
+    checked = await ring.admin.post(
+        f"{ring.url}/manifests/check", json={"manifest": processors_manifest(VERSION + 1)}
+    )
+    assert checked.status_code == 200, checked.text
+    assert any(e["code"] == "processors-moved" for e in checked.json()["problems"])
+
     # Nor a label a registered processor writes under its own ID: unmapped, `foreground` must
     # stay on the task its output is bound to.
     without_foreground = manifest_text(VERSION + 1, TASKS)
+    checked = await ring.admin.post(
+        f"{ring.url}/manifests/check", json={"manifest": without_foreground}
+    )
+    assert [(e["code"], "foreground" in e["detail"]) for e in checked.json()["problems"]] == [
+        ("used-by-pipeline", True)
+    ]
     dropped = await ring.admin.post(
         f"{ring.url}/manifests", json=publication(ring.setup, without_foreground)
     )

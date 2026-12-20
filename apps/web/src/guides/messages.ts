@@ -12,6 +12,11 @@ const pageTours = defineMessages({
     defaultMessage:
       "Help: the guide to the page you are on, the assistant where the installation has one, what's new and About.",
   },
+  "guide.app.feedback": {
+    id: "guide.app.feedback",
+    defaultMessage:
+      "Feedback: tell the administrators about a problem, an idea or a question, from any page. The page's name, the version and your browser go with it; never images or patient data.",
+  },
   "guide.app.account": {
     id: "guide.app.account",
     defaultMessage:
@@ -26,6 +31,16 @@ const pageTours = defineMessages({
     id: "guide.projects.needsYou",
     defaultMessage:
       "What waits for you across your projects, each with the page that deals with it. Invitations wait here too.",
+  },
+  "guide.projects.new": {
+    id: "guide.projects.new",
+    defaultMessage:
+      "Create a project of your own: give it a title, then set it up. A superadmin allowed this account, up to a number of projects.",
+  },
+  "guide.projects.limit": {
+    id: "guide.projects.limit",
+    defaultMessage:
+      "This account has created all the projects it may. A superadmin can raise the limit.",
   },
   "guide.projects.list": {
     id: "guide.projects.list",
@@ -320,7 +335,7 @@ const pageTours = defineMessages({
   "guide.console.feedback.table": {
     id: "guide.console.feedback.table",
     defaultMessage:
-      "What users suggest or report from the Help menu, with the page they were on. Select a row to read it.",
+      "What people report or suggest from the Feedback entry, with the page they were on. Select a row to read it.",
   },
   "guide.console.feedback.filter": {
     id: "guide.console.feedback.filter",
@@ -647,10 +662,59 @@ const pageTours = defineMessages({
     id: "guide.console.user.facts",
     defaultMessage: "The account's status, keys and sign-ins.",
   },
+  "guide.console.user.creation": {
+    id: "guide.console.user.creation",
+    defaultMessage:
+      "Let the account create its own projects, and how many. It applies at once and is recorded in the audit log; Undo puts it back. Demo accounts never can; superadmins always can, without a limit.",
+  },
   "guide.console.user.actions": {
     id: "guide.console.user.actions",
     defaultMessage:
       "Suspend or reinstate the account, reset its identity, sign out all its sessions without suspending it, or make it a superadmin (or stop it being one). Reset an identity only for someone who lost every passkey and trusted device, after verifying who they are outside this app; nothing they could read is removed, and admins share each project key again.",
+  },
+  "guide.console.settings.glance": {
+    id: "guide.console.settings.glance",
+    defaultMessage:
+      "What applies now: off, or the provider and model, and where it comes from: set here, the server's environment, or the default.",
+  },
+  "guide.console.settings.leaves": {
+    id: "guide.console.settings.leaves",
+    defaultMessage:
+      "What leaves the installation when the assistant is on: what project admins give it to set up a project. Never images, annotations or keys.",
+  },
+  "guide.console.settings.environment": {
+    id: "guide.console.settings.environment",
+    defaultMessage:
+      "Set in the server's environment. Override here to change it in the app; Use the environment's value goes back to it.",
+  },
+  "guide.console.settings.provider": {
+    id: "guide.console.settings.provider",
+    defaultMessage:
+      "Choose where the assistant's text goes. A preset fills in the address; Custom takes any OpenAI-compatible endpoint, such as a server of your own.",
+  },
+  "guide.console.settings.key": {
+    id: "guide.console.settings.key",
+    defaultMessage:
+      "The key is write-only: stored encrypted and shown only by its last four characters. Replace or remove it at any time; a new address needs it again.",
+  },
+  "guide.console.settings.advanced": {
+    id: "guide.console.settings.advanced",
+    defaultMessage: "Limits on answer length, time and turns, with their defaults.",
+  },
+  "guide.console.settings.test": {
+    id: "guide.console.settings.test",
+    defaultMessage:
+      "One small call with what is on screen: whether the endpoint answers, accepts the key, knows the model and calls a tool. Nothing is stored.",
+  },
+  "guide.console.settings.apply": {
+    id: "guide.console.settings.apply",
+    defaultMessage:
+      "Apply changes the endpoint and its key together, at once, for everyone. The message that follows has Undo when the change can be taken back.",
+  },
+  "guide.console.settings.speech": {
+    id: "guide.console.settings.speech",
+    defaultMessage:
+      "Speech to text: any server with the OpenAI-compatible transcription API. Nothing uses it yet; dictation comes later.",
   },
   "guide.console.health.status": {
     id: "guide.console.health.status",
@@ -709,6 +773,31 @@ const pageTours = defineMessages({
     id: "guide.setup.steps",
     defaultMessage:
       "Settings in four parts: protection, data, work and publishing. Each step edits one part of the manifest; a mark counts what is left to do there. A field shows what it needs once you edit or leave it, and every step shows it all once you reach Review. Once published, the same steps stay the project's settings.",
+  },
+  "guide.setupGuided.start": {
+    id: "guide.setupGuided.start",
+    defaultMessage:
+      "Start from an example project, or answer five questions. Nothing is created until you confirm.",
+  },
+  "guide.setupGuided.conversation": {
+    id: "guide.setupGuided.conversation",
+    defaultMessage:
+      "Each answer becomes a change you can undo. A violet card is a proposal: accept it, change it or set it aside.",
+  },
+  "guide.setupGuided.decisions": {
+    id: "guide.setupGuided.decisions",
+    defaultMessage:
+      "Five decisions make a project. Each turns green once decided; select one to change it.",
+  },
+  "guide.setupGuided.preview": {
+    id: "guide.setupGuided.preview",
+    defaultMessage:
+      "The preview is the Workspace your readers will see, on sample images. It follows every change.",
+  },
+  "guide.setupGuided.fullEditor": {
+    id: "guide.setupGuided.fullEditor",
+    defaultMessage:
+      "Every setting is also in the full editor. Both work on the same draft: switch at any time.",
   },
   "guide.setup.template": {
     id: "guide.setup.template",
@@ -1200,12 +1289,21 @@ const generated = defineMessages({
   "guide.workspace.worklist": {
     id: "guide.workspace.worklist",
     defaultMessage:
-      "Patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. Drag the panel's edge to resize it.",
+      "The worklist opens from here ({key}): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
   },
   "guide.workspace.viewer": {
     id: "guide.workspace.viewer",
+    defaultMessage: "The open item's images, under the toolbar. ? lists every key.",
+  },
+  "guide.workspace.toolbar": {
+    id: "guide.workspace.toolbar",
     defaultMessage:
-      "The open item's images. Tools and layouts are in the toolbar; ? lists every key.",
+      "The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
+  },
+  "guide.workspace.more": {
+    id: "guide.workspace.more",
+    defaultMessage:
+      "More holds what you need now and then: the keyboard shortcuts (?), focus mode (F), which hides everything but the images, this guide, which covers the tasks on screen, and your account.",
   },
   "guide.workspace.picture": {
     id: "guide.workspace.picture",
@@ -1245,16 +1343,17 @@ const generated = defineMessages({
   "guide.workspace.tasks": {
     id: "guide.workspace.tasks",
     defaultMessage:
-      "Tasks for the open item, one section per level. Answers are saved as you go, on this device first.",
+      "The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
   },
   "guide.workspace.readOnly": {
     id: "guide.workspace.readOnly",
-    defaultMessage: "You can see these tasks and their answers, not change them.",
+    defaultMessage:
+      "Your role views this project: you see the images and, under Opinions, the readers' answers, and change nothing.",
   },
   "guide.workspace.annotate": {
     id: "guide.workspace.annotate",
     defaultMessage:
-      "Annotate (Shift+A) to answer: the task panel takes the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+      "Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   },
   "guide.workspace.exitAnnotate": {
     id: "guide.workspace.exitAnnotate",
@@ -1269,7 +1368,7 @@ const generated = defineMessages({
   "guide.workspace.switcher": {
     id: "guide.workspace.switcher",
     defaultMessage:
-      "One task at a time: pick it here. At the foot of the panel, Next task moves to the next one, and after the last one Next item opens the next item; the bar beside it shows how many of this item's tasks are done. The tools of the task shown are in the toolbar above the image, its settings here. A segmentation is done once each of its required labels is painted; Clear the mask, or a label's eraser, starts over.",
+      "One task at a time: pick it here. At the foot of the panel, Next task moves to the next one, and after the last one Next item opens the next item; the count beside it shows how many of this item's tasks are done. The tools of the task shown are in the toolbar above the image, the armed tool's settings here, under the labels; the rows below them open in place. A segmentation is done once each of its required labels is painted; Clear the mask, or a label's eraser, starts over, and Undo takes it back.",
   },
   "guide.workspace.next": {
     id: "guide.workspace.next",
@@ -1283,7 +1382,7 @@ const generated = defineMessages({
   "guide.workspace.rail": {
     id: "guide.workspace.rail",
     defaultMessage:
-      "The side bar opens a panel beside the images: what is open, the answers, the opinions, the guidelines and the history. Press an icon again to close it.",
+      "The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
   },
   "guide.workspace.guidelines": {
     id: "guide.workspace.guidelines",
@@ -1305,10 +1404,6 @@ const generated = defineMessages({
     defaultMessage:
       "Tasks with several readers list every reader's answer here, each in its reader's colour, with their consensus.",
   },
-  "guide.workspace.focus": {
-    id: "guide.workspace.focus",
-    defaultMessage: "Focus mode (F) hides everything but the images.",
-  },
   "guide.workspace.popOut": {
     id: "guide.workspace.popOut",
     defaultMessage:
@@ -1318,10 +1413,6 @@ const generated = defineMessages({
     id: "guide.workspace.popOutViewer",
     defaultMessage:
       "Pop out the viewer moves the images and the tools to a window of their own, which you can move to another screen, enlarge or put full screen, while this page keeps the worklist and the tasks. Close that window, or press Put the viewer back, to bring them back.",
-  },
-  "guide.workspace.guide": {
-    id: "guide.workspace.guide",
-    defaultMessage: "Open this guide again at any time. It covers the tasks on screen.",
   },
   "guide.project.role": {
     id: "guide.project.role",

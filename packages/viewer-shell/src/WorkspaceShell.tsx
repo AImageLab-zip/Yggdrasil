@@ -1,13 +1,16 @@
 /**
- * The annotation workspace (spec §12): a thin top bar, a collapsible worklist, the viewer on the
- * dark canvas under its toolbar and a collapsible task panel. `F` hides everything but the viewer
- * and a floating tool palette; on phones the viewer fills the screen and the panels open as bottom
- * sheets. The side bar at the end (`rail.tsx`) opens the page's panels beside the viewer: what is
- * open, the guidelines, the history. Annotation mode (the header's View | Annotate, `Shift+A`;
- * `Esc` leaves) puts the task panel where the worklist was and hides the worklist. Pop out moves
- * the task panel and the tool palette, or the viewer and the tool palette, to a window of their
- * own (`popout.tsx`): the task panel's floats above the page, the viewer's is an ordinary window.
- * The shell never assumes a rendering library: viewers come from modality plugins (`ViewerSlot`).
+ * The annotation workspace (spec §12): a short top bar, then, from the start edge, the work column
+ * (the open item's tasks, read-only in view mode and editable in annotation mode, always in the
+ * same place), the viewer on the dark canvas under its toolbar (one row of icons, each named by its
+ * tooltip, wrapping onto another row where they do not fit), and the side bar (`rail.tsx`) with
+ * its panels. The worklist is a drawer over the start edge: it
+ * opens from the top bar, closes once an item is picked, and can be pinned open, when it docks
+ * beside the work column instead. `F` hides everything but the viewer and a floating tool
+ * palette; on phones the viewer fills the screen and the panels open as bottom sheets. Annotation
+ * mode is the header's View | Annotate (`Shift+A`; `Esc` leaves). The top bar's More menu holds
+ * what is not needed at every moment: the keyboard shortcuts, focus mode, pop out (`popout.tsx`),
+ * the guide and the page's own entries. The shell never assumes a rendering library: viewers come
+ * from modality plugins (`ViewerSlot`).
  */
 import { Button, cn, Dialog, IconButton, Menu, MenuItem, MenuTrigger, Sheet } from "@yggdrasil/ui";
 import {
@@ -21,11 +24,14 @@ import {
   PanelLeftOpen,
   PictureInPicture,
   PictureInPicture2,
+  Pin,
+  PinOff,
   Redo2,
   SquareCheckBig,
   Undo2,
+  X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { UNSAFE_PortalProvider } from "react-aria";
 import { Group, Toolbar } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
@@ -33,6 +39,7 @@ import { CheatSheet } from "./CheatSheet.tsx";
 import {
   ShellContext,
   type ShellContextValue,
+  TOOLBAR_END,
   TOOLBAR_SECTIONS,
   type ToolbarSection,
   useShell,
@@ -40,7 +47,14 @@ import {
   useUndo,
 } from "./context.ts";
 import { COMPACT_QUERY, matchesNow, NARROW_QUERY, useMediaQuery } from "./media.ts";
-import { ANNOTATE_WIDTH, PanelHandle, usePanelWidth, WORKLIST_WIDTH } from "./panels.tsx";
+import {
+  ANNOTATE_WIDTH,
+  PanelHandle,
+  usePanelWidth,
+  useStoredChoice,
+  WORKLIST_PIN_KEY,
+  WORKLIST_WIDTH,
+} from "./panels.tsx";
 import {
   canPopOut,
   forwardFollowedEvents,
@@ -53,7 +67,7 @@ import {
 import { Rail, type RailProps } from "./rail.tsx";
 import { ShortcutRegistry } from "./shortcuts.ts";
 import { TOOLBAR_GROUP_CLASSES } from "./slots.tsx";
-import { ToolAction } from "./ToolButton.tsx";
+import { KeyCaps, ToolAction, ToolButton, useShortcutKeys } from "./ToolButton.tsx";
 import { UndoStack } from "./undo.ts";
 
 const messages = defineMessages({
@@ -63,6 +77,13 @@ const messages = defineMessages({
   toolbar: { id: "viewerShell.toolbar", defaultMessage: "Viewer tools" },
   showWorklist: { id: "viewerShell.showWorklist", defaultMessage: "Show the worklist" },
   hideWorklist: { id: "viewerShell.hideWorklist", defaultMessage: "Hide the worklist" },
+  toggleWorklist: { id: "viewerShell.toggleWorklist", defaultMessage: "Worklist on or off" },
+  pinWorklist: { id: "viewerShell.pinWorklist", defaultMessage: "Keep the worklist open" },
+  pinnedNote: {
+    id: "viewerShell.pinnedNote",
+    defaultMessage: "On: it stays beside the tasks. Off: it closes once you pick an item.",
+  },
+  closeWorklist: { id: "viewerShell.closeWorklist", defaultMessage: "Close the worklist" },
   showTasks: { id: "viewerShell.showTasks", defaultMessage: "Show the task panel" },
   hideTasks: { id: "viewerShell.hideTasks", defaultMessage: "Hide the task panel" },
   resizeWorklist: { id: "viewerShell.resizeWorklist", defaultMessage: "Worklist width" },
@@ -110,18 +131,36 @@ const redoThis = defineMessage<{ label: string }>({
 });
 
 export interface WorkspaceShellProps {
-  /** The top bar's content: project, patient, progress. */
+  /**
+   * The top bar's content, between the worklist toggle and the More menu: what is open, then the
+   * page's own controls (the sync state, the mode switch, "Next item").
+   */
   header: ReactNode;
   /** A notice under the top bar, across the page (a demo project's to its visitors). */
   notice?: ReactNode;
-  /** The worklist zone. */
+  /** The worklist: a drawer over the start edge, docked there when pinned. */
   worklist: ReactNode;
   /**
-   * The task panel: where the worklist was in annotation mode, in the task sheet on a phone.
-   * Mounted throughout (hidden otherwise), so what it renders into the side bar (`RailPanel`)
-   * comes from it too.
+   * The task panel, in the work column (in the task sheet on a phone). Mounted throughout (hidden
+   * when the column is), so what it renders into the side bar (`RailPanel`) comes from it too.
    */
   taskPanel: ReactNode;
+  /**
+   * Whether the work column shows: an item is open and it has tasks for this member, in view and
+   * annotation mode alike, so nothing moves between them. Left out, the column shows in
+   * annotation mode only.
+   */
+  work?: boolean;
+  /**
+   * Nothing is open: the worklist shows, docked, whatever the reader's choice, until something
+   * is.
+   */
+  needsItem?: boolean;
+  /**
+   * The page's own entries of the top bar's More menu (`MenuItem`s and `MenuSection`s, each with
+   * its `onAction`), after the shell's: the assistant, the account.
+   */
+  menu?: ReactNode;
   /** The side bar's items and the panel open (`rail.tsx`); none, no side bar. */
   rail?: RailProps;
   /**
@@ -131,9 +170,9 @@ export interface WorkspaceShellProps {
   focusStatus?: ReactNode;
   /** The viewer area, on the dark canvas. */
   children: ReactNode;
-  /** Starts the page's guide. Without it, the Guide button opens the keyboard shortcuts. */
+  /** Starts the page's guide. Without it, Guide opens the keyboard shortcuts. */
   onGuide?: () => void;
-  /** The page's tour is still to be taken: the Guide button shows a dot. */
+  /** The page's tour is still to be taken: the More button shows a dot. */
   guideUntaken?: boolean;
   /**
    * Shows a short message to the user (the app's toasts): a pop-out window the browser blocked.
@@ -147,7 +186,7 @@ export interface WorkspaceShellProps {
   /**
    * Inside another page (the setup wizard's preview): the shell fills its container rather
    * than the window, takes keys only while the focus is inside it, uses no landmarks (the page has
-   * its own) and has no Guide button (the page's covers it).
+   * its own), keeps its worklist docked and has no Guide entry (the page's covers it).
    */
   embedded?: boolean;
   /**
@@ -165,11 +204,6 @@ export interface WorkspaceShellProps {
     /** The tool of the page's tasks armed now, which holds the primary button; null for none. */
     readonly tool?: { readonly disarm: () => void } | null;
     /**
-     * Nothing is open to annotate: the worklist shows beside the task panel until something is
-     * (otherwise annotation mode shows it only when the reader asks).
-     */
-    readonly needsItem?: boolean;
-    /**
      * Why annotation is closed now (a read-only or archived project), for a member who would
      * annotate otherwise: Annotate shows, unavailable, with this reason in its tooltip.
      */
@@ -177,12 +211,15 @@ export interface WorkspaceShellProps {
   };
 }
 
-/** Undo and redo buttons, the toolbar's first group. */
+/** Undo and redo, the toolbar's first group. */
 function History() {
   const intl = useIntl();
   const { stack, state } = useUndo();
   return (
-    <Group aria-label={intl.formatMessage(messages.history)} className={TOOLBAR_GROUP_CLASSES}>
+    <Group
+      aria-label={intl.formatMessage(messages.history)}
+      className={cn(TOOLBAR_GROUP_CLASSES, "ps-0 before:hidden")}
+    >
       <ToolAction
         icon={Undo2}
         label={
@@ -214,10 +251,13 @@ function History() {
 /** The shell's own shortcuts. */
 function ShellShortcuts({
   onCheatSheet,
+  onWorklist,
   annotate,
   popOut,
 }: {
   onCheatSheet: () => void;
+  /** Opens or closes the worklist; none where it cannot be closed (nothing open, a phone). */
+  onWorklist: (() => void) | null;
   annotate: WorkspaceShellProps["annotate"];
   popOut: Window | null;
 }) {
@@ -256,6 +296,17 @@ function ShellShortcuts({
         }
       : null,
   );
+  useShortcut(
+    onWorklist
+      ? {
+          id: "shell.worklist",
+          keys: "t",
+          label: intl.formatMessage(messages.toggleWorklist),
+          group,
+          run: onWorklist,
+        }
+      : null,
+  );
   useShortcut({
     id: "shell.focus-mode",
     keys: "f",
@@ -287,12 +338,18 @@ function ShellShortcuts({
   return null;
 }
 
+/** A More menu entry's key, at its end. */
+function MenuKey({ shortcut }: { shortcut: string }) {
+  const keys = useShortcutKeys(shortcut);
+  return keys ? <KeyCaps keys={keys} className="ms-auto ps-4 text-fg-muted" /> : null;
+}
+
 type SheetId = "worklist" | "tasks";
 
 /** The viewer window's smallest opening size in CSS pixels (the user resizes it at will). */
 const VIEWER_POP_OUT_MIN = { width: 480, height: 360 };
-/** The height of the tool palette above the viewer in its window. */
-const POP_OUT_TOOLBAR_HEIGHT = 44;
+/** The height of the toolbar above the viewer in its window: one row of 36 px tool buttons. */
+const POP_OUT_TOOLBAR_HEIGHT = 41;
 
 /**
  * Scrolls a control that takes focus wholly into view in a scrolling bar: browsers leave a partly
@@ -309,11 +366,17 @@ function revealFocused(element: HTMLElement | null) {
   return () => element.removeEventListener("focusin", reveal);
 }
 
+/** The sections before the toolbar's end. */
+const TOOLBAR_START = TOOLBAR_SECTIONS.filter((section) => !TOOLBAR_END.includes(section));
+
 export function WorkspaceShell({
   header,
   notice,
   worklist,
   taskPanel,
+  work,
+  needsItem = false,
+  menu,
   children,
   onGuide,
   guideUntaken = false,
@@ -331,11 +394,13 @@ export function WorkspaceShell({
   const [ownUndo] = useState(() => new UndoStack());
   const undo = pageUndo ?? ownUndo;
   const [focusMode, setFocusMode] = useState(false);
-  // On a tablet in portrait the worklist starts hidden: the viewer needs the width.
-  const [worklistOpen, setWorklistOpen] = useState(() => !matchesNow(NARROW_QUERY));
-  // In annotation mode the task panel takes the worklist's place; the reader can show the
-  // worklist beside it (spec §12).
-  const [annotateWorklist, setAnnotateWorklist] = useState(false);
+  // On a tablet in portrait a docked worklist starts hidden: the viewer needs the width.
+  const [narrowStart] = useState(() => matchesNow(NARROW_QUERY));
+  // The reader's choice, kept by this browser: the worklist pinned open.
+  const [pinChoice, setPinChoice] = useStoredChoice(WORKLIST_PIN_KEY, PIN_CHOICES);
+  // The worklist opened or closed by hand, and whether it was pinned then: a choice made on the
+  // docked worklist says nothing of the drawer, and the other way round.
+  const [asked, setAsked] = useState<{ open: boolean; pinned: boolean } | null>(null);
   const [tasksOpen, setTasksOpen] = useState(true);
   const [worklistWidth, setWorklistWidth] = usePanelWidth(WORKLIST_WIDTH);
   const [annotateWidth, setAnnotateWidth] = usePanelWidth(ANNOTATE_WIDTH);
@@ -365,8 +430,10 @@ export function WorkspaceShell({
   );
   const [sidePanels, setSidePanels] = useState<HTMLElement | null>(null);
   const worklistId = useId();
+  const worklistTitleId = useId();
   const tasksId = useId();
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const drawer = useRef<HTMLElement | null>(null);
   const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
   const [poppable] = useState(() => ({
     tasks: canPopOut("tasks"),
@@ -402,12 +469,49 @@ export function WorkspaceShell({
   const Main = embedded ? "section" : "main";
   const Aside = embedded ? "section" : "aside";
   const annotating = annotate?.active === true;
-  const annotateWorklistShown = annotateWorklist || annotate?.needsItem === true;
-  const worklistShown = !focusMode && (annotating ? annotateWorklistShown : worklistOpen);
-  // In annotation mode the task panel takes the worklist's place; outside it, its parts are the
-  // side bar's panels. A page without a side bar (the wizard's preview) shows it at the end.
-  const tasksAtStart = annotating;
-  const tasksShown = (annotating || !rail) && !focusMode && tasksOpen && !tasksAway;
+  // The work column: wherever an item's tasks show, in view and annotation mode alike.
+  const workOffered = work ?? annotating;
+  const tasksShown = workOffered && !focusMode && tasksOpen && !tasksAway;
+  // The worklist is pinned (docked beside the work column) by the reader's choice; until they
+  // make one, it is pinned where there is no work column to show. With nothing open it docks.
+  const pinChosen = pinChoice === null ? !workOffered : pinChoice === "pinned";
+  const pinned = needsItem || embedded || pinChosen;
+  // What the pin says: the reader's choice. With nothing open the worklist is docked whatever it
+  // is, and the pin still takes the choice for the items to come.
+  const pinShown = needsItem ? pinChoice === "pinned" : pinChosen;
+  const worklistAsked = asked && asked.pinned === pinned ? asked.open : null;
+  // An embedded preview may have no worklist to show: then there is none, nor its toggle.
+  const hasWorklist = worklist !== undefined && worklist !== null && worklist !== false;
+  const worklistShown =
+    hasWorklist && !focusMode && (needsItem || (worklistAsked ?? (pinned && !narrowStart)));
+  const worklistOver = worklistShown && !pinned;
+  const toggleWorklist = () => setAsked({ open: !worklistShown, pinned });
+  const closeDrawer = () => {
+    // The focus goes back to what opened the drawer rather than nowhere.
+    if (drawer.current?.contains(document.activeElement)) {
+      root?.querySelector<HTMLElement>('[data-guide="toggle-worklist"]')?.focus();
+    }
+    setAsked({ open: false, pinned: false });
+  };
+  // The drawer takes the focus as it opens, so the keyboard is in it and Escape closes it.
+  useEffect(() => {
+    if (worklistOver) drawer.current?.focus();
+  }, [worklistOver]);
+  // A press outside the drawer closes it and still does what it was for (a tile of the patient
+  // overview, a tool): nothing lies over the page to swallow it. Presses in what the drawer
+  // opened (a filter's list, in the overlays' host) and on its own toggle are its own.
+  useEffect(() => {
+    if (!worklistOver) return;
+    const onPress = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (drawer.current?.parentElement?.contains(target) || portalHost?.contains(target)) return;
+      if (target.closest('[data-guide="toggle-worklist"]')) return;
+      setAsked({ open: false, pinned: false });
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, [worklistOver, portalHost]);
   const railShown = !compact && !focusMode && rail !== undefined;
   const annotationTool = (annotating && annotate?.tool) || null;
   const railOpen = railShown && rail?.open ? { open: rail.open, body: railBody } : null;
@@ -418,6 +522,8 @@ export function WorkspaceShell({
       onModeChange ? { onChange: onModeChange, ...(closed !== undefined && { closed }) } : null,
     [onModeChange, closed],
   );
+  // The tools float over the image in focus mode; elsewhere they are a row above it.
+  const palette = focusMode && !popped;
 
   // The task panel's pop-out window belongs to annotation mode: leaving it brings the panel back.
   useEffect(() => {
@@ -435,7 +541,13 @@ export function WorkspaceShell({
       setFocusMode,
       compact,
       annotating,
-      dismissPanels: () => setSheet(null),
+      dismissPanels: () => {
+        setSheet(null);
+        // The drawer closes once an item is picked; a pinned worklist stays.
+        setAsked((before) => (before?.pinned ? before : null));
+      },
+      // The drawer's own state: a docked worklist is untouched, and stays as it is.
+      keepWorklist: () => setAsked({ open: true, pinned: false }),
       toolbar,
       sidePanels,
       annotationTool,
@@ -473,17 +585,14 @@ export function WorkspaceShell({
         id={tasksId}
         aria-label={intl.formatMessage(messages.tasks)}
         hidden={!tasksShown}
-        className={cn(
-          "flex h-full flex-col overflow-y-auto border-line bg-canvas",
-          tasksAtStart ? "border-e" : "border-s",
-        )}
+        className="flex h-full flex-col overflow-y-auto border-e border-line bg-canvas"
         data-guide="workspace-task-panel"
       >
         {!tasksAway && <ZoneSlot node={tasksNode} className="contents" />}
       </Aside>
       {tasksShown && (
         <PanelHandle
-          side={tasksAtStart ? "start" : "end"}
+          side="start"
           label={intl.formatMessage(messages.resizeTasks)}
           controls={tasksId}
           bounds={ANNOTATE_WIDTH}
@@ -533,48 +642,24 @@ export function WorkspaceShell({
     );
   };
   const offersPopOut = (poppable.viewer || poppable.tasks) && !compact && !embedded;
-  // The top bar's way to put back what went to the window (the window's toolbar has one too).
-  const popIn = popped && (
-    <ToolAction
-      icon={viewerAway ? PictureInPicture : PictureInPicture2}
-      label={intl.formatMessage(viewerAway ? messages.popInViewer : messages.popIn)}
-      onPress={() => popOut.close()}
-      data-guide="pop-in"
-    />
-  );
-  // Pop out: the viewer, and in annotation mode the task panel and tools, from one menu.
-  const popOutMenu = !popped && (
-    <MenuTrigger>
-      <ToolAction
-        icon={PictureInPicture2}
-        label={intl.formatMessage(messages.popOutMenu)}
-        data-guide="pop-out-menu"
-      />
-      <Menu
-        placement="bottom end"
-        onAction={(key) => (key === "tasks" ? popOutTasks() : popOutViewer())}
-      >
-        {annotating && poppable.tasks && (
-          <MenuItem id="tasks" data-guide="pop-out">
-            <PictureInPicture2 aria-hidden />
-            {intl.formatMessage(messages.popOut)}
-          </MenuItem>
-        )}
-        {poppable.viewer && (
-          <MenuItem id="viewer" data-guide="pop-out-viewer">
-            <PictureInPicture aria-hidden />
-            {intl.formatMessage(messages.popOutViewer)}
-          </MenuItem>
-        )}
-      </Menu>
-    </MenuTrigger>
-  );
+  const guide = onGuide ?? (() => setCheatSheet(true));
+  /** The More menu's own entries, by key; the page's entries carry their own action. */
+  const onMenu = (key: string | number) => {
+    if (key === "shortcuts") setCheatSheet(true);
+    else if (key === "focus") setFocusMode(true);
+    else if (key === "tasks-panel") setTasksOpen((open) => !open);
+    else if (key === "pop-out-tasks") popOutTasks();
+    else if (key === "pop-out-viewer") popOutViewer();
+    else if (key === "pop-in") popOut.close();
+    else if (key === "guide") guide();
+  };
 
   return (
     <ShellContext.Provider value={value}>
       <UNSAFE_PortalProvider getContainer={() => portalHost ?? document.body}>
         <ShellShortcuts
           onCheatSheet={() => setCheatSheet(true)}
+          onWorklist={compact || needsItem ? null : toggleWorklist}
           annotate={annotate}
           popOut={popOut.window}
         />
@@ -594,121 +679,113 @@ export function WorkspaceShell({
         >
           <header
             hidden={focusMode}
-            className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-surface ps-1.5 pe-2"
+            className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-b border-line bg-surface ps-1.5 pe-1.5"
             data-guide="workspace-top-bar"
           >
-            {/* The panel at the start: the worklist, or the task panel in annotation mode. */}
-            {compact ? (
+            {!hasWorklist ? null : compact ? (
               <IconButton
                 icon={ListTree}
                 label={intl.formatMessage(messages.worklist)}
                 onPress={() => setSheet("worklist")}
                 data-guide="open-worklist"
               />
-            ) : annotating ? (
-              <>
-                <ToolAction
-                  icon={ListTree}
-                  label={intl.formatMessage(
-                    annotateWorklistShown ? messages.hideWorklist : messages.showWorklist,
-                  )}
-                  aria-expanded={annotateWorklistShown}
-                  aria-controls={worklistId}
-                  isDisabled={annotate?.needsItem === true}
-                  onPress={() => setAnnotateWorklist((open) => !open)}
-                  data-guide="toggle-worklist"
-                />
-                {!tasksAway && (
-                  <ToolAction
-                    icon={tasksOpen ? PanelLeftClose : PanelLeftOpen}
-                    label={intl.formatMessage(tasksOpen ? messages.hideTasks : messages.showTasks)}
-                    aria-expanded={tasksOpen}
-                    aria-controls={tasksId}
-                    onPress={() => setTasksOpen((open) => !open)}
-                    data-guide="toggle-tasks"
-                  />
-                )}
-              </>
             ) : (
               <ToolAction
-                icon={worklistOpen ? PanelLeftClose : PanelLeftOpen}
+                icon={ListTree}
                 label={intl.formatMessage(
-                  worklistOpen ? messages.hideWorklist : messages.showWorklist,
+                  worklistShown ? messages.hideWorklist : messages.showWorklist,
                 )}
-                aria-expanded={worklistOpen}
+                shortcut="shell.worklist"
+                aria-expanded={worklistShown}
                 aria-controls={worklistId}
-                onPress={() => setWorklistOpen((open) => !open)}
+                isDisabled={needsItem}
+                onPress={toggleWorklist}
+                {...(worklistShown && { className: "bg-ink-200 text-fg" })}
                 data-guide="toggle-worklist"
               />
             )}
-            {/* What does not fit scrolls (a phone): a swipe brings a control into view, focus too. */}
+            {/* What is open, then the page's controls: the words yield their room (they wrap)
+                before a control does, and nothing scrolls sideways. A phone has no room for every
+                control: there the bar's middle scrolls, and a swipe or the focus brings one in. */}
             <div
-              ref={revealFocused}
-              className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none]"
+              ref={compact ? revealFocused : undefined}
+              className={cn(
+                "flex h-full min-w-0 flex-1 items-center gap-1.5 px-1",
+                compact
+                  ? "overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+                  : "overflow-hidden",
+              )}
               data-guide="workspace-top-bar-content"
             >
               {header}
             </div>
-            <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />
-            {!compact && (
+            {/* What is not needed at every moment, in one menu at every width. */}
+            <MenuTrigger>
               <ToolAction
-                icon={Keyboard}
-                label={intl.formatMessage(messages.shortcuts)}
-                shortcut="shell.shortcuts"
-                onPress={() => setCheatSheet(true)}
-                data-guide="open-shortcuts"
+                icon={Ellipsis}
+                label={intl.formatMessage(messages.more)}
+                dot={!embedded && guideUntaken}
+                data-guide="workspace-more"
               />
-            )}
-            {compact ? (
-              // A phone (or 200 % zoom): the bar's own actions in one menu, so the page's controls
-              // keep their room and nothing lies over another.
-              <MenuTrigger>
-                <ToolAction
-                  icon={Ellipsis}
-                  label={intl.formatMessage(messages.more)}
-                  dot={!embedded && guideUntaken}
-                  data-guide="workspace-more"
-                />
-                <Menu
-                  placement="bottom end"
-                  onAction={(key) => {
-                    if (key === "focus") setFocusMode(true);
-                    else (onGuide ?? (() => setCheatSheet(true)))();
-                  }}
+              <Menu placement="bottom end" onAction={onMenu} data-guide="workspace-more-menu">
+                <MenuItem
+                  id="shortcuts"
+                  textValue={intl.formatMessage(messages.shortcuts)}
+                  data-guide="open-shortcuts"
                 >
-                  <MenuItem id="focus" data-guide="focus-mode">
-                    <Maximize2 aria-hidden />
-                    {intl.formatMessage(messages.focusMode)}
-                  </MenuItem>
-                  {!embedded && (
-                    <MenuItem id="guide" data-guide="guide-button">
-                      <CircleHelp aria-hidden />
-                      {intl.formatMessage(messages.guide)}
-                    </MenuItem>
-                  )}
-                </Menu>
-              </MenuTrigger>
-            ) : (
-              <>
-                <ToolAction
-                  icon={Maximize2}
-                  label={intl.formatMessage(messages.focusMode)}
-                  shortcut="shell.focus-mode"
-                  onPress={() => setFocusMode(true)}
+                  <Keyboard aria-hidden />
+                  {intl.formatMessage(messages.shortcuts)}
+                  <MenuKey shortcut="shell.shortcuts" />
+                </MenuItem>
+                <MenuItem
+                  id="focus"
+                  textValue={intl.formatMessage(messages.focusMode)}
                   data-guide="focus-mode"
-                />
-                {offersPopOut && (popIn || popOutMenu)}
-                {!embedded && (
-                  <ToolAction
-                    icon={CircleHelp}
-                    label={intl.formatMessage(messages.guide)}
-                    onPress={onGuide ?? (() => setCheatSheet(true))}
-                    dot={guideUntaken}
-                    data-guide="guide-button"
-                  />
+                >
+                  <Maximize2 aria-hidden />
+                  {intl.formatMessage(messages.focusMode)}
+                  <MenuKey shortcut="shell.focus-mode" />
+                </MenuItem>
+                {!compact && workOffered && !tasksAway && (
+                  <MenuItem id="tasks-panel" data-guide="toggle-tasks">
+                    {tasksOpen ? <PanelLeftClose aria-hidden /> : <PanelLeftOpen aria-hidden />}
+                    {intl.formatMessage(tasksOpen ? messages.hideTasks : messages.showTasks)}
+                  </MenuItem>
                 )}
-              </>
-            )}
+                {offersPopOut && popped && (
+                  <MenuItem id="pop-in" data-guide="pop-in">
+                    {viewerAway ? (
+                      <PictureInPicture aria-hidden />
+                    ) : (
+                      <PictureInPicture2 aria-hidden />
+                    )}
+                    {intl.formatMessage(viewerAway ? messages.popInViewer : messages.popIn)}
+                  </MenuItem>
+                )}
+                {offersPopOut && !popped && annotating && poppable.tasks && (
+                  <MenuItem id="pop-out-tasks" data-guide="pop-out">
+                    <PictureInPicture2 aria-hidden />
+                    {intl.formatMessage(messages.popOut)}
+                  </MenuItem>
+                )}
+                {offersPopOut && !popped && poppable.viewer && (
+                  <MenuItem id="pop-out-viewer" data-guide="pop-out-viewer">
+                    <PictureInPicture aria-hidden />
+                    {intl.formatMessage(messages.popOutViewer)}
+                  </MenuItem>
+                )}
+                {!embedded && (
+                  <MenuItem id="guide" data-guide="guide-button">
+                    <CircleHelp aria-hidden />
+                    {intl.formatMessage(messages.guide)}
+                    {guideUntaken && (
+                      <span aria-hidden className="ms-auto size-1.5 bg-guide-amber" />
+                    )}
+                  </MenuItem>
+                )}
+                {menu}
+              </Menu>
+            </MenuTrigger>
             {compact && (
               <IconButton
                 icon={SquareCheckBig}
@@ -728,22 +805,68 @@ export function WorkspaceShell({
               <FormattedMessage {...messages.popOutBlocked} />
             </p>
           )}
-          <div className="flex min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1">
             {!compact && (
               <div
                 hidden={!worklistShown}
-                className="relative shrink-0"
+                className={cn(
+                  "shrink-0",
+                  pinned ? "relative" : "absolute inset-y-0 start-0 z-30 shadow-overlay",
+                )}
                 style={{ width: worklistWidth }}
                 data-guide="worklist-place"
+                data-pinned={pinned || undefined}
               >
                 <Aside
+                  ref={(node: HTMLElement | null) => {
+                    drawer.current = node;
+                  }}
                   id={worklistId}
-                  aria-label={intl.formatMessage(messages.worklist)}
+                  aria-labelledby={worklistTitleId}
                   hidden={!worklistShown}
-                  className="flex h-full flex-col border-e border-line bg-canvas"
+                  tabIndex={-1}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape" || pinned || event.defaultPrevented) return;
+                    // The drawer's Escape: the shortcuts (leaving annotation mode) never see it.
+                    event.preventDefault();
+                    closeDrawer();
+                  }}
+                  className="flex h-full flex-col border-e border-line bg-canvas outline-none"
                   data-guide="workspace-worklist"
                 >
-                  {worklist}
+                  <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-line ps-3 pe-1">
+                    <h2
+                      id={worklistTitleId}
+                      className="min-w-0 flex-1 wrap-break-word text-xs font-semibold tracking-wider text-fg-muted uppercase"
+                    >
+                      {intl.formatMessage(messages.worklist)}
+                    </h2>
+                    {!embedded && (
+                      <ToolButton
+                        icon={pinShown ? Pin : PinOff}
+                        label={intl.formatMessage(messages.pinWorklist)}
+                        note={intl.formatMessage(messages.pinnedNote)}
+                        className="size-7"
+                        isSelected={pinShown}
+                        onChange={(next) => {
+                          setPinChoice(next ? "pinned" : "unpinned");
+                          // It stays on screen as it changes place.
+                          if (!needsItem) setAsked({ open: true, pinned: next });
+                        }}
+                        data-guide="pin-worklist"
+                      />
+                    )}
+                    {!pinned && (
+                      <ToolAction
+                        icon={X}
+                        label={intl.formatMessage(messages.closeWorklist)}
+                        className="size-7"
+                        onPress={closeDrawer}
+                        data-guide="close-worklist"
+                      />
+                    )}
+                  </div>
+                  <div className="flex min-h-0 flex-1 flex-col">{worklist}</div>
                 </Aside>
                 {worklistShown && (
                   <PanelHandle
@@ -758,13 +881,13 @@ export function WorkspaceShell({
                 )}
               </div>
             )}
-            {/* Mounted at the start (hidden outside annotation mode) where there is a side bar. */}
-            {!compact && (tasksAtStart || rail) && tasksAside}
+            {!compact && tasksAside}
             <Main
               aria-label={intl.formatMessage(messages.viewer)}
-              className="relative flex min-w-0 flex-1 flex-col bg-bark-950"
+              className="relative flex min-w-0 flex-1 flex-col bg-ink-950"
               data-guide="workspace-viewer"
             >
+              {/* The toolbar, across the image's width only; floating over it in focus mode. */}
               {!popped && <ZoneSlot node={toolbarNode} className="contents" />}
               {viewerAway ? (
                 <div
@@ -783,7 +906,6 @@ export function WorkspaceShell({
                 <ZoneSlot node={viewerNode} className="contents" />
               )}
             </Main>
-            {!compact && !tasksAtStart && !rail && tasksAside}
             {railShown && rail && (
               <Rail
                 {...rail}
@@ -821,20 +943,30 @@ export function WorkspaceShell({
             aria-label={intl.formatMessage(messages.toolbar)}
             // What does not fit goes on another row, never out of sight behind a scroll.
             className={cn(
-              "flex flex-wrap items-center gap-y-1",
-              focusMode && !popped
-                ? "absolute start-1/2 top-3 z-10 max-w-[90%] -translate-x-1/2 rounded-panel border border-line bg-surface p-1 shadow-overlay rtl:translate-x-1/2"
-                : "min-h-11 shrink-0 border-b border-line bg-surface px-1.5 py-1.5",
+              "flex flex-wrap items-center",
+              palette
+                ? "absolute start-1/2 top-3 z-10 max-w-[90%] -translate-x-1/2 gap-y-1 rounded-panel border border-line bg-surface p-1 shadow-overlay rtl:translate-x-1/2"
+                : "shrink-0 gap-y-0.5 border-b border-line bg-surface px-1 py-0.5",
             )}
-            data-guide={focusMode && !popped ? "tool-palette" : "viewer-toolbar"}
+            data-tool-bar
+            data-guide={palette ? "tool-palette" : "viewer-toolbar"}
           >
             <History />
-            {/* Plugins' groups go here, by section, before the shell's last buttons, so Tab enters
-                the toolbar on the first tool. */}
-            {TOOLBAR_SECTIONS.map((section) => (
+            {/* Plugins' groups go here, by section, so Tab enters the toolbar on the first tool. */}
+            {TOOLBAR_START.map((section) => (
               <div key={section} ref={sectionRefs[section]} className="contents" />
             ))}
-            {focusMode && !popped && (
+            {/* Layout, Image, Overlays and Reset the view, pushed to the end of the row (of the
+                last row, when the tools wrap); in the palette, after the tools. */}
+            <div
+              className={palette ? "contents" : "ms-auto flex flex-wrap items-center gap-y-0.5"}
+              data-guide="viewer-toolbar-end"
+            >
+              {TOOLBAR_END.map((section) => (
+                <div key={section} ref={sectionRefs[section]} className="contents" />
+              ))}
+            </div>
+            {palette && (
               <Group
                 aria-label={intl.formatMessage(messages.focusMode)}
                 className={TOOLBAR_GROUP_CLASSES}
@@ -893,3 +1025,5 @@ export function WorkspaceShell({
     </ShellContext.Provider>
   );
 }
+
+const PIN_CHOICES = ["pinned", "unpinned"] as const;

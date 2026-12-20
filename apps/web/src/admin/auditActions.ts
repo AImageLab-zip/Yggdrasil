@@ -125,6 +125,12 @@ const labels = defineMessages({
     id: "admin.auditAction.feedbackReopen",
     defaultMessage: "Feedback reopened",
   },
+  "setting.apply": { id: "admin.auditAction.settingApply", defaultMessage: "Setting changed" },
+  "setting.reset": {
+    id: "admin.auditAction.settingReset",
+    defaultMessage: "Setting back to the environment's",
+  },
+  "setting.undo": { id: "admin.auditAction.settingUndo", defaultMessage: "Setting change undone" },
   "export-worker.keys": {
     id: "admin.auditAction.exportWorker",
     defaultMessage: "Export worker renewed",
@@ -147,6 +153,7 @@ const groupNames = defineMessages({
   plugins: { id: "admin.auditGroup.plugins", defaultMessage: "Plugins" },
   maintenance: { id: "admin.auditGroup.maintenance", defaultMessage: "Maintenance and notices" },
   feedback: { id: "admin.auditGroup.feedback", defaultMessage: "Feedback" },
+  settings: { id: "admin.auditGroup.settings", defaultMessage: "Settings" },
 });
 
 export type ActionGroup = keyof typeof groupNames;
@@ -160,6 +167,7 @@ const GROUP_PREFIXES: Readonly<Record<ActionGroup, readonly string[]>> = {
   plugins: ["plugin"],
   maintenance: ["maintenance", "instance", "export-worker"],
   feedback: ["feedback"],
+  settings: ["setting"],
 };
 
 export const ACTION_GROUPS = Object.keys(GROUP_PREFIXES) as readonly ActionGroup[];

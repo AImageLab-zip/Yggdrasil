@@ -139,7 +139,7 @@ export function DescriptorDetails({
               href={descriptor.homepage}
               target="_blank"
               rel="noreferrer noopener"
-              className="text-ash-600 underline"
+              className="text-signal-600 underline"
             >
               {descriptor.homepage}
             </a>

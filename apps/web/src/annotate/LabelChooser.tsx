@@ -1,21 +1,11 @@
 /**
- * How a reader arms a label of a labelmap or shape task (spec §12). Up to `BUTTON_LABELS` labels
- * are buttons, the number keys picking them. More would be a wall of buttons, so they are one
- * picker, which shows the armed label: a list, and above `MANY_LABELS` (an anatomy of 77
- * structures) a box that finds one by typing; above the picker, the current label is a card of
- * its own. The number keys pick the first ten labels of a list; of a longer one, the few labels
- * used last on this page, the only ones it shows as buttons. The label used last stays the task's
- * current one from item to item.
+ * How a reader arms a label of a labelmap or shape task (spec §12): the task's labels as one list
+ * (`LabelList`), a row each. Above `MANY_LABELS` (an anatomy of 77 structures) a box finds one by
+ * typing, above the few labels used last on this page. The number keys pick the first ten labels
+ * of a list; of a longer one, those recent ones. The label used last stays the task's current one
+ * from item to item.
  */
-import {
-  ComboBox,
-  cn,
-  Kbd,
-  Select,
-  SelectItem,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "@yggdrasil/ui";
+import { ComboBox, cn, Kbd, SelectItem } from "@yggdrasil/ui";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import {
   ToggleButton as RACToggleButton,
@@ -28,11 +18,8 @@ const messages = defineMessages({
   find: { id: "labels.find", defaultMessage: "Find a label" },
   findPlaceholder: { id: "labels.findPlaceholder", defaultMessage: "Type a name" },
   none: { id: "labels.none", defaultMessage: "No label matches." },
-  pick: { id: "labels.pick", defaultMessage: "Pick a label" },
 });
 
-/** Above this many labels, they are a picker rather than buttons. */
-export const BUTTON_LABELS = 5;
 /** Above this many labels, the picker finds them by typing and the number keys pick recent ones. */
 export const MANY_LABELS = 12;
 /** How many recent labels of a long list stay as buttons. */
@@ -91,217 +78,6 @@ function Swatch({ color }: { color: string }) {
       className="inline-block size-2.5 shrink-0 rounded-full"
       style={{ backgroundColor: color }}
     />
-  );
-}
-
-export interface LabelChooserProps<L extends ChooserLabel> {
-  taskId: string;
-  /** The group's label: the task's name. */
-  label: string;
-  labels: readonly L[];
-  name: (label: L) => string;
-  armed: string | null;
-  /** Arms a label, or puts the tool down (null). */
-  onArm: (labelId: string | null) => void;
-  isDisabled: boolean;
-  isRequired: boolean;
-  description?: string;
-  errorMessage?: string;
-  /** Shows the number keys. */
-  active: boolean;
-  /** `labelmap` or `shape`: the guide anchors' prefix. */
-  guide: string;
-}
-
-export function LabelChooser<L extends ChooserLabel>({
-  taskId,
-  label,
-  labels,
-  name,
-  armed,
-  onArm,
-  isDisabled,
-  isRequired,
-  description,
-  errorMessage,
-  active,
-  guide,
-}: LabelChooserProps<L>) {
-  const intl = useIntl();
-  const quick = useQuickLabels(taskId, labels);
-  const [query, setQuery] = useState("");
-  // A label armed elsewhere (a number key, smart segment) joins the recent ones too.
-  useEffect(() => {
-    if (armed !== null) rememberLabel(taskId, armed);
-  }, [taskId, armed]);
-  const arm = (id: string | null) => {
-    if (id !== null) rememberLabel(taskId, id);
-    onArm(id);
-  };
-  const found = query.trim()
-    ? labels.filter((candidate) =>
-        name(candidate).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-      )
-    : labels;
-  /** A label in the picker's list: its colour, its name and, while keys pick it, its digit. */
-  const option = (item: L) => {
-    const index = quick.indexOf(item);
-    const key = active && index >= 0 ? digit(index) : undefined;
-    return (
-      <SelectItem id={item.id} textValue={name(item)} data-guide={`${guide}-label-${item.id}`}>
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <Swatch color={item.color} />
-          <span className="wrap-break-word">{name(item)}</span>
-          {key && (
-            <Kbd aria-hidden className="ms-auto">
-              {key}
-            </Kbd>
-          )}
-        </span>
-      </SelectItem>
-    );
-  };
-  // Give the workspace its keys back once a label is picked: the number keys, the brush's, Esc.
-  const blur = giveKeysBack;
-  // With no tool armed, the label used last: the one a tool's key arms.
-  const shownId = armed ?? lastLabel(taskId) ?? null;
-  const shownLabel = labels.find((item) => item.id === shownId);
-  const shownIndex = shownLabel ? quick.indexOf(shownLabel) : -1;
-  // A picker's current label, large: what a stroke paints.
-  const card = (
-    <div
-      className="flex min-h-10 items-center gap-2.5 rounded-control border border-line px-2.5 py-1.5 data-[armed]:border-ash-600"
-      data-armed={armed !== null || undefined}
-      data-guide={`${guide}-current`}
-    >
-      {shownLabel ? (
-        <>
-          <span
-            aria-hidden
-            className="size-5 shrink-0 rounded-full border border-line-strong"
-            style={{ backgroundColor: shownLabel.color }}
-          />
-          <span className="min-w-0 flex-1 wrap-break-word text-base font-semibold">
-            {name(shownLabel)}
-          </span>
-          {active && shownIndex >= 0 && digit(shownIndex) && (
-            <Kbd aria-hidden>{digit(shownIndex)}</Kbd>
-          )}
-        </>
-      ) : (
-        <span className="text-sm text-fg-muted">{intl.formatMessage(messages.pick)}</span>
-      )}
-    </div>
-  );
-  // Read only (outside annotation mode): the labels as a list of one-line rows, never wrapping.
-  if (isDisabled && !active && labels.length <= MANY_LABELS) {
-    return (
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="wrap-break-word text-xs font-medium">{label}</span>
-        <LabelList
-          taskId={taskId}
-          label={label}
-          labels={labels}
-          name={name}
-          armed={armed}
-          onArm={onArm}
-          isDisabled
-          errorMessage={errorMessage}
-          active={false}
-          guide={guide}
-          className="-ms-3"
-        />
-      </div>
-    );
-  }
-  if (labels.length > MANY_LABELS) {
-    return (
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {card}
-        <ComboBox
-          className="min-w-0 flex-1"
-          label={label}
-          // A click lists the labels: typing narrows them.
-          menuTrigger="focus"
-          placeholder={intl.formatMessage(messages.findPlaceholder)}
-          description={description}
-          errorMessage={errorMessage}
-          isRequired={isRequired}
-          emptyText={intl.formatMessage(messages.none)}
-          items={found}
-          inputValue={query}
-          onInputChange={setQuery}
-          selectedKey={null}
-          onSelectionChange={(id) => {
-            if (id === null) return;
-            arm(String(id));
-            setQuery("");
-            blur();
-          }}
-          isDisabled={isDisabled}
-          data-guide={`${guide}-label-find`}
-        >
-          {(item: L) => option(item)}
-        </ComboBox>
-      </div>
-    );
-  }
-  if (labels.length > BUTTON_LABELS) {
-    return (
-      <Select
-        className="min-w-0 flex-1"
-        label={label}
-        description={description}
-        errorMessage={errorMessage}
-        isRequired={isRequired}
-        selectedKey={shownId}
-        placeholder={intl.formatMessage(messages.pick)}
-        onSelectionChange={(id) => {
-          if (id === null) return;
-          arm(String(id));
-          blur();
-        }}
-        isDisabled={isDisabled}
-        items={labels}
-        data-guide={`${guide}-labels`}
-      >
-        {(item: L) => option(item)}
-      </Select>
-    );
-  }
-  return (
-    <ToggleButtonGroup
-      className="min-w-0 flex-1"
-      label={label}
-      isRequired={isRequired}
-      description={description}
-      errorMessage={errorMessage}
-      selectionMode="single"
-      selectedKeys={armed ? [armed] : []}
-      isDisabled={isDisabled}
-      onSelectionChange={(keys) => {
-        const [key] = [...keys];
-        arm(key === undefined ? null : String(key));
-      }}
-      data-guide={`${guide}-labels`}
-    >
-      {quick.map((item, index) => (
-        <ToggleButton
-          key={item.id}
-          id={item.id}
-          className="gap-1.5 px-2 text-xs"
-          data-guide={`${guide}-label-${item.id}`}
-        >
-          <Swatch color={item.color} />
-          {name(item)}
-          {active && digit(index) && (
-            <Kbd aria-hidden className="ms-1">
-              {digit(index)}
-            </Kbd>
-          )}
-        </ToggleButton>
-      ))}
-    </ToggleButtonGroup>
   );
 }
 
@@ -428,7 +204,7 @@ export function LabelList<L extends ChooserLabel>({
                 key={item.id}
                 id={item.id}
                 style={room}
-                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 ps-3 text-start text-[0.8125rem] text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ash-600/12 data-selected:before:bg-ash-600"
+                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 ps-3 text-start text-[0.8125rem] text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ink-200 data-selected:before:bg-fg"
                 data-guide={`${guide}-label-${item.id}`}
                 data-label={item.id}
                 // A label something is painted or drawn of (what it measures shows).

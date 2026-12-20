@@ -5,9 +5,8 @@
  *   back with what it changes in the draft, and using it fills the wizard's steps; the
  *   description autosaves on the device. Then "Change by instruction" and "Translate texts"
  *   change that draft.
- * - In-app help: the model reads the bundled documentation through the browser's tools.
- * - Help asked from the workspace's top bar sends the question alone.
- * - A project request's summary in the console, without the requester's identity.
+ * Project definition is the assistant's only use (owner, 2026-12-19): in-app help, the request
+ * summary and the statistics polish were removed.
  * The provider sees the text each purpose sends, never anything else of a project.
  */
 import { readFileSync } from "node:fs";
@@ -15,15 +14,8 @@ import { createServer, type Server } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { LLM_STUB_PORT } from "./env.ts";
-import { Account, FreshProject } from "./fresh.ts";
-import {
-  signInAsSuperadmin,
-  signInWithOtp,
-  submitRequest,
-  uniqueEmail,
-  unlockHere,
-  unlockWithDeviceKey,
-} from "./helpers.ts";
+import { FreshProject } from "./fresh.ts";
+import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
 
 // One stand-in on one port: this file's tests run one after the other, in one worker.
 test.describe.configure({ mode: "default" });
@@ -35,14 +27,8 @@ const TEMPLATE = JSON.parse(
 const DESCRIPTION = "Smoking history study: age, smoking status and pack-years at enrolment.";
 const SUMMARY = "Drafted a forms-only project with two timepoints.";
 const EDITED = "Renamed the quality of life task.";
-const QUESTION = "How do I start annotating an item?";
-const ANSWER = "Press Annotate in the top bar, or Shift+A (annotate).";
-const REQUEST_SUMMARY = "A synthetic CT project. Check: ethics approval is pending.";
-const DROPPED = "Two annotators graded the patients, and they mostly agreed.";
-const POLISHED = "Polished for the paper.";
-const WORKSPACE_QUESTION = "What does the sync cloud mean?";
 
-type Purpose = "describe" | "edit" | "texts" | "help" | "summary" | "polish";
+type Purpose = "describe" | "edit" | "texts";
 
 interface Chat {
   messages: { role: string; content: string | null; tool_call_id?: string }[];
@@ -58,9 +44,6 @@ function purposeOf(chat: Chat): Purpose {
   if (system.includes("Your job: turn the researcher's description")) return "describe";
   if (system.includes("Your job: change the current manifest")) return "edit";
   if (system.includes("write the texts of an imaging")) return "texts";
-  if (system.includes("from its documentation")) return "help";
-  if (system.includes("triage requests")) return "summary";
-  if (system.includes("the methods section of a research paper")) return "polish";
   throw new Error("a purpose this stand-in does not know");
 }
 
@@ -90,16 +73,6 @@ function answer(purpose: Purpose, chat: Chat): { message: unknown; done: boolean
       return call("call-1", "write_texts", {
         texts: [{ pointer: "/tasks/1/name", text: "Qualità della vita" }],
       });
-    case "help":
-      if (tools === 0) return call("call-1", "list_docs", {});
-      if (tools === 1) return call("call-2", "read_doc", { path: "annotate" });
-      return say(ANSWER);
-    case "summary":
-      return say(REQUEST_SUMMARY);
-    case "polish":
-      // First a text without the paragraph's figures, then one that keeps them all.
-      if (chats.filter((entry) => entry.purpose === "polish").length === 1) return say(DROPPED);
-      return say(`${POLISHED} ${chat.messages[1]?.content ?? ""}`);
   }
 }
 
@@ -154,7 +127,7 @@ test("an admin describes the project, then changes and translates the draft", as
   page.on("pageerror", (error) => errors.push(error.message));
   await signInWithOtp(page, project.admin.email);
   await unlockWithDeviceKey(page, project.admin.device);
-  await page.goto(`/projects/${project.id}/setup`);
+  await page.goto(`/projects/${project.id}/setup?step=basics`);
   await unlockHere(page);
 
   const dialog = page.locator('[data-guide="wizard-describe-dialog"]');
@@ -247,155 +220,5 @@ test("an admin describes the project, then changes and translates the draft", as
   // A translation sends the texts only, not the rest of the draft.
   expect(texts?.messages[1]?.content).toContain('"Wellbeing"');
   expect(texts?.messages[1]?.content).not.toContain("manifestVersion");
-  expect(errors).toEqual([]);
-});
-
-test("a member asks how to use the app and gets an answer from the documentation", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  const project = await FreshProject.create("help");
-  await signInWithOtp(page, project.admin.email);
-  await unlockWithDeviceKey(page, project.admin.device);
-  await page.goto("/");
-  const dialog = page.locator('[data-guide="help-dialog"]');
-  const question = dialog.getByRole("textbox", { name: "Question" });
-
-  await test.step("the question autosaves on the device", async () => {
-    await page.locator('[data-guide="guide-button"]').click();
-    await page.locator('[data-guide="nav-help"]').click();
-    await question.fill(QUESTION);
-    await page.waitForTimeout(600);
-    await dialog.getByRole("button", { name: "Close" }).click();
-    await page.locator('[data-guide="guide-button"]').click();
-    await page.locator('[data-guide="nav-help"]').click();
-    await expect(question).toHaveValue(QUESTION);
-    await expectNoViolations(page);
-  });
-
-  await test.step("the answer names the pages the model read", async () => {
-    await dialog.getByRole("button", { name: "Ask", exact: true }).click();
-    const answers = dialog.locator('[data-guide="help-answers"]');
-    await expect(answers).toContainText(ANSWER, { timeout: 60_000 });
-    await expect(answers.getByRole("link", { name: "Annotating" })).toHaveAttribute(
-      "href",
-      /\/docs\/annotate\/$/,
-    );
-    await expect(question).toHaveValue("");
-    await expectNoViolations(page);
-  });
-
-  const helped = chatsOf("help");
-  expect(helped).toHaveLength(3);
-  expect(helped[0]?.messages[1]).toEqual({ role: "user", content: QUESTION });
-  // The page the model asked for, from the bundled documentation.
-  expect(helped[2]?.messages.at(-1)?.content).toContain("Annotation mode");
-});
-
-test("a superadmin gets a request's summary without the requester's identity", async ({ page }) => {
-  test.setTimeout(120_000);
-  await signInAsSuperadmin(page);
-  const email = uniqueEmail("requester");
-  const title = `Summarized ${Date.now()}`;
-  const id = await submitRequest(email, title);
-  await page.goto(`/admin/requests/${id}`);
-  const summary = page.locator('[data-guide="console-request-summary"]');
-  await summary.getByRole("button", { name: "Summarize" }).click();
-  await expect(summary).toContainText(REQUEST_SUMMARY, { timeout: 60_000 });
-  await expectNoViolations(page);
-
-  const sent = chatsOf("summary")[0]?.messages[1]?.content ?? "";
-  expect(sent).toContain(title);
-  for (const identity of [email, "Ada Requester", "E2E Institute"]) {
-    expect(sent).not.toContain(identity);
-  }
-});
-
-const STATS_MANIFEST = JSON.stringify({
-  manifestVersion: 1,
-  modalities: [
-    {
-      id: "ct",
-      plugin: "ygg.volume@1",
-      name: "CT",
-      formats: ["dicom"],
-      deid: { profile: "ps3.15-basic", options: [] },
-      layout: "mpr",
-    },
-  ],
-  structure: { timepoints: [{ id: "baseline", name: "Baseline" }] },
-  tasks: [
-    {
-      id: "grade",
-      name: "Grade",
-      type: "ygg.classification.single@1",
-      level: "patient",
-      required: true,
-      readers: 2,
-      config: {
-        options: [
-          { id: "low", name: "Low" },
-          { id: "high", name: "High" },
-        ],
-      },
-    },
-  ],
-});
-
-test("a member asks for help from the workspace, which sends the question alone", async ({
-  page,
-}) => {
-  test.setTimeout(240_000);
-  const { project, sites } = await FreshProject.createActive("polish", STATS_MANIFEST, ["Modena"]);
-  const site = sites.get("Modena") ?? "";
-  const first = await Account.create(uniqueEmail("polish-1"));
-  const second = await Account.create(uniqueEmail("polish-2"));
-  await project.admit(first, "annotator");
-  await project.admit(second, "annotator");
-  const type = "ygg.classification.single@1";
-  let item = "";
-  for (const [pseudonym, a, b] of [
-    ["POL-001", "low", "low"],
-    ["POL-002", "high", "high"],
-    ["POL-003", "high", "low"],
-  ] as const) {
-    const { patient } = await project.createSeries(
-      site,
-      pseudonym,
-      "ct",
-      "ygg.volume@1",
-      undefined,
-      {
-        study: { timepoint: "baseline" },
-      },
-    );
-    item ||= patient;
-    const target = { kind: "patient", id: patient } as const;
-    await project.annotate("grade@1", type, target, { body: { choice: a } }, [], first);
-    await project.annotate("grade@1", type, target, { body: { choice: b } }, [], second);
-  }
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await signInWithOtp(page, project.admin.email);
-  await unlockWithDeviceKey(page, project.admin.device);
-
-  await test.step("help from the workspace's top bar sends the question alone", async () => {
-    const before = chatsOf("help").length;
-    await page.goto(`/projects/${project.id}/workspace?item=${item}`);
-    await unlockHere(page);
-    await page.locator('[data-guide="workspace-help"]').click();
-    const dialog = page.locator('[data-guide="help-dialog"]');
-    await dialog.getByRole("textbox", { name: "Question" }).fill(WORKSPACE_QUESTION);
-    await dialog.getByRole("button", { name: "Ask", exact: true }).click();
-    await expect(dialog.locator('[data-guide="help-answers"]')).toContainText(ANSWER, {
-      timeout: 60_000,
-    });
-    await expectNoViolations(page);
-    const asked = chatsOf("help").slice(before);
-    expect(asked).toHaveLength(3);
-    expect(asked[0]?.messages[1]).toEqual({ role: "user", content: WORKSPACE_QUESTION });
-    const sent = JSON.stringify(asked.map((chat) => chat.messages));
-    for (const secret of ["POL-00", item, project.id]) expect(sent).not.toContain(secret);
-  });
   expect(errors).toEqual([]);
 });

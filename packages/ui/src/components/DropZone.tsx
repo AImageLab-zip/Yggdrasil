@@ -48,7 +48,7 @@ export function DropZone({ onFiles, children, className, ...props }: DropZonePro
       onDrop={async (event) => onFiles(await droppedFiles(event.items))}
       className={withClassName(
         className,
-        "flex flex-col items-center justify-center gap-3 rounded-panel border border-dashed border-line-strong bg-surface p-6 text-center text-sm text-fg-muted outline-none transition-colors data-drop-target:border-ash-600 data-drop-target:bg-subtle data-focus-visible:focus-ring",
+        "flex flex-col items-center justify-center gap-3 rounded-panel border border-dashed border-line-strong bg-surface p-6 text-center text-sm text-fg-muted outline-none transition-colors data-drop-target:border-signal-600 data-drop-target:bg-subtle data-focus-visible:focus-ring",
       )}
     >
       {children}

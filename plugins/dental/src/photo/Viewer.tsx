@@ -95,7 +95,7 @@ export function PhotoViewer({ assets, read }: ViewerProps) {
         gap: "0.5rem",
         blockSize: "100%",
         inlineSize: "100%",
-        background: "var(--ygg-bark-950)",
+        background: "var(--ygg-ink-950)",
         color: "#e6ebea",
       }}
     >

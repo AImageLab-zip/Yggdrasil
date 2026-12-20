@@ -2,9 +2,24 @@ import { createContext, useContext, useEffect, useEffectEvent, useSyncExternalSt
 import type { Shortcut, ShortcutRegistry } from "./shortcuts.ts";
 import type { UndoStack, UndoState } from "./undo.ts";
 
-/** The toolbar's sections, in the order they show (`ToolbarGroup`'s `section`). */
-export const TOOLBAR_SECTIONS = ["navigate", "tools", "annotate", "layout", "view"] as const;
+/**
+ * The toolbar's sections, in the order they show (`ToolbarGroup`'s `section`): moving through the
+ * image, a viewer's other tools, the current task's tools; then, at the toolbar's end, the layout,
+ * what the image looks like, the overlays and the way back to the view it opened on.
+ */
+export const TOOLBAR_SECTIONS = [
+  "navigate",
+  "tools",
+  "annotate",
+  "layout",
+  "view",
+  "overlays",
+  "reset",
+] as const;
 export type ToolbarSection = (typeof TOOLBAR_SECTIONS)[number];
+
+/** The sections pushed to the toolbar's end, whatever the tools before them. */
+export const TOOLBAR_END: readonly ToolbarSection[] = ["layout", "view", "overlays", "reset"];
 
 /** What the shell offers the zones and plugins rendered inside it. */
 export interface ShellContextValue {
@@ -15,16 +30,24 @@ export interface ShellContextValue {
   readonly setFocusMode: (on: boolean) => void;
   /** Whether the phone layout is active: the viewer fills the screen, panels open as sheets. */
   readonly compact: boolean;
-  /** Closes the worklist or task sheet of the phone layout, if one is open. */
+  /**
+   * Closes what was opened to pick from: the worklist drawer when it is not pinned, and the
+   * worklist or task sheet of the phone layout.
+   */
   readonly dismissPanels: () => void;
   /**
-   * Whether the workspace is in annotation mode (spec §12): the worklist and side panels hidden,
-   * answers editable. False where the page has no such mode.
+   * The reader is on their way down the worklist (a patient's or a study's row unfolded): the
+   * drawer stays open though an item is now on screen, until a pick closes it.
+   */
+  readonly keepWorklist: () => void;
+  /**
+   * Whether the workspace is in annotation mode (spec §12): answers editable, the current task's
+   * tools in the toolbar. False where the page has no such mode.
    */
   readonly annotating: boolean;
   /**
-   * Where `ToolbarGroup`s render, by section: the viewer toolbar, or the floating palette in
-   * focus mode.
+   * Where `ToolbarGroup`s render, by section: the toolbar above the image, or the floating palette
+   * in focus mode.
    */
   readonly toolbar: Readonly<Record<ToolbarSection, HTMLElement | null>>;
   /**

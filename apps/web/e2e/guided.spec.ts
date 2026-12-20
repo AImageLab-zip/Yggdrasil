@@ -1,0 +1,171 @@
+/**
+ * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`), without a language model:
+ * a project with no published version opens on it. Examples and five scripted questions; every
+ * answer a change in the log with Undo; a refused change says why and leaves the draft; the
+ * Privacy decision through the full editor's own pieces, nothing preselected; "Review and create"
+ * in plain sentences, then version 1. The full editor works on the same draft, both ways.
+ */
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { expectNoViolations } from "./axe.ts";
+import { FreshProject } from "./fresh.ts";
+import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+
+/** The shell's admin, signed in on a trusted browser, on the project's setup. */
+async function openSetup(browser: Browser, project: FreshProject): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await signInWithOtp(page, project.admin.email);
+  await unlockWithDeviceKey(page, project.admin.device);
+  const card = page.locator('[data-guide="project-card"]').filter({ hasText: project.title });
+  await card.locator('[data-guide="project-setup"]').click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Set up ${project.title}` }),
+  ).toBeVisible();
+  await expect(page.locator('[data-guide="guided-setup"]')).toBeVisible();
+  return page;
+}
+
+const option = (page: Page, id: string) =>
+  page.locator(`[data-guide="guided-option"][data-option="${id}"]`);
+const decision = (page: Page, id: string) => page.locator(`[data-guide="guided-decision-${id}"]`);
+
+test("five questions make a project, each answer a change with Undo, then version 1", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const project = await FreshProject.createShell("guided");
+  const page = await openSetup(browser, project);
+
+  await test.step("the first screen: examples, the questions, five open decisions", async () => {
+    // The tour starts by itself the first time, and can be left.
+    await expect(page.locator(".driver-popover")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".driver-popover")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "What is your project?" })).toBeVisible();
+    await expect(page.locator('[data-guide="guided-example"]')).toHaveCount(5);
+    // No box for free text: nothing here reads it without an assistant.
+    await expect(page.locator('[data-guide="guided-start-text"]')).toHaveCount(0);
+    await expect(page.locator('[data-guide="guided-review-open"]')).toBeDisabled();
+    await expectNoViolations(page);
+  });
+
+  await test.step("questions by click, each answer applied with Undo", async () => {
+    await page.locator('[data-guide="guided-questions"]').click();
+    await expect(page.locator('[data-guide="guided-decisions"]')).toBeVisible();
+    // Keyboard: the focus moves to the question's first quick answer.
+    await expect(option(page, "ygg.volume@1")).toBeFocused();
+    await option(page, "ygg.volume@1").click();
+    await expect(decision(page, "images")).toHaveAttribute("data-state", "decided");
+    await option(page, "outline").click();
+    await page.locator('[data-guide="guided-names"] textarea').fill("Liver\nTumour\nPortal vein");
+    await page.locator('[data-guide="guided-add"]').click();
+    await expect(decision(page, "marks")).toHaveAttribute("data-state", "decided");
+    // The preview's work column has the task.
+    await expect(page.locator('[data-guide="preview-task-structures"]')).toContainText(
+      "Portal vein",
+    );
+    await option(page, "done").click();
+    await option(page, "two").click();
+    // Two readers on an outline: a correction stage is proposed, waiting for the person.
+    const proposal = page.locator('[data-guide="guided-proposal"]');
+    await expect(proposal).toContainText("Add a correction stage");
+    await expect(decision(page, "readers")).toHaveAttribute("data-state", "proposed");
+    // The preview's sample volume is on screen (its loader's fading words are not checked).
+    await expect(
+      page.locator('[data-guide="workspace-preview-shell"] [data-guide="volume-viewer"]'),
+    ).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+    await expectNoViolations(page);
+    await proposal.locator('[data-guide="guided-proposal-accept"]').click();
+    await expect(decision(page, "readers")).toHaveAttribute("data-state", "decided");
+  });
+
+  await test.step("a refused change says why and leaves the draft as it was", async () => {
+    // Undo the images while a task is on them: refused.
+    await page
+      .locator('[data-guide="guided-accepted"]')
+      .filter({ hasText: "Images: Volumes" })
+      .locator('[data-guide="guided-undo"]')
+      .click();
+    await expect(page.locator('[data-guide="guided-refused"]')).toContainText(
+      "Something else in the draft uses it.",
+    );
+    await expect(decision(page, "images")).toHaveAttribute("data-state", "decided");
+  });
+
+  await test.step("the conversation is kept on this device", async () => {
+    await page.reload();
+    await unlockHere(page);
+    await expect(page.locator('[data-guide="guided-refused"]')).toBeVisible();
+    await expect(option(page, "none")).toBeVisible();
+  });
+
+  await test.step("models, then Privacy: nothing permanent is preselected", async () => {
+    await option(page, "none").click();
+    await expect(decision(page, "models")).toHaveAttribute("data-state", "decided");
+    await page.locator('[data-guide="guided-privacy-sites"]').click();
+    await page.getByRole("textbox", { name: "New site" }).fill("Modena");
+    await page.getByRole("button", { name: "Add site" }).click();
+    await expect(page.locator('[data-guide="wizard-site"]')).toHaveText("Modena");
+    await page.locator('[data-guide="guided-privacy-declarations"]').click();
+    for (const name of [/only properly anonymized data/, /nobody can recover the data/]) {
+      await expect(page.getByRole("checkbox", { name })).not.toBeChecked();
+      await page.getByText(name).click();
+    }
+    await page.getByRole("button", { name: "Record declarations" }).click();
+    await expect(page.locator('[data-guide="declarations-recorded"]')).toBeVisible();
+    await page.locator('[data-guide="guided-privacy-encryption"]').click();
+    const create = page.locator('[data-guide="project-key-create"]');
+    const choice = page.locator('[data-guide="project-open-choice"]');
+    // The installation's escrow key, once read, offers the choice (none is preselected).
+    await choice.waitFor({ timeout: 10_000 }).catch(() => undefined);
+    if (await choice.isVisible()) {
+      await expect(choice.getByRole("radio", { checked: true })).toHaveCount(0);
+      await expect(create).toBeDisabled();
+      await page.getByText(/For your lab's own work/).click();
+    }
+    await create.click();
+    await expect(page.locator('[data-guide="project-keyed"]')).toBeVisible({ timeout: 30_000 });
+    await expect(decision(page, "privacy")).toHaveAttribute("data-state", "decided");
+  });
+
+  await test.step("review in plain sentences, then create version 1", async () => {
+    await page.locator('[data-guide="guided-review-open"]').click();
+    const sentences = page.locator('[data-guide="guided-review-sentences"]');
+    await expect(sentences).toContainText("Readers outline Liver, Tumour and Portal vein");
+    await expect(sentences).toContainText("Each item is read by 2 readers, independently.");
+    await expect(page.locator('[data-guide="guided-review-ready"]')).toBeVisible();
+    await expectNoViolations(page);
+    await page.locator('[data-guide="guided-create"]').click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}$`), { timeout: 30_000 });
+    const published = await project.admin.session.api.GET("/v1/projects/{project_id}", {
+      params: { path: { project_id: project.id } },
+    });
+    expect(published.data?.manifestVersion).toBe(1);
+  });
+});
+
+test("an example opens with its decisions made, and the full editor edits the same draft", async ({
+  browser,
+}) => {
+  const project = await FreshProject.createShell("guided-example");
+  const page = await openSetup(browser, project);
+  await page
+    .locator(".driver-popover")
+    .waitFor({ timeout: 3000 })
+    .catch(() => undefined);
+  await page.keyboard.press("Escape");
+  await page.locator('[data-guide="guided-example"][data-example="dental-cbct"]').click();
+  for (const id of ["images", "marks"]) {
+    await expect(decision(page, id)).toHaveAttribute("data-state", "decided");
+  }
+  await expect(page.locator('[data-guide="guided-accepted"]')).toContainText(
+    "Started from the example “Dental CBCT”",
+  );
+  await expect(page.locator('[data-guide="preview-task-canal-seg"]')).toBeVisible();
+  // The full editor holds the same draft, and leads back.
+  await page.locator('[data-guide="guided-full-editor"]').click();
+  await page.locator('[data-guide="wizard-step-tasks"]').click();
+  await expect(page.getByText("Inferior alveolar canals").first()).toBeVisible();
+  await page.locator('[data-guide="wizard-guided"]').click();
+  await expect(page.locator('[data-guide="guided-decisions"]')).toBeVisible();
+  await expect(page.locator('[data-guide="guided-accepted"]')).toContainText("Dental CBCT");
+});

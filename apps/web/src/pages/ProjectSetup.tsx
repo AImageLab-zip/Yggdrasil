@@ -13,7 +13,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Badge, Button, buttonClasses, cn, PageHeader, Select, SelectItem } from "@yggdrasil/ui";
-import { ArrowLeft, ArrowRight, Check, Pencil, Send, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, MessagesSquare, Pencil, Send, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import {
   defineMessage,
@@ -38,10 +38,12 @@ import { BasicsStep } from "../wizard/BasicsStep.tsx";
 import { manifestDiff } from "../wizard/diff.ts";
 import { deleteDraft, draftQuery, onDraftReplaced, saveDraft } from "../wizard/draft.ts";
 import { GuidesStep } from "../wizard/GuidesStep.tsx";
+import { GuidedSetup } from "../wizard/guided/GuidedSetup.tsx";
 import { KeysStep } from "../wizard/KeysStep.tsx";
 import { MembersStep } from "../wizard/MembersStep.tsx";
 import { ModalitiesStep } from "../wizard/ModalitiesStep.tsx";
 import {
+  blocksPublishing,
   checkManifest,
   type DraftProblem,
   editManifest,
@@ -50,10 +52,11 @@ import {
   stepOf,
 } from "../wizard/manifest.ts";
 import { Failure, stepLabel, type WizardState } from "../wizard/parts.tsx";
+import { offersBrief, RequestBrief } from "../wizard/RequestBrief.tsx";
 import { ReviewStep } from "../wizard/ReviewStep.tsx";
 import { RemovalUndo } from "../wizard/removal.tsx";
 import { StructureStep } from "../wizard/StructureStep.tsx";
-import { declarationsQuery, manifestQuery } from "../wizard/setup.ts";
+import { declarationsQuery, manifestCheckQuery, manifestQuery } from "../wizard/setup.ts";
 import {
   groupIndexOf,
   STEP_GROUPS,
@@ -88,6 +91,7 @@ const messages = defineMessages({
   back: { id: "projectSetup.back", defaultMessage: "Back" },
   continue: { id: "projectSetup.continue", defaultMessage: "Continue" },
   close: { id: "projectSetup.close", defaultMessage: "Close" },
+  guided: { id: "projectSetup.guided", defaultMessage: "Guided setup" },
   saveFailed: { id: "projectSetup.saveFailed", defaultMessage: "The draft was not saved" },
   edit: { id: "projectSetup.edit", defaultMessage: "Edit settings" },
   discard: { id: "projectSetup.discard", defaultMessage: "Discard the draft" },
@@ -212,7 +216,7 @@ function StepLink({
       aria-current={step === current ? "step" : undefined}
       className={cn(
         "flex min-h-8 items-center gap-2 rounded-control px-2.5 text-sm text-fg-muted outline-none hover:bg-subtle hover:text-fg focus-visible:focus-ring",
-        step === current && "bg-ash-50 font-semibold text-ash-700 hover:bg-ash-50",
+        step === current && "bg-signal-50 font-semibold text-signal-700 hover:bg-signal-50",
         className,
       )}
       data-guide={`wizard-step-${step}`}
@@ -264,9 +268,9 @@ function GroupNav({ wizard, current }: { wizard: WizardState; current: StepId })
                   className={cn(
                     "flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold",
                     passed
-                      ? "border-ash-600 bg-ash-600 text-on-fill"
+                      ? "border-signal-600 bg-signal-600 text-on-fill"
                       : open
-                        ? "border-ash-600 bg-surface text-ash-700"
+                        ? "border-signal-600 bg-surface text-signal-700"
                         : "border-line-strong bg-surface text-fg-muted",
                   )}
                 >
@@ -514,14 +518,20 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
     () => (readOnly ? [] : checkManifest(text, { latestVersion, epoch: project.epoch }, exact)),
     [readOnly, text, latestVersion, project.epoch, exact],
   );
-  const problems = useMemo(
-    () => (refusal && refusal.text === text ? [...checked, ...refusal.problems] : checked),
-    [checked, refusal, text],
-  );
   // Problems show at a field once it was edited or left, and everywhere once Review was reached.
   const [touched, setTouched] = useState<Touched>(NOTHING_TOUCHED);
   const [reviewed, setReviewed] = useState(false);
   if (step === "review" && !reviewed) setReviewed(true);
+  // Once the client finds nothing blocking, from Review on, the server's dry run of the
+  // publication's checks says what only it knows (the pipeline's needs, duplicate members).
+  const dryRun = useQuery({
+    ...manifestCheckQuery(project, text),
+    enabled: !readOnly && (reviewed || step === "review") && !checked.some(blocksPublishing),
+  });
+  const problems = useMemo(() => {
+    const found = [...checked, ...(checked.some(blocksPublishing) ? [] : (dryRun.data ?? []))];
+    return refusal && refusal.text === text ? [...found, ...refusal.problems] : found;
+  }, [checked, dryRun.data, refusal, text]);
   const shown = useMemo(
     () => shownProblems(problems, touched, reviewed || step === "review"),
     [problems, touched, reviewed, step],
@@ -621,6 +631,19 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
             {loaded && <TemplateActions wizard={wizard} />}
             {!published && (
               <Link
+                to="/projects/$projectId/setup"
+                params={{ projectId: project.id }}
+                className={buttonClasses("secondary")}
+                data-guide="wizard-guided"
+              >
+                <MessagesSquare aria-hidden />
+                <span className="max-xl:sr-only">
+                  <FormattedMessage {...messages.guided} />
+                </span>
+              </Link>
+            )}
+            {!published && (
+              <Link
                 to="/projects/$projectId"
                 params={{ projectId: project.id }}
                 className={buttonClasses("ghost")}
@@ -656,6 +679,7 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
           <h2 id="wizard-step-title" className="text-lg font-semibold">
             {intl.formatMessage(stepLabel(step, wizard.readOnly))}
           </h2>
+          {loaded && offersBrief(wizard) && <RequestBrief wizard={wizard} />}
           {loaded ? (
             <RemovalUndo text={wizard.text} setText={wizard.setText}>
               <StepBody wizard={wizard} step={step} />
@@ -672,12 +696,19 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
   );
 }
 
-/** The setup wizard of a project, for its admins. */
+/**
+ * The setup of a project, for its admins. Before version 1 it opens guided creation
+ * (`wizard/guided/`) unless a step of the full editor is named; afterwards it is Settings.
+ */
 export function ProjectSetupPage() {
   const { projectId } = route.useParams();
-  const { step = "basics" } = route.useSearch();
+  const { step: named } = route.useSearch();
+  const step = named ?? "basics";
   const project = useQuery(projectQuery(projectId));
-  usePageGuide(TOURS[`setup.${step}`], "setup");
+  const guided =
+    named === undefined && (project.data === undefined || !(project.data.manifestVersion ?? 0));
+  // Guided creation registers its own tour.
+  usePageGuide(guided ? null : TOURS[`setup.${step}`], guided ? undefined : "setup");
   if (projectUnavailable(project.error)) {
     return <ProjectUnavailable projectId={projectId} error={project.error} />;
   }
@@ -698,5 +729,6 @@ export function ProjectSetupPage() {
       />
     );
   }
+  if (guided) return <GuidedSetup project={project.data} />;
   return <Wizard project={project.data} step={step} />;
 }

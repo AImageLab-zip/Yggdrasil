@@ -27,6 +27,7 @@ import { FreshProject } from "./fresh.ts";
 import {
   expectSynced,
   openPanel,
+  pickLayout,
   showAnswers,
   showTask,
   signInWithOtp,
@@ -379,9 +380,8 @@ test("labelmaps: paint, save, reload, and a processor proposal", async ({ page }
   });
 
   await test.step("the 3D view shows the scan in grey and the mask as a surface in its colour", async () => {
-    const layouts = page.locator('[data-guide="viewer-layouts"]');
     const viewer = page.locator('[data-guide="volume-viewer"]');
-    await layouts.getByRole("radio", { name: "Three planes and 3D" }).click();
+    await pickLayout(page, "Three planes and 3D");
     await expect(viewer).toHaveAttribute("data-layout", "mpr-3d");
     await volumeLoaded(page);
     const hook = volumeHook(page, seriesId);
@@ -403,7 +403,7 @@ test("labelmaps: paint, save, reload, and a processor proposal", async ({ page }
       )
       .toBeGreaterThan(60);
     await expectNoViolations(page);
-    await layouts.getByRole("radio", { name: "Three planes", exact: true }).click();
+    await pickLayout(page, "Three planes");
     await expect(viewer).toHaveAttribute("data-layout", "mpr");
     await volumeLoaded(page);
   });

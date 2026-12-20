@@ -78,8 +78,8 @@ describe("guide state", () => {
   });
 });
 
-function Page({ firstRun }: { firstRun?: string }) {
-  usePageGuide(page, firstRun);
+function Page({ firstRun, autoStart }: { firstRun?: string; autoStart?: boolean }) {
+  usePageGuide(page, firstRun, { autoStart: autoStart ?? false });
   return (
     <div>
       <GuideOffer />
@@ -116,13 +116,13 @@ beforeEach(() => {
   server = fakeServer();
 });
 
-function renderPage(firstRun?: string, entries: readonly WhatsNew[] = news) {
+function renderPage(firstRun?: string, entries: readonly WhatsNew[] = news, autoStart = false) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(meQuery.queryKey, { id: "u1" } as never);
   const rootRoute = createRootRoute({
     component: () => (
       <GuideProvider news={entries} remote={server.remote}>
-        <Page firstRun={firstRun} />
+        <Page firstRun={firstRun} autoStart={autoStart} />
       </GuideProvider>
     ),
   });
@@ -157,6 +157,33 @@ describe("GuideProvider", () => {
     renderPage("test.admin");
     await screen.findByRole("button", { name: "Guide" });
     expect(screen.queryByRole("button", { name: "Take the tour" })).toBeNull();
+  });
+
+  it("starts a page's first-run tour by itself, once, where the page asks for it", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPage("test.reader", news, true);
+    // No offer to take: the tour is on screen as soon as the account's state is known.
+    expect((await screen.findByRole("dialog")).textContent).toContain("The thing.");
+    expect(screen.queryByRole("button", { name: "Take the tour" })).toBeNull();
+    expect(readGuideState("u1").seen).toEqual(["test.reader", "taken.test.reader"]);
+    // Left at any step, it does not come back by itself; the Guide button still shows it.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    unmount();
+    renderPage("test.reader", news, true);
+    await screen.findByRole("button", { name: "Guide" });
+    await waitFor(() => expect(server.state()?.seen).toContain("test.reader"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Guide" }));
+    expect((await screen.findByRole("dialog")).textContent).toContain("The thing.");
+  });
+
+  it("does not start a tour the account saw on another device", async () => {
+    server = fakeServer({ seen: ["test.reader"], whatsNew: "two" });
+    renderPage("test.reader", news, true);
+    await screen.findByRole("button", { name: "Guide" });
+    await waitFor(() => expect(readGuideState("u1").seen).toEqual(["test.reader"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("declines a first-run offer for good; the Guide button keeps a dot until the tour", async () => {

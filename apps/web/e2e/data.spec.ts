@@ -115,7 +115,7 @@ test("the Data page lists the patients, shows a patient's series and opens one i
     await expect(page.locator('[data-guide="nav-data"]')).toHaveCount(0);
     const workspace = page.locator('[data-guide="nav-workspace"]');
     await expect(workspace).toHaveText("Workspace");
-    await expect(workspace).toHaveClass(/bg-ash-600/);
+    await expect(workspace).toHaveClass(/bg-signal-600/);
     await workspace.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/workspace`));
     await page.goto(`/projects/${project.id}/upload`);

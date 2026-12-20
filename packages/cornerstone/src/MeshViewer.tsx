@@ -1002,18 +1002,21 @@ export default function MeshViewer({ target, assets, read }: ViewerProps) {
           <ToolAction
             icon={ZoomIn}
             label={intl.formatMessage(messages.zoomIn)}
+            shortcut="mesh.zoom-in"
             onPress={() => view?.zoomBy(STEP)}
             data-guide="mesh-zoom-in"
           />
           <ToolAction
             icon={ZoomOut}
             label={intl.formatMessage(messages.zoomOut)}
+            shortcut="mesh.zoom-out"
             onPress={() => view?.zoomBy(1 / STEP)}
             data-guide="mesh-zoom-out"
           />
           <ToolAction
             icon={Maximize}
             label={intl.formatMessage(messages.fit)}
+            shortcut="mesh.fit"
             onPress={() => view?.fit()}
             data-guide="mesh-fit"
           />

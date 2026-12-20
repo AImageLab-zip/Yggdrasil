@@ -51,24 +51,51 @@ def base_url(settings: Settings) -> str:
     return (settings.llm_base_url or default).rstrip("/")
 
 
-def _failed(kind: str, status: int | None = None) -> ProblemError:
+class ProviderFailure(ProblemError):
+    """A provider call that failed: the problem the route answers with, plus what the console's
+    connection test reports (`kind`: `timeout`, `unreachable`, `busy`, `misconfigured` or
+    `failed`; the provider's HTTP status, when it answered)."""
+
+    def __init__(
+        self, status: int, slug: str, detail: str, *, kind: str, upstream: int | None
+    ) -> None:
+        super().__init__(status, slug, detail)
+        self.kind = kind
+        self.upstream = upstream
+
+
+def _failed(kind: str, status: int | None = None) -> ProviderFailure:
     # The class of failure and the provider's status code, never its body.
     logger.warning("LLM call failed", extra={"kind": kind, "status": status})
     match kind:
         case "timeout":
-            return ProblemError(504, "llm-timeout", "The language model did not answer in time.")
+            return ProviderFailure(
+                504,
+                "llm-timeout",
+                "The language model did not answer in time.",
+                kind=kind,
+                upstream=status,
+            )
         case "busy":
-            return ProblemError(
-                503, "llm-busy", "The language model is busy or over its quota; try later."
+            return ProviderFailure(
+                503,
+                "llm-busy",
+                "The language model is busy or over its quota; try later.",
+                kind=kind,
+                upstream=status,
             )
         case "misconfigured":
-            return ProblemError(
+            return ProviderFailure(
                 502,
                 "llm-misconfigured",
                 "The language model refused the server's credentials or model; tell the operator.",
+                kind=kind,
+                upstream=status,
             )
         case _:
-            return ProblemError(502, "llm-failed", "The language model call failed.")
+            return ProviderFailure(
+                502, "llm-failed", "The language model call failed.", kind=kind, upstream=status
+            )
 
 
 def _kind_of_status(status: int) -> str:
@@ -182,6 +209,8 @@ async def _anthropic(
             )
     except anthropic.APITimeoutError as exc:
         raise _failed("timeout") from exc
+    except anthropic.APIConnectionError as exc:
+        raise _failed("unreachable") from exc
     except anthropic.APIStatusError as exc:
         raise _failed(_kind_of_status(exc.status_code), exc.status_code) from exc
     except anthropic.APIError as exc:
@@ -300,6 +329,8 @@ async def _openai(
             )
     except httpx2.TimeoutException as exc:
         raise _failed("timeout") from exc
+    except httpx2.TransportError as exc:
+        raise _failed("unreachable") from exc
     except httpx2.HTTPError as exc:
         raise _failed("failed") from exc
     if response.status_code != 200:

@@ -93,7 +93,8 @@ test("an annotator builds on another's answer; the first stays theirs", async ({
   await showAnswers(page);
   const grade = page.locator('[data-guide="task-grade"]');
   await expect(grade).toBeVisible({ timeout: 30_000 });
-  // The worklist marks the patient: one other worked on it.
+  // The worklist marks the patient: one other worked on it. It is a drawer over the tasks:
+  // Escape closes it again.
   await page.getByRole("button", { name: "Show the worklist" }).click();
   await expect(page.locator('[data-guide="worklist-others"]').first()).toHaveAttribute(
     "data-count",
@@ -102,6 +103,8 @@ test("an annotator builds on another's answer; the first stays theirs", async ({
       timeout: 30_000,
     },
   );
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-guide="worklist-place"]')).toBeHidden();
   const card = grade.locator('[data-guide="corrections"]');
   await expect(card).toContainText("Others' work", { timeout: 30_000 });
   await card.locator('[data-guide="proposal"]').getByRole("button", { name: "Use" }).click();

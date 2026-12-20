@@ -9,12 +9,13 @@ from enum import StrEnum
 from typing import Annotated
 
 from pydantic import AfterValidator, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.i18n import Locale, pick
+from ygg_api.projects.models import Project
 from ygg_api.schema import ApiModel
 
 # A strict subset of RFC 5322's addr-spec (review finding L13): a dot-atom local part and a host
@@ -129,6 +130,35 @@ def terms_accepted_at(user: User) -> datetime | None:
     return user.terms_accepted_at if user.terms_version == TERMS_VERSION else None
 
 
+class ProjectCreation(ApiModel):
+    """Whether the account may create its own projects, and how many it has (spec §11)."""
+
+    allowed: bool
+    """A superadmin gave it the right (never to a demo account), or it is a superadmin."""
+    created: int
+    """Projects it created on its own (``POST /v1/projects``) that still exist."""
+    limit: int | None
+    """How many such projects it may have; null for a superadmin, who has no limit."""
+
+
+async def projects_created(db: AsyncSession, user_id: uuid.UUID) -> int:
+    """Projects the account created on its own that still exist: what its limit counts."""
+    count = await db.scalar(
+        select(func.count())
+        .select_from(Project)
+        .where(Project.creator_id == user_id, Project.self_created.is_(True))
+    )
+    return count or 0
+
+
+async def project_creation(db: AsyncSession, user: User) -> ProjectCreation:
+    created = await projects_created(db, user.id)
+    if user.is_superadmin:
+        return ProjectCreation(allowed=True, created=created, limit=None)
+    allowed = user.may_create_projects and user.tier is not AccountTier.DEMO
+    return ProjectCreation(allowed=allowed, created=created, limit=user.project_limit)
+
+
 class Me(ApiModel):
     """The signed-in account."""
 
@@ -156,6 +186,9 @@ class Me(ApiModel):
     started over."""
     maintenance_dismissed: uuid.UUID | None = None
     """The maintenance window whose banner the account dismissed (on any device)."""
+    project_creation: ProjectCreation | None = None
+    """Whether the account may create its own projects and how many it has; null where it
+    was not counted (`GET /v1/me` always counts)."""
 
     @classmethod
     def of(
@@ -164,6 +197,7 @@ class Me(ApiModel):
         *,
         session_id: uuid.UUID | None = None,
         session_started: datetime | None = None,
+        creation: ProjectCreation | None = None,
     ) -> Me:
         replaced = user.keys_replaced_at
         if (
@@ -185,4 +219,5 @@ class Me(ApiModel):
             profile=profile_of(user),
             terms_accepted_at=terms_accepted_at(user),
             maintenance_dismissed=user.maintenance_dismissed,
+            project_creation=creation,
         )

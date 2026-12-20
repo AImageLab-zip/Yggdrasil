@@ -374,7 +374,7 @@ export function VideoBar({
               ))}
             </div>
           )}
-          <SliderThumb className="top-1/2 size-3.5 rounded-full border-2 border-white bg-ash-600 outline-none data-focus-visible:focus-ring" />
+          <SliderThumb className="top-1/2 size-3.5 rounded-full border-2 border-white bg-signal-600 outline-none data-focus-visible:focus-ring" />
         </SliderTrack>
       </Slider>
       <div className="flex flex-wrap items-center gap-1">

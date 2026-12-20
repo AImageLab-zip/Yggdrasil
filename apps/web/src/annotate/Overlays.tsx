@@ -1,13 +1,12 @@
 /**
- * The viewer toolbar's Overlays control (spec §12): every mask and shape drawn over the image off
- * and on again (Q), the labels drawn on closed shapes (a reader's choice over the task's
- * `labelsOnShapes`), and the masks' opacity behind a small button, without opening the Answers
- * panel. Off is a view of this page only: nothing is stored, and the per-label controls under each
- * task keep their own settings.
+ * The toolbar's Overlays entry (spec §12): every mask and shape drawn over the image off and on
+ * again (Q), the labels drawn on closed shapes (a reader's choice over the task's
+ * `labelsOnShapes`), and the masks' opacity, in one popover. Off is a view of this page only:
+ * nothing is stored, and the per-label controls under each task keep their own settings.
  */
-import { Popover, PopoverTrigger, Slider } from "@yggdrasil/ui";
-import { ToolAction, ToolButton, ToolbarGroup, useShortcut } from "@yggdrasil/viewer-shell";
-import { Layers2, SlidersHorizontal, Tag } from "lucide-react";
+import { Slider } from "@yggdrasil/ui";
+import { ToolButton, ToolbarGroup, ToolPopover, useShortcut } from "@yggdrasil/viewer-shell";
+import { Layers2, Tag } from "lucide-react";
 import { defineMessages, useIntl } from "react-intl";
 
 const messages = defineMessages({
@@ -15,6 +14,7 @@ const messages = defineMessages({
   toggle: { id: "overlays.toggle", defaultMessage: "Show masks and shapes" },
   opacity: { id: "overlays.opacity", defaultMessage: "Mask opacity" },
   hidden: { id: "overlays.hidden", defaultMessage: "Hidden: press again to show them." },
+  off: { id: "overlays.off", defaultMessage: "Hidden" },
   labels: { id: "overlays.labels", defaultMessage: "Labels on shapes" },
 });
 
@@ -53,46 +53,51 @@ export function OverlaysControl({
     run: () => onShown(!shown),
   });
   return (
-    <ToolbarGroup label={intl.formatMessage(messages.group)} section="view" data-guide="overlays">
-      <ToolButton
+    <ToolbarGroup
+      label={intl.formatMessage(messages.group)}
+      section="overlays"
+      data-guide="overlays"
+    >
+      <ToolPopover
         icon={Layers2}
-        label={label}
-        shortcut="overlays.toggle"
-        {...(!shown && { note: intl.formatMessage(messages.hidden) })}
-        isSelected={shown}
-        onChange={onShown}
-        data-guide="overlays-toggle"
-      />
-      {labels && (
+        label={intl.formatMessage(messages.group)}
+        // Hidden overlays are a state worth seeing on the entry itself.
+        {...(!shown && { value: intl.formatMessage(messages.off) })}
+        active={!shown}
+        data-guide="overlays-menu"
+      >
         <ToolButton
-          icon={Tag}
-          label={intl.formatMessage(messages.labels)}
-          isSelected={labels.shown}
-          onChange={labels.onShown}
-          data-guide="overlays-labels"
+          icon={Layers2}
+          label={label}
+          shortcut="overlays.toggle"
+          {...(!shown && { note: intl.formatMessage(messages.hidden) })}
+          isSelected={shown}
+          onChange={onShown}
+          data-guide="overlays-toggle"
         />
-      )}
-      {masks && (
-        <PopoverTrigger>
-          <ToolAction
-            icon={SlidersHorizontal}
+        {labels && (
+          <ToolButton
+            icon={Tag}
+            label={intl.formatMessage(messages.labels)}
+            isSelected={labels.shown}
+            onChange={labels.onShown}
+            data-guide="overlays-labels"
+          />
+        )}
+        {masks && (
+          <Slider
             label={intl.formatMessage(messages.opacity)}
+            unit="%"
+            minValue={0}
+            maxValue={100}
+            step={5}
+            value={Math.round(opacity * 100)}
+            onChange={(value) => onOpacity(value / 100)}
+            className="px-2 pt-2"
             data-guide="overlays-opacity"
           />
-          <Popover title={intl.formatMessage(messages.opacity)} placement="bottom">
-            <Slider
-              label={intl.formatMessage(messages.opacity)}
-              unit="%"
-              minValue={0}
-              maxValue={100}
-              step={5}
-              value={Math.round(opacity * 100)}
-              onChange={(value) => onOpacity(value / 100)}
-              className="w-48"
-            />
-          </Popover>
-        </PopoverTrigger>
-      )}
+        )}
+      </ToolPopover>
     </ToolbarGroup>
   );
 }

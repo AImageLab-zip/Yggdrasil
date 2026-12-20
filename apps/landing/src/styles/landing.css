@@ -1,58 +1,1502 @@
-/* The landing page: the design system's Tailwind entry (tokens, fonts, token-only utilities). */
+/*
+ * The landing site's own pages, in the Voxel grid: the design system's Tailwind entry (tokens,
+ * fonts, token-only utilities), then the site's components. Square corners, flat colour, true black
+ * wherever an image sits, states that snap. Interface text is interface-sized (15 px, medium at
+ * most); only the home page's headline is large, and it stays calm.
+ */
 @import "@yggdrasil/ui/styles.css";
 @source "..";
 
+:root {
+  --page-pad: clamp(1rem, 4vw, 3.5rem);
+  --page-max: 84rem;
+  --measure: 70ch;
+  --header-h: 3.5rem;
+  /* The stage is always dark, whatever the page's theme. */
+  --stage-fg: #f2f3f6;
+  --stage-muted: #b1b6c1;
+  --stage-line: #2f333c;
+}
+
 @layer base {
-  body {
-    font-size: var(--ygg-text-16);
-    line-height: 1.6;
-  }
   html {
     scroll-behavior: smooth;
+    scroll-padding-block-start: 1rem;
   }
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
     }
   }
+  /* The ground: cool white ruled by the square lattice. Reading bands lay their own ground over it. */
+  body {
+    background-color: var(--ygg-canvas);
+    background-image:
+      linear-gradient(to right, var(--ygg-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--ygg-line) 1px, transparent 1px);
+    background-size: 0.8125rem 0.8125rem;
+    color: var(--ygg-fg);
+    font-size: 1rem;
+    line-height: 1.55;
+    text-rendering: optimizeLegibility;
+    overflow-wrap: break-word;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ygg-focus-ring);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 1px var(--ygg-focus-core);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+  code {
+    font-family: var(--ygg-font-mono);
+    font-stretch: 80%;
+    font-size: 0.875em;
+  }
 }
 
 @layer components {
-  /*
-   * The page's display type: IBM Plex Sans at sizes the app never needs, set tight. The design
-   * system's scale stops at 32 px; the landing page alone goes above it, for its headings.
-   */
-  .display {
-    font-size: clamp(2.125rem, 1.4rem + 3.2vw, 3.75rem);
-    line-height: 1.04;
-    font-weight: 600;
-    letter-spacing: -0.025em;
-    text-wrap: balance;
+  .skip {
+    position: absolute;
+    inset-inline-start: 1rem;
+    inset-block-start: -4rem;
+    z-index: 20;
+    padding: 0.5rem 0.75rem;
+    background: var(--ygg-fg);
+    color: var(--ygg-surface);
+    font-weight: 500;
   }
-  .heading {
-    font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.5rem);
-    line-height: 1.1;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
-  }
-  .lede {
-    font-size: var(--ygg-text-20);
-    line-height: 1.5;
-    text-wrap: pretty;
+  .skip:focus {
+    inset-block-start: 1rem;
   }
 
-  .frame {
-    display: block;
-    overflow: hidden;
-    border: 1px solid var(--ygg-line);
-    border-radius: var(--ygg-radius-panel);
-    background: var(--ygg-bark-950);
+  /* Buttons: one cell, 40 px high, interface-sized text. Black on the light ground. */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-block-size: 2.5rem;
+    padding: 0 1rem;
+    border: 1px solid var(--ygg-fg);
+    background: var(--ygg-fg);
+    color: var(--ygg-surface);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
   }
-  img.frame,
-  .frame img {
+  .button:hover {
+    background: var(--ygg-ink-700);
+    border-color: var(--ygg-ink-700);
+  }
+  .button svg {
+    flex-shrink: 0;
+    fill: currentColor;
+  }
+  .button.outline {
+    background: transparent;
+    color: var(--ygg-fg);
+  }
+  .button.outline:hover {
+    background: var(--ygg-fg);
+    border-color: var(--ygg-fg);
+    color: var(--ygg-surface);
+  }
+  /* On the black stage the main action is the inverse cell. */
+  .button.inverse {
+    border-color: #fff;
+    background: #fff;
+    color: #000;
+  }
+  .button.inverse:hover {
+    border-color: #d1d5dd;
+    background: #d1d5dd;
+  }
+
+  .link {
+    color: var(--ygg-fg);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+  }
+  .link:hover {
+    text-decoration-thickness: 2px;
+  }
+  /* A link that leads on: a cell arrow after it. */
+  .link.go::after {
+    content: "";
+    display: inline-block;
+    inline-size: 0.6em;
+    block-size: 0.6em;
+    margin-inline-start: 0.4em;
+    background: currentColor;
+    clip-path: polygon(0 40%, 60% 40%, 60% 0, 100% 50%, 60% 100%, 60% 60%, 0 60%);
+  }
+  .link.go:dir(rtl)::after {
+    transform: scaleX(-1);
+  }
+  .prose a,
+  .lede a,
+  .muted a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* Header: a slim light bar. */
+  .site-header {
+    position: relative;
+    z-index: 5;
+    border-block-end: 1px solid var(--ygg-line);
+    background: var(--ygg-surface);
+  }
+  .site-header-in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    max-inline-size: 100rem;
+    margin-inline: auto;
+    padding: 0.5rem var(--page-pad);
+  }
+  /* Below 64rem: the mark and the main action, then the links on their own row. */
+  .site-header-in::after {
+    content: "";
+    order: 3;
+    flex-basis: 100%;
+  }
+  .site-home {
+    --lockup-size: 1.25rem;
+    order: 1;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.5rem;
+    color: var(--ygg-fg);
+    text-decoration: none;
+  }
+  .site-actions {
+    display: contents;
+  }
+  .site-actions .button {
+    order: 2;
+    margin-inline-start: auto;
+    min-block-size: 2.25rem;
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
+  }
+  .site-nav {
+    order: 4;
+  }
+  .site-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site-nav a,
+  .site-signin,
+  .site-lang {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.25rem;
+    color: var(--ygg-fg);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .site-nav a:hover,
+  .site-signin:hover,
+  .site-lang:hover,
+  .site-nav a[aria-current="page"] {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.35em;
+  }
+  .site-nav a[aria-current="page"] {
+    text-decoration-thickness: 2px;
+  }
+  .site-lang {
+    order: 5;
+    color: var(--ygg-fg-muted);
+    font-weight: 400;
+  }
+  .site-signin {
+    order: 6;
+  }
+  @media (width >= 64rem) {
+    .site-header-in {
+      flex-wrap: nowrap;
+      gap: 0 1.75rem;
+      min-block-size: var(--header-h);
+      padding-block: 0;
+    }
+    .site-header-in::after {
+      display: none;
+    }
+    .site-nav {
+      order: 2;
+      padding-inline-start: 1.75rem;
+      border-inline-start: 1px solid var(--ygg-line-strong);
+    }
+    .site-nav ul {
+      flex-wrap: nowrap;
+      gap: 0 1.5rem;
+    }
+    .site-lang {
+      order: 3;
+      margin-inline-start: auto;
+    }
+    .site-signin {
+      order: 4;
+    }
+    .site-actions .button {
+      order: 5;
+      margin-inline-start: 0;
+      min-block-size: 2.5rem;
+      padding-inline: 1rem;
+      font-size: 0.9375rem;
+    }
+  }
+
+  /* Footer. */
+  .site-footer {
+    border-block-start: 1px solid var(--ygg-line-strong);
+    background: var(--ygg-surface);
+    font-size: 0.9375rem;
+  }
+  .site-footer-in {
+    display: grid;
+    gap: 2rem;
+    max-inline-size: var(--page-max);
+    margin-inline: auto;
+    padding: 2.5rem var(--page-pad) 3rem;
+  }
+  .site-footer-brand {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+  }
+  .site-footer-brand p {
+    max-inline-size: 60ch;
+    margin: 0;
+    color: var(--ygg-fg-muted);
+  }
+  .site-footer-brand a {
+    color: var(--ygg-fg);
+    text-underline-offset: 0.2em;
+  }
+  .site-footer-links {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    justify-items: start;
+  }
+  .site-footer .site-lang {
+    margin-inline-start: 0;
+    min-block-size: 1.75rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (width >= 64rem) {
+    .site-footer-in {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  /* Page furniture. */
+  .wrap {
+    max-inline-size: var(--page-max);
+    margin-inline: auto;
+    padding-inline: var(--page-pad);
+  }
+  .band {
+    padding-block: clamp(3rem, 6vw, 5.5rem);
+  }
+  .band.surface {
+    border-block: 1px solid var(--ygg-line);
+    background: var(--ygg-surface);
+  }
+  .band.surface + .band.surface {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .band.well {
+    background: #000;
+    color: var(--stage-fg);
+  }
+  .page-head {
+    display: grid;
+    gap: 1.25rem;
+    justify-items: start;
+    padding-block: clamp(2.5rem, 6vw, 5rem) clamp(2rem, 4vw, 3.5rem);
+  }
+  .page-title {
+    max-inline-size: 22ch;
+    margin: 0;
+    font-size: clamp(2.125rem, 1.4rem + 2.4vw, 3.5rem);
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+  }
+  .title {
+    max-inline-size: 28ch;
+    margin: 0;
+    font-size: clamp(1.75rem, 1.3rem + 1.3vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .lede {
+    max-inline-size: var(--measure);
+    margin: 0;
+    font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+    line-height: 1.55;
+  }
+  .prose {
+    max-inline-size: var(--measure);
+  }
+  .prose > * {
+    margin: 0;
+  }
+  .prose > * + * {
+    margin-block-start: 1em;
+  }
+  .muted {
+    color: var(--ygg-fg-muted);
+  }
+  .small {
+    font-size: 0.875rem;
+  }
+  .stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--stack, 1.25rem);
+    align-content: start;
+    justify-items: start;
+  }
+  .stack > * {
+    margin: 0;
+  }
+  /* Children of a stack never grow wider than it (code blocks scroll inside instead). */
+  :where(.stack) > * {
+    max-inline-size: 100%;
+  }
+  /* Two columns from 64rem: a heading column and a content column. */
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem 3rem;
+  }
+  @media (width >= 64rem) {
+    .split {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    }
+  }
+  /* A plain list whose items are ruled apart: no bullets, no cards. */
+  .ruled {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-inline-size: var(--measure);
+  }
+  .ruled > li {
+    padding-block: 0.875rem;
+    border-block-start: 1px solid var(--ygg-line-strong);
+  }
+  .ruled > li:last-child {
+    border-block-end: 1px solid var(--ygg-line-strong);
+  }
+  ol.ruled.numbered {
+    counter-reset: item;
+  }
+  ol.ruled.numbered > li {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    counter-increment: item;
+  }
+  ol.ruled.numbered > li::before {
+    content: counter(item);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ygg-fg-muted);
+  }
+  /* A state cell: a small flat label. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.15em 0.5em;
+    border: 1px solid currentColor;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .chip.on {
+    border-color: var(--ygg-fg);
+    background: var(--ygg-fg);
+    color: var(--ygg-surface);
+  }
+  .chip.soon {
+    border-style: dashed;
+    color: var(--ygg-fg-muted);
+  }
+  /* Code and citations: a black well, monospace because it is code. */
+  .code {
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 1rem 1.125rem;
+    overflow-x: auto;
+    background: #000;
+    color: var(--stage-fg);
+    font-family: var(--ygg-font-mono);
+    font-stretch: 80%;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    tab-size: 4;
+  }
+  .code-label {
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .glyph {
     display: block;
-    width: 100%;
-    height: auto;
+    flex-shrink: 0;
+  }
+  /* A plain data table, ruled, with numbers aligned. */
+  .table-wrap {
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+  .data {
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+  .data th,
+  .data td {
+    padding: 0.5rem 1.25rem 0.5rem 0;
+    border-block-end: 1px solid var(--ygg-line-strong);
+    text-align: start;
+    vertical-align: top;
+  }
+  .data thead th {
+    border-block-end: 1px solid var(--ygg-fg);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ygg-fg-muted);
+  }
+  .data .num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* The capability strip, under the stage. */
+@layer components {
+  .abilities {
+    display: grid;
+    gap: 1.5rem;
+    padding-block: clamp(2.5rem, 5vw, 4rem) clamp(3rem, 6vw, 5rem);
+  }
+  .abilities-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+  }
+  .abilities-intro {
+    display: grid;
+    gap: 0.5rem;
+    max-inline-size: 46rem;
+  }
+  .abilities-intro > * {
+    margin: 0;
+  }
+  /* The title row's end: the link to every ability, then the pictures' pause control. */
+  .abilities-tools {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .abilities-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-start: 1px solid var(--ygg-line-strong);
+    border-inline-start: 1px solid var(--ygg-line-strong);
+  }
+  .abilities-list > li {
+    display: flex;
+  }
+  /* A box: its picture edge to edge, then the label and the models. */
+  .ability {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 0.25rem;
+    inline-size: 100%;
+    padding: 0 0 0.875rem;
+    border-inline-end: 1px solid var(--ygg-line-strong);
+    border-block-end: 1px solid var(--ygg-line-strong);
+    background: var(--ygg-surface);
+    color: var(--ygg-fg);
+    text-decoration: none;
+  }
+  .ability:hover {
+    background: var(--ygg-subtle);
+  }
+  .ability-label,
+  .ability-models {
+    padding-inline: 0.875rem;
+  }
+  .ability-label {
+    padding-block-start: 0.625rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .ability-models {
+    color: var(--ygg-fg-muted);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+  @media (width >= 40rem) {
+    .abilities-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (width >= 72rem) {
+    .abilities-list {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+}
+
+/*
+ * The capability pictures (`CapabilityArt.astro`): real images on true black, 16:10, square marks
+ * as in the replay player. Sizes inside follow the picture's width (`cqi`). `scripts/capabilities.ts`
+ * sets `data-play` to run a sequence and `data-paused` to hold it; `--at` is when a layer appears.
+ * Without script or with reduced motion, the end state.
+ */
+@layer components {
+  .cap-art {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: #000;
+    color: var(--stage-fg);
+    container-type: inline-size;
+  }
+  .cap-in {
+    position: absolute;
+    inset: 0;
+  }
+  .cap-layer,
+  .cap-line {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .cap-flash {
+    opacity: 0;
+  }
+  /* A prompt mark: black, white, black, as on the player's canvas. */
+  .cap-mark {
+    position: absolute;
+    inset-inline-start: var(--x);
+    inset-block-start: var(--y);
+    inline-size: 11px;
+    block-size: 11px;
+    translate: -50% -50%;
+    background: #000;
+  }
+  .cap-mark::before,
+  .cap-mark::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    background: #fff;
+  }
+  .cap-mark::after {
+    inset: 4px;
+    background: #000;
+  }
+  .cap-line {
+    overflow: visible;
+  }
+  .cap-line polyline {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+  .cap-line .ink {
+    stroke: #000;
+    stroke-width: 4;
+  }
+  .cap-line .paper {
+    stroke: #fff;
+    stroke-width: 2;
+  }
+  .cap-render {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: var(--share);
+    block-size: 100%;
+    border-inline-start: 1px solid var(--stage-line);
+  }
+  .cap-pointer {
+    position: absolute;
+    inset-inline-start: var(--x);
+    inset-block-start: var(--y);
+  }
+  .cap-pointer svg {
+    display: block;
+    margin: -2px 0 0 -2px;
+    overflow: visible;
+  }
+  .cap-pointer path {
+    fill: #fff;
+    stroke: #000;
+    stroke-width: 2;
+  }
+  /* Short machine text: the mono face, narrowed so a line fits a small picture. */
+  .cap-say,
+  .cap-dictated,
+  .cap-code {
+    font-family: var(--ygg-font-mono);
+    font-stretch: 75%;
+    line-height: 1.45;
+    white-space: pre;
+  }
+  .cap-say {
+    position: absolute;
+    inset-inline-start: 5%;
+    inset-block-end: 7%;
+    padding: 0.15em 0.5em;
+    background: #fff;
+    color: #000;
+    font-size: clamp(8px, 4.6cqi, 12px);
+    font-weight: 500;
+  }
+  /* Typed text: one cell per character (the face is monospaced), so it grows as it types. */
+  .cap-type {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+  .cap-dictate {
+    display: grid;
+    place-content: center start;
+    justify-items: start;
+    padding-inline: 5%;
+  }
+  /* The level meter: bars of square cells, lit from the bottom. */
+  .cap-meter {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.9cqi;
+    block-size: 16cqi;
+    margin-block-end: 7cqi;
+  }
+  .cap-bar {
+    display: flex;
+    flex-direction: column;
+    inline-size: 2.4cqi;
+    block-size: 100%;
+    clip-path: inset(calc(100% - var(--rest) * 20%) 0 0 0);
+  }
+  .cap-bar i {
+    flex: 1;
+    border-block-start: 0.8cqi solid transparent;
+    background: var(--stage-fg);
+    background-clip: content-box;
+  }
+  .cap-dictated {
+    display: flex;
+    align-items: center;
+    gap: 0.2em;
+    max-inline-size: 94cqi;
+    color: var(--stage-fg);
+    font-size: clamp(8px, 4.2cqi, 12px);
+  }
+  .cap-caret {
+    flex: none;
+    inline-size: 0.55em;
+    block-size: 1.1em;
+    background: var(--ygg-label-2);
+  }
+  .cap-yours {
+    background: #000;
+  }
+  .cap-code {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    margin: 0;
+    padding: 0 4.5cqi;
+    overflow: hidden;
+    color: var(--stage-muted);
+    font-size: 4.15cqi;
+  }
+  .cap-code > code {
+    min-inline-size: 0;
+  }
+  .cap-code-line {
+    display: block;
+    min-block-size: 1.45em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cap-code .kw {
+    color: var(--stage-fg);
+    font-weight: 600;
+  }
+  .cap-code .str {
+    color: var(--ygg-label-3);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .cap-in[data-play] .cap-step {
+      animation: cap-on 1ms linear var(--at, 0s) both;
+    }
+    .cap-in[data-play] .cap-flash {
+      animation: cap-flash 0.2s step-end var(--at, 0s);
+    }
+    .cap-in[data-play] .cap-line polyline {
+      animation: cap-draw 1.4s linear var(--at, 0s) both;
+    }
+    .cap-in[data-play] .cap-pointer {
+      animation: cap-travel 1.1s cubic-bezier(0.3, 0, 0.2, 1) var(--at, 0s) both;
+    }
+    .cap-in[data-play] .cap-type {
+      animation: cap-type calc(var(--chars) * 0.07s) steps(var(--chars), jump-none) var(--at, 0s)
+        both;
+    }
+    .cap-in[data-play] .cap-bar {
+      animation: cap-level 2.4s step-end var(--d) both;
+    }
+    /* Paused by the section's control, or while the section is off screen. */
+    .cap-in[data-paused] * {
+      animation-play-state: paused;
+    }
+  }
+  @keyframes cap-on {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes cap-flash {
+    0%,
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes cap-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes cap-travel {
+    from {
+      translate: 42cqi -30cqi;
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+  @keyframes cap-type {
+    from {
+      max-inline-size: 0;
+    }
+    to {
+      max-inline-size: calc(var(--chars) * 1ch + 1px);
+    }
+  }
+  @keyframes cap-level {
+    0%,
+    50% {
+      clip-path: inset(calc(100% - var(--l1) * 20%) 0 0 0);
+    }
+    16.6667%,
+    66.6667% {
+      clip-path: inset(calc(100% - var(--l2) * 20%) 0 0 0);
+    }
+    33.3333%,
+    83.3333% {
+      clip-path: inset(calc(100% - var(--l3) * 20%) 0 0 0);
+    }
+    /* Held from 95 %, so the end is the resting level whatever the clock's rounding. */
+    95%,
+    100% {
+      clip-path: inset(calc(100% - var(--rest) * 20%) 0 0 0);
+    }
+  }
+
+  /* The row's one control: pause or play every picture (as the hero's, in its corner). */
+  .cap-pause {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    padding: 0;
+    border: 1px solid #686e7b;
+    background: #000;
+    color: var(--stage-fg);
+    cursor: pointer;
+  }
+  .cap-pause:hover {
+    border-color: var(--ygg-fg);
+  }
+  .cap-pause[hidden] {
+    display: none;
+  }
+  .cap-pause svg {
+    fill: currentColor;
+  }
+  .cap-pause .when-paused,
+  .cap-pause[data-paused] .when-playing {
+    display: none;
+  }
+  .cap-pause[data-paused] .when-paused {
+    display: block;
+  }
+  /* The models page: the picture above each capability's heading. */
+  .ability-intro .cap-art {
+    inline-size: min(100%, 20rem);
+  }
+}
+
+/* The rest of the home page. */
+@layer components {
+  .create-flow {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: q;
+    border-block-start: 1px solid var(--ygg-line-strong);
+  }
+  .create-flow > li {
+    position: relative;
+    display: grid;
+    gap: 0.375rem;
+    padding-block: 1.25rem;
+    padding-inline-start: 2.5rem;
+    border-block-end: 1px solid var(--ygg-line-strong);
+    counter-increment: q;
+  }
+  .create-flow > li::before {
+    content: counter(q);
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 1.375rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border: 1px solid var(--ygg-fg);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .create-question {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+  .create-answer {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-inline-start: 2px solid var(--ygg-model);
+    background: var(--ygg-subtle);
+    font-size: 0.9375rem;
+  }
+  .create-text {
+    margin: 0;
+    color: var(--ygg-fg-muted);
+    font-size: 0.9375rem;
+  }
+  .numbers {
+    display: grid;
+    gap: 2rem;
+    margin: 0;
+  }
+  .numbers > div {
+    display: grid;
+    gap: 0.5rem;
+    align-content: start;
+    padding-block-start: 1rem;
+    border-block-start: 1px solid currentColor;
+  }
+  .numbers dt {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .number {
+    font-size: clamp(2.25rem, 1.8rem + 1.4vw, 3rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .number-label {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .numbers dd {
+    margin: 0;
+    max-inline-size: 48ch;
+    font-size: 0.9375rem;
+    color: var(--ygg-fg-muted);
+  }
+  @media (width >= 56rem) {
+    .numbers {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .link-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+/* The models page. */
+@layer components {
+  .ability-section {
+    display: grid;
+    gap: 1.25rem 3rem;
+    padding-block: 2.25rem;
+    border-block-start: 1px solid var(--ygg-line-strong);
+    scroll-margin-block-start: 1rem;
+  }
+  .ability-section:last-child {
+    border-block-end: 1px solid var(--ygg-line-strong);
+  }
+  .ability-intro {
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+    justify-items: start;
+  }
+  .ability-intro p {
+    margin: 0;
+    max-inline-size: 52ch;
+  }
+  .ability-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .model-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .model-list > li {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 0.875rem;
+    border-block-start: 1px solid var(--ygg-line);
+  }
+  .model-list > li:first-child {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .model-name {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .model-list p {
+    margin: 0;
+    max-inline-size: var(--measure);
+  }
+  .model-meta {
+    display: grid;
+    gap: 0.125rem;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--ygg-fg-muted);
+  }
+  .model-meta div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+  }
+  .model-meta dt {
+    font-weight: 500;
+    color: var(--ygg-fg);
+  }
+  .model-meta dd {
+    margin: 0;
+  }
+  .ability-note {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-inline-start: 2px solid var(--ygg-line-strong);
+    background: var(--ygg-subtle);
+    font-size: 0.9375rem;
+    max-inline-size: var(--measure);
+  }
+  @media (width >= 64rem) {
+    .ability-section {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    }
+  }
+  .soon-list > li {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .sdk-steps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    min-inline-size: 0;
+  }
+}
+
+/* The agent page: pickers and the slice-by-slice player. */
+@layer components {
+  .pickers {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+  }
+  .picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .picker legend {
+    float: inline-start;
+    inline-size: 100%;
+    margin-block-end: 0.375rem;
+    padding: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .picker label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--ygg-line-strong);
+    background: var(--ygg-surface);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .picker input {
+    position: absolute;
+    opacity: 0;
+    inline-size: 1px;
+    block-size: 1px;
+  }
+  .picker label:has(input:checked) {
+    border-color: var(--ygg-fg);
+    background: var(--ygg-fg);
+    color: var(--ygg-surface);
+  }
+  .picker label:has(input:focus-visible) {
+    outline: 2px solid var(--ygg-focus-ring);
+    outline-offset: 2px;
+  }
+  .picker label:hover {
+    border-color: var(--ygg-fg);
+  }
+  .run-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+  .run-facts > * {
+    margin: 0;
+  }
+}
+
+/* The slice-by-slice replay player (`ReplayPlayer.astro`). */
+@layer components {
+  .replay {
+    display: grid;
+    margin: 0;
+    background: #000;
+    color: var(--stage-fg);
+  }
+  .replay-stage {
+    position: relative;
+    overflow: hidden;
+    background: #000;
+    aspect-ratio: 4 / 3;
+    max-block-size: min(68svh, 42rem);
+    inline-size: 100%;
+  }
+  @media (width >= 64rem) {
+    .replay-stage {
+      aspect-ratio: 16 / 10;
+    }
+  }
+  .replay-poster,
+  .replay-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+  .replay-poster[hidden],
+  .replay-canvas[hidden] {
+    display: none;
+  }
+  .replay-status {
+    position: absolute;
+    inset-inline-start: 0.75rem;
+    inset-block-start: 0.75rem;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+  .replay-status:empty {
+    display: none;
+  }
+  .replay-cursor {
+    position: absolute;
+    inset-inline-start: var(--x, 50%);
+    inset-block-start: var(--y, 50%);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .replay-cursor[hidden] {
+    display: none;
+  }
+  .replay-cursor svg {
+    display: block;
+    margin: -2px 0 0 -2px;
+    overflow: visible;
+  }
+  .replay-cursor path {
+    fill: #a18cff;
+    stroke: #fff;
+    stroke-width: 2;
+  }
+  .replay-cursor-tag {
+    position: absolute;
+    inset-inline-start: 14px;
+    inset-block-start: 20px;
+    padding: 0.125rem 0.375rem;
+    background: #a18cff;
+    color: #000;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .replay-caption {
+    display: grid;
+    gap: 0.25rem;
+    min-block-size: 5.5rem;
+    padding: 0.75rem 1rem;
+    border-block-start: 1px solid var(--stage-line);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+  .replay-caption p {
+    margin: 0;
+  }
+  .replay-caption-tag {
+    color: var(--stage-muted);
+    font-size: 0.8125rem;
+  }
+  .replay-caption-line {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+  .replay-caption-line[hidden] {
+    display: none;
+  }
+  .replay-event {
+    position: absolute;
+    inset-inline-end: 0.75rem;
+    inset-block-start: 0.75rem;
+    z-index: 2;
+    margin: 0;
+    padding: 0.25rem 0.5rem;
+    background: #3ddc84;
+    color: #000;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .replay-event[data-kind="undo"],
+  .replay-event[data-kind="discard"] {
+    background: #ff8a80;
+  }
+  .replay-event[hidden] {
+    display: none;
+  }
+  .replay-play {
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 2.5rem;
+    padding: 0 1rem;
+    border: 1px solid #fff;
+    background: #fff;
+    color: #000;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+  }
+  .replay-play:dir(rtl) {
+    transform: translate(50%, -50%);
+  }
+  .replay-play:hover {
+    background: #d1d5dd;
+  }
+  .replay-play svg,
+  .replay-bar svg {
+    flex-shrink: 0;
+    fill: currentColor;
+  }
+  .replay-play[hidden],
+  .replay-bar[hidden] {
+    display: none;
+  }
+  .replay-bar {
+    display: flex;
+    align-items: stretch;
+    min-block-size: 2.75rem;
+    border-block-start: 1px solid var(--stage-line);
+  }
+  .replay-bar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    padding: 0 0.75rem;
+    border: 0;
+    background: #000;
+    color: var(--stage-fg);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .replay-bar button:hover {
+    background: var(--stage-fg);
+    color: #000;
+  }
+  .replay[data-playing="true"] .when-paused,
+  .replay:not([data-playing="true"]) .when-playing {
+    display: none;
+  }
+  .replay-timeline {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+    min-inline-size: 0;
+    padding: 0 0.75rem;
+    border-inline: 1px solid var(--stage-line);
+    cursor: pointer;
+    touch-action: none;
+  }
+  .replay-timeline:focus-visible {
+    outline-offset: -3px;
+  }
+  .replay-cell {
+    flex: 1;
+    block-size: 0.5rem;
+    min-inline-size: 1px;
+    max-inline-size: 0.75rem;
+    background: var(--cell, #8d93a0);
+    opacity: 0.4;
+  }
+  .replay-cell.view {
+    --cell: #686e7b;
+  }
+  .replay-cell.commit {
+    --cell: #3ddc84;
+  }
+  .replay-cell.undo,
+  .replay-cell.discard,
+  .replay-cell.delete {
+    --cell: #ff6b5e;
+  }
+  .replay-cell.past {
+    opacity: 1;
+  }
+  .replay-cell.now {
+    block-size: 1.25rem;
+    background: #fff;
+    opacity: 1;
+  }
+  .replay-real {
+    position: absolute;
+    inset-inline-start: 0.75rem;
+    inset-block-end: 0.75rem;
+    margin: 0;
+    padding: 0.125rem 0.375rem;
+    background: #000;
+    color: var(--stage-muted);
+    font-size: 0.75rem;
+  }
+
+  /* A run as text. */
+  .replay-steps {
+    max-inline-size: 60rem;
+  }
+  .replay-steps summary {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.5rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+  }
+  .replay-steps > p {
+    max-inline-size: var(--measure);
+    margin: 0.25rem 0 0;
+    font-size: 0.875rem;
+  }
+  .replay-steps ol {
+    display: grid;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+    max-block-size: 28rem;
+    overflow-y: auto;
+    border-block: 1px solid var(--ygg-line-strong);
+    background: var(--ygg-surface);
+    font-size: 0.9375rem;
+  }
+  .replay-steps li {
+    display: grid;
+    grid-template-columns: 3ch 5ch minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border-block-start: 1px solid var(--ygg-line);
+  }
+  .replay-steps li:first-child {
+    border-block-start: 0;
+  }
+  .replay-steps li[aria-current="step"] {
+    background: var(--ygg-fg);
+    color: var(--ygg-surface);
+  }
+  .replay-steps-n,
+  .replay-steps-t {
+    font-family: var(--ygg-font-mono);
+    font-stretch: 80%;
+    font-size: 0.8125rem;
+    line-height: 1.9;
+    text-align: end;
+    color: var(--ygg-fg-muted);
+  }
+  .replay-steps li[aria-current="step"] :is(.replay-steps-n, .replay-steps-t) {
+    color: inherit;
+  }
+}
+
+/* Term lists: a name, then its detail, ruled. */
+@layer components {
+  .terms {
+    display: grid;
+    margin: 0;
+  }
+  .terms > div {
+    display: grid;
+    gap: 0.125rem 2rem;
+    padding-block: 0.75rem;
+    border-block-start: 1px solid var(--ygg-line-strong);
+  }
+  .terms > div:last-child {
+    border-block-end: 1px solid var(--ygg-line-strong);
+  }
+  .terms dt {
+    font-weight: 600;
+  }
+  .terms dd {
+    margin: 0;
+    color: var(--ygg-fg-muted);
+  }
+  @media (width >= 48rem) {
+    .terms > div {
+      grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    }
+  }
+}
+
+/* The citation page. */
+@layer components {
+  .people {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .people li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    align-items: baseline;
   }
 }

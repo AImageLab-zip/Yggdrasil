@@ -12,5 +12,5 @@ export const statusMessages = defineMessages<AnnotationStatus>({
 export const statusTones: Record<AnnotationStatus, BadgeTone> = {
   draft: "neutral",
   submitted: "info",
-  proposal: "ash",
+  proposal: "model",
 };
