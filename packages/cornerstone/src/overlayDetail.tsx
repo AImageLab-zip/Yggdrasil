@@ -106,7 +106,7 @@ const OVER_IMAGE = "pointer-events-none absolute [text-shadow:0_0_1px_black,0_0_
 /** A readout over the image: no box behind it, legible on bright anatomy by its shadow. */
 export const OVERLAY_TEXT = `${OVER_IMAGE} font-mono text-xs text-white/85`;
 /** A text that is always there (an orientation letter): smaller and muted. */
-export const OVERLAY_QUIET = `${OVER_IMAGE} font-mono text-[11px] leading-4 text-white/60`;
+export const OVERLAY_QUIET = `${OVER_IMAGE} font-mono text-xs leading-4 text-white/60`;
 
 const DETAIL =
   "opacity-0 transition-opacity duration-100 ease-out motion-reduce:transition-none group-hover/view:opacity-100 group-focus-visible/view:opacity-100 data-[detail=on]:opacity-100";

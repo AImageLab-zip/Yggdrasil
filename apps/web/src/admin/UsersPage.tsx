@@ -76,7 +76,7 @@ export function UserStatusBadge({ status }: { status: UserStatus }) {
 
 export function SuperadminBadge() {
   return (
-    <Badge tone="signal">
+    <Badge>
       <ShieldCheck aria-hidden />
       <FormattedMessage {...messages.superadmin} />
     </Badge>
@@ -86,7 +86,7 @@ export function SuperadminBadge() {
 /** An account that signed up on its own (spec §9). */
 export function DemoBadge() {
   return (
-    <Badge tone="signal">
+    <Badge>
       <FormattedMessage {...messages.demo} />
     </Badge>
   );

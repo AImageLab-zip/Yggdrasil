@@ -266,11 +266,11 @@ function GroupNav({ wizard, current }: { wizard: WizardState; current: StepId })
                 <span
                   aria-hidden
                   className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold",
+                    "flex size-7 shrink-0 items-center justify-center border text-xs font-bold",
                     passed
-                      ? "border-signal-600 bg-signal-600 text-on-fill"
+                      ? "border-ok/40 bg-ok/15 text-ok-fg"
                       : open
-                        ? "border-signal-600 bg-surface text-signal-700"
+                        ? "border-fg bg-fg text-surface"
                         : "border-line-strong bg-surface text-fg-muted",
                   )}
                 >

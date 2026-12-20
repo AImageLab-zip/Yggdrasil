@@ -1,8 +1,8 @@
 /*
- * Yggdrasil design tokens: the Voxel grid.
+ * Yggdrasil design tokens: a tool that works (DESIGN.md).
  *
- * One square cell rules the interface: 4 px, square corners, flat colour. Ink (a cool neutral)
- * carries text, lines and the main action; five flat colours each have one job (see below).
+ * Sharp, clear and modern: a 4 px grid, square corners, flat colour, 1 px lines. Ink (a cool
+ * neutral) carries text, lines and the main action; a few flat colours each have one job (below).
  *
  * Every colour is declared once with light-dark(): the light value first, the dark value second.
  * The theme follows `prefers-color-scheme` unless an ancestor sets `data-theme="light|dark"`,
@@ -97,13 +97,16 @@
   --ygg-shadow-overlay: 0 12px 32px rgb(11 12 15 / 0.16), 0 2px 6px rgb(11 12 15 / 0.1);
 
   /*
-   * Type: Host Grotesk, base 14 px, scale 12/14/16/20/24/32. Martian Mono, set narrow, is for
-   * identifiers and measurements. Pixel is for cell-built display moments only.
+   * Type: Host Grotesk, base 14 px, scale 12/14/16/20/24/32, plus 13 px for the dense rows of the
+   * Workspace's panels and worklist only. Martian Mono, set narrow, is for identifiers and
+   * measurements. The pixel cut is an accent for tiny counters only (the slice position, the task
+   * counter), never for text, headings or buttons.
    */
   --ygg-font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --ygg-font-mono: "Martian Mono Variable", ui-monospace, monospace;
   --ygg-font-pixel: "Yggdrasil Pixel", "Martian Mono Variable", ui-monospace, monospace;
   --ygg-text-12: 0.75rem;
+  --ygg-text-13: 0.8125rem;
   --ygg-text-14: 0.875rem;
   --ygg-text-16: 1rem;
   --ygg-text-20: 1.25rem;

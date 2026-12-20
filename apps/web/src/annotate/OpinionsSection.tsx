@@ -211,7 +211,7 @@ export function OpinionsSection({
           {!region && multiReader(task) && (
             <span
               aria-hidden
-              className="size-3 shrink-0 rounded-full border border-line"
+              className="size-3 shrink-0 border border-line"
               style={{ backgroundColor: colours.get(readerKey(item.row)) }}
               data-guide="review-reader-colour"
             />

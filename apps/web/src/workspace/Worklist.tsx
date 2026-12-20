@@ -2,6 +2,7 @@ import type { AnnotationTypePlugin } from "@yggdrasil/plugin-api";
 import type { ManifestModality, Name } from "@yggdrasil/specs";
 import {
   Button,
+  Count,
   cn,
   EmptyState,
   NumberField,
@@ -254,7 +255,7 @@ function StatusMarks({
       )}
       {work && work.others > 0 && (
         <span
-          className="flex shrink-0 items-center gap-0.5 text-[0.6875rem] text-fg-muted tabular-nums"
+          className="flex shrink-0 items-center gap-0.5 text-xs text-fg-muted tabular-nums"
           title={intl.formatMessage(othersLabel, {
             count: work.others,
             when: work.othersSavedAt
@@ -273,7 +274,7 @@ function StatusMarks({
       )}
       {counts && work && work.total > 0 && (
         <span
-          className="shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
+          className="shrink-0 font-mono text-xs text-fg-muted tabular-nums"
           title={intl.formatMessage(progressLabel, { done: work.done, total: work.total })}
           data-guide="worklist-progress"
         >
@@ -287,7 +288,7 @@ function StatusMarks({
       )}
       {word && (
         <span
-          className={`shrink-0 text-[0.6875rem] ${STATUS_TONE[word]}`}
+          className={`shrink-0 text-xs ${STATUS_TONE[word]}`}
           data-guide="worklist-status"
           data-status={word}
         >
@@ -398,7 +399,7 @@ export function Worklist({
           content={
             <span className="flex min-w-0 flex-1 items-center gap-2">
               <span
-                className="wrap-anywhere font-mono text-[0.8125rem] font-semibold"
+                className="wrap-anywhere font-mono text-dense font-semibold"
                 title={node.entry.meta.pseudonym}
               >
                 {node.entry.meta.pseudonym}
@@ -434,14 +435,12 @@ export function Worklist({
           className="pe-2"
           data-guide="worklist-study"
           content={
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-[0.8125rem] text-fg-muted">
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-dense text-fg-muted">
               <span className="wrap-break-word" title={name}>
                 {name}
               </span>
               {meta.date && meta.date !== name && (
-                <span className="ms-auto shrink-0 font-mono text-[0.6875rem] tabular-nums">
-                  {meta.date}
-                </span>
+                <span className="ms-auto shrink-0 font-mono text-xs tabular-nums">{meta.date}</span>
               )}
               {status && (
                 <span
@@ -470,9 +469,9 @@ export function Worklist({
           className="pe-2"
           data-guide="worklist-group"
           content={
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-[0.8125rem]">
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-dense">
               <span className="wrap-break-word font-medium">{name}</span>
-              <span className="ms-auto shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums">
+              <span className="ms-auto shrink-0 font-mono text-xs text-fg-muted tabular-nums">
                 {intl.formatNumber(node.children.length)}
               </span>
             </span>
@@ -497,7 +496,7 @@ export function Worklist({
         content={
           <span className="flex min-w-0 flex-1 items-center gap-2">
             {thumbnail?.(node.id)}
-            <span className="min-w-0 wrap-break-word text-[0.8125rem] font-medium" title={name}>
+            <span className="min-w-0 wrap-break-word text-dense font-medium" title={name}>
               {name}
             </span>
             {processorName && (
@@ -506,7 +505,7 @@ export function Worklist({
             <IncompleteBadge series={entry} />
             {/* The count only where there is more than one image; in words for everyone else. */}
             <span
-              className="ms-auto min-w-0 shrink-[100] wrap-anywhere font-mono text-[0.6875rem] text-fg-muted tabular-nums"
+              className="ms-auto min-w-0 shrink-[100] wrap-anywhere font-mono text-xs text-fg-muted tabular-nums"
               title={images}
             >
               {entry.assetCount > 1 && (
@@ -537,7 +536,7 @@ export function Worklist({
           />
           <Input
             placeholder={intl.formatMessage(messages.search)}
-            className="h-7.5 w-full min-w-0 rounded-control border border-line-strong/50 bg-[light-dark(var(--ygg-surface),color-mix(in_oklab,var(--ygg-ink-950)_50%,transparent))] ps-8 pe-2 text-[0.8125rem] text-fg outline-none placeholder:text-fg-muted data-focused:border-signal-600 [&::-webkit-search-cancel-button]:hidden"
+            className="h-7.5 w-full min-w-0 rounded-control border border-line-strong/50 bg-[light-dark(var(--ygg-surface),color-mix(in_oklab,var(--ygg-ink-950)_50%,transparent))] ps-8 pe-2 text-dense text-fg outline-none placeholder:text-fg-muted data-focused:border-signal-600 [&::-webkit-search-cancel-button]:hidden"
           />
         </SearchField>
         {controls.length > 0 && form && (
@@ -552,12 +551,9 @@ export function Worklist({
               data-guide="worklist-filters-toggle"
             />
             {activeFilters > 0 && (
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -end-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-signal-600 font-mono text-[0.625rem] text-on-fill"
-              >
+              <Count aria-hidden small className="pointer-events-none absolute -end-0.5 -top-0.5">
                 {activeFilters}
-              </span>
+              </Count>
             )}
           </span>
         )}

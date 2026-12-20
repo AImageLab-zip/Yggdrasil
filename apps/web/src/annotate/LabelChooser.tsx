@@ -75,7 +75,7 @@ function Swatch({ color }: { color: string }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-2.5 shrink-0 rounded-full"
+      className="inline-block size-2.5 shrink-0"
       style={{ backgroundColor: color }}
     />
   );
@@ -204,27 +204,25 @@ export function LabelList<L extends ChooserLabel>({
                 key={item.id}
                 id={item.id}
                 style={room}
-                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 ps-3 text-start text-[0.8125rem] text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ink-200 data-selected:before:bg-fg"
+                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 ps-3 text-start text-dense text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ink-200 data-selected:before:bg-fg"
                 data-guide={`${guide}-label-${item.id}`}
                 data-label={item.id}
                 // A label something is painted or drawn of (what it measures shows).
                 data-painted={measured !== undefined || undefined}
               >
                 <span aria-hidden className="flex w-4 shrink-0 justify-center">
-                  {key && (
-                    <Kbd className="h-4 min-w-4 px-0.5 text-[0.625rem] text-fg-muted">{key}</Kbd>
-                  )}
+                  {key && <Kbd className="h-4 min-w-4 px-0.5 text-xs text-fg-muted">{key}</Kbd>}
                 </span>
                 <span
                   aria-hidden
-                  className="size-3 shrink-0 rounded-[3px]"
+                  className="size-3 shrink-0"
                   style={{ backgroundColor: item.color }}
                 />
                 <span className="min-w-0 flex-1 wrap-break-word" title={name(item)}>
                   {name(item)}
                 </span>
                 {measured !== undefined && (
-                  <span className="shrink-0 text-end font-mono text-[0.6875rem] text-fg-muted tabular-nums">
+                  <span className="shrink-0 text-end font-mono text-xs text-fg-muted tabular-nums">
                     {measured}
                   </span>
                 )}

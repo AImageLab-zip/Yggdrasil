@@ -38,8 +38,8 @@ export function SegmentsSummary(props: InputProps<SegmentationLabelmapBody, Labe
               <li key={segment.value} className="flex items-center" data-label={segment.label}>
                 <span
                   aria-hidden
-                  className="me-1.5 inline-block size-3 shrink-0 rounded-full"
-                  style={{ backgroundColor: known?.color ?? "#888888" }}
+                  className="me-1.5 inline-block size-3 shrink-0"
+                  style={{ backgroundColor: known?.color ?? "var(--ygg-ink-500)" }}
                 />
                 {known ? text(known.name) : <FormattedMessage {...messages.unknown} />}
               </li>

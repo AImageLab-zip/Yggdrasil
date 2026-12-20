@@ -55,7 +55,7 @@ const shortMessages = defineMessages({
 });
 
 const dots: Record<SyncKind, string> = {
-  synced: "bg-signal-600",
+  synced: "bg-ok",
   syncing: "bg-fg-muted motion-safe:animate-pulse",
   offline: "bg-warn",
   server: "bg-warn",
@@ -63,7 +63,7 @@ const dots: Record<SyncKind, string> = {
 };
 
 const tones: Record<SyncKind, string> = {
-  synced: "text-signal-600",
+  synced: "text-fg-muted",
   syncing: "text-fg-muted motion-safe:animate-pulse",
   offline: "text-warn-fg",
   server: "text-warn-fg",
@@ -151,7 +151,7 @@ export function SyncLine(props: SyncIndicatorProps) {
       data-guide="sync-line"
       data-state={kind}
     >
-      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dots[kind])} />
+      <span aria-hidden className={cn("size-2 shrink-0", dots[kind])} />
       <span className="wrap-break-word">{intl.formatMessage(shortMessages[kind])}</span>
     </span>
   );

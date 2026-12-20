@@ -99,14 +99,14 @@ export function CheatSheet({
             >
               {groups(list).map(([group, items]) => (
                 <section key={group} className="break-inside-avoid pb-3">
-                  <h3 className="flex h-8 items-end truncate pb-1.5 text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase">
+                  <h3 className="flex h-8 items-end truncate pb-1.5 text-xs font-semibold tracking-wider text-fg-muted uppercase">
                     {group}
                   </h3>
                   <dl className="flex flex-col">
                     {items.map((shortcut) => (
                       <div
                         key={shortcut.id}
-                        className="flex h-7 items-center justify-between gap-3 border-b border-line text-[0.8125rem]"
+                        className="flex h-7 items-center justify-between gap-3 border-b border-line text-dense"
                         data-guide={`shortcut-${shortcut.id}`}
                       >
                         <dt className="min-w-0 truncate text-fg-muted" title={shortcut.label}>
@@ -120,9 +120,7 @@ export function CheatSheet({
                                   <FormattedMessage {...messages.plus} />
                                 </span>
                               )}
-                              <Kbd className="h-[1.125rem] min-w-[1.125rem] text-[0.6875rem]">
-                                {label}
-                              </Kbd>
+                              <Kbd className="h-[1.125rem] min-w-[1.125rem] text-xs">{label}</Kbd>
                             </Fragment>
                           ))}
                         </dd>

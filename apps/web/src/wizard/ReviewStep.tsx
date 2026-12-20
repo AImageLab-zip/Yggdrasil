@@ -724,7 +724,7 @@ function NextActions({ project }: { project: WizardState["project"] }) {
         <Link
           to="/projects/$projectId/upload"
           params={params}
-          className={`${buttonClasses("primary")} hover:bg-signal-700 focus-visible:focus-ring`}
+          className={`${buttonClasses("primary")} focus-visible:focus-ring`}
           data-guide="manifest-next-upload"
         >
           <Upload aria-hidden />

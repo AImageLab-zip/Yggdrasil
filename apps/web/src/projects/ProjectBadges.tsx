@@ -126,7 +126,7 @@ export function ProjectBadges({ project }: { project: Project }) {
     return (
       <div className="flex flex-wrap items-center gap-1.5" data-guide="project-badges">
         <StatusBadge status={project.status} />
-        <Badge tone="signal" data-guide="project-role">
+        <Badge data-guide="project-role">
           <FormattedMessage {...roleMessages.visitor} />
         </Badge>
         <DemoBadge project={project} />
@@ -137,7 +137,7 @@ export function ProjectBadges({ project }: { project: Project }) {
     <div className="flex flex-wrap items-center gap-1.5" data-guide="project-badges">
       <StatusBadge status={project.status} />
       {membership && (
-        <Badge tone="signal" data-guide="project-role">
+        <Badge data-guide="project-role">
           <RoleName role={membership.role} />
         </Badge>
       )}

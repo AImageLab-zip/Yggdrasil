@@ -6,8 +6,8 @@
 @import "@fontsource-variable/martian-mono/standard.css";
 
 /*
- * The cell-built display voice (the pixel cut of Geist; fonts/OFL.txt). One weight; never for
- * running text.
+ * The pixel accent (the Square pixel cut of Geist; fonts/OFL.txt): tiny counters only, such as the
+ * slice position over an image and the task counter. One weight; never for text or headings.
  */
 @font-face {
   font-family: "Yggdrasil Pixel";

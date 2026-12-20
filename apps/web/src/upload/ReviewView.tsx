@@ -211,7 +211,7 @@ function ScanHints({ assets }: { readonly assets: readonly AssetReview[] }) {
               width={w}
               height={h}
               viewBox={`0 0 ${layout.width} ${layout.height}`}
-              className="shrink-0 rounded-sm border border-line bg-warn/30"
+              className="shrink-0 border border-line bg-warn/30"
             >
               <rect
                 x={layout.left}

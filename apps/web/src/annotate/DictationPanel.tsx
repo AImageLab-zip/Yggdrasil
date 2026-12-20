@@ -306,7 +306,7 @@ function Waves({ level }: { level: LevelMeter }) {
     return (
       <span
         aria-hidden
-        className="h-1.5 w-12 overflow-hidden rounded-full bg-subtle"
+        className="h-1.5 w-12 overflow-hidden bg-subtle"
         data-guide="dictation-wave"
         data-level={value.toFixed(3)}
       >
@@ -328,7 +328,7 @@ function Waves({ level }: { level: LevelMeter }) {
         <span
           // Bars are positions: the levels move through them.
           key={index}
-          className="w-1 rounded-full bg-ok-fg transition-[height] duration-75"
+          className="w-1 bg-ok-fg transition-[height] duration-75"
           style={{ height: `${Math.round(20 + scale(v) * 80)}%` }}
         />
       ))}

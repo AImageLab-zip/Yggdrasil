@@ -810,7 +810,7 @@ export function AnnotateSection({
         {/* The switcher names the task; an image's section still says which image it is. */}
         {!shows && <h3 className="text-sm font-semibold">{heading}</h3>}
         {shows && section.level === "asset" && (
-          <h3 className="flex min-h-8.5 items-center py-1 wrap-break-word border-b border-line px-3 text-[0.8125rem] font-semibold">
+          <h3 className="flex min-h-8.5 items-center py-1 wrap-break-word border-b border-line px-3 text-dense font-semibold">
             {heading}
           </h3>
         )}

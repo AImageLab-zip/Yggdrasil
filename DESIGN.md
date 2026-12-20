@@ -67,6 +67,11 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: "1.25rem"
+  dense:
+    fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: "1.25rem"
   label:
     fontFamily: "Host Grotesk Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.75rem"
@@ -176,7 +181,7 @@ components:
 
 # Design System: Yggdrasil
 
-<!-- Documented from the shipped code on 2026-12-19: packages/ui (tokens.css, styles.css, fonts.css, 35 components, gallery), packages/viewer-shell, packages/cornerstone/src/overlayDetail.tsx, apps/landing. Product truth (users, positioning, binding rules) lives in PRODUCT.md and is not repeated here. -->
+<!-- Documented from the shipped code on 2026-12-19 (packages/ui, packages/viewer-shell, packages/cornerstone/src/overlayDetail.tsx, apps/landing); the rest of the app brought onto it on 2026-12-20. Product truth (users, positioning, binding rules) lives in PRODUCT.md and is not repeated here. -->
 
 ## Overview
 
@@ -194,7 +199,7 @@ The pixel/voxel style is an accent people notice, never the core: the voxel 3D r
 - Colour roles are strict: green done, amber focus and tour, red error, violet made by a machine, label colours are data.
 - Flat surfaces with 1 px lines; a single overlay shadow for floating layers.
 - Host Grotesk for all text; Martian Mono set narrow for identifiers and measurements; a pixel cut only for tiny counters.
-- States snap (80 ms); no decorative motion in the app.
+- States snap (80 ms: `--ygg-snap`, also Tailwind's default transition duration); no decorative motion in the app.
 - WCAG 2.2 AA in light and dark, with contrast pairs under test.
 
 ## Colors
@@ -212,7 +217,7 @@ A cool ink neutral scale plus flat single-purpose hues, every one declared once 
 - **Done Green** (#12a05c / #3ddc84; `ok`, text step `ok-fg` #0b7a44 / #5be39a): finished, saved, passed.
 - **Guide Amber** (#ffb224; `guide-amber`, outline step `focus-ring` #b86e00 light / #ffb224 dark): the focus ring and the tour highlight, nothing else. A small amber square also marks a tool or panel that has news for the reader.
 - **Error Red** (#e5392b / #ff6b5e; `error`, text and danger-fill step `error-fg` #b3261b / #ff8a80).
-- **Warn** (#b87503 / #ffb224; `warn`, text step `warn-fg` #8a5a00 / #ffc45c) and **Info** (#2156ea / #7198ff; `info`, text step `info-fg`).
+- **Warn** (#b87503 / #ffb224; `warn`, text step `warn-fg` #8a5a00 / #ffc45c): needs attention. **Info** (#2156ea / #7198ff; `info`, text step `info-fg`): new or in progress (queued, running, pending).
 - **Model Violet** (#6d4df2 / #a18cff; `model`, text step `model-fg` #5234d4 / #b9a9ff): anything a machine made (proposals, agent runs, smart segment).
 
 ### Neutral
@@ -241,11 +246,12 @@ Twelve hues (`label-1` #e5484d through `label-12` #7ce2fe), ordered for separati
 **Counter Font:** "Yggdrasil Pixel" (the Square pixel cut of Geist, one weight), only for tiny counters such as the slice position `45 / 89` over an image and the task counter. Never for running text, headings or buttons.
 
 ### Hierarchy
-The app's scale is 12 / 14 / 16 / 20 / 24 / 32 px on a 14 px base; Tailwind's defaults are removed so only these sizes exist.
+The app's scale is 12 / 14 / 16 / 20 / 24 / 32 px on a 14 px base, plus one 13 px step for the Workspace's dense rows; Tailwind's defaults are removed so only these sizes exist.
 - **Display** (600, fluid from 2.125rem up to 4rem, line-height 1.04, tracking -0.03em): the landing hero headline only, two lines in every language. Large but not shouting. Landing page titles use the same voice smaller (up to 3.5rem).
 - **Headline** (600, 2rem / 2.5rem): an app page title (`PageHeader`).
 - **Title** (600, 1rem / 1.5rem): dialog and tour titles; section titles at 20 px (`text-lg`) where needed.
 - **Body** (400, 0.875rem / 1.25rem): all interface text, buttons, navigation, menus, table cells. Buttons and navigation are 500 at this size, never larger.
+- **Dense** (400, 0.8125rem / 1.25rem, `text-dense`): the Workspace's dense rows only: task panel rows, labels, the worklist, history, proposals, tool rows and the cheat sheet. 27 places needed one size between body and label; nothing outside the Workspace uses it.
 - **Label** (500, 0.75rem / 1rem): field labels, badges, help and error text, tooltips. Panel headings in the Workspace are 12 px semibold uppercase with wide tracking.
 - **Mono** (Martian Mono 400, 0.75rem, narrow): identifiers, values, key caps, measurements.
 - **Counter** (Yggdrasil Pixel, 0.875rem / 1rem, tabular): tiny counters only.
@@ -276,7 +282,7 @@ Flat by default: depth comes from tonal layering (canvas, surface, subtle) and 1
 
 ## Shapes
 
-Square corners everywhere: `rounded-control` and `rounded-panel` are both 0 px, and Tailwind's default radii are removed from the theme. The radio button (and its dot) is the only round control. Borders are 1 px (`line` for structure, `line-strong` for control edges); selected tabs use a 2 px underline; toasts carry a 4 px status edge on the start side. Status dots in badges are small squares of `currentColor`.
+Square corners everywhere: `rounded-control` and `rounded-panel` are both 0 px, and Tailwind's default radii are removed from the theme. The radio button (and its dot) is the only round control. Borders are 1 px (`line` for structure, `line-strong` for control edges); selected tabs use a 2 px underline; toasts carry a 4 px status edge on the start side. Status dots in badges are small squares of `currentColor`; label swatches, status marks, slider thumbs, counts and initials are square too.
 
 The cell is the recurring form: the eight-cell loader (3 px squares on a 4 px pitch, lit three beats of eight), the progress and meter tracks cut into 8 px cells with 2 px gaps (`cell-track`), the square lattice behind empty states and the landing ground (never behind text), and the "go" arrow after a link drawn as a clipped cell.
 
@@ -301,16 +307,20 @@ Ink cells with no ornament. One cell high (`h-control`), 14 px medium text, 16 p
 Text field, number, date, combo box and select share one anatomy: one cell high, surface fill, `line-strong` border, 14 px text, muted placeholder, 12 px medium label above, 12 px muted help or `error-fg` message below. Focus shows the amber ring; invalid turns the border `error`.
 
 ### Navigation
-Tabs are 14 px medium muted text; the selected tab turns `fg` with a 2 px `signal-600` underline. App navigation marks the current page with a `signal-50` tint. Menus are flat lists in an overlay, items one cell high with a `subtle` focus background.
+Tabs are 14 px medium muted text; the selected tab turns `fg` with a 2 px `signal-600` underline. App navigation marks the current page with a `signal-50` tint and a 2 px square start bar. The rail's Workspace entry, which leaves the project's pages, is an ink-outlined cell, so the page's own primary action stays the only ink fill. Menus are flat lists in an overlay, items one cell high with a `subtle` focus background. A router link drawn as a button (`buttonClasses`) gets the same hover and focus ring from CSS.
 
 ### Badges and status
-Badges are 20 px high, 12 px medium text, 1 px border, square, with a small square dot. Tones: neutral (`subtle` fill), signal, ok, warn, error, info, model; each status tone is a 10% tint of its hue over the surface with its `-fg` text. Toasts are 320 px surfaces with a 4 px status edge.
+Badges are 20 px high, 12 px medium text, 1 px border, square, with a small square dot. Tones: neutral (`subtle` fill), signal, ok, warn, error, info, model; each status tone is a 10% tint of its hue over the surface with its `-fg` text. A badge that states an attribute rather than a state (a role, a permission, "Demo", "Superadmin") is neutral; info marks what is new or in progress (queued, running, pending). Counts beside a name (what needs you, unread requests, open feedback, active filters) are `Count`: a square inverse ink cell, outlined (`quiet`) when it asks for nothing yet. Toasts are 320 px surfaces with a 4 px status edge.
+
+Step markers (the request's next steps, the full editor's groups) are 24-28 px square cells: done is a green tint with a check, the current step an inverse ink cell, the rest outlined in `line-strong`. People's initials sit in a square outlined cell (dashed while invited).
 
 ### Overlays
 Popover, menu, dialog and sheet: surface, 1 px `line` border, 0 px radius, the overlay shadow. Tooltips are the inverse: ink fill, surface text, 12 px. Dialogs sit on a 60% black scrim with 16 px padding and a 16 px semibold title.
 
 ### Progress, meters and loading
 Progress and meter bars are 8 px high on the cell track; progress fills with `signal-600`, meters with signal, warn or error by level; indeterminate slides a 40% bar (off under reduced motion). The loader is the eight-cell ring (64 px in viewers, 32 px elsewhere) with an optional byte bar and, in viewers, a rotating one-line quip.
+
+Console charts draw one series in ink (`ink-600`, the bar under the readout in `fg`) with square marks; the weekly heat map ramps `ink-500` to `ink-900` from an empty `subtle` cell. Blue in a chart would be a second job.
 
 ### Workspace tools (signature)
 Icon-only tools in the toolbar above the image: 36 px square cells (40 px for a finger) with 20 px icons in muted ink; hover `ink-200`; the selected or active tool is an inverse ink cell. The name and key appear in a tooltip on hover and keyboard focus. A tool that cannot act on what is shown is faded to 35% and keeps its place, so the toolbar is the same in every project. In tool popovers the same tools become rows: icon, name, key cap.
@@ -331,7 +341,7 @@ The hero is a black stage with light text, an autoplaying real agent run over a 
 
 ### Do:
 - **Do** fill the primary action with ink (`fg`: #0c0e12 light, #f2f3f6 dark) and hover to `ink-700`.
-- **Do** use `signal-600` (#2156ea / #7198ff) only for selected, current and links, and for progress fill.
+- **Do** use `signal-600` (#2156ea / #7198ff) only for selected, current and links, and for progress fill; draw chart series in ink.
 - **Do** keep every control and panel at 0 px radius; only radio buttons are round.
 - **Do** keep the image well true black (#000000) and the Workspace chrome neutral; show an active tool as an inverse ink cell.
 - **Do** use the amber focus ring (`focus-ring` outline, 1 px dark core) for every focusable element, and guide amber for the tour highlight.
@@ -349,18 +359,18 @@ The hero is a black stage with light text, an autoplaying real agent run over a 
 - **Don't** use the pixel font for anything but tiny counters, and don't make the pixel/voxel style the core of a surface.
 - **Don't** add decorative motion, easing flourishes or entrance animations in the app.
 - **Don't** put shadows on cards, panels, buttons or inputs.
-- **Don't** add arbitrary font sizes outside the 12 / 14 / 16 / 20 / 24 / 32 scale in the app.
+- **Don't** add arbitrary font sizes outside the 12 / 14 / 16 / 20 / 24 / 32 scale in the app (13 px `text-dense` is for the Workspace's dense rows only).
 - **Don't** label tools with visible text in the Workspace toolbar; name and key go in the tooltip.
 - **Don't** fill the image with text; details appear on hover, focus or change.
 - **Don't** use generated imagery on the landing, lead with model names, or showcase limitations on marketing pages.
 
 ## Known Drift
 
-Places where the code does not yet follow the rules above, found by grep on 2026-12-19. Recorded, not fixed.
+The 2026-12-19 grep found blue fills, 56 `rounded-full` and 7 other radii, 58 arbitrary font sizes, the pixel font as a display specimen, off-token motion and stale brand notes; all were fixed on 2026-12-20, and `apps/web/src/design.test.ts` now fails on a radius, an arbitrary text size or a blue fill outside the exceptions below. What is left, on purpose:
 
-- **Blue fills where ink or neutral belongs** (`bg-signal-600`, 14 uses in 10 files under `apps/web/src`): `apps/web/src/shell/Rail.tsx` (4: a filled blue primary action at line 84, unread and count pills), `apps/web/src/replay/ReplayPlayer.tsx` (2), `apps/web/src/pages/Projects.tsx`, `apps/web/src/pages/RequestProject.tsx` and `apps/web/src/pages/ProjectSetup.tsx` (filled blue step markers), `apps/web/src/workspace/Worklist.tsx`, `apps/web/src/annotate/SyncIndicator.tsx`, `apps/web/src/annotate/HistorySection.tsx`, `apps/web/src/wizard/ItemList.tsx`, `apps/web/src/admin/WeeklyHeatmap.tsx`. Some are legitimate selection tints; Rail's action button, count pills and step markers are not. Outside the app: `packages/cornerstone/src/VideoBar.tsx` (blue round slider thumb in the Workspace), `packages/ui/src/components/DateField.tsx` (focused segment).
-- **Rounded shapes:** 56 `rounded-full` across 35 files (2 are the legitimate radio in `RadioGroup.tsx`), mostly status dots, count pills, swatches and thumbs (heaviest: `apps/web/src/replay/ReplayPlayer.tsx` 7, `packages/ui/src/components/ColorPicker.tsx` 4, `packages/cornerstone/src/PhaseTimeline.tsx` 4, `apps/web/src/pages/RequestProject.tsx` 4). 7 arbitrary radii (`rounded-[2px]` x3, `[3px]` x2, `[4px]`, `[6px]`). 7 `rounded-sm` uses, which generate nothing because the theme drops default radii (`apps/web/src/workspace/SeriesThumbnail.tsx`, `apps/web/src/upload/ReviewView.tsx`, `packages/cornerstone/src/PhaseTimeline.tsx`, `apps/web/src/replay/ReplayPlayer.tsx`).
-- **Arbitrary font sizes** (58 uses in 21 files: `text-[0.8125rem]` x27, `text-[0.6875rem]` x24, `text-[0.625rem]` x5, `text-[11px]`, `text-[0.9375rem]`): heaviest `apps/web/src/workspace/Worklist.tsx` (12), `apps/web/src/annotate/TaskSwitcher.tsx` (5), `apps/web/src/annotate/Proposals.tsx` (4), `packages/viewer-shell/src/ToolButton.tsx` (3), `packages/viewer-shell/src/CheatSheet.tsx` (3). The landing CSS uses its own 13 / 15 / 17 px steps (0.8125, 0.9375, 1.0625rem) outside the token scale, and its ground lattice is 13 px against the `lattice` utility's 16 px.
-- **Pixel beyond the accent:** `packages/ui/gallery/Gallery.tsx` shows the pixel font at 32 px and 16 px as a display specimen; `packages/ui/src/tokens.css` still introduces the system as "the Voxel grid" with pixel "for cell-built display moments", and `packages/ui/src/styles.css` comments match. The shipped uses (`packages/cornerstone/src/overlayDetail.tsx`, `apps/web/src/annotate/TaskSwitcher.tsx`) are tiny counters and conform.
-- **Motion:** `Button` transitions with `duration-75` rather than the `--ygg-snap` token (80 ms); `Stat` uses `transition-colors` with Tailwind's default duration.
-- **Stale brand notes:** `docs/brand/notes.md` still describes the old "tree inside an eye" mark, IBM Plex lockup and green `signal-600` (#12715B) palette.
+- **Blue fills that are a role, not an action:** progress fill (`ProgressBar`, the meter's accent, the replay's played part), the rail's current-page start bar, and selection tints (`ItemList`'s selected row, `HistorySection`'s shown entry).
+- **Round:** the radio button and its dot only (`RadioGroup.tsx`).
+- **Sizes outside the scale, not text classes:** the replay's subtitles (`clamp(0.875rem, …, 1.0625rem)`, scaled to the stage like video captions), and SVG text drawn in image or chart units (`ShapeOverlay` measurement labels, the dental odontogram's tooth numbers), which scale with their drawing. The landing site keeps its own 13 / 15 / 17 px steps and a 13 px ground lattice (`apps/landing`, not touched by this pass).
+- **Motion that follows a value, not a state:** the loader's byte bar (200 ms), the image overlay details' fade (100 ms), the video bar and replay subtitle fades, the dictation level meter; everything else runs on `--ygg-snap`.
+- **Colour literals:** the unknown-label grey `#9a9a9a` drawn into labelmaps (a data colour the canvas needs as a hex); `#e6ebea` text over the black well of the dental plugin's photo viewer (an old-palette light grey; harmless on black, left for the plugin's next change).
+- **Signal badges:** only `HistorySection`'s idle and discarded marks in the Workspace, left as the Workspace's own decision.

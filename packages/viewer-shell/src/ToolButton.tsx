@@ -45,7 +45,7 @@ const ICON_CLASSES =
   "size-8 px-0 [[data-tool-bar]_&]:size-[max(var(--ygg-control-height),2.25rem)] [[data-tool-bar]_&]:[&_svg]:size-5";
 /** A row: the icon, the name, then the key at the end. */
 const ROW_CLASSES =
-  "h-auto min-h-8 w-full justify-start gap-1.5 px-1.5 py-1 text-start text-[0.8125rem] font-normal whitespace-normal";
+  "h-auto min-h-8 w-full justify-start gap-1.5 px-1.5 py-1 text-start text-dense font-normal whitespace-normal";
 
 /** A selected tool: an inverse ink cell. */
 const SELECTED_CLASSES =
@@ -137,7 +137,7 @@ export function KeyCaps({
           key={index}
           className={cn(
             "h-4 min-w-4 border-b border-current/40 bg-transparent leading-none text-current",
-            dense ? "px-0.5 text-[0.625rem]" : "px-1 text-[0.6875rem]",
+            dense ? "px-0.5 text-xs" : "px-1 text-xs",
           )}
         >
           {cap}
@@ -349,7 +349,7 @@ export function ToolPopover({
 /** A caption over a part of a tool popover (the presets, the planes). */
 export function ToolCaption({ children }: { children: ReactNode }) {
   return (
-    <p className="px-2 pt-2 pb-1 text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase first:pt-0">
+    <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-wider text-fg-muted uppercase first:pt-0">
       {children}
     </p>
   );

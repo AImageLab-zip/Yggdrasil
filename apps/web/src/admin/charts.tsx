@@ -1,7 +1,8 @@
 /**
- * The console's charts (dataviz rules): one series per chart in the signal-500 accent (validated
- * against the light and dark surfaces), thin marks with 4 px rounded data ends and 2 px gaps,
- * hairline grid, a hover and keyboard readout, and a table view for every value.
+ * The console's charts (dataviz rules): one series per chart in ink (`ink-600`, over 3:1 against
+ * the light and dark surfaces; the bar under the readout in `fg`), thin square marks with 2 px
+ * gaps, hairline grid, a hover and keyboard readout, and a table view for every value. Blue stays
+ * for what is selected or current (DESIGN.md, the One Job Rule).
  */
 import { Button, Cell, Column, Row, Stat, Table, TableBody, TableHeader } from "@yggdrasil/ui";
 import { Table2 } from "lucide-react";
@@ -203,7 +204,7 @@ export function DailyColumns({
               day.value > 0 ? (
                 <div
                   key={day.date}
-                  className={`absolute bottom-0 rounded-t-[4px] ${i === active ? "bg-signal-700" : "bg-signal-500"}`}
+                  className={`absolute bottom-0 ${i === active ? "bg-fg" : "bg-ink-600"}`}
                   style={{
                     insetInlineStart: `calc(${((i + 0.5) / series.length) * 100}% - ${barWidth} / 2)`,
                     width: barWidth,
@@ -315,7 +316,7 @@ export function BarList({
           <span className="flex min-w-0 items-center gap-2">
             <span
               aria-hidden
-              className="h-4 shrink-0 rounded-e-[4px] bg-signal-500"
+              className="h-4 shrink-0 bg-ink-600"
               style={{ width: `calc((100% - 7rem) * ${max > 0 ? item.value / max : 0})` }}
             />
             <span className="font-mono whitespace-nowrap text-fg-muted">{item.valueLabel}</span>

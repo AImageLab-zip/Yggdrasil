@@ -119,7 +119,7 @@ function DrawnTask({ task }: { task: DraftTask }) {
           >
             <span
               aria-hidden
-              className="size-3 rounded-full border border-line-strong"
+              className="size-3 border border-line-strong"
               style={{ backgroundColor: label.color }}
             />
             {text(label.name) || label.id}

@@ -870,7 +870,7 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
                   >
                     <span
                       aria-hidden
-                      className="inline-block size-3 shrink-0 rounded-full"
+                      className="inline-block size-3 shrink-0"
                       style={{ backgroundColor: label.color }}
                     />
                     {intl.formatMessage(markValue, { task: task.name, label: label.name })}
@@ -934,8 +934,8 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
             isDisabled={duration <= span}
             data-guide="signal-position-slider"
           >
-            <SliderTrack className="relative h-5 w-full before:absolute before:top-1/2 before:h-0.5 before:w-full before:-translate-y-1/2 before:rounded-full before:bg-subtle">
-              <SliderThumb className="top-1/2 size-4 rounded-full border border-line bg-fg outline-none focus-visible:focus-ring" />
+            <SliderTrack className="relative h-5 w-full before:absolute before:top-1/2 before:h-0.5 before:w-full before:-translate-y-1/2 before:bg-subtle">
+              <SliderThumb className="top-1/2 size-4 border border-line bg-fg outline-none focus-visible:focus-ring" />
             </SliderTrack>
           </Slider>
           <span className="shrink-0 font-mono" data-guide="signal-time">

@@ -77,7 +77,7 @@ export function OfferedBadge() {
   const intl = useIntl();
   const institution = useInstitution();
   return (
-    <Badge tone="info" data-guide="catalog-offered">
+    <Badge data-guide="catalog-offered">
       <Building2 aria-hidden />
       {institution
         ? intl.formatMessage(offeredMessage, { institution })

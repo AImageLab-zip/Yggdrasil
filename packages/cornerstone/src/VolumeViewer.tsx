@@ -505,7 +505,7 @@ function VolumeControls({
         data-guide="volume-volume"
         data-volume={selected}
       >
-        <RACButton className="inline-flex min-h-control max-w-48 min-w-0 items-center gap-1 rounded-control px-2 text-start text-[0.8125rem] text-fg outline-none hover:bg-ink-200 focus-visible:focus-ring">
+        <RACButton className="inline-flex min-h-control max-w-48 min-w-0 items-center gap-1 rounded-control px-2 text-start text-dense text-fg outline-none hover:bg-ink-200 focus-visible:focus-ring">
           <SelectValue className="min-w-0 wrap-anywhere" />
           <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-muted" />
         </RACButton>

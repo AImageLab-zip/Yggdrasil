@@ -127,7 +127,7 @@ function firstLine(text: string, max = 160): string {
 }
 
 const smallButton =
-  "inline-flex h-7 min-w-9 items-center justify-center gap-1 rounded-control border border-line px-2 text-xs outline-none data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:border-signal-600 data-selected:bg-signal-600 data-selected:text-on-fill";
+  "inline-flex h-7 min-w-9 items-center justify-center gap-1 rounded-control border border-line px-2 text-xs outline-none data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:border-fg data-selected:bg-fg data-selected:text-surface";
 
 /** The player's controls over a replay's clock. */
 export function ReplayControls({
@@ -187,13 +187,10 @@ export function ReplayControls({
         data-guide="replay-scrubber"
       >
         <SliderTrack className="relative h-7 w-full">
+          <div aria-hidden className="absolute top-1/2 h-1 w-full -translate-y-1/2 bg-track" />
           <div
             aria-hidden
-            className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-track"
-          />
-          <div
-            aria-hidden
-            className="absolute start-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-signal-600"
+            className="absolute start-0 top-1/2 h-1 -translate-y-1/2 bg-signal-600"
             style={{ width: `${(Math.min(time, total) / total) * 100}%` }}
           />
           {commits.map((n) => (
@@ -201,7 +198,7 @@ export function ReplayControls({
               key={n}
               aria-hidden
               title={intl.formatMessage(commitMark, { name: nameOf(n) })}
-              className="absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-sm rtl:translate-x-1/2"
+              className="absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rtl:translate-x-1/2"
               style={{
                 insetInlineStart: `${((times[n] ?? 0) / total) * 100}%`,
                 backgroundColor: stepColor(stepObjects, n),
@@ -209,7 +206,7 @@ export function ReplayControls({
               data-guide="replay-commit-mark"
             />
           ))}
-          <SliderThumb className="top-1/2 size-3.5 rounded-full border-2 border-signal-600 bg-surface outline-none data-focus-visible:focus-ring" />
+          <SliderThumb className="top-1/2 size-3.5 border-2 border-fg bg-surface outline-none data-focus-visible:focus-ring" />
         </SliderTrack>
       </Slider>
       <span className="font-mono text-xs text-fg-muted tabular-nums" data-guide="replay-clock">
@@ -373,7 +370,7 @@ function Subtitles({ replay }: { replay: Ready }) {
       {statusText && (
         <p
           key={recent}
-          className="max-w-[70%] rounded-full bg-black/45 px-2.5 py-0.5 text-[0.6875rem] text-white/75 backdrop-blur-sm motion-safe:animate-quip"
+          className="max-w-[70%] bg-black/45 px-2.5 py-0.5 text-xs text-white/75 backdrop-blur-sm motion-safe:animate-quip"
           data-guide="replay-status"
         >
           {statusText}
@@ -414,10 +411,10 @@ function CommitCard({ replay }: { replay: Ready }) {
       className="pointer-events-none absolute end-3 top-3 z-10 flex w-60 max-w-[45%] flex-col gap-1 rounded-panel border border-white/10 bg-black/60 px-2.5 py-2 text-white shadow-overlay backdrop-blur-sm motion-safe:animate-quip"
       data-guide="replay-commit"
     >
-      <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium wrap-anywhere">
+      <span className="flex items-center gap-1.5 text-dense font-medium wrap-anywhere">
         <span
           aria-hidden
-          className="size-2.5 shrink-0 rounded-full"
+          className="size-2.5 shrink-0"
           style={{ backgroundColor: stepColor(replay.stepObjects, recent) }}
         />
         <span className="sr-only">
@@ -434,14 +431,14 @@ function CommitCard({ replay }: { replay: Ready }) {
             {[1, 2, 3, 4, 5].map((pip) => (
               <span
                 key={pip}
-                className={`size-1.5 rounded-full ${pip <= (commit.confidence ?? 0) ? "bg-white" : "bg-white/25"}`}
+                className={`size-1.5 ${pip <= (commit.confidence ?? 0) ? "bg-white" : "bg-white/25"}`}
               />
             ))}
           </span>
         )}
       </span>
       {commit.notes && (
-        <p className="max-h-[3lh] overflow-hidden text-[0.6875rem] leading-snug text-white/70 wrap-break-word">
+        <p className="max-h-[3lh] overflow-hidden text-xs leading-snug text-white/70 wrap-break-word">
           {commit.notes}
         </p>
       )}

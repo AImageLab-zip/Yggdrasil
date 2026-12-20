@@ -53,17 +53,10 @@ const maxMessage = defineMessage<{ max: string }>({
 });
 
 /**
- * Fill of each step: 0 (none), then the ash ramp away from the surface. The lowest step, signal-400,
+ * Fill of each step: 0 (none), then the ink ramp away from the surface. The lowest step, ink-500,
  * is 3:1 against the surface in both themes, so it never reads as an empty hour.
  */
-const FILLS = [
-  "bg-subtle",
-  "bg-signal-400",
-  "bg-signal-500",
-  "bg-signal-600",
-  "bg-signal-700",
-  "bg-signal-800",
-];
+const FILLS = ["bg-subtle", "bg-ink-500", "bg-ink-600", "bg-ink-700", "bg-ink-800", "bg-ink-900"];
 
 /** A day of the week (`Date.getDay()`), named in the locale. */
 function weekdayName(intl: IntlShape, day: number, weekday: "long" | "short"): string {
@@ -198,7 +191,7 @@ export function WeeklyHeatmap({
                 <span
                   key={hour}
                   aria-hidden
-                  className={`h-4 rounded-[2px] sm:h-5 ${FILLS[step(value(row, hour), max)]} ${selected ? "outline-2 outline-offset-1 outline-fg" : ""}`}
+                  className={`h-4 sm:h-5 ${FILLS[step(value(row, hour), max)]} ${selected ? "outline-2 outline-offset-1 outline-fg" : ""}`}
                   onPointerEnter={() => setActive({ row, hour })}
                 />
               );
@@ -217,7 +210,7 @@ export function WeeklyHeatmap({
           <FormattedMessage {...messages.fewer} />
         </span>
         {FILLS.map((fill) => (
-          <span key={fill} className={`size-3 rounded-[2px] ${fill}`} />
+          <span key={fill} className={`size-3 ${fill}`} />
         ))}
         <span className="ms-1">
           <FormattedMessage {...messages.more} />

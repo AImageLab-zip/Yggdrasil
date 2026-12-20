@@ -38,7 +38,7 @@ export function PublicFrame({
     <div className="flex min-h-[calc(100dvh-var(--ygg-banner-height,0px))] bg-surface text-fg">
       <aside
         data-theme="dark"
-        className="hidden w-1/2 max-w-3xl flex-col justify-between gap-8 bg-signal-50 p-12 text-fg md:flex"
+        className="hidden w-1/2 max-w-3xl flex-col justify-between gap-8 bg-ink-950 p-12 text-fg md:flex"
       >
         <Lockup size="md" />
         <div className="flex max-w-lg flex-col gap-4">

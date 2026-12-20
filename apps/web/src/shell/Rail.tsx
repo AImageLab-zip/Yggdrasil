@@ -6,7 +6,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useParams, useRouterState } from "@tanstack/react-router";
-import { cn, IconButton, Lockup, Logo, Tooltip } from "@yggdrasil/ui";
+import { Count, cn, IconButton, Lockup, Logo, Tooltip } from "@yggdrasil/ui";
 import {
   Activity,
   Archive,
@@ -80,15 +80,15 @@ const unreadMessage = defineMessage<{ count: number }>({
 });
 
 /**
- * The workspace's entry: filled with the primary colour, as the overview's "Open the workspace",
- * since it leaves the project's pages for the full-screen workspace.
+ * The workspace's entry: an ink-outlined cell, since it leaves the project's pages for the
+ * full-screen workspace. Outlined, not filled: the page's own main action is the one ink fill.
  */
 const accentClasses =
-  "flex h-9 items-center gap-2.5 rounded-control bg-signal-600 px-2.5 text-sm font-medium text-on-fill outline-none transition-colors hover:bg-signal-700 focus-visible:focus-ring [&_svg]:size-4 [&_svg]:shrink-0";
+  "flex h-9 items-center gap-2.5 rounded-control border border-fg px-2.5 text-sm font-medium text-fg outline-none transition-colors hover:bg-subtle focus-visible:focus-ring [&_svg]:size-4 [&_svg]:shrink-0";
 
 /** The current page carries a start bar too: its background alone is under 3:1 (light and dark). */
 const itemClasses =
-  "flex h-9 items-center gap-2.5 rounded-control px-2.5 text-sm text-fg-muted outline-none transition-colors hover:bg-subtle hover:text-fg focus-visible:focus-ring aria-[current=page]:bg-signal-50 aria-[current=page]:font-semibold aria-[current=page]:text-signal-800 before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full aria-[current=page]:before:bg-signal-600 [&_svg]:size-4 [&_svg]:shrink-0";
+  "flex h-9 items-center gap-2.5 rounded-control px-2.5 text-sm text-fg-muted outline-none transition-colors hover:bg-subtle hover:text-fg focus-visible:focus-ring aria-[current=page]:bg-signal-50 aria-[current=page]:font-semibold aria-[current=page]:text-signal-800 before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 aria-[current=page]:before:bg-signal-600 [&_svg]:size-4 [&_svg]:shrink-0";
 
 function Item({
   to,
@@ -313,12 +313,10 @@ function UnreadCount({ collapsed }: { collapsed: boolean }) {
   const count = Math.max(settings.data?.openRequests ?? 0, unread);
   if (!count) return null;
   return (
-    <span
-      className={cn(
-        "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums",
-        unread ? "bg-signal-600 text-on-fill" : "border border-line-strong text-fg",
-        collapsed ? "absolute end-0.5 top-0.5 min-w-4 px-1 text-[0.625rem]" : "ms-auto",
-      )}
+    <Count
+      quiet={!unread}
+      small={collapsed}
+      className={collapsed ? "absolute end-0.5 top-0.5" : "ms-auto"}
       data-guide={unread ? "console-unread" : "console-open-requests"}
     >
       <span aria-hidden>{intl.formatNumber(count)}</span>
@@ -326,7 +324,7 @@ function UnreadCount({ collapsed }: { collapsed: boolean }) {
         {intl.formatMessage(waitingMessage, { count })}
         {unread > 0 && `, ${intl.formatMessage(unreadMessage, { count: unread })}`}
       </span>
-    </span>
+    </Count>
   );
 }
 
@@ -346,16 +344,14 @@ function OpenFeedbackCount({ collapsed }: { collapsed: boolean }) {
   const { data: count = 0 } = useQuery(openFeedbackQuery);
   if (!count) return null;
   return (
-    <span
-      className={cn(
-        "inline-flex min-w-5 items-center justify-center rounded-full bg-signal-600 px-1.5 text-xs font-medium text-on-fill tabular-nums",
-        collapsed ? "absolute end-0.5 top-0.5 min-w-4 px-1 text-[0.625rem]" : "ms-auto",
-      )}
+    <Count
+      small={collapsed}
+      className={collapsed ? "absolute end-0.5 top-0.5" : "ms-auto"}
       data-guide="console-feedback-count"
     >
       <span aria-hidden>{intl.formatNumber(count)}</span>
       <span className="sr-only">{intl.formatMessage(openFeedbackMessage, { count })}</span>
-    </span>
+    </Count>
   );
 }
 

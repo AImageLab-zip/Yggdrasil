@@ -10,7 +10,7 @@ import { Tooltip } from "./Tooltip.tsx";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 const base =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 h-control rounded-control border text-sm font-medium whitespace-nowrap select-none outline-none transition-[color,background-color,border-color] duration-75 data-focus-visible:focus-ring data-disabled:opacity-50 data-disabled:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0";
+  "inline-flex shrink-0 items-center justify-center gap-1.5 h-control rounded-control border text-sm font-medium whitespace-nowrap select-none outline-none transition-[color,background-color,border-color] data-focus-visible:focus-ring data-disabled:opacity-50 data-disabled:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0";
 
 const variants: Record<ButtonVariant, string> = {
   // Disabled filled buttons turn neutral: at half opacity they still read as a bright button.
@@ -23,9 +23,26 @@ const variants: Record<ButtonVariant, string> = {
     "border-error-fg bg-error-fg text-on-fill data-hovered:brightness-95 data-pressed:brightness-90 data-disabled:border-line data-disabled:bg-subtle data-disabled:text-fg-muted data-disabled:opacity-100",
 };
 
-/** Classes shared with other button-like controls (Select trigger, Toast close). */
+/**
+ * A link drawn as a button (a router link, not a React Aria element, so no `data-hovered`): the
+ * same hover from CSS, and the focus ring on keyboard focus.
+ */
+const linkStates: Record<ButtonVariant, string> = {
+  primary: "[&:not([data-rac]):hover]:border-ink-700 [&:not([data-rac]):hover]:bg-ink-700",
+  secondary: "[&:not([data-rac]):hover]:border-fg [&:not([data-rac]):hover]:bg-subtle",
+  ghost: "[&:not([data-rac]):hover]:bg-subtle",
+  danger: "[&:not([data-rac]):hover]:brightness-95",
+};
+
+/** Classes shared with other button-like controls (Select trigger, Toast close) and links. */
 export function buttonClasses(variant: ButtonVariant, square = false): string {
-  return cn(base, variants[variant], square ? "w-control px-0" : "px-control-x");
+  return cn(
+    base,
+    variants[variant],
+    linkStates[variant],
+    "[&:not([data-rac])]:focus-visible:focus-ring",
+    square ? "w-control px-0" : "px-control-x",
+  );
 }
 
 export interface ButtonProps extends RACButtonProps, GuideProps {

@@ -94,10 +94,7 @@ const moreReleases = defineMessage<{ count: number }>({
   defaultMessage: "{count, number}+",
 });
 
-const bigAction = cn(
-  buttonClasses("primary"),
-  "h-10 gap-2 px-5 hover:border-signal-700 hover:bg-signal-700 focus-visible:focus-ring",
-);
+const bigAction = cn(buttonClasses("primary"), "h-10 gap-2 px-5 focus-visible:focus-ring");
 
 /**
  * A card of the overview: a titled panel whose body may scroll on its own. A card that scrolls

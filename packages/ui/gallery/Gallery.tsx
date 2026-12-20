@@ -11,6 +11,7 @@ import {
   ColorPicker,
   Column,
   ComboBox,
+  Count,
   DateField,
   Dialog,
   DialogTrigger,
@@ -207,11 +208,14 @@ function Showcase() {
           <span className="text-lg font-medium">20 Series 3 of 12</span>
           <span className="text-base">16 Segment the tumour core with the brush.</span>
           <span className="text-sm">14 Upload 3 series</span>
+          <span className="text-dense">13 Tumour core (Workspace panel rows only)</span>
           <span className="text-xs text-fg-muted">12 Updated 2 min ago</span>
           <code className="text-sm">1.2.840.113619.2.55.3 · 512 × 512 × 248</code>
-          <span className="mt-2 font-pixel text-2xl leading-none">Slice 045 / 089</span>
-          <span className="font-pixel text-base leading-none text-fg-muted">
-            Step 12 of 27 · the pixel voice, for counters and cell-built display only
+          <span className="mt-2 flex items-baseline gap-3">
+            <span className="font-pixel text-sm leading-4 tabular-nums">45 / 89</span>
+            <span className="text-xs text-fg-muted">
+              The pixel accent: tiny counters only (slice position, task counter)
+            </span>
           </span>
         </div>
       </Section>
@@ -542,6 +546,8 @@ function Showcase() {
         <Badge tone="warn">proposal</Badge>
         <Badge tone="error">rejected</Badge>
         <Badge tone="info">running</Badge>
+        <Count>4</Count>
+        <Count quiet>12</Count>
       </Section>
 
       <Section title="Kbd">
@@ -640,7 +646,7 @@ function LabelColour() {
   return (
     <PopoverTrigger>
       <Button>
-        <span aria-hidden className="size-3 rounded-full" style={{ backgroundColor: color }} />
+        <span aria-hidden className="size-3" style={{ backgroundColor: color }} />
         Nodule
       </Button>
       <Popover title="Colour of Nodule">

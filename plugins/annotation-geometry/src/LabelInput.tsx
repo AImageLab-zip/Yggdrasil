@@ -27,7 +27,7 @@ export function LabelInput(props: InputProps<{ label: string }, LabelledConfig>)
         <Radio key={item.id} value={item.id} className="flex">
           <span
             aria-hidden
-            className="me-2 inline-block size-3 shrink-0 self-center rounded-full"
+            className="me-2 inline-block size-3 shrink-0 self-center"
             style={{ backgroundColor: item.color }}
           />
           <span className="flex-1">{text(item.name)}</span>

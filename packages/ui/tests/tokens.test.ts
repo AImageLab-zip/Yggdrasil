@@ -95,10 +95,8 @@ describe.each(themes)("%s theme", (theme) => {
     for (const bg of ["surface", "canvas"]) {
       expect(contrast(c("track"), c(bg)), `track on ${bg}`).toBeGreaterThanOrEqual(3);
     }
-    // The console's weekly heat map, drawn on a panel, starts its ramp at signal-400.
-    expect(contrast(c("signal-400"), c("surface")), "signal-400 on surface").toBeGreaterThanOrEqual(
-      3,
-    );
+    // The console's weekly heat map, drawn on a panel, starts its ramp at ink-500.
+    expect(contrast(c("ink-500"), c("surface")), "ink-500 on surface").toBeGreaterThanOrEqual(3);
   });
 
   test("the focus ring stands out from every surface", () => {

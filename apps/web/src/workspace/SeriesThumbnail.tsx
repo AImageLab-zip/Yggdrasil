@@ -37,7 +37,7 @@ export function SeriesThumbnail(props: ThumbnailProps) {
     <PictureCanvas
       picture={data}
       maxSide={128}
-      className="size-6 shrink-0 rounded-sm border border-line bg-black object-contain"
+      className="size-6 shrink-0 border border-line bg-black object-contain"
       data-guide="worklist-thumbnail"
     />
   );
@@ -51,7 +51,7 @@ export function SeriesTile(props: ThumbnailProps) {
     <PictureCanvas
       picture={data}
       maxSide={128}
-      className="aspect-square w-full rounded-sm bg-black object-contain"
+      className="aspect-square w-full bg-black object-contain"
       data-guide="patient-overview-thumbnail"
     />
   );

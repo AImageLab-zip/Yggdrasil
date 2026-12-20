@@ -143,8 +143,8 @@ function Dot({ color }: { color: string | undefined }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-3 shrink-0 rounded-full"
-      style={{ backgroundColor: color ?? "#888888" }}
+      className="inline-block size-3 shrink-0"
+      style={{ backgroundColor: color ?? "var(--ygg-ink-500)" }}
     />
   );
 }
@@ -361,7 +361,7 @@ export function SignalEventInput(props: InputProps<SignalEventBody, Labelled>) {
                 <MapPin
                   aria-hidden
                   className="size-3 shrink-0"
-                  style={{ color: labels.color(event.label) ?? "#888888" }}
+                  style={{ color: labels.color(event.label) ?? "var(--ygg-ink-500)" }}
                 />
                 <span className="wrap-break-word font-medium">{name}</span>
                 <span className="ms-auto font-mono text-xs text-fg-muted">

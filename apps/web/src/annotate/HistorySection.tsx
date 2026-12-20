@@ -195,15 +195,15 @@ export function HistorySection({
               )}
               data-guide="history-session"
             >
-              <div className="flex min-h-6 min-w-0 items-center gap-2 text-[0.8125rem]">
+              <div className="flex min-h-6 min-w-0 items-center gap-2 text-dense">
                 <span className="min-w-0 wrap-break-word font-medium" title={who(entry)}>
                   {who(entry)}
                 </span>
-                <span className="shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums">
+                <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
                   {intl.formatDate(entry.startedAt, { dateStyle: "short", timeStyle: "short" })}
                 </span>
                 <span
-                  className="ms-auto shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
+                  className="ms-auto shrink-0 font-mono text-xs text-fg-muted tabular-nums"
                   title={intl.formatMessage(activeTime, {
                     minutes: Math.max(1, Math.round(entry.activeSeconds / 60)),
                   })}

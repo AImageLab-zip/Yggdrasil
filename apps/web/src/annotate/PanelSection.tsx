@@ -77,7 +77,7 @@ export function PanelSection({
       >
         <h3
           id={id}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-semibold tracking-wider text-fg-muted uppercase"
         >
           {disclosure ? (
             <button
@@ -135,7 +135,7 @@ export function FieldRow({
 }) {
   return (
     <div
-      className={cn("flex min-h-8.5 min-w-0 items-center gap-2.5 px-3 text-[0.8125rem]", className)}
+      className={cn("flex min-h-8.5 min-w-0 items-center gap-2.5 px-3 text-dense", className)}
       data-guide={guide}
     >
       <span className="w-18 shrink-0 wrap-break-word text-fg-muted">{label}</span>
@@ -176,9 +176,9 @@ export function PanelNote({
 
 /** The classes of a small segmented choice (`Segmented`), for groups built elsewhere. */
 export const SEGMENTED_CLASSES =
-  "flex shrink-0 gap-0.5 rounded-[6px] border border-line-strong/50 bg-ink-950/50 p-0.5";
+  "flex shrink-0 gap-0.5 border border-line-strong/50 bg-ink-950/50 p-0.5";
 export const SEGMENT_CLASSES =
-  "inline-flex h-5.5 items-center gap-1 rounded-[4px] px-2 text-xs whitespace-nowrap text-fg-muted outline-none data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-ink-200 data-selected:text-fg [&_svg]:size-3.5";
+  "inline-flex h-5.5 items-center gap-1 px-2 text-xs whitespace-nowrap text-fg-muted outline-none data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-ink-200 data-selected:text-fg [&_svg]:size-3.5";
 
 /** A small segmented choice of a few words (a tool's mode, a list's scope). */
 export function Segmented<K extends string>({

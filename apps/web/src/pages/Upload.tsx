@@ -2095,9 +2095,7 @@ function Uploader({ project, manifest, sites, index, kept: keptUpload }: Uploade
                   ...(uploadedItem && { item: uploadedItem }),
                   ...(siteId && { site: siteId }),
                 }}
-                className={`${buttonClasses(newMapping.size > 0 ? "secondary" : "primary")} ${
-                  newMapping.size > 0 ? "" : "hover:bg-signal-700"
-                } focus-visible:focus-ring`}
+                className={`${buttonClasses(newMapping.size > 0 ? "secondary" : "primary")} focus-visible:focus-ring`}
                 data-guide="upload-workspace"
               >
                 <PanelsTopLeft aria-hidden />

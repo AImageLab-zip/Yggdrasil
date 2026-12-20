@@ -55,7 +55,7 @@ export function Slider<T extends number | number[]>({
       >
         {({ state }) => (
           <>
-            <Label className="w-18 shrink-0 wrap-break-word text-[0.8125rem] text-fg-muted">
+            <Label className="w-18 shrink-0 wrap-break-word text-dense text-fg-muted">
               {label}
             </Label>
             <SliderTrack className="relative h-control min-w-0 flex-1 data-disabled:opacity-50">

@@ -178,7 +178,7 @@ export function Section({
       aria-label={title}
     >
       <div className="flex min-h-7 items-center gap-1">
-        <h3 className="text-[0.9375rem] font-semibold">{title}</h3>
+        <h3 className="text-base font-semibold">{title}</h3>
         {help && <HelpTip topic={title}>{help}</HelpTip>}
       </div>
       {children}

@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   buttonClasses,
+  Count,
   cn,
   EmptyState,
   Meter,
@@ -210,7 +211,7 @@ function InvitationItem({ invitation, card = false }: { invitation: Invitation; 
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="me-auto text-sm font-medium">{invitation.title}</span>
-        <Badge tone="signal">
+        <Badge>
           <RoleName role={invitation.role} />
         </Badge>
         <Badge tone="warn">
@@ -280,14 +281,7 @@ function NeedsYou({
     >
       <h2 id="needs-you-title" className="flex items-center gap-2 text-sm font-semibold">
         <FormattedMessage {...messages.needsYou} />
-        {count > 0 && (
-          <span
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-signal-600 px-1.5 text-xs font-medium text-on-fill tabular-nums"
-            data-guide="needs-you-count"
-          >
-            {count}
-          </span>
-        )}
+        {count > 0 && <Count data-guide="needs-you-count">{count}</Count>}
       </h2>
       {invitations.isError && (
         <p role="alert" className="text-sm text-error-fg">
@@ -686,7 +680,7 @@ function ProjectRow({ project }: { project: Project }) {
       </td>
       <td className="px-3 py-2 max-md:hidden">
         {membership && (
-          <Badge tone="signal" data-guide="project-role">
+          <Badge data-guide="project-role">
             <RoleName role={membership.role} />
           </Badge>
         )}

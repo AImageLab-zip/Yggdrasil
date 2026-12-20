@@ -53,12 +53,14 @@ export function GeneratedBanner({
         </linearGradient>
       </defs>
       <rect width="300" height="100" fill={`url(#${id}-fill)`} />
+      {/* Each ring is drawn as a square cell: corners are square everywhere (DESIGN.md). */}
       {rings.map((ring) => (
-        <circle
+        <rect
           key={`${ring.cx}-${ring.cy}-${ring.r}`}
-          cx={ring.cx}
-          cy={ring.cy}
-          r={ring.r}
+          x={ring.cx - ring.r}
+          y={ring.cy - ring.r}
+          width={ring.r * 2}
+          height={ring.r * 2}
           fill="none"
           stroke="white"
           strokeOpacity={0.14}

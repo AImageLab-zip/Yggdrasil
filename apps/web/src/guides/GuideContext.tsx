@@ -311,7 +311,7 @@ export function GuideDot({ className }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn("pointer-events-none size-2 rounded-full bg-guide-amber", className)}
+      className={cn("pointer-events-none size-2 bg-guide-amber", className)}
       data-guide="guide-dot"
     />
   );
@@ -384,7 +384,7 @@ export function GuideOffer({
   if (stacked) {
     return (
       <div
-        className="flex flex-col gap-1.5 rounded-panel border border-signal-200 bg-signal-50 p-2 text-sm"
+        className="flex flex-col gap-1.5 rounded-panel border border-line bg-subtle p-2 text-sm"
         data-guide="guide-offer"
       >
         <div className="flex items-center justify-between gap-1">

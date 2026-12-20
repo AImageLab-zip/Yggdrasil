@@ -1,5 +1,11 @@
 export { cn, type GuideProps } from "./cn.ts";
-export { Badge, type BadgeProps, type BadgeTone } from "./components/Badge.tsx";
+export {
+  Badge,
+  type BadgeProps,
+  type BadgeTone,
+  Count,
+  type CountProps,
+} from "./components/Badge.tsx";
 export {
   Button,
   type ButtonProps,

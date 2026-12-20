@@ -105,7 +105,7 @@ export function ItemList({
               )}
             </span>
             {row.problems > 0 && (
-              <span className="shrink-0 rounded-full bg-error/10 px-1.5 text-xs font-medium text-error-fg">
+              <span className="shrink-0 border border-error/40 bg-error/10 px-1.5 text-xs font-medium text-error-fg">
                 <span aria-hidden>{row.problems}</span>
                 <span className="sr-only">
                   {intl.formatMessage(problemsMessage, { count: row.problems })}

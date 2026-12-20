@@ -17,7 +17,10 @@
 /* Tailwind does not scan workspace packages on its own. */
 @source ".";
 
-/* Only token colours, radii, shadows and type sizes exist; Tailwind's defaults are dropped. */
+/*
+ * Only token colours, radii, shadows and type sizes exist; Tailwind's defaults are dropped.
+ * `rounded-full` is Tailwind's own and survives: it is for the radio button only (DESIGN.md).
+ */
 @theme inline {
   --color-*: initial;
   --color-transparent: transparent;
@@ -91,6 +94,9 @@
   --text-*: initial;
   --text-xs: var(--ygg-text-12);
   --text-xs--line-height: 1rem;
+  /* The Workspace's dense panel rows and worklist only; everything else is on the scale above. */
+  --text-dense: var(--ygg-text-13);
+  --text-dense--line-height: 1.25rem;
   --text-sm: var(--ygg-text-14);
   --text-sm--line-height: 1.25rem;
   --text-base: var(--ygg-text-16);
@@ -113,6 +119,9 @@
 
   --shadow-*: initial;
   --shadow-overlay: var(--ygg-shadow-overlay);
+
+  /* States snap: every `transition-*` utility runs on the snap step unless it names its own. */
+  --default-transition-duration: var(--ygg-snap);
 
   --animate-indeterminate: ygg-indeterminate 1.4s ease-in-out infinite;
 

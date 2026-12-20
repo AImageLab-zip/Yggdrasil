@@ -189,7 +189,7 @@ export interface SidePanelProps {
 
 /** A panel section's heading: small capitals, muted, one line (the side panels', the drawers'). */
 export const SECTION_HEADING_CLASSES =
-  "flex h-8.5 min-w-0 items-center gap-1.5 truncate text-[0.6875rem] font-semibold tracking-wider whitespace-nowrap text-fg-muted uppercase";
+  "flex h-8.5 min-w-0 items-center gap-1.5 truncate text-xs font-semibold tracking-wider whitespace-nowrap text-fg-muted uppercase";
 
 /** A titled section below the task panel: layers, presets, measurements. */
 export function SidePanel({ title, children, "data-guide": guide }: SidePanelProps) {

@@ -478,7 +478,7 @@ function StatusCard() {
               key={user.userId}
               className="flex items-center gap-2 border-b border-line py-1.5 last:border-0"
             >
-              <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok-fg" />
+              <span aria-hidden className="size-2 shrink-0 bg-ok-fg" />
               <Link
                 to="/admin/users/$userId"
                 params={{ userId: user.userId }}

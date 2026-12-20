@@ -335,7 +335,7 @@ function TaskGuidelines({ wizard }: { wizard: WizardState }) {
                         {item.color && (
                           <span
                             aria-hidden
-                            className="mt-6 size-3 shrink-0 rounded-full border border-line-strong"
+                            className="mt-6 size-3 shrink-0 border border-line-strong"
                             style={{ backgroundColor: item.color }}
                           />
                         )}

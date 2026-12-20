@@ -422,9 +422,9 @@ function Card({
   const state: ProcessorState = isProcessor && states ? node.state : "ready";
   return (
     <div className={"flex h-full min-w-0 flex-col justify-center gap-1"}>
-      <span className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] font-semibold tracking-wide text-fg-muted uppercase">
+      <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold tracking-wide text-fg-muted uppercase">
         {isProcessor ? (
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", STATE_DOT[state])} />
+          <span aria-hidden className={cn("size-2 shrink-0", STATE_DOT[state])} />
         ) : (
           <Icon aria-hidden className="size-3.5 shrink-0" />
         )}
@@ -805,7 +805,7 @@ export function PipelineView({
                   <span
                     key={col}
                     aria-hidden
-                    className="absolute top-3.5 text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase"
+                    className="absolute top-3.5 text-xs font-semibold tracking-wider text-fg-muted uppercase"
                     style={{ insetInlineStart: columnStart(geo, col) }}
                   >
                     {intl.formatMessage(columnMessages[role])}

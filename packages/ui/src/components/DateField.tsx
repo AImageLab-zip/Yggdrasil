@@ -88,7 +88,7 @@ export function DateField({
           <DateSegment
             segment={segment}
             // Each editable segment is a 24 px target (WCAG 2.5.8); the separators stay narrow.
-            className="inline-flex h-6 min-w-6 items-center justify-center rounded-[2px] outline-none data-focused:bg-signal-600 data-focused:text-on-fill data-placeholder:text-fg-muted data-[type=literal]:min-w-0"
+            className="inline-flex h-6 min-w-6 items-center justify-center outline-none data-focused:bg-fg data-focused:text-surface data-placeholder:text-fg-muted data-focused:data-placeholder:text-surface data-[type=literal]:min-w-0"
           />
         )}
       </DateInput>

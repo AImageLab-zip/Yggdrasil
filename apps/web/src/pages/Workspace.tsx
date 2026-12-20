@@ -769,7 +769,7 @@ function ItemSummary({
         {rows.map(([term, value, mono]) => (
           <div
             key={term}
-            className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-[0.8125rem]"
+            className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-dense"
           >
             <dt className="w-21 shrink-0 wrap-break-word text-fg-muted">{term}</dt>
             <dd
@@ -784,7 +784,7 @@ function ItemSummary({
           </div>
         ))}
         {source && (
-          <div className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-[0.8125rem]">
+          <div className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-dense">
             <dt className="w-21 shrink-0 wrap-break-word text-fg-muted">
               <FormattedMessage {...messages.derivedFrom} />
             </dt>
@@ -907,7 +907,7 @@ function TopBar({
         )}
         {context && (
           <span
-            className="min-w-0 shrink wrap-break-word text-[0.8125rem] leading-4 text-fg-muted max-md:hidden"
+            className="min-w-0 shrink wrap-break-word text-dense leading-4 text-fg-muted max-md:hidden"
             title={context}
             data-guide="workspace-context"
           >

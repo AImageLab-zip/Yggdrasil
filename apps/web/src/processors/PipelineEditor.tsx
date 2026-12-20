@@ -350,7 +350,7 @@ function NeedConfirm({
                       >
                         <span
                           aria-hidden
-                          className="size-2.5 shrink-0 rounded-full"
+                          className="size-2.5 shrink-0"
                           style={color ? { backgroundColor: color } : undefined}
                         />
                         {label.name}
@@ -469,9 +469,7 @@ function OfferCard({
           ))}
           <ArrowRight aria-hidden className="size-3 text-fg-muted rtl:-scale-x-100" />
           {writes.map((text) => (
-            <Badge key={text} tone="info">
-              {text}
-            </Badge>
+            <Badge key={text}>{text}</Badge>
           ))}
         </span>
         {need?.kind === "tasks" && need.tasks.length > 0 && (

@@ -132,7 +132,7 @@ export function PatientOverview({
                           make={makeThumbnails}
                         />
                         <span className="flex items-center gap-1.5">
-                          <span className="min-w-0 flex-1 wrap-break-word text-[0.8125rem]">
+                          <span className="min-w-0 flex-1 wrap-break-word text-dense">
                             {placedSeriesName(
                               entries,
                               series,
@@ -142,7 +142,7 @@ export function PatientOverview({
                           </span>
                           <IncompleteBadge series={series} />
                           {series.assetCount > 1 && (
-                            <span className="shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums">
+                            <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
                               {intl.formatNumber(series.assetCount)}
                             </span>
                           )}

@@ -202,7 +202,7 @@ export function TaskSwitcher({
     return (
       <div className="shrink-0 border-b border-line" data-guide="task-overview">
         <div className="flex h-11 items-center gap-2 px-2.5">
-          <h2 className="min-w-0 flex-1 wrap-break-word text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase">
+          <h2 className="min-w-0 flex-1 wrap-break-word text-xs font-semibold tracking-wider text-fg-muted uppercase">
             {intl.formatMessage(messages.tasks)}
           </h2>
           {pages.length > 0 && (
@@ -226,7 +226,7 @@ export function TaskSwitcher({
           // One task: its name, and nothing to switch.
           <>
             <h2
-              className="min-w-0 flex-1 wrap-anywhere text-[0.8125rem] font-semibold"
+              className="min-w-0 flex-1 wrap-anywhere text-dense font-semibold"
               title={current.name}
               data-guide="task-switcher"
             >
@@ -248,7 +248,7 @@ export function TaskSwitcher({
                   {intl.formatMessage(countOf, { done: n, total: pages.length })}
                 </span>
                 <span
-                  className="min-w-0 flex-1 wrap-anywhere text-[0.8125rem] font-semibold"
+                  className="min-w-0 flex-1 wrap-anywhere text-dense font-semibold"
                   title={current.name}
                 >
                   {current.name}
@@ -263,12 +263,12 @@ export function TaskSwitcher({
                       key={page.id}
                       id={page.id}
                       textValue={page.name}
-                      className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 text-[0.8125rem] text-fg outline-none data-focused:bg-subtle data-selected:bg-ink-200"
+                      className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 text-dense text-fg outline-none data-focused:bg-subtle data-selected:bg-ink-200"
                       data-guide="task-page"
                     >
                       <span
                         aria-hidden
-                        className="w-4 shrink-0 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
+                        className="w-4 shrink-0 font-mono text-xs text-fg-muted tabular-nums"
                       >
                         {i + 1}
                       </span>

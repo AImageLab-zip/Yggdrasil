@@ -505,7 +505,7 @@ export function Proposals({
               return (
                 <li
                   key={author}
-                  className="flex min-h-control min-w-0 items-center gap-1.5 rounded-panel border border-line-strong/50 bg-ink-950/50 py-1 ps-2.5 pe-1.5 text-[0.8125rem]"
+                  className="flex min-h-control min-w-0 items-center gap-1.5 rounded-panel border border-line-strong/50 bg-ink-950/50 py-1 ps-2.5 pe-1.5 text-dense"
                   data-guide="others-reader"
                 >
                   <span className="min-w-0 flex-1 wrap-break-word">
@@ -589,7 +589,7 @@ export function Proposals({
                 className="flex flex-col rounded-panel border border-line-strong/50 bg-ink-950/50 py-1.5 ps-2.5 pe-1.5"
                 data-guide="proposal-group"
               >
-                <div className="flex min-w-0 items-center gap-2 pb-1 text-[0.8125rem]">
+                <div className="flex min-w-0 items-center gap-2 pb-1 text-dense">
                   {correcting ? (
                     <PencilLine aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   ) : (
@@ -614,7 +614,7 @@ export function Proposals({
                     return (
                       <li
                         key={id}
-                        className="flex min-h-control min-w-0 items-center gap-1.5 text-[0.8125rem]"
+                        className="flex min-h-control min-w-0 items-center gap-1.5 text-dense"
                         data-guide="proposal"
                         data-proposal={id}
                       >
@@ -629,7 +629,7 @@ export function Proposals({
                           <>
                             <span
                               aria-hidden
-                              className="inline-block size-2.5 shrink-0 rounded-full"
+                              className="inline-block size-2.5 shrink-0"
                               style={{ backgroundColor: label?.color }}
                             />
                             <span
@@ -686,7 +686,7 @@ export function Proposals({
                 data-guide="proposal"
                 data-proposal={id}
               >
-                <div className="flex min-w-0 items-center gap-2 text-[0.8125rem]">
+                <div className="flex min-w-0 items-center gap-2 text-dense">
                   {correcting ? (
                     <PencilLine aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   ) : (

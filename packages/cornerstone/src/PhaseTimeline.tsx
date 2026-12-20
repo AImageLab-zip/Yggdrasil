@@ -449,7 +449,7 @@ export function PhaseTimeline({
                 </span>
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer only; the markers (sliders) and the player's keys are the keyboard's way */}
                 <div
-                  className={`relative h-5 min-w-0 flex-1 overflow-hidden rounded-sm ${trackBg} ${task.editable ? "cursor-crosshair" : ""}`}
+                  className={`relative h-5 min-w-0 flex-1 overflow-hidden ${trackBg} ${task.editable ? "cursor-crosshair" : ""}`}
                   onPointerDown={onTrackDown}
                   onContextMenu={onTrackMenu(task, label.id)}
                 >
@@ -459,7 +459,7 @@ export function PhaseTimeline({
                       <span
                         key={`band-${index}`}
                         aria-hidden
-                        className="pointer-events-none absolute inset-y-0.5 rounded-sm opacity-60"
+                        className="pointer-events-none absolute inset-y-0.5 opacity-60"
                         style={{
                           insetInlineStart: `${x(marker.time)}%`,
                           width: `${Math.max(0, x(end) - x(marker.time))}%`,
@@ -514,7 +514,7 @@ export function PhaseTimeline({
                           }
                           aria-valuenow={frames ? marker.frame : marker.time}
                           aria-valuetext={valueText(marker)}
-                          className={`absolute inset-y-0 w-3 -translate-x-1/2 rounded-sm border-2 outline-none focus-visible:focus-ring rtl:translate-x-1/2 ${overlay ? "border-white" : "border-fg"} ${task.editable ? "cursor-ew-resize" : "cursor-pointer"}`}
+                          className={`absolute inset-y-0 w-3 -translate-x-1/2 border-2 outline-none focus-visible:focus-ring rtl:translate-x-1/2 ${overlay ? "border-white" : "border-fg"} ${task.editable ? "cursor-ew-resize" : "cursor-pointer"}`}
                           style={{
                             insetInlineStart: `${x(marker.time)}%`,
                             backgroundColor: label.color,
@@ -586,7 +586,7 @@ export function PhaseTimeline({
                       <MenuItem key={label.id} id={`label:${label.id}`} textValue={label.name}>
                         <span
                           aria-hidden
-                          className="inline-block size-3 shrink-0 rounded-full"
+                          className="inline-block size-3 shrink-0"
                           style={{ backgroundColor: label.color }}
                         />
                         {label.name}

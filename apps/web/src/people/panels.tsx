@@ -210,7 +210,7 @@ function Permissions({ member }: { member: Member }) {
   return (
     <span className="flex flex-wrap gap-1">
       {flags.map((flag) => (
-        <Badge key={flag} tone="signal">
+        <Badge key={flag}>
           <FormattedMessage {...flagMessages[flag]} />
         </Badge>
       ))}
@@ -227,8 +227,10 @@ function Person({ member, isMe }: { member: Member; isMe: boolean }) {
       <span
         aria-hidden
         className={cn(
-          "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold",
-          pending ? "bg-subtle text-fg-muted" : "bg-signal-100 text-signal-800",
+          "grid size-7 shrink-0 place-items-center border text-xs font-semibold",
+          pending
+            ? "border-dashed border-line-strong bg-subtle text-fg-muted"
+            : "border-line-strong bg-surface text-fg",
         )}
       >
         {initials(memberProfile(member))}

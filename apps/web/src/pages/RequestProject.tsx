@@ -285,7 +285,7 @@ function Section({
       <legend className="mb-3 flex items-center gap-2 text-base font-semibold">
         <span
           aria-hidden
-          className="grid size-6 place-items-center rounded-full bg-signal-100 text-xs text-signal-800"
+          className="grid size-6 place-items-center border border-line-strong text-xs text-fg"
         >
           {number}
         </span>
@@ -300,7 +300,7 @@ function Section({
 function Point({ children }: { children: ReactNode }) {
   return (
     <li className="flex gap-2">
-      <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-signal-600" />
+      <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
       <span>{children}</span>
     </li>
   );
@@ -311,7 +311,7 @@ function Hero() {
   return (
     <section
       data-theme="dark"
-      className="flex flex-col gap-5 rounded-panel bg-signal-50 p-6 text-fg xl:justify-between xl:p-8"
+      className="flex flex-col gap-5 rounded-panel bg-ink-950 p-6 text-fg xl:justify-between xl:p-8"
       data-guide="request-hero"
     >
       <div className="flex flex-col gap-4">
@@ -368,14 +368,14 @@ function Next({ done = 0 }: { done?: number }) {
             aria-current={index === done && done > 0 ? "step" : undefined}
           >
             {index < done ? (
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ok/15 text-ok-fg">
+              <span className="grid size-6 shrink-0 place-items-center border border-ok/40 bg-ok/15 text-ok-fg">
                 <Check aria-hidden className="size-4" />
                 <span className="sr-only">{intl.formatMessage(messages.stepDone)}</span>
               </span>
             ) : (
               <span
                 aria-hidden
-                className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${index === done && done > 0 ? "bg-signal-600 text-on-fill" : "bg-signal-100 text-signal-800"}`}
+                className={`grid size-6 shrink-0 place-items-center border text-xs font-semibold ${index === done && done > 0 ? "border-fg bg-fg text-surface" : "border-line-strong text-fg-muted"}`}
               >
                 {index + 1}
               </span>
@@ -475,7 +475,7 @@ function Sent({ receipt, onAnother }: { receipt: Receipt; onAnother: () => void 
       className="flex flex-1 flex-col items-start justify-center gap-4 py-6"
       data-guide="request-sent"
     >
-      <span className="grid size-12 place-items-center rounded-full bg-ok/15 text-ok-fg">
+      <span className="grid size-12 place-items-center border border-ok/40 bg-ok/15 text-ok-fg">
         <CircleCheck aria-hidden className="size-7" />
       </span>
       <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">

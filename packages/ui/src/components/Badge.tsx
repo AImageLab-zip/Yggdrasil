@@ -38,3 +38,28 @@ export function Badge({ tone = "neutral", className, ...props }: BadgeProps) {
     />
   );
 }
+
+export interface CountProps extends HTMLAttributes<HTMLSpanElement>, GuideProps {
+  /** Outlined instead of filled: a count that asks for nothing yet (seen, waiting). */
+  quiet?: boolean;
+  /** 16 px instead of 20 px: over the corner of an icon. */
+  small?: boolean;
+}
+
+/**
+ * A count beside a name (what needs you, unread requests, open feedback, active filters): a square
+ * ink cell, never a blue pill. `quiet` outlines it, so filled and outlined differ without colour.
+ */
+export function Count({ quiet = false, small = false, className, ...props }: CountProps) {
+  return (
+    <span
+      {...props}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center border text-xs font-medium tabular-nums",
+        small ? "h-4 min-w-4 px-0.5" : "h-5 min-w-5 px-1",
+        quiet ? "border-line-strong bg-surface text-fg" : "border-fg bg-fg text-surface",
+        className,
+      )}
+    />
+  );
+}

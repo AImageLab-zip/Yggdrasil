@@ -69,3 +69,58 @@ test("text wraps, never cut with an ellipsis (the app, the design system and the
   const exempt = ["apps/web/src/pages/Project.tsx"];
   expect(strays.filter((place) => !exempt.includes(place.split(":")[0] ?? ""))).toEqual([]);
 });
+
+/** The app, the design system, the viewer packages and the plugins: every tree the rules cover. */
+function designTrees(): string[] {
+  const repository = join(root, "../../..");
+  return [
+    root,
+    join(repository, "packages/ui/src"),
+    join(repository, "packages/viewer-shell/src"),
+    join(repository, "packages/cornerstone/src"),
+    ...readdirSync(join(repository, "plugins"), { withFileTypes: true })
+      .map((entry) => join(repository, "plugins", entry.name, "src"))
+      .filter((tree) => existsSync(tree)),
+  ];
+}
+
+/** Each `file:line` of the trees whose line matches `pattern`, the repository's path first. */
+function strays(pattern: RegExp): string[] {
+  const repository = `${join(root, "../../..")}/`;
+  return designTrees().flatMap((tree) =>
+    sources(tree).flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line, i) =>
+          pattern.test(line) ? [`${file.slice(repository.length)}:${i + 1}`] : [],
+        ),
+    ),
+  );
+}
+
+test("corners are square: no radius but the radio button's (DESIGN.md, Shapes)", () => {
+  // `rounded-control` and `rounded-panel` (and their sides) are the tokens, 0 px; so is `rounded-none`.
+  const round =
+    /(?<=["'`\s:])rounded-(?!(?:[a-z]{1,2}-)?(?:control|panel|none)\b)[\w[\]-]+(?=["'`\s])/;
+  const exempt = ["packages/ui/src/components/RadioGroup.tsx"];
+  expect(strays(round).filter((place) => !exempt.includes(place.split(":")[0] ?? ""))).toEqual([]);
+});
+
+test("text sizes are on the type scale (DESIGN.md, Typography)", () => {
+  expect(strays(/(?<=["'`\s:])text-\[\d[\d.]*(px|rem|em)\]/)).toEqual([]);
+});
+
+test("blue never fills a button, nav item or count (DESIGN.md, the Ink Action Rule)", () => {
+  // Progress fill is blue by rule: the progress bar, the meter's accent, the replay's played part.
+  // The current page's start bar in the rail (`before:`) is a mark of where you are, not a fill.
+  const exempt = [
+    "packages/ui/src/components/ProgressBar.tsx",
+    "packages/ui/src/components/Meter.tsx",
+    "apps/web/src/replay/ReplayPlayer.tsx",
+  ];
+  expect(
+    strays(/(?<![\w-]|before:)bg-signal-[5-9]00(?![\w/])/).filter(
+      (place) => !exempt.includes(place.split(":")[0] ?? ""),
+    ),
+  ).toEqual([]);
+});

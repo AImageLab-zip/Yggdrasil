@@ -290,7 +290,7 @@ export function ShapeTaskField({
             <div className="flex min-h-[max(2.125rem,var(--ygg-control-height))] items-center gap-1 pe-1.5">
               <button
                 type="button"
-                className="flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-[0.8125rem] outline-none hover:bg-subtle focus-visible:focus-ring"
+                className="flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-dense outline-none hover:bg-subtle focus-visible:focus-ring"
                 aria-pressed={isSelected}
                 aria-keyshortcuts={canWrite && editable(state) ? "Delete" : undefined}
                 onClick={() => (isSelected ? shapes.select(null) : focus(key))}
@@ -306,7 +306,7 @@ export function ShapeTaskField({
               >
                 <span
                   aria-hidden
-                  className="inline-block size-3 shrink-0 rounded-full"
+                  className="inline-block size-3 shrink-0"
                   style={{ backgroundColor: label?.color }}
                 />
                 <span className="min-w-0 flex-1 wrap-break-word">{name}</span>
@@ -362,7 +362,7 @@ export function ShapeTaskField({
                           <span className="flex items-center gap-2">
                             <span
                               aria-hidden
-                              className="inline-block size-2.5 rounded-full"
+                              className="inline-block size-2.5"
                               style={{ backgroundColor: option.color }}
                             />
                             {text(option.name)}
@@ -478,7 +478,7 @@ export function ShapeTaskField({
                 <>
                   <span
                     aria-hidden
-                    className="size-3 shrink-0 rounded-[3px]"
+                    className="size-3 shrink-0"
                     style={{ backgroundColor: toolLabel.color }}
                   />
                   <span className={cn("wrap-anywhere", !tool && "text-fg-muted")}>
@@ -496,7 +496,7 @@ export function ShapeTaskField({
                   <Kbd
                     // Caps are positional and never reorder.
                     key={index}
-                    className="h-4.5 text-[0.6875rem] text-fg-muted"
+                    className="h-4.5 text-xs text-fg-muted"
                   >
                     {cap.length === 1 ? cap.toUpperCase() : cap[0]?.toUpperCase() + cap.slice(1)}
                   </Kbd>
@@ -556,7 +556,7 @@ export function ShapeTaskField({
             {offered && states.length > 0 && <SliceScope scope={scope} onChange={setScope} />}
             {states.length > 0 && (
               <span
-                className="px-1 font-mono text-[0.6875rem] whitespace-nowrap text-fg-muted tabular-nums"
+                className="px-1 font-mono text-xs whitespace-nowrap text-fg-muted tabular-nums"
                 data-guide="shape-count"
               >
                 {intl.formatMessage(shapeCount, { count: states.length })}
