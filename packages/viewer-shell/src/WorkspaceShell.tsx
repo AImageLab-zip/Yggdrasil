@@ -394,7 +394,9 @@ export function WorkspaceShell({
   const [ownUndo] = useState(() => new UndoStack());
   const undo = pageUndo ?? ownUndo;
   const [focusMode, setFocusMode] = useState(false);
-  // On a tablet in portrait a docked worklist starts hidden: the viewer needs the width.
+  // On a tablet in portrait the worklist is a drawer only (docked beside the work column it left
+  // the viewer no width), and it starts hidden.
+  const narrow = useMediaQuery(NARROW_QUERY);
   const [narrowStart] = useState(() => matchesNow(NARROW_QUERY));
   // The reader's choice, kept by this browser: the worklist pinned open.
   const [pinChoice, setPinChoice] = useStoredChoice(WORKLIST_PIN_KEY, PIN_CHOICES);
@@ -474,8 +476,9 @@ export function WorkspaceShell({
   const tasksShown = workOffered && !focusMode && tasksOpen && !tasksAway;
   // The worklist is pinned (docked beside the work column) by the reader's choice; until they
   // make one, it is pinned where there is no work column to show. With nothing open it docks.
+  // Below `lg` the choice waits for a wider screen: there the worklist is a drawer.
   const pinChosen = pinChoice === null ? !workOffered : pinChoice === "pinned";
-  const pinned = needsItem || embedded || pinChosen;
+  const pinned = needsItem || embedded || (pinChosen && !narrow);
   // What the pin says: the reader's choice. With nothing open the worklist is docked whatever it
   // is, and the pin still takes the choice for the items to come.
   const pinShown = needsItem ? pinChoice === "pinned" : pinChosen;
@@ -841,7 +844,7 @@ export function WorkspaceShell({
                     >
                       {intl.formatMessage(messages.worklist)}
                     </h2>
-                    {!embedded && (
+                    {!embedded && !narrow && (
                       <ToolButton
                         icon={pinShown ? Pin : PinOff}
                         label={intl.formatMessage(messages.pinWorklist)}

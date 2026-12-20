@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FolderOpen } from "lucide-react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   Button,
@@ -9,6 +10,9 @@ import {
   GuideHighlight,
   type GuideStep,
   guideElement,
+  Menu,
+  MenuItem,
+  MenuTrigger,
   PageState,
 } from "../src/index.ts";
 import { expectNoAxeViolations } from "./axe.ts";
@@ -223,6 +227,35 @@ describe("GuideHighlight", () => {
     const previous = dialog.querySelector<HTMLElement>(".driver-popover-prev-btn");
     expect(!previous || previous.style.display === "none").toBe(true);
     await waitFor(() => expect(document.activeElement?.textContent).toContain("Next"));
+    await user.keyboard("{Escape}");
+    expect(document.activeElement?.textContent).toBe("Help");
+  });
+
+  test("started from a menu item, gives focus back to the menu's button", async () => {
+    const user = userEvent.setup();
+    const steps: GuideStep[] = [{ anchor: "a", body: ["First."] }];
+    function Page() {
+      const [running, setRunning] = useState<GuideStep[] | null>(null);
+      return (
+        <div>
+          <MenuTrigger>
+            <Button>Help</Button>
+            <Menu onAction={() => setRunning(steps)}>
+              <MenuItem id="guide">Guide to this page</MenuItem>
+            </Menu>
+          </MenuTrigger>
+          <span data-guide="a">A</span>
+          <GuideHighlight steps={running} labels={LABELS} onClose={() => setRunning(null)} />
+        </div>
+      );
+    }
+    render(<Page />);
+    screen.getByRole("button", { name: "Help" }).focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Done"));
     await user.keyboard("{Escape}");
     expect(document.activeElement?.textContent).toBe("Help");
   });

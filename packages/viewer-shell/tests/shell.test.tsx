@@ -23,6 +23,7 @@ import {
   WorkspaceShell,
   type WorkspaceShellProps,
 } from "../src/index.ts";
+import { NARROW_QUERY } from "../src/media.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 // The reader's layout choices (the worklist pinned, the panels' widths) are this browser's.
@@ -389,6 +390,26 @@ describe("WorkspaceShell", () => {
     renderShell(<Shell work worklist={<Picker />} />);
     expect(zone("worklist-place")?.hidden).toBe(false);
     expect(zone("worklist-place")?.dataset.pinned).toBe("true");
+  });
+
+  test("on a tablet in portrait the worklist is a drawer only, whatever was pinned", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === NARROW_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    // Pinned on a wider screen: docked here, it would leave the viewer no width.
+    localStorage.setItem("ygg-workspace-worklist-pin", "pinned");
+    renderShell(<Shell work worklist={<p>items</p>} />);
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Show the worklist" }));
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    expect(zone("worklist-place")?.dataset.pinned).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Keep the worklist open" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(zone("worklist-place")?.hidden).toBe(true);
+    // The choice is kept for the wider screen.
+    expect(localStorage.getItem("ygg-workspace-worklist-pin")).toBe("pinned");
   });
 
   test("the tools are one row of icons above the image, each named by its tooltip", async () => {

@@ -512,7 +512,7 @@ function SortHeader({
     >
       <AriaButton
         onPress={() => onSort(column)}
-        className="inline-flex items-center gap-1 rounded-control outline-none hover:text-fg data-focus-visible:focus-ring"
+        className="inline-flex min-h-6 items-center gap-1 rounded-control outline-none hover:text-fg data-focus-visible:focus-ring"
       >
         {children}
         <Icon aria-hidden className={cn("size-3", direction ? "text-fg" : "text-fg-muted")} />

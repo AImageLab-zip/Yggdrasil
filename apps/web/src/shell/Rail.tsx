@@ -483,7 +483,7 @@ export function Rail({
         <Link
           to="/"
           aria-label={intl.formatMessage(messages.home)}
-          className="inline-flex min-h-6 items-center self-start rounded-control outline-none focus-visible:focus-ring"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center self-start rounded-control outline-none focus-visible:focus-ring"
         >
           {/* The rail's foot credits AImageLab: the maker is named once. */}
           {collapsed ? <Logo size={20} /> : <Lockup size="sm" byline={false} />}

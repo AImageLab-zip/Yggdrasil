@@ -120,6 +120,8 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
     );
     await expect(clock).toContainText("Step 1 of 15");
     await expect(player.getByRole("alert")).toHaveCount(0);
+    // The list's Play left with the list: the focus is on the player's.
+    await expect(player.locator('[data-guide="replay-play"]')).toBeFocused();
   });
 
   await test.step("the arrow keys step; the viewer follows the agent's view", async () => {
@@ -166,6 +168,8 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
   await test.step("closing the replay gives the viewer and the tasks back", async () => {
     await player.getByRole("button", { name: "Close replay" }).click();
     await expect(player).toHaveCount(0);
+    // …and the focus, lost with the player, on the side bar's Replay.
+    await expect(page.locator('[data-guide="rail-replay"]')).toBeFocused();
     await expect(run).toHaveCount(0);
     await expect(page.locator('[data-guide="task-panel"]')).toBeVisible();
     await expect(viewer).toHaveAttribute("data-state", "ready");

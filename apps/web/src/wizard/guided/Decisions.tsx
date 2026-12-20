@@ -5,6 +5,7 @@
  * where selecting one asks its question again.
  */
 import { cn, Tooltip } from "@yggdrasil/ui";
+import { Check } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { defineMessages, type MessageDescriptor, useIntl } from "react-intl";
 import { describeProblem } from "../ProblemList.tsx";
@@ -33,19 +34,24 @@ const messages = defineMessages({
   cell: { id: "guided.decision.cell", defaultMessage: "{name}, {state}" },
 });
 
-/** A decision's cell: 10 px, square. */
+/**
+ * A decision's cell: 10 px, square. Decided carries a check, as the step markers do, so it is told
+ * from a waiting proposal by more than its colour.
+ */
 export function DecisionMark({ state }: { state: DecisionState }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "size-2.5 shrink-0 border",
+        "flex size-2.5 shrink-0 items-center justify-center border",
         state === "open" && "border-line-strong bg-surface",
         state === "proposed" && "border-model bg-model",
-        state === "decided" && "border-ok bg-ok",
+        state === "decided" && "border-ok bg-ok text-surface",
         state === "attention" && "border-2 border-warn bg-surface",
       )}
-    />
+    >
+      {state === "decided" && <Check className="size-2.5 shrink-0" strokeWidth={4} />}
+    </span>
   );
 }
 

@@ -1572,6 +1572,20 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     replayAutoplay.current = false;
     replayClock.play();
   }, [replayClock]);
+  // Playing a run from the list takes the list away, and closing a run takes its player: the
+  // focus they held, lost, goes to the player's Play, then back to the side bar's Replay.
+  const wasReplaying = useRef(false);
+  useEffect(() => {
+    if (wasReplaying.current === replaying) return;
+    wasReplaying.current = replaying;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    document
+      .querySelector<HTMLElement>(
+        replaying ? '[data-guide="replay-play"]' : '[data-guide="rail-replay"]',
+      )
+      ?.focus();
+  }, [replaying]);
   const replayIndex = replayFile
     ? replays.findIndex(({ file }) => file.asset === replayFile.file.asset)
     : -1;

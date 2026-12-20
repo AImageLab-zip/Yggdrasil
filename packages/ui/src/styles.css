@@ -232,6 +232,12 @@
     cursor: not-allowed;
   }
 
+  /* A disclosure's summary is a target: 24 px high at least (WCAG 2.5.8), its line centred. */
+  summary {
+    min-height: 1.5rem;
+    padding-block: max(0px, calc((1.5rem - 1lh) / 2));
+  }
+
   html {
     background-color: var(--ygg-canvas);
     font-family: var(--ygg-font-sans);
