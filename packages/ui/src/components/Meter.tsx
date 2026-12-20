@@ -1,4 +1,4 @@
-import { type HTMLAttributes, useId } from "react";
+import { type CSSProperties, type HTMLAttributes, useId } from "react";
 import { useLocale } from "react-aria-components";
 import { cn, type GuideProps } from "../cn.ts";
 
@@ -30,9 +30,25 @@ const fills: Record<MeterTone, string> = {
 
 /**
  * The empty track: a row of outlined cells at 3:1 against the surface, so "0 of 4" still shows a
- * bar; the fill lights them (`cell-track`, styles.css).
+ * bar; the fill lights them (`cell-track`, styles.css). It is as wide as the whole cells that fit
+ * (`cell-width`); a label row above it takes `cell-width` too.
  */
-export const TRACK = "cell-track overflow-hidden";
+export const TRACK = "cell-track cell-width overflow-hidden";
+
+/**
+ * The fill of a cell track at `share` (0–1) of its range: empty and full exactly, anything between
+ * in whole cells (`cell-fill`, styles.css). Pair it with `cellFillClass(share)`.
+ */
+export function cellFillStyle(share: number): CSSProperties {
+  if (share <= 0) return { width: 0 };
+  if (share >= 1) return { width: "100%" };
+  return { "--cell-share": share } as CSSProperties;
+}
+
+/** The class that goes with `cellFillStyle(share)`. */
+export function cellFillClass(share: number): string | undefined {
+  return share > 0 && share < 1 ? "cell-fill" : undefined;
+}
 
 /** The tone of a meter at `share` (0–1) of its range. */
 export function meterTone(share: number, warnAt = 0.8, errorAt = 1): MeterTone {
@@ -81,7 +97,7 @@ export function Meter({
       className={cn("flex flex-col gap-1", className)}
     >
       {(label || showValue) && (
-        <div className="flex justify-between gap-2 text-xs">
+        <div className="cell-width flex justify-between gap-2 text-xs">
           {label && (
             <span id={labelId} className="font-medium text-fg">
               {label}
@@ -91,7 +107,10 @@ export function Meter({
         </div>
       )}
       <div className={cn("h-2", TRACK)} data-tone={tone}>
-        <div className={cn("h-full", fills[tone])} style={{ width: `${clamped * 100}%` }} />
+        <div
+          className={cn("h-full", fills[tone], cellFillClass(clamped))}
+          style={cellFillStyle(clamped)}
+        />
       </div>
     </div>
   );

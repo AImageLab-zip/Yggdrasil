@@ -4,7 +4,7 @@ import {
   type ProgressBarProps as RACProgressBarProps,
 } from "react-aria-components";
 import { cn, type GuideProps, withClassName } from "../cn.ts";
-import { TRACK } from "./Meter.tsx";
+import { cellFillClass, cellFillStyle, TRACK } from "./Meter.tsx";
 
 export interface ProgressBarProps extends Omit<RACProgressBarProps, "children">, GuideProps {
   /** Visible label. Without one, pass `aria-label`. */
@@ -19,7 +19,7 @@ export function ProgressBar({ label, showValue = false, className, ...props }: P
       {({ percentage, valueText, isIndeterminate }) => (
         <>
           {(label || showValue) && (
-            <div className="flex justify-between gap-2 text-xs">
+            <div className="cell-width flex justify-between gap-2 text-xs">
               {label && <Label className="font-medium text-fg">{label}</Label>}
               {showValue && !isIndeterminate && (
                 <span className="ms-auto font-mono text-fg-muted">{valueText}</span>
@@ -30,9 +30,11 @@ export function ProgressBar({ label, showValue = false, className, ...props }: P
             <div
               className={cn(
                 "h-full bg-signal-600",
-                isIndeterminate && "w-2/5 animate-indeterminate motion-reduce:animate-none",
+                isIndeterminate
+                  ? "w-2/5 animate-indeterminate motion-reduce:animate-none"
+                  : cellFillClass((percentage ?? 0) / 100),
               )}
-              style={isIndeterminate ? undefined : { width: `${percentage ?? 0}%` }}
+              style={isIndeterminate ? undefined : cellFillStyle((percentage ?? 0) / 100)}
             />
           </div>
         </>
