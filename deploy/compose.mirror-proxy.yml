@@ -1,0 +1,22 @@
+# The mirror behind the host's reverse proxy, for people to reach it from the network (with
+# compose.behind-proxy.yml, after compose.mirror.yml):
+#
+#   YGG_UPGRADE_COMPOSE_FILES="compose.yml compose.mirror.yml compose.behind-proxy.yml compose.mirror-proxy.yml"
+#
+# Mailpit publishes no port. It joins the outer proxy's network (YGG_EDGE_NETWORK) under the alias
+# YGG_EDGE_ALIAS-mail, where that proxy serves its mailbox on port 8025 under a host name of its
+# own. The mailbox holds every sign-in code and invitation the mirror sends, so whoever reads it
+# can sign in as anyone there: the outer proxy must put its own access control in front of it (and
+# of the app, when the mirror is not for everyone), since Mailpit has none.
+services:
+  mailpit:
+    ports: !reset []
+    networks:
+      egress: {}
+      edge:
+        aliases: ["${YGG_EDGE_ALIAS:-yggdrasil}-mail"]
+
+networks:
+  edge:
+    external: true
+    name: ${YGG_EDGE_NETWORK:-edge}
