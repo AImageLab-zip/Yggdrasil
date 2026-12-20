@@ -140,9 +140,10 @@ import { isVisitor, type Project, projectQuery, sitesQuery } from "../projects/d
 import { DemoBanner } from "../projects/demo.tsx";
 import { usePublishedManifest } from "../projects/manifest.ts";
 import { StatusNotice } from "../projects/StatusNotice.tsx";
-import { type ReplayFile, replayFiles } from "../replay/load.ts";
+import { type ReplayFile, replayFiles, replayQuery } from "../replay/load.ts";
 import { ReplayList } from "../replay/ReplayList.tsx";
-import { ReplayStage } from "../replay/ReplayPlayer.tsx";
+import { ReplayKeys, ReplayStage } from "../replay/ReplayPlayer.tsx";
+import { ReplayRun } from "../replay/ReplayRun.tsx";
 import { useReplay } from "../replay/useReplay.ts";
 import { useAccountEntries } from "../shell/AccountMenu.tsx";
 import { usePhone } from "../shell/phone.tsx";
@@ -1562,6 +1563,27 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     videoFrame,
   });
   const replaying = replay.status === "ready";
+  // A run chosen from the list plays at once (paused, under reduced motion: the reader starts it);
+  // the next run, offered at the end of one, too.
+  const replayAutoplay = useRef(false);
+  const replayClock = replaying ? replay.clock : null;
+  useEffect(() => {
+    if (!replayClock || !replayAutoplay.current) return;
+    replayAutoplay.current = false;
+    replayClock.play();
+  }, [replayClock]);
+  const replayIndex = replayFile
+    ? replays.findIndex(({ file }) => file.asset === replayFile.file.asset)
+    : -1;
+  const nextReplay =
+    replayIndex >= 0 && replays.length > 1
+      ? (replays[(replayIndex + 1) % replays.length] ?? null)
+      : null;
+  // Read ahead, so the end of a run can name the next one's model.
+  const nextReplayDoc = useQuery({
+    ...replayQuery(project.id, nextReplay?.file ?? { asset: "", name: "", mediaType: "", size: 0 }),
+    enabled: replaying && nextReplay !== null,
+  });
   // Dictation: transcription processors on the free-text tasks of the open series, or of the open
   // study (its series side by side). A transcribe session reads nothing: its series only names
   // where the reader works (processor api-v1 §6), so on a study it is the study's first one.
@@ -1881,6 +1903,17 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   // column in place, rather than with a worklist that leaves a moment later.)
   const hasWork =
     canWrite && (manifest === undefined || manifest.tasks.length > 0) && (!noItem || entering);
+  // A run plays with its steps in the work column, where the item's tasks are otherwise: the list
+  // of runs gives the image its room back (the run's "All runs" brings it again). Without a work
+  // column the run's steps take the list's place in the side bar.
+  const openReplay = (file: ReplayFile | null, autoplay = true) => {
+    replayAutoplay.current =
+      file !== null &&
+      autoplay &&
+      !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setReplayFile(file);
+    if (file && hasWork) setRailOpen(null);
+  };
 
   // The side bar (spec §12): what is open, and outside annotation mode the readers' opinions and
   // the history; the guidelines when the tasks have some.
@@ -2113,74 +2146,98 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       rail={{ items: railItems, open: railShown, onOpenChange: setRailOpen }}
                       onNotice={(notice) => toasts.add(notice, { timeout: 10_000 })}
                       taskPanel={
-                        <TaskPanel
-                          project={project}
-                          userId={userId}
-                          manifest={manifest}
-                          registry={registry}
-                          item={open}
-                          taskPage={taskPage}
-                          onTaskPage={onTaskPage}
-                          summary={
-                            <ItemSummary
-                              projectId={project.id}
-                              located={located}
-                              entries={entries}
-                              index={index.data}
-                              manifest={manifest}
-                              siteName={(id) => sites.data?.find((site) => site.id === id)?.name}
+                        <>
+                          {replay.status === "ready" && hasWork && (
+                            <ReplayRun
+                              replay={replay}
+                              caseName={located.patient?.meta.pseudonym}
+                              onRuns={() => setRailOpen("replay")}
+                              onClose={() => openReplay(null)}
                             />
-                          }
-                          session={session}
-                          sync={sync}
-                          unsaved={unsaved}
-                          mode={mode}
-                          onModeChange={setPanelMode}
-                          onOpenItem={(id) => void navigate({ search: { item: id } })}
-                          seriesWithTasks={seriesWithTasks}
-                          annotating={annotating}
-                          leave={leaveHooks}
-                          onAsset={(id) => void navigate({ search: { item, asset: id, volume } })}
-                          shapes={shapes}
-                          labelmaps={labelmaps}
-                          media={media}
-                          signal={signals.services}
-                          timeAxis={timeAxis}
-                          previewing={preview?.id ?? null}
-                          onPreview={(id, states) => setPreview(id ? { id, states } : null)}
-                          {...(canWrite && !visitor && manifest !== undefined && !noItem
-                            ? {
-                                nextItem: (hidden: boolean, submits: boolean, missing: number) => (
-                                  <NextItemButton
-                                    projectId={project.id}
-                                    session={session}
-                                    queueAfter={
-                                      queued && queued.target === onScreen
-                                        ? queued.after
-                                        : undefined
-                                    }
-                                    leave={leaveItem}
-                                    onOpen={openQueued}
-                                    shown={shownTargets}
-                                    primary
-                                    hidden={hidden}
-                                    submits={submits}
-                                    missing={missing}
-                                    {...(item !== undefined && { current: item })}
-                                    onReturn={(id) => void navigate({ search: { item: id } })}
-                                  />
-                                ),
-                                footerStatus: (
-                                  <SyncLine
-                                    session={session}
-                                    masks={labelmaps.store}
-                                    sync={sync}
-                                    unsaved={unsaved}
-                                  />
-                                ),
+                          )}
+                          {/* Hidden, not unmounted, while a run plays in its place: what the tasks
+                              hold goes on. */}
+                          <div
+                            className={replay.status === "ready" && hasWork ? "hidden" : "contents"}
+                          >
+                            <TaskPanel
+                              project={project}
+                              userId={userId}
+                              manifest={manifest}
+                              registry={registry}
+                              item={open}
+                              taskPage={taskPage}
+                              onTaskPage={onTaskPage}
+                              summary={
+                                <ItemSummary
+                                  projectId={project.id}
+                                  located={located}
+                                  entries={entries}
+                                  index={index.data}
+                                  manifest={manifest}
+                                  siteName={(id) =>
+                                    sites.data?.find((site) => site.id === id)?.name
+                                  }
+                                />
                               }
-                            : {})}
-                        />
+                              session={session}
+                              sync={sync}
+                              unsaved={unsaved}
+                              mode={mode}
+                              onModeChange={setPanelMode}
+                              onOpenItem={(id) => void navigate({ search: { item: id } })}
+                              seriesWithTasks={seriesWithTasks}
+                              annotating={annotating}
+                              leave={leaveHooks}
+                              onAsset={(id) =>
+                                void navigate({ search: { item, asset: id, volume } })
+                              }
+                              shapes={shapes}
+                              labelmaps={labelmaps}
+                              media={media}
+                              signal={signals.services}
+                              timeAxis={timeAxis}
+                              previewing={preview?.id ?? null}
+                              onPreview={(id, states) => setPreview(id ? { id, states } : null)}
+                              {...(canWrite && !visitor && manifest !== undefined && !noItem
+                                ? {
+                                    nextItem: (
+                                      hidden: boolean,
+                                      submits: boolean,
+                                      missing: number,
+                                    ) => (
+                                      <NextItemButton
+                                        projectId={project.id}
+                                        session={session}
+                                        queueAfter={
+                                          queued && queued.target === onScreen
+                                            ? queued.after
+                                            : undefined
+                                        }
+                                        leave={leaveItem}
+                                        onOpen={openQueued}
+                                        shown={shownTargets}
+                                        primary
+                                        hidden={hidden}
+                                        submits={submits}
+                                        missing={missing}
+                                        {...(item !== undefined && { current: item })}
+                                        onReturn={(id) => void navigate({ search: { item: id } })}
+                                      />
+                                    ),
+                                    footerStatus: (
+                                      <SyncLine
+                                        session={session}
+                                        masks={labelmaps.store}
+                                        sync={sync}
+                                        unsaved={unsaved}
+                                      />
+                                    ),
+                                  }
+                                : {})}
+                            />
+                          </div>
+                        </>
                       }
                       // Cleared on another item, or, in annotation mode, when the session ends.
                       undoScope={annotating ? "annotating" : (item ?? "")}
@@ -2227,15 +2284,33 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       )}
                       {replays.length > 0 && !annotating && (
                         <RailPanel id="replay">
-                          <ReplayList
-                            projectId={project.id}
-                            files={replays}
-                            open={replayFile?.file.asset ?? null}
-                            onOpen={setReplayFile}
-                          />
+                          {replay.status === "ready" && !hasWork ? (
+                            <ReplayRun
+                              replay={replay}
+                              caseName={located.patient?.meta.pseudonym}
+                              onClose={() => openReplay(null)}
+                            />
+                          ) : (
+                            <ReplayList
+                              projectId={project.id}
+                              files={replays}
+                              open={replayFile?.file.asset ?? null}
+                              onOpen={(file) => openReplay(file)}
+                            />
+                          )}
                         </RailPanel>
                       )}
-                      <ReplayStage replay={replay} onClose={() => setReplayFile(null)}>
+                      {replay.status === "ready" && <ReplayKeys clock={replay.clock} />}
+                      <ReplayStage
+                        replay={replay}
+                        onClose={() => openReplay(null)}
+                        next={
+                          nextReplay && {
+                            model: nextReplayDoc.data?.agent.model ?? null,
+                            onPlay: () => openReplay(nextReplay),
+                          }
+                        }
+                      >
                         <ViewerArea
                           projectId={project.id}
                           canUpload={

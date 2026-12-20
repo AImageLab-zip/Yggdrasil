@@ -111,12 +111,12 @@ test("text sizes are on the type scale (DESIGN.md, Typography)", () => {
 });
 
 test("blue never fills a button, nav item or count (DESIGN.md, the Ink Action Rule)", () => {
-  // Progress fill is blue by rule: the progress bar, the meter's accent, the replay's played part.
-  // The current page's start bar in the rail (`before:`) is a mark of where you are, not a fill.
+  // Progress fill is blue by rule: the progress bar and the meter's accent. (The replay's track
+  // marks the run so far by dimming the steps to come, not with a fill.) The current page's start
+  // bar in the rail (`before:`) is a mark of where you are, not a fill.
   const exempt = [
     "packages/ui/src/components/ProgressBar.tsx",
     "packages/ui/src/components/Meter.tsx",
-    "apps/web/src/replay/ReplayPlayer.tsx",
   ];
   expect(
     strays(/(?<![\w-]|before:)bg-signal-[5-9]00(?![\w/])/).filter(

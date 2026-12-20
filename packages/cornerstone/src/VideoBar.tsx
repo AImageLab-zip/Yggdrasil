@@ -266,8 +266,9 @@ export function VideoBar({
         }
       : null,
   );
+  // A replay holds the frame (`locked`): its arrows step the run instead.
   useShortcut(
-    controls && keys
+    controls && keys && !locked
       ? {
           id: "video.previous-frame",
           keys: "arrowleft",
@@ -278,7 +279,7 @@ export function VideoBar({
       : null,
   );
   useShortcut(
-    controls && keys
+    controls && keys && !locked
       ? {
           id: "video.next-frame",
           keys: "arrowright",

@@ -1,14 +1,16 @@
 /**
  * Agent replays (`specs/replay/agent-v1.md`): a series whose attachment holds an agent's replay
- * (a synthetic one, no real data) offers it in the side bar; replaying it shows the agent's words,
- * follows its views (the window of each view), draws the objects' masks, steps through the run,
- * and shows each commit's card, without a plaintext Blob or URL.
+ * (a synthetic one, no real data) offers it in the side bar; replaying it puts the run's steps in
+ * the work column and the player under the image (the agent's words, what it does, the steps),
+ * follows its views (the window of each view), steps with the keys, shows each commit, sums the
+ * run up at the end, and stays accessible, without a plaintext Blob or URL.
  */
 import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { orientationPhantom } from "../../../scripts/seed/synthetic.ts";
 import { REPLAY_MEDIA_TYPE } from "../src/replay/document.ts";
 import { syntheticReplay } from "../src/replay/fixture.ts";
+import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
 import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
 import {
@@ -84,6 +86,8 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
 
   await page.addInitScript(enableViewerHooks);
   await page.addInitScript(instrumentPlaintext);
+  // Under reduced motion a run opens paused on its first step: the reader starts it.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await signInWithOtp(page, project.admin.email);
   await unlockWithDeviceKey(page, project.admin.device);
   await page.goto(`/projects/${project.id}/workspace?item=${series}`);
@@ -91,49 +95,79 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
   const viewer = page.locator('[data-guide="volume-viewer"]');
   await expect(viewer).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 
-  await test.step("the side bar lists the replay", async () => {
+  await test.step("the side bar lists the run: model, host, length and outcome", async () => {
     await page.locator('[data-guide="rail-replay"]').click();
     const entry = page.locator('[data-guide="replay-entry"]');
-    await expect(entry).toContainText("claude-code · synthetic-model · high");
-    await expect(entry).toContainText("3 objects · 2 committed");
-    await entry.getByRole("button", { name: "Replay" }).click();
+    await expect(entry).toContainText("synthetic-model");
+    await expect(entry).toContainText("claude-code · high effort");
+    await expect(entry).toContainText("15 steps");
+    await expect(entry).toContainText("2 of 3 objects committed");
+    await entry.getByRole("button", { name: "Play the run of synthetic-model" }).click();
   });
 
   const player = page.locator('[data-guide="replay-player"]');
-  await test.step("the player opens on the first step", async () => {
-    // The agent's words: a subtitle over the viewer.
-    await expect(page.locator('[data-guide="replay-caption"]')).toHaveText("Looking at the scan.");
-    await expect(player.locator('[data-guide="replay-clock"]')).toContainText("Step 1 of 15");
+  const run = page.locator('[data-guide="replay-run"]');
+  const clock = player.locator('[data-guide="replay-clock"]');
+  await test.step("the run opens in the work column and the player, on its first step", async () => {
+    // The list gives the image its room back; the run's steps take the tasks' place.
+    await expect(page.locator('[data-guide="replay-list"]')).toHaveCount(0);
+    await expect(run.locator('[data-guide="replay-run-model"]')).toHaveText("synthetic-model");
+    await expect(run.locator('[data-guide="replay-step"]')).toHaveCount(15);
+    await expect(player.locator('[data-guide="replay-model"]')).toHaveText("synthetic-model");
+    // The agent's words under the image, not over it.
+    await expect(player.locator('[data-guide="replay-caption"]')).toHaveText(
+      "Looking at the scan.",
+    );
+    await expect(clock).toContainText("Step 1 of 15");
     await expect(player.getByRole("alert")).toHaveCount(0);
   });
 
-  await test.step("the viewer follows the agent's view: its window", async () => {
-    await player.getByRole("button", { name: "Next step" }).click();
-    await expect(player.locator('[data-guide="replay-clock"]')).toContainText("Step 2 of 15");
+  await test.step("the arrow keys step; the viewer follows the agent's view", async () => {
+    await page.keyboard.press("ArrowRight");
+    await expect(clock).toContainText("Step 2 of 15");
+    await expect(player.locator('[data-guide="replay-doing"]')).toHaveText("Looks at slice 3");
     await expect
       .poll(() => volumeHook(page, series).voi("axial"))
       .toEqual({ lower: -50, upper: 250 });
   });
 
-  await test.step("a commit shows its card; the end shows both commits", async () => {
-    for (let n = 0; n < 6; n++) await player.getByRole("button", { name: "Next step" }).click();
-    await expect(player.locator('[data-guide="replay-clock"]')).toContainText("Step 8 of 15");
-    const card = page.locator('[data-guide="replay-commit"]');
-    await expect(card).toContainText("liver");
-    await expect(card.locator('[data-guide="replay-confidence"]')).toHaveAttribute(
-      "aria-label",
-      "Confidence 4/5",
-    );
-    await expect(card).toContainText("Good.");
-    await player.getByRole("slider", { name: "Position" }).focus();
-    await page.keyboard.press("End");
-    await expect(player.locator('[data-guide="replay-clock"]')).toContainText("Step 15 of 15");
-    await expect(page.locator('[data-guide="replay-commit"]')).toContainText("spleen");
+  await test.step("a step of the work column jumps there: a commit shows over the image", async () => {
+    await run.getByRole("button", { name: /Commits liver/ }).click();
+    await expect(clock).toContainText("Step 8 of 15");
+    await expect(run.locator('[aria-current="step"]')).toContainText("Good.");
+    await expect(page.locator('[data-guide="replay-commit"]')).toHaveText("Committed liver");
+    await expect(
+      run.locator('[aria-current="step"] [data-guide="replay-confidence"]'),
+    ).toHaveAttribute("aria-label", "Confidence 4/5");
+    await expectNoViolations(page);
   });
 
-  await test.step("closing the replay gives the viewer back", async () => {
+  await test.step("the cheat sheet lists the replay's keys", async () => {
+    await page.keyboard.press("?");
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toContainText("Agent replay");
+    await expect(sheet).toContainText("Play or pause the replay");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  });
+
+  await test.step("the end sums the run up", async () => {
+    await player.getByRole("slider", { name: "Steps of the run" }).focus();
+    await page.keyboard.press("End");
+    await expect(clock).toContainText("Step 15 of 15");
+    const end = player.locator('[data-guide="replay-end"]');
+    await expect(end).toContainText("Run finished");
+    await expect(end).toContainText("2 of 3 objects committed");
+    await expect(end.locator('[data-guide="replay-committed"]')).toHaveText(["liver", "spleen"]);
+    await expect(end.getByRole("button", { name: "Watch again" })).toBeVisible();
+    await expectNoViolations(page);
+  });
+
+  await test.step("closing the replay gives the viewer and the tasks back", async () => {
     await player.getByRole("button", { name: "Close replay" }).click();
     await expect(player).toHaveCount(0);
+    await expect(run).toHaveCount(0);
+    await expect(page.locator('[data-guide="task-panel"]')).toBeVisible();
     await expect(viewer).toHaveAttribute("data-state", "ready");
   });
   expect(await leaks(page)).toEqual([]);
