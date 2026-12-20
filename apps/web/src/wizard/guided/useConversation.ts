@@ -46,6 +46,8 @@ export interface ConversationApi {
   readonly memory: Memory;
   readonly loaded: boolean;
   readonly thinking: boolean;
+  /** What the driver is writing now (an assistant's sentence while the model writes it). */
+  readonly streaming: string | undefined;
   /** Starts the questions from what is open. */
   start(): Promise<void>;
   /** Closes the open question (decided elsewhere), says `said`, and asks the next. */
@@ -91,6 +93,7 @@ export function useConversation({
   const stored = useQuery(conversationQuery(projectId));
   const conversation: Conversation = stored.data ?? EMPTY_CONVERSATION;
   const [thinking, setThinking] = useState(false);
+  const [streaming, setStreaming] = useState<string | undefined>(undefined);
   // Moves read the state as it is when they run, not as it was rendered.
   const latest = useRef<State>({ ...conversation, text });
   latest.current = { entries: conversation.entries, memory: conversation.memory, text };
@@ -102,10 +105,21 @@ export function useConversation({
     if (next.text !== before) setText(next.text);
   };
 
+  /** A turn is being played: `start` waits for it rather than asking a question of its own. */
+  const busy = useRef(false);
+
   /** Plays `run` and, when nothing is left open, the driver's next question. */
   const play = async (state: State, run: (sink: ConversationSink) => Promise<void>) => {
-    const turn = await takeTurn(driver, state, run, contextFor, operations, newId, setThinking);
-    commit({ entries: turn.entries, memory: turn.memory, text: turn.text });
+    busy.current = true;
+    try {
+      const turn = await takeTurn(driver, state, run, contextFor, operations, newId, {
+        thinking: setThinking,
+        stream: setStreaming,
+      });
+      commit({ entries: turn.entries, memory: turn.memory, text: turn.text });
+    } finally {
+      busy.current = false;
+    }
   };
 
   /** After a move on the log: the next question when none is open. */
@@ -124,8 +138,9 @@ export function useConversation({
     memory: conversation.memory,
     loaded: stored.data !== undefined,
     thinking,
+    streaming,
     async start() {
-      if (readOnly) return;
+      if (readOnly || busy.current) return;
       await continueFrom(latest.current);
     },
     async advance(said) {
@@ -143,6 +158,9 @@ export function useConversation({
         { id: newId(), kind: "answer" as const, text: shown },
       ];
       const next = { ...state, entries };
+      // The answer shows at once: a driver that asks a model takes a while to reply.
+      busy.current = true;
+      commit(next);
       await play(next, (sink) => driver.receive(answer, contextFor(next), sink));
     },
     async accept(id, changed) {

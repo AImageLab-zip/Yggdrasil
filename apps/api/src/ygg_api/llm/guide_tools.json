@@ -1,0 +1,1008 @@
+[
+  {
+    "name": "add_modality",
+    "description": "Add a modality entry of a plugin (`ygg.volume@1`), optionally with a name, the formats and layout its descriptor offers, and sequences. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "formats": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "minItems": 1,
+          "maxItems": 50
+        },
+        "sequences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "layout": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "plugin",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_modality",
+    "description": "Change a modality entry's name, accepted formats (null: all), sequences (by name; kept names keep their IDs) or default layout (null: the plugin's). Its ID stays. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "modality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "formats": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "minItems": 1,
+              "maxItems": 50
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sequences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "modality",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_modality",
+    "description": "Remove a modality entry. Refused while a task or a required series uses it: remove or rebind those first. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "modality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "modality",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_task",
+    "description": "Add an annotation task of a type (`ygg.segmentation.labelmap@1`) with its items by name (options, ordinal levels from lowest, labels with palette colours, terms). Level: `region` with regionOf; else series when a modality entry is named or is the only one that fits; patient for a type that allows it otherwise. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "level": {
+          "enum": [
+            "patient",
+            "study",
+            "series",
+            "asset",
+            "region"
+          ]
+        },
+        "modality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "regionOf": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "guideline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 0,
+          "maxItems": 500
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "system": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "name",
+              "system",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 5000
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "integer": {
+          "type": "boolean"
+        },
+        "multiple": {
+          "type": "boolean"
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_task",
+    "description": "Rename a task, make it required or optional, or set its guideline (null removes it). Its ID stays. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "guideline": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "task",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_task",
+    "description": "Remove a task and its guideline. Refused while another task rates it, describes its regions or shows only on its answer. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "task",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_items",
+    "description": "Add options, ordinal levels (above the highest), labels (palette colours in order) or terms to a task or clinical form field, by name. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "maxItems": 500
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "system": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "name",
+              "system",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 5000
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_item",
+    "description": "Rename an option, level, label or term of a task or form field, or set its guideline (null removes it). Its ID stays. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "guideline": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "item",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_items",
+    "description": "Remove options, levels, labels or terms of a task or form field by ID. Refused for a label the task requires (requiredLabels). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "minItems": 1,
+          "maxItems": 500
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "items",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reorder_items",
+    "description": "Put a task's or form field's options, levels (lowest first), labels or terms in a new order: every ID once. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "minItems": 1,
+          "maxItems": 5000
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "order",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_reading_plan",
+    "description": "Who reads each item of a task: `one-reader`; `n-independent` (n readers each, balanced); `everyone`; `overlap` (percent of items read twice); `by-site` (n readers among the item's site's annotators). With `correction`, a correction stage follows the readers (not for geometry or region tasks). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "plan": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "one-reader",
+                "n-independent",
+                "everyone",
+                "overlap",
+                "by-site"
+              ]
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "correction": {
+          "type": "boolean"
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "task",
+        "plan",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_show_if",
+    "description": "Show a task or form field only when a condition on other tasks' (or fields') answers holds (the manifest's show-if AST); null shows it always. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "condition",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_form_field",
+    "description": "Add a field to the clinical form, answered once per patient (demographics, history, lab values): a type with its items by name, as add_task. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 0,
+          "maxItems": 500
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "system": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "name",
+              "system",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 5000
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "integer": {
+          "type": "boolean"
+        },
+        "multiple": {
+          "type": "boolean"
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_form_field",
+    "description": "Rename a clinical form field, or make it required or optional. Its ID stays. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "field",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_form_field",
+    "description": "Remove a clinical form field. Refused while another field shows only on its answer. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "field",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_timepoints",
+    "description": "Set the timepoints studies are taken at, in order, by name: kept names keep their IDs. Refused while a required series names one it removes. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "names",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_required_series",
+    "description": "Set the series every study must contain: each of a modality entry, optionally of one of its sequences, optionally only at some timepoints (IDs). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "modality": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "sequence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "timepoints": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "minItems": 1,
+                "maxItems": 100
+              }
+            },
+            "required": [
+              "modality"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "series",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_intro_guide",
+    "description": "Set the project's introduction, which every annotator reads first (null removes it). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "text",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ask_question",
+    "description": "Ask the person one question about one decision, with up to 5 short quick answers when the choices are clear (none: they answer in their own words). Ends your turn.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "enum": [
+            "images",
+            "marks",
+            "readers",
+            "models"
+          ]
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "help": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 140
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "decision",
+        "question"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "say",
+    "description": "Say one or two short sentences to the person: what you understood, what you did, or what the platform can do. Plain text, no Markdown.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

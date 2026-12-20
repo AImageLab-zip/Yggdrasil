@@ -7313,6 +7313,41 @@
         "title": "GrantedPayload",
         "type": "object"
       },
+      "GuideConversation": {
+        "additionalProperties": false,
+        "properties": {
+          "locale": {
+            "default": "en",
+            "description": "The language the model writes in (names, summaries, answers).",
+            "enum": [
+              "en",
+              "it"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationMessage"
+            },
+            "maxItems": 130,
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          },
+          "stream": {
+            "default": false,
+            "description": "Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`\nand `input` pieces, then `turn` (the `AssistantTurn`), or `problem` (a problem+json body)\nwhen the provider fails on the way.",
+            "title": "Stream",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "GuideConversation",
+        "type": "object"
+      },
       "GuideState": {
         "additionalProperties": false,
         "description": "The guides the signed-in account has seen.",
@@ -31576,6 +31611,75 @@
           }
         },
         "summary": "Edit Turn",
+        "tags": [
+          "llm"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/llm/guide": {
+      "post": {
+        "description": "One turn of the guided project setup's assistant: typed draft operations (stated, or\nproposed for the person to accept), one question or one proposal at a time. Never send\npatient data. With `stream`, server-sent events instead of one JSON body.",
+        "operationId": "llm_guide_turn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuideConversation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantTurn"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Guide Turn",
         "tags": [
           "llm"
         ]

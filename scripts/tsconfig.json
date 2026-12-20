@@ -4,5 +4,5 @@
     "types": ["node"],
     "erasableSyntaxOnly": true
   },
-  "include": ["*.ts", "seed", "../apps/web/src/api/schema.d.ts"]
+  "include": ["*.ts", "seed", "dev", "../apps/web/src/api/schema.d.ts"]
 }

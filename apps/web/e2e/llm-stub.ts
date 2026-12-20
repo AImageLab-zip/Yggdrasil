@@ -1,0 +1,227 @@
+/**
+ * The suite's stand-in LLM provider (OpenAI-compatible chat completions), which the suite's API
+ * is configured with (`env.ts`): the browser tests never call a real provider. Playwright starts
+ * it once for the whole run (`playwright.config.ts`), so specs in parallel workers share it. It
+ * answers each purpose by its system prompt, deterministically, streamed when asked (`stream`),
+ * and records every chat: `GET /chats` lists them (`{ purpose, chat }`), for the specs to check
+ * what a provider sees.
+ *
+ *   node e2e/llm-stub.ts   (port LLM_STUB_PORT, `GET /health` once it listens)
+ */
+import { readFileSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
+import { LLM_STUB_PORT } from "./env.ts";
+
+export type Purpose = "describe" | "edit" | "texts" | "guide";
+
+export interface Chat {
+  messages: { role: string; content: string | null; tool_call_id?: string }[];
+  model: string;
+  tools?: unknown[];
+  stream?: boolean;
+}
+
+const TEMPLATE = JSON.parse(
+  readFileSync(new URL("../../../specs/templates/forms-only.json", import.meta.url), "utf8"),
+) as { tasks: { name: string }[] } & Record<string, unknown>;
+
+export const SUMMARY = "Drafted a forms-only project with two timepoints.";
+export const EDITED = "Renamed the quality of life task.";
+/** What the guide says first to a sentence about the liver, streamed in pieces. */
+export const GUIDE_SAYS = "Abdominal CT, with the liver and tumours outlined by your readers.";
+export const GUIDE_REASON = "Two readers per scan let you measure their agreement.";
+
+function purposeOf(chat: Chat): Purpose {
+  const system = chat.messages[0]?.content ?? "";
+  if (system.includes("Your job: turn the researcher's description")) return "describe";
+  if (system.includes("Your job: change the current manifest")) return "edit";
+  if (system.includes("write the texts of an imaging")) return "texts";
+  if (system.includes("You are the setup assistant of Yggdrasil")) return "guide";
+  throw new Error("a purpose this stand-in does not know");
+}
+
+const edited = () => ({
+  ...TEMPLATE,
+  tasks: TEMPLATE.tasks.map((task, index) => (index === 1 ? { ...task, name: "Wellbeing" } : task)),
+});
+
+interface Call {
+  readonly id: string;
+  readonly name: string;
+  readonly input: unknown;
+}
+
+interface Answer {
+  readonly content?: string;
+  readonly calls?: readonly Call[];
+}
+
+/** The guide: a sentence about the liver gets its stated changes, then one proposal. */
+function guide(chat: Chat): Answer {
+  const first = chat.messages[1]?.content ?? "";
+  const tools = chat.messages.filter((m) => m.role === "tool").length;
+  if (/The person wrote: <person>[^<]*liver/i.test(first)) {
+    if (tools === 0) {
+      return {
+        calls: [
+          { id: "g1", name: "say", input: { text: GUIDE_SAYS } },
+          { id: "g2", name: "add_modality", input: { plugin: "ygg.volume@1", stated: true } },
+          {
+            id: "g3",
+            name: "add_task",
+            input: {
+              type: "ygg.segmentation.labelmap@1",
+              name: "Outlines",
+              items: ["Liver", "Tumour"],
+              stated: true,
+            },
+          },
+        ],
+      };
+    }
+    return {
+      calls: [
+        {
+          id: "g4",
+          name: "set_reading_plan",
+          input: {
+            task: "outlines",
+            plan: { kind: "n-independent", n: 2 },
+            stated: false,
+            reason: GUIDE_REASON,
+          },
+        },
+      ],
+    };
+  }
+  return {
+    calls: [
+      {
+        id: "g5",
+        name: "ask_question",
+        input: {
+          decision: "images",
+          question: "Which images will your readers look at?",
+          options: [{ label: "CT" }, { label: "MRI" }],
+        },
+      },
+    ],
+  };
+}
+
+function answer(purpose: Purpose, chat: Chat): Answer {
+  const tools = chat.messages.filter((m) => m.role === "tool").length;
+  switch (purpose) {
+    case "describe":
+      // First the modalities, then a manifest to validate, then the summary.
+      if (tools === 0) return { calls: [{ id: "call-1", name: "list_modalities", input: {} }] };
+      if (tools === 1) {
+        return {
+          calls: [{ id: "call-2", name: "validate_manifest", input: { manifest: TEMPLATE } }],
+        };
+      }
+      return { content: SUMMARY };
+    case "edit":
+      if (tools === 0) {
+        return {
+          calls: [{ id: "call-1", name: "validate_manifest", input: { manifest: edited() } }],
+        };
+      }
+      return { content: EDITED };
+    case "texts":
+      return {
+        calls: [
+          {
+            id: "call-1",
+            name: "write_texts",
+            input: { texts: [{ pointer: "/tasks/1/name", text: "Qualità della vita" }] },
+          },
+        ],
+      };
+    case "guide":
+      return guide(chat);
+  }
+}
+
+const USAGE = { prompt_tokens: 1000, completion_tokens: 100 };
+
+function reply(response: ServerResponse, { content, calls = [] }: Answer): void {
+  const message = {
+    role: "assistant",
+    content: content ?? null,
+    ...(calls.length > 0 && {
+      tool_calls: calls.map((call) => ({
+        id: call.id,
+        type: "function",
+        function: { name: call.name, arguments: JSON.stringify(call.input) },
+      })),
+    }),
+  };
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(
+    JSON.stringify({
+      choices: [{ finish_reason: calls.length > 0 ? "tool_calls" : "stop", message }],
+      usage: USAGE,
+    }),
+  );
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** As a provider streams: text and arguments in pieces, a `say` slowly enough to be seen. */
+async function stream(response: ServerResponse, { content, calls = [] }: Answer): Promise<void> {
+  response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  const send = (delta: unknown, finish: string | null = null, usage?: unknown) =>
+    response.write(
+      `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`,
+    );
+  if (content) for (const piece of content.match(/.{1,12}/gs) ?? []) send({ content: piece });
+  for (const [index, call] of calls.entries()) {
+    send({
+      tool_calls: [
+        { index, id: call.id, type: "function", function: { name: call.name, arguments: "" } },
+      ],
+    });
+    const json = JSON.stringify(call.input);
+    const pieces = call.name === "say" ? (json.match(/.{1,8}/gs) ?? []) : [json];
+    for (const piece of pieces) {
+      send({ tool_calls: [{ index, function: { arguments: piece } }] });
+      if (call.name === "say") await pause(120);
+    }
+  }
+  send({}, calls.length > 0 ? "tool_calls" : "stop", USAGE);
+  response.end("data: [DONE]\n\n");
+}
+
+const chats: { purpose: Purpose; chat: Chat }[] = [];
+
+/** The chats the stand-in answered so far, in order. */
+export async function stubChats(purpose: Purpose): Promise<Chat[]> {
+  const response = await fetch(`http://127.0.0.1:${LLM_STUB_PORT}/chats`);
+  const all = (await response.json()) as { purpose: Purpose; chat: Chat }[];
+  return all.filter((entry) => entry.purpose === purpose).map((entry) => entry.chat);
+}
+
+const serve = () =>
+  createServer((request, response) => {
+    if (request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(request.url === "/chats" ? JSON.stringify(chats) : "{}");
+      return;
+    }
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", () => {
+      const chat = JSON.parse(body) as Chat;
+      const purpose = purposeOf(chat);
+      chats.push({ purpose, chat });
+      const answered = answer(purpose, chat);
+      if (chat.stream) void stream(response, answered);
+      else reply(response, answered);
+    });
+  }).listen(LLM_STUB_PORT, "127.0.0.1");
+
+// Imported by the specs for its constants and `stubChats`; run, it serves.
+if (import.meta.main) serve();

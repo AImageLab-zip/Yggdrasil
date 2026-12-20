@@ -30,8 +30,8 @@ export const ADMIN_COMMAND: readonly string[] = process.env.YGG_E2E_ADMIN
 export const INSTITUTION = "E2E Institute of Imaging";
 
 /**
- * A stand-in LLM provider (OpenAI-compatible) that `assistant.spec.ts` serves while it
- * runs: the suite never calls a real provider.
+ * The stand-in LLM provider (OpenAI-compatible, `llm-stub.ts`) that Playwright starts for the
+ * whole run: the suite never calls a real provider.
  */
 export const LLM_STUB_PORT = 8189;
 
@@ -58,7 +58,7 @@ export const apiEnv: Record<string, string> = {
   YGG_SIGN_UP_PER_IP: "100000",
   YGG_SIGN_UP_PER_DAY: "100000",
   YGG_SIGN_UP_PROOF_DIFFICULTY: "5000",
-  // The setup wizard's "Describe your project", on the stand-in provider.
+  // The setup wizard's assistant purposes and the guided setup's assistant, on the stand-in.
   YGG_LLM_PROVIDER: "openai",
   YGG_LLM_BASE_URL: `http://127.0.0.1:${LLM_STUB_PORT}/v1`,
   YGG_LLM_MODEL: "e2e-stub",

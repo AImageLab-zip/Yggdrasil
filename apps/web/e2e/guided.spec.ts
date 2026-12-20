@@ -1,18 +1,36 @@
 /**
- * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`), without a language model:
- * a project with no published version opens on it. Examples and five scripted questions; every
- * answer a change in the log with Undo; a refused change says why and leaves the draft; the
- * Privacy decision through the full editor's own pieces, nothing preselected; "Review and create"
- * in plain sentences, then version 1. The full editor works on the same draft, both ways.
+ * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`): a project with no
+ * published version opens on it.
+ * - Without a language model (the installation's assistant reported off): examples and five
+ *   scripted questions; every answer a change in the log with Undo; a refused change says why and
+ *   leaves the draft; the Privacy decision through the full editor's own pieces, nothing
+ *   preselected; "Review and create" in plain sentences, then version 1. The full editor works on
+ *   the same draft, both ways.
+ * - With the assistant (the suite's stand-in provider, `llm-stub.ts`): a typed sentence becomes
+ *   the changes it stated, accepted with Undo, and one waiting proposal with its reason, written
+ *   as it streams in; accepted, the scripted questions go on to models, privacy and the review.
  */
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
 import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import { GUIDE_REASON, GUIDE_SAYS, stubChats } from "./llm-stub.ts";
 
-/** The shell's admin, signed in on a trusted browser, on the project's setup. */
-async function openSetup(browser: Browser, project: FreshProject): Promise<Page> {
+/**
+ * The shell's admin, signed in on a trusted browser, on the project's setup; with `assistant`
+ * false, the installation's assistant reads as off, as on an installation without one.
+ */
+async function openSetup(
+  browser: Browser,
+  project: FreshProject,
+  { assistant = false }: { assistant?: boolean } = {},
+): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
+  if (!assistant) {
+    await page.route("**/v1/llm", (route) =>
+      route.fulfill({ json: { enabled: false, provider: null, host: null, model: null } }),
+    );
+  }
   await signInWithOtp(page, project.admin.email);
   await unlockWithDeviceKey(page, project.admin.device);
   const card = page.locator('[data-guide="project-card"]').filter({ hasText: project.title });
@@ -168,4 +186,73 @@ test("an example opens with its decisions made, and the full editor edits the sa
   await page.locator('[data-guide="wizard-guided"]').click();
   await expect(page.locator('[data-guide="guided-decisions"]')).toBeVisible();
   await expect(page.locator('[data-guide="guided-accepted"]')).toContainText("Dental CBCT");
+});
+
+test("with the assistant, a sentence becomes accepted changes and one proposal", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const project = await FreshProject.createShell("guided-assistant");
+  const page = await openSetup(browser, project, { assistant: true });
+  await page
+    .locator(".driver-popover")
+    .waitFor({ timeout: 3000 })
+    .catch(() => undefined);
+  await page.keyboard.press("Escape");
+  const before = (await stubChats("guide")).length;
+
+  await test.step("the first screen has the box for the project in one's own words", async () => {
+    await expect(page.locator('[data-guide="guided-assistant-notice"]')).toContainText(
+      "AI assistant (e2e-stub). No patient data",
+    );
+    await expect(page.locator('[data-guide="guided-example"]')).toHaveCount(5);
+    await expectNoViolations(page);
+  });
+
+  await test.step("the sentence streams in, the stated changes apply, one waits", async () => {
+    await page
+      .getByRole("textbox", { name: "Your project in your own words" })
+      .fill("Abdominal CT. Outline the liver and the tumours.");
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    // The person's words show at once; the assistant's sentence grows outside the live log.
+    await expect(page.locator('[data-guide="guided-answer"]')).toContainText("Abdominal CT.");
+    await expect(page.locator('[data-guide="guided-streaming"]')).toContainText("Abdominal CT");
+    await expect(page.locator('[data-guide="guided-say"]')).toHaveText(GUIDE_SAYS);
+    await expect(page.locator('[data-guide="guided-streaming"]')).toHaveCount(0);
+    const accepted = page.locator('[data-guide="guided-accepted"]');
+    await expect(accepted).toHaveCount(2);
+    await expect(accepted.first()).toContainText("Images: Volumes");
+    await expect(accepted.nth(1)).toContainText("Liver and Tumour");
+    await expect(accepted.first().locator('[data-guide="guided-undo"]')).toBeVisible();
+    await expect(decision(page, "images")).toHaveAttribute("data-state", "decided");
+    await expect(decision(page, "marks")).toHaveAttribute("data-state", "decided");
+    // The reading plan was inferred: it waits, violet, with its reason.
+    const proposal = page.locator('[data-guide="guided-proposal"]');
+    await expect(proposal).toContainText("2 readers per item, independently");
+    await expect(proposal).toContainText(GUIDE_REASON);
+    await expect(decision(page, "readers")).toHaveAttribute("data-state", "proposed");
+    await expect(page.locator('[data-guide="preview-task-outlines"]')).toContainText("Tumour");
+    await expect(page.locator('[data-guide="guided-composer"]')).toBeVisible();
+    await expectNoViolations(page);
+  });
+
+  await test.step("accepted, the scripted questions take over, then the review", async () => {
+    await page.locator('[data-guide="guided-proposal-accept"]').click();
+    await expect(decision(page, "readers")).toHaveAttribute("data-state", "decided");
+    await expect(option(page, "none")).toBeVisible();
+    await page.locator('[data-guide="guided-review-open"]').click();
+    const sentences = page.locator('[data-guide="guided-review-sentences"]');
+    await expect(sentences).toContainText("Liver and Tumour");
+    await expect(sentences).toContainText("Each item is read by 2 readers, independently.");
+  });
+
+  // The provider saw the sentence as the person's words, with the draft, not its stated change
+  // twice: one call for the stated changes, one (told they applied) for the proposal.
+  const chats = (await stubChats("guide")).slice(before);
+  expect(chats).toHaveLength(2);
+  expect(chats[0]?.stream).toBe(true);
+  expect(chats[0]?.messages[1]?.content).toContain(
+    "The person wrote: <person>Abdominal CT. Outline the liver and the tumours.</person>",
+  );
+  expect(chats[1]?.messages.filter((message) => message.role === "tool")).toHaveLength(3);
 });

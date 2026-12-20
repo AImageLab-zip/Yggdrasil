@@ -3,6 +3,7 @@ import {
   API_PORT,
   apiEnv,
   EXPORT_WORKER_TOKEN,
+  LLM_STUB_PORT,
   SITE_PORT,
   SITE_URL,
   WEB_PORT,
@@ -66,6 +67,13 @@ export default defineConfig({
   ],
   // Started in order: the API migrates the database the worker needs.
   webServer: [
+    {
+      // The stand-in LLM provider every spec shares (`e2e/llm-stub.ts`).
+      name: "llm-stub",
+      command: "node e2e/llm-stub.ts",
+      url: `http://127.0.0.1:${LLM_STUB_PORT}/health`,
+      reuseExistingServer: !process.env.CI,
+    },
     {
       name: "api",
       command: `apps/web/e2e/api.sh ${API_PORT}`,

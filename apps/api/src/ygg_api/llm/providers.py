@@ -1,15 +1,18 @@
 """Provider adapters: Anthropic's Messages API (its SDK) and OpenAI-compatible chat completions.
 
 Each takes the system prompt, the tools and the conversation (`turns.ConversationMessage`) and
-returns one `AssistantTurn`. Failures become problems that name the kind of failure only: the
-provider's error bodies may quote the prompt, so they are neither logged nor passed on. The
-Anthropic SDK's own OpenTelemetry spans and DEBUG logs are off (architecture §7, §40).
+returns one `AssistantTurn` (`complete`), or streams it as it is written (`stream`): the text and
+the tools' arguments in pieces, then the whole turn. A provider or proxy that answers a streamed
+request in one piece is read as such. Failures become problems that name the kind of failure
+only: the provider's error bodies may quote the prompt, so they are neither logged nor passed on.
+The Anthropic SDK's own OpenTelemetry spans and DEBUG logs are off (architecture §7, §40).
 """
 
 import json
 import logging
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import anthropic
 import httpx2
@@ -121,6 +124,45 @@ async def complete(
     return await _openai(settings, system, tools, messages)
 
 
+@dataclass(frozen=True)
+class StreamEvent:
+    """A piece of a streamed turn. `text`: `{"text"}`, more of the model's text; `tool`:
+    `{"index", "id", "name"}`, a tool call starts; `input`: `{"index", "delta"}`, more of that
+    call's arguments (JSON text, whole only once the call ends); `turn`: the whole
+    `AssistantTurn`, last."""
+
+    event: Literal["text", "tool", "input", "turn"]
+    data: dict[str, Any]
+
+
+def _turn_event(turn: AssistantTurn) -> StreamEvent:
+    return StreamEvent("turn", turn.model_dump(mode="json", by_alias=True, exclude_none=True))
+
+
+async def stream(
+    settings: Settings,
+    system: str,
+    tools: list[Tool],
+    messages: list[ConversationMessage],
+) -> AsyncIterator[StreamEvent]:
+    """One turn with the configured provider, streamed. When the streamed call fails before
+    anything arrived (a proxy that does not stream), the turn is asked for once in one piece."""
+    started = False
+    try:
+        pieces = (
+            _anthropic_stream(settings, system, tools, messages)
+            if settings.llm_provider == "anthropic"
+            else _openai_stream(settings, system, tools, messages)
+        )
+        async for event in pieces:
+            started = True
+            yield event
+    except ProviderFailure as failure:
+        if started or failure.kind != "failed":
+            raise
+        yield _turn_event(await complete(settings, system, tools, messages, retries=0))
+
+
 # --- Anthropic --------------------------------------------------------------------------------
 
 
@@ -163,6 +205,58 @@ ANTHROPIC_STOPS: dict[str | None, Stop] = {
 }
 
 
+def _anthropic_client(settings: Settings, retries: int) -> anthropic.AsyncAnthropic:
+    if settings.llm_api_key is None:  # the settings check it
+        raise _failed("misconfigured")
+    return anthropic.AsyncAnthropic(
+        api_key=settings.llm_api_key.get_secret_value(),
+        base_url=base_url(settings),
+        timeout=float(settings.llm_timeout_seconds),
+        max_retries=retries,
+        open_telemetry=False,
+    )
+
+
+def _anthropic_request(
+    settings: Settings, system: str, tools: list[Tool], messages: list[ConversationMessage]
+) -> dict[str, Any]:
+    if settings.llm_model is None:  # the settings check it
+        raise _failed("misconfigured")
+    return {
+        "model": settings.llm_model,
+        "max_tokens": settings.llm_max_tokens,
+        "system": system,
+        # A purpose without tools sends none: a tool choice needs tools.
+        "tools": [
+            ToolParam(
+                name=tool.name,
+                description=tool.description,
+                input_schema=cast(Any, tool.input_schema),
+            )
+            for tool in tools
+        ]
+        if tools
+        else anthropic.omit,
+        "tool_choice": {"type": "auto"} if tools else anthropic.omit,
+        # The system prompt, tools and earlier turns repeat every turn of the loop.
+        "cache_control": {"type": "ephemeral"},
+        "messages": [
+            cast(MessageParam, {"role": message.role, "content": _anthropic_content(message)})
+            for message in messages
+        ],
+    }
+
+
+def _anthropic_failure(exc: anthropic.APIError) -> ProviderFailure:
+    if isinstance(exc, anthropic.APITimeoutError):
+        return _failed("timeout")
+    if isinstance(exc, anthropic.APIConnectionError):
+        return _failed("unreachable")
+    if isinstance(exc, anthropic.APIStatusError):
+        return _failed(_kind_of_status(exc.status_code), exc.status_code)
+    return _failed("failed")
+
+
 async def _anthropic(
     settings: Settings,
     system: str,
@@ -170,55 +264,50 @@ async def _anthropic(
     messages: list[ConversationMessage],
     retries: int,
 ) -> AssistantTurn:
-    if settings.llm_api_key is None or settings.llm_model is None:  # the settings check both
-        raise _failed("misconfigured")
-    client = anthropic.AsyncAnthropic(
-        api_key=settings.llm_api_key.get_secret_value(),
-        base_url=base_url(settings),
-        timeout=float(settings.llm_timeout_seconds),
-        max_retries=retries,
-        open_telemetry=False,
-    )
+    request = _anthropic_request(settings, system, tools, messages)
+    client = _anthropic_client(settings, retries)
     try:
         async with client:
-            response = await client.messages.create(
-                model=settings.llm_model,
-                max_tokens=settings.llm_max_tokens,
-                system=system,
-                # A purpose without tools sends none: a tool choice needs tools.
-                tools=[
-                    ToolParam(
-                        name=tool.name,
-                        description=tool.description,
-                        input_schema=cast(Any, tool.input_schema),
-                    )
-                    for tool in tools
-                ]
-                if tools
-                else anthropic.omit,
-                tool_choice={"type": "auto"} if tools else anthropic.omit,
-                # The system prompt, tools and earlier turns repeat every turn of the loop.
-                cache_control={"type": "ephemeral"},
-                messages=[
-                    cast(
-                        MessageParam,
-                        {"role": message.role, "content": _anthropic_content(message)},
-                    )
-                    for message in messages
-                ],
-            )
-    except anthropic.APITimeoutError as exc:
-        raise _failed("timeout") from exc
-    except anthropic.APIConnectionError as exc:
-        raise _failed("unreachable") from exc
-    except anthropic.APIStatusError as exc:
-        raise _failed(_kind_of_status(exc.status_code), exc.status_code) from exc
+            response = await client.messages.create(**request)
     except anthropic.APIError as exc:
-        raise _failed("failed") from exc
+        raise _anthropic_failure(exc) from exc
     try:
         return _anthropic_turn(response)
     except ValueError as exc:  # a block this gateway cannot pass on
         raise _failed("failed") from exc
+
+
+async def _anthropic_stream(
+    settings: Settings,
+    system: str,
+    tools: list[Tool],
+    messages: list[ConversationMessage],
+) -> AsyncIterator[StreamEvent]:
+    request = _anthropic_request(settings, system, tools, messages)
+    client = _anthropic_client(settings, 1)
+    try:
+        async with client, client.messages.stream(**request) as pieces:
+            async for event in pieces:
+                if event.type == "content_block_start" and event.content_block.type == "tool_use":
+                    block = event.content_block
+                    yield StreamEvent(
+                        "tool", {"index": event.index, "id": block.id, "name": block.name}
+                    )
+                elif event.type == "content_block_delta":
+                    if event.delta.type == "text_delta":
+                        yield StreamEvent("text", {"text": event.delta.text})
+                    elif event.delta.type == "input_json_delta":
+                        yield StreamEvent(
+                            "input", {"index": event.index, "delta": event.delta.partial_json}
+                        )
+            response = await pieces.get_final_message()
+    except anthropic.APIError as exc:
+        raise _anthropic_failure(exc) from exc
+    try:
+        turn = _anthropic_turn(response)
+    except ValueError as exc:
+        raise _failed("failed") from exc
+    yield _turn_event(turn)
 
 
 def _anthropic_turn(response: anthropic.types.Message) -> AssistantTurn:
@@ -298,9 +387,9 @@ def _arguments(raw: object) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-async def _openai(
+def _openai_request(
     settings: Settings, system: str, tools: list[Tool], messages: list[ConversationMessage]
-) -> AssistantTurn:
+) -> tuple[dict[str, str], dict[str, Any]]:
     headers = {"content-type": "application/json"}
     if settings.llm_api_key is not None:
         headers["authorization"] = f"Bearer {settings.llm_api_key.get_secret_value()}"
@@ -322,21 +411,12 @@ async def _openai(
             for tool in tools
         ]
         body["tool_choice"] = "auto"
+    return headers, body
+
+
+def _openai_turn(data: Any) -> AssistantTurn:
+    """A chat completion as a turn; `_failed("failed")` when it is not one."""
     try:
-        async with httpx2.AsyncClient(timeout=float(settings.llm_timeout_seconds)) as client:
-            response = await client.post(
-                f"{base_url(settings)}/chat/completions", headers=headers, json=body
-            )
-    except httpx2.TimeoutException as exc:
-        raise _failed("timeout") from exc
-    except httpx2.TransportError as exc:
-        raise _failed("unreachable") from exc
-    except httpx2.HTTPError as exc:
-        raise _failed("failed") from exc
-    if response.status_code != 200:
-        raise _failed(_kind_of_status(response.status_code), response.status_code)
-    try:
-        data = response.json()
         choice = data["choices"][0]
         message = choice["message"]
         content: list[Block] = []
@@ -366,3 +446,112 @@ async def _openai(
         )
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise _failed("failed") from exc
+
+
+async def _openai(
+    settings: Settings, system: str, tools: list[Tool], messages: list[ConversationMessage]
+) -> AssistantTurn:
+    headers, body = _openai_request(settings, system, tools, messages)
+    try:
+        async with httpx2.AsyncClient(timeout=float(settings.llm_timeout_seconds)) as client:
+            response = await client.post(
+                f"{base_url(settings)}/chat/completions", headers=headers, json=body
+            )
+    except httpx2.TimeoutException as exc:
+        raise _failed("timeout") from exc
+    except httpx2.TransportError as exc:
+        raise _failed("unreachable") from exc
+    except httpx2.HTTPError as exc:
+        raise _failed("failed") from exc
+    if response.status_code != 200:
+        raise _failed(_kind_of_status(response.status_code), response.status_code)
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise _failed("failed") from exc
+    return _openai_turn(data)
+
+
+async def _openai_stream(
+    settings: Settings, system: str, tools: list[Tool], messages: list[ConversationMessage]
+) -> AsyncIterator[StreamEvent]:
+    headers, body = _openai_request(settings, system, tools, messages)
+    body["stream"] = True
+    text: list[str] = []
+    calls: dict[int, dict[str, str]] = {}
+    finish: str | None = None
+    usage: Any = None
+    whole: Any = None
+    try:
+        async with (
+            httpx2.AsyncClient(timeout=float(settings.llm_timeout_seconds)) as client,
+            client.stream(
+                "POST", f"{base_url(settings)}/chat/completions", headers=headers, json=body
+            ) as response,
+        ):
+            if response.status_code != 200:
+                raise _failed(_kind_of_status(response.status_code), response.status_code)
+            if "text/event-stream" not in response.headers.get("content-type", ""):
+                # Not streamed (a server or proxy that ignores `stream`): one completion.
+                whole = json.loads(await response.aread())
+            else:
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    chunk = json.loads(payload)
+                    usage = chunk.get("usage") or usage
+                    for choice in chunk.get("choices") or []:
+                        delta = choice.get("delta") or {}
+                        piece = delta.get("content")
+                        if isinstance(piece, str) and piece:
+                            text.append(piece)
+                            yield StreamEvent("text", {"text": piece})
+                        for call in delta.get("tool_calls") or []:
+                            index = int(call.get("index", 0))
+                            function = call.get("function") or {}
+                            slot = calls.get(index)
+                            if slot is None:
+                                slot = calls[index] = {
+                                    "id": str(call.get("id") or f"call_{index}"),
+                                    "name": str(function.get("name") or ""),
+                                    "arguments": "",
+                                }
+                                yield StreamEvent(
+                                    "tool", {"index": index, "id": slot["id"], "name": slot["name"]}
+                                )
+                            arguments = function.get("arguments")
+                            if isinstance(arguments, str) and arguments:
+                                slot["arguments"] += arguments
+                                yield StreamEvent("input", {"index": index, "delta": arguments})
+                        finish = choice.get("finish_reason") or finish
+    except httpx2.TimeoutException as exc:
+        raise _failed("timeout") from exc
+    except httpx2.TransportError as exc:
+        raise _failed("unreachable") from exc
+    except httpx2.HTTPError as exc:
+        raise _failed("failed") from exc
+    except (ValueError, TypeError, AttributeError) as exc:  # not JSON, or not chunks
+        raise _failed("failed") from exc
+    if whole is None:
+        whole = {
+            "choices": [
+                {
+                    "finish_reason": finish,
+                    "message": {
+                        "content": "".join(text) or None,
+                        "tool_calls": [
+                            {
+                                "id": slot["id"],
+                                "function": {"name": slot["name"], "arguments": slot["arguments"]},
+                            }
+                            for _, slot in sorted(calls.items())
+                        ],
+                    },
+                }
+            ],
+            "usage": usage,
+        }
+    yield _turn_event(_openai_turn(whole))

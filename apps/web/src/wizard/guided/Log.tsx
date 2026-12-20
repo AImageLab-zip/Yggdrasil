@@ -15,7 +15,7 @@ import {
   TextArea,
   TextField,
 } from "@yggdrasil/ui";
-import { Check, Undo2 } from "lucide-react";
+import { Check, Info, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   defineMessage,
@@ -57,6 +57,7 @@ const messages = defineMessages({
   showAgain: { id: "guided.showAgain", defaultMessage: "Show again" },
   operationSays: { id: "guided.operationSays", defaultMessage: "The draft's check:" },
   thinking: { id: "guided.thinking", defaultMessage: "Thinking…" },
+  writing: { id: "guided.writing", defaultMessage: "The assistant is writing…" },
   brief: { id: "guided.brief", defaultMessage: "From the request" },
   taskName: { id: "guided.edit.taskName", defaultMessage: "Name" },
   items: { id: "guided.edit.items", defaultMessage: "Items, one per line" },
@@ -492,8 +493,20 @@ function Entry({
         </p>
       );
     case "say":
+      // The assistant's failures: one line, marked, and the questions go on below.
+      if ("m" in entry.text && entry.text.m.startsWith("assistant.")) {
+        return (
+          <p
+            className="flex max-w-[30rem] items-start gap-1.5 text-sm text-fg-muted"
+            data-guide="guided-assistant-off"
+          >
+            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>{formatSay(intl, registry, entry.text)}</span>
+          </p>
+        );
+      }
       return (
-        <p className="max-w-[30rem] text-sm text-fg-muted">
+        <p className="max-w-[30rem] text-sm text-fg-muted" data-guide="guided-say">
           {formatSay(intl, registry, entry.text)}
         </p>
       );
@@ -528,10 +541,20 @@ export function Log({
   const intl = useIntl();
   const scroller = useRef<HTMLDivElement>(null);
   const count = entries.length;
+  const streaming = conversation.streaming;
   useEffect(() => {
     const element = scroller.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [count, scrollTo, conversation.thinking]);
+  // While the assistant writes, the newest line stays in view, unless the person scrolled up to
+  // read: then the log stays where they are.
+  const following = useRef(true);
+  useEffect(() => {
+    const element = scroller.current;
+    if (element && streaming !== undefined && following.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [streaming]);
   // The composer area below grows and shrinks (Privacy's parts): the newest entry stays in view.
   useEffect(() => {
     const element = scroller.current;
@@ -550,6 +573,10 @@ export function Log({
       ref={scroller}
       className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-5"
       data-guide="guided-log"
+      onScroll={(event) => {
+        const element = event.currentTarget;
+        following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+      }}
     >
       <div className="flex min-h-full flex-col justify-end">
         {brief && (
@@ -587,13 +614,29 @@ export function Log({
             ))}
             {conversation.thinking && (
               <li>
-                <p className="text-sm text-fg-muted" role="status">
-                  {intl.formatMessage(messages.thinking)}
+                {/* Announced once; the sentence itself is read when it lands in the log. */}
+                <p
+                  className={cn("text-sm text-fg-muted", streaming !== undefined && "sr-only")}
+                  role="status"
+                  data-guide="guided-thinking"
+                >
+                  {intl.formatMessage(
+                    streaming === undefined ? messages.thinking : messages.writing,
+                  )}
                 </p>
               </li>
             )}
           </ol>
         </div>
+        {streaming !== undefined && (
+          // Outside the live region: a screen reader is not read each word as it comes.
+          <p
+            className="mt-3 max-w-[30rem] text-sm whitespace-pre-line text-fg-muted"
+            data-guide="guided-streaming"
+          >
+            {streaming}
+          </p>
+        )}
       </div>
     </div>
   );

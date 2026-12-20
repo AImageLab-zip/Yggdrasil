@@ -1,0 +1,153 @@
+/**
+ * The tools of the guided setup's assistant (the gateway's `guide` purpose): the typed draft
+ * operations (`operations.ts`), each with two more members that say whether the person stated
+ * the change or the assistant infers it, and the two conversation acts, asking a question with
+ * quick answers and saying something.
+ *
+ * This is the one source of those definitions. `scripts/guide-gen.ts` (`make gen`) writes them to
+ * `apps/api/src/ygg_api/llm/guide_tools.json`, which the server sends to the provider; a test
+ * fails when that file and this module disagree, so the server never offers a tool the browser
+ * does not apply in the same way.
+ */
+
+import { type InputSchema, type OperationName, operationTools } from "../operations.ts";
+import { DECISIONS, type DecisionId } from "./driver.ts";
+
+/**
+ * Operations the assistant is never given: the project settings (retention, ethics reference,
+ * pseudonyms, process log, submission) belong to the Privacy decision, which the person clicks
+ * through themselves, as the encryption mode and the declarations (not operations at all). The
+ * server refuses a conversation in which one of them was carried out.
+ */
+export const GUIDE_EXCLUDED: readonly OperationName[] = ["set_settings"];
+
+/** The conversation acts. */
+export const ASK = "ask_question";
+export const SAY = "say";
+
+/** The decision each operation belongs to, for the strip and the proposal card. */
+export const OPERATION_DECISION: Readonly<Record<OperationName, DecisionId>> = {
+  add_modality: "images",
+  update_modality: "images",
+  remove_modality: "images",
+  set_timepoints: "images",
+  set_required_series: "images",
+  add_task: "marks",
+  update_task: "marks",
+  remove_task: "marks",
+  add_items: "marks",
+  update_item: "marks",
+  remove_items: "marks",
+  reorder_items: "marks",
+  set_show_if: "marks",
+  add_form_field: "marks",
+  update_form_field: "marks",
+  remove_form_field: "marks",
+  set_intro_guide: "marks",
+  set_reading_plan: "readers",
+  set_settings: "privacy",
+};
+
+/** The decisions a question may be about: Privacy is not the assistant's. */
+export const ASKABLE: readonly DecisionId[] = DECISIONS.filter((d) => d !== "privacy");
+
+export const MAX_OPTIONS = 5;
+
+export interface GuideTool {
+  readonly name: string;
+  readonly description: string;
+  readonly input_schema: InputSchema;
+}
+
+const STATED =
+  " Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).";
+
+/** The guide's tools: the operations it may use, then the two acts. */
+export function guideTools(): GuideTool[] {
+  const operations = operationTools()
+    .filter((tool) => !GUIDE_EXCLUDED.includes(tool.name))
+    .map((tool): GuideTool => {
+      const input = tool.input as Extract<InputSchema, { type: "object" }>;
+      return {
+        name: tool.name,
+        description: tool.description + STATED,
+        input_schema: {
+          type: "object",
+          properties: {
+            ...input.properties,
+            stated: { type: "boolean" },
+            reason: { type: "string", minLength: 1, maxLength: 200 },
+          },
+          required: [...(input.required ?? []), "stated"],
+        },
+      };
+    });
+  return [
+    ...operations,
+    {
+      name: ASK,
+      description: `Ask the person one question about one decision, with up to ${MAX_OPTIONS} short quick answers when the choices are clear (none: they answer in their own words). Ends your turn.`,
+      input_schema: {
+        type: "object",
+        properties: {
+          decision: { enum: ASKABLE },
+          question: { type: "string", minLength: 1, maxLength: 240 },
+          options: {
+            type: "array",
+            maxItems: MAX_OPTIONS,
+            items: {
+              type: "object",
+              properties: {
+                label: { type: "string", minLength: 1, maxLength: 60 },
+                help: { type: "string", minLength: 1, maxLength: 140 },
+              },
+              required: ["label"],
+            },
+          },
+        },
+        required: ["decision", "question"],
+      },
+    },
+    {
+      name: SAY,
+      description:
+        "Say one or two short sentences to the person: what you understood, what you did, or what the platform can do. Plain text, no Markdown.",
+      input_schema: {
+        type: "object",
+        properties: { text: { type: "string", minLength: 1, maxLength: 600 } },
+        required: ["text"],
+      },
+    },
+  ];
+}
+
+/**
+ * An input schema as the JSON Schema a provider reads: objects allow no other member unless they
+ * say so, as `checkInput` reads them.
+ */
+function jsonSchema(schema: InputSchema): Record<string, unknown> {
+  if ("anyOf" in schema) return { anyOf: schema.anyOf.map(jsonSchema) };
+  if ("enum" in schema) return { enum: schema.enum };
+  if (schema.type === "array") return { ...schema, items: jsonSchema(schema.items) };
+  if (schema.type === "object") {
+    return {
+      type: "object",
+      properties: Object.fromEntries(
+        Object.entries(schema.properties ?? {}).map(([key, value]) => [key, jsonSchema(value)]),
+      ),
+      ...(schema.required?.length && { required: schema.required }),
+      additionalProperties: schema.additionalProperties ?? false,
+    };
+  }
+  return { ...schema };
+}
+
+/** The file the server reads: the tools as JSON, with one trailing newline. */
+export function guideToolsFile(): string {
+  const tools = guideTools().map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: jsonSchema(tool.input_schema),
+  }));
+  return `${JSON.stringify(tools, null, 2)}\n`;
+}

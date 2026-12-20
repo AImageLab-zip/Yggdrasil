@@ -1,9 +1,10 @@
 /**
  * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`): the setup of a project
  * with no published version. An almost empty first screen asks what the project is, with the
- * starter templates as examples and five scripted questions; after the first choice it opens, in
- * one snap, into the decisions strip, the conversation on the left and the live Workspace preview
- * on the right. Every change goes through the typed draft operations; the draft is the full
+ * starter templates as examples and five scripted questions, and, when the installation has an
+ * assistant and the project's text may go to it, a box for the project in the person's own words
+ * (`assistant.ts`); after the first choice it opens, in one snap, into the decisions strip, the
+ * conversation on the left and the live Workspace preview on the right. Every change goes through the typed draft operations; the draft is the full
  * editor's, which "Open the full editor" switches to and back from without losing anything.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -12,8 +13,10 @@ import { Button, buttonClasses, cn, PageHeader, ToggleButton } from "@yggdrasil/
 import { ArrowRight, Eye, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import { AssistantNotice, assistantQuery } from "../../assistant/assistant.tsx";
 import { usePageGuide } from "../../guides/GuideContext.tsx";
 import { TOURS } from "../../guides/tours.ts";
+import { useLocale } from "../../i18n/index.ts";
 import { registry } from "../../plugins.ts";
 import { projectOffersQuery } from "../../processors/catalog.ts";
 import type { Project } from "../../projects/data.ts";
@@ -24,10 +27,12 @@ import { Failure } from "../parts.tsx";
 import { PreviewWorkspace } from "../preview/WorkspacePreview.tsx";
 import { templateNames } from "../TemplateActions.tsx";
 import { AnswerArea } from "./Answers.tsx";
+import { assistantDriver } from "./assistant.ts";
 import { FreeTextComposer, StartBox } from "./Composer.tsx";
 import { DecisionsRow, DecisionsStrip } from "./Decisions.tsx";
 import { canReview, decisionStates, type PrivacyFacts } from "./decisions.ts";
 import {
+  type ConversationDriver,
   type DecisionId,
   type DriverContext,
   type LogEntry,
@@ -37,6 +42,7 @@ import {
   pendingProposals,
 } from "./driver.ts";
 import { EXAMPLES, exampleLine } from "./examples.ts";
+import { guideSender } from "./guideStream.ts";
 import { Log } from "./Log.tsx";
 import { Privacy } from "./Privacy.tsx";
 import { Review } from "./Review.tsx";
@@ -57,6 +63,11 @@ const messages = defineMessages({
     id: "guided.help",
     defaultMessage:
       "Start from an example or answer five questions. The preview shows what your readers will see.",
+  },
+  helpAssistant: {
+    id: "guided.helpAssistant",
+    defaultMessage:
+      "Describe it in a sentence, start from an example or answer five questions. The preview shows what your readers will see.",
   },
   examples: { id: "guided.examples", defaultMessage: "Start from an example" },
   questions: { id: "guided.questions", defaultMessage: "Answer five questions" },
@@ -168,8 +179,8 @@ function FirstState({
   onExample,
   onQuestions,
   onText,
-  driverAcceptsText,
   driver,
+  model,
   decisions,
   readOnly,
 }: {
@@ -177,8 +188,9 @@ function FirstState({
   onExample: (id: string) => void;
   onQuestions: () => void;
   onText: (text: string) => void;
-  driverAcceptsText: boolean;
-  driver: ReturnType<typeof scriptedDriver>;
+  driver: ConversationDriver;
+  /** The assistant's model, when the driver is the assistant. */
+  model: string | undefined;
   decisions: React.ReactNode;
   readOnly: boolean;
 }) {
@@ -191,7 +203,7 @@ function FirstState({
             {intl.formatMessage(messages.question)}
           </h2>
           <p className="text-base text-balance text-fg-muted" data-guide="guided-preview">
-            {intl.formatMessage(messages.help)}
+            {intl.formatMessage(driver.acceptsText ? messages.helpAssistant : messages.help)}
           </p>
         </div>
         {brief && (
@@ -206,7 +218,12 @@ function FirstState({
             <p className="max-h-24 overflow-y-auto text-sm whitespace-pre-wrap">{brief}</p>
           </section>
         )}
-        {driverAcceptsText && <StartBox driver={driver} onSend={onText} disabled={readOnly} />}
+        {driver.acceptsText && (
+          <div className="flex flex-col gap-2">
+            <StartBox driver={driver} onSend={onText} disabled={readOnly} />
+            {model && <AssistantNotice model={model} guide="guided-assistant-notice" />}
+          </div>
+        )}
         <section
           aria-labelledby="guided-examples-title"
           className="flex flex-col gap-2"
@@ -272,7 +289,20 @@ export function GuidedSetup({ project }: { project: Project }) {
   const intl = useIntl();
   const guided = useGuidedDraft(project);
   const { wizard, readOnly } = guided;
-  const driver = useMemo(() => scriptedDriver(), []);
+  const locale = useLocale();
+  // The assistant, when the installation has one and the draft's text may go to it in plaintext
+  // (a project that encrypts its manifest's text keeps the scripted questions). The server lets
+  // only those who can edit this project's setup reach it.
+  const assistant = useQuery({ ...assistantQuery, retry: false });
+  const assistantOn = assistant.data?.enabled === true && !readOnly && !wizard.encryptText;
+  const driver = useMemo<ConversationDriver>(
+    () =>
+      assistantOn
+        ? assistantDriver({ send: guideSender(project.id), locale: locale === "it" ? "it" : "en" })
+        : scriptedDriver(),
+    [assistantOn, project.id, locale],
+  );
+  useEffect(() => () => (driver as { dispose?: () => void }).dispose?.(), [driver]);
   const models = useModelOffers(project.id, wizard.text);
   const brief = project.brief?.trim() || undefined;
   const facts: PrivacyFacts = {
@@ -308,6 +338,7 @@ export function GuidedSetup({ project }: { project: Project }) {
           models: states.models.state,
           privacy: states.privacy.state,
         },
+        entries: state.entries,
         memory: state.memory,
         models,
         ...(brief && { brief }),
@@ -339,7 +370,7 @@ export function GuidedSetup({ project }: { project: Project }) {
   const draft = useMemo(() => readDraft(wizard.text), [wizard.text]);
   const started =
     conversation.entries.length > 0 || draft.modalities.length > 0 || draft.tasks.length > 0;
-  const loaded = guided.loaded && conversation.loaded;
+  const loaded = guided.loaded && conversation.loaded && !assistant.isPending;
 
   // A restored draft without a conversation (begun in the full editor): ask what is open.
   const asked = useRef(false);
@@ -407,7 +438,7 @@ export function GuidedSetup({ project }: { project: Project }) {
         <FirstState
           brief={brief}
           driver={driver}
-          driverAcceptsText={driver.acceptsText}
+          model={assistantOn ? (assistant.data?.model ?? undefined) : undefined}
           readOnly={readOnly}
           onExample={(id) => {
             const template = EXAMPLES.find((example) => example.id === id);
@@ -508,6 +539,7 @@ export function GuidedSetup({ project }: { project: Project }) {
                   driver.acceptsText ? (
                     <FreeTextComposer
                       driver={driver}
+                      disabled={readOnly || conversation.thinking}
                       onSend={(text) =>
                         void conversation
                           .answer({ kind: "text", text }, { plain: text })

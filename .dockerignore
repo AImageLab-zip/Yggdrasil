@@ -15,3 +15,5 @@ packages/deid/.cache
 # Secrets of a deployment; never part of an image.
 deploy/.env
 deploy/secrets
+# Development tools (the stand-in LLM provider); never part of an image.
+scripts/dev

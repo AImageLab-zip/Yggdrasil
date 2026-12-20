@@ -312,6 +312,15 @@ export const GUIDED_MESSAGES = defineMessages({
     id: "guided.say.done.review.help",
     defaultMessage: "Nothing is created until you confirm.",
   },
+  "assistant.failed": {
+    id: "guided.say.assistant.failed",
+    defaultMessage: "The assistant is not answering. Go on with the questions; the draft is kept.",
+  },
+  "assistant.limit": {
+    id: "guided.say.assistant.limit",
+    defaultMessage:
+      "The assistant's daily limit is reached. Go on with the questions; the draft is kept.",
+  },
 });
 
 export type GuidedMessageKey = keyof typeof GUIDED_MESSAGES;

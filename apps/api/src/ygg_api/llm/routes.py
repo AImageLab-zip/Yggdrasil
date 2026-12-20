@@ -9,7 +9,10 @@ purpose's own system prompt and tools, calls the provider and returns the model'
 - `POST /v1/projects/{id}/llm/describe`: "Describe your project" (manifest editors);
 - `POST /v1/projects/{id}/llm/edit`: change the manifest draft by instruction (manifest editors);
 - `POST /v1/projects/{id}/llm/texts`: draft missing guidelines or translate the manifest's texts
-  (manifest editors).
+  (manifest editors);
+- `POST /v1/projects/{id}/llm/guide`: the guided project setup's assistant (manifest editors),
+  which proposes typed draft operations and asks one question at a time; with `stream`, its
+  answer arrives as server-sent events while the model writes it.
 
 Project definition is the assistant's only use (owner, 2026-12-19).
 
@@ -18,19 +21,21 @@ a keyed hash, like the other rate limits), shared by every purpose.
 """
 
 import json
+from collections.abc import AsyncIterator
 from itertools import pairwise
 from typing import Annotated, Literal
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from ygg_api.auth import ratelimit
 from ygg_api.auth.sessions import Auth, CurrentAuth
 from ygg_api.db import Session
-from ygg_api.errors import ProblemError
+from ygg_api.errors import Problem, ProblemError, problem_type
 from ygg_api.i18n import Locale
 from ygg_api.instance.installation import EffectiveLlm
-from ygg_api.llm import describe, providers, purposes
+from ygg_api.llm import describe, guide, providers, purposes
 from ygg_api.llm.providers import Tool
 from ygg_api.llm.turns import (
     AssistantTurn,
@@ -77,6 +82,13 @@ class Conversation(ApiModel):
     messages: Annotated[list[ConversationMessage], Field(min_length=1, max_length=130)]
     locale: Locale = "en"
     """The language the model writes in (names, summaries, answers)."""
+
+
+class GuideConversation(Conversation):
+    stream: bool = False
+    """Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`
+    and `input` pieces, then `turn` (the `AssistantTurn`), or `problem` (a problem+json body)
+    when the provider fails on the way."""
 
 
 class TextsConversation(Conversation):
@@ -196,4 +208,57 @@ async def texts_turn(
         body,
         purposes.texts_prompt(body.kind, body.locale),
         [purposes.WRITE_TEXTS],
+    )
+
+
+def _sse(event: str, data: object) -> bytes:
+    return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n".encode()
+
+
+async def _guide_events(
+    settings: Settings, system: str, messages: list[ConversationMessage]
+) -> AsyncIterator[bytes]:
+    try:
+        async for event in providers.stream(settings, system, guide.TOOLS, messages):
+            yield _sse(event.event, event.data)
+    except ProblemError as problem:
+        # The kind of failure only, as the JSON route answers it.
+        yield _sse(
+            "problem",
+            Problem(
+                type=problem_type(problem.slug),
+                title=problem.title,
+                status=problem.status,
+                detail=problem.detail,
+            ).model_dump(exclude_none=True),
+        )
+
+
+@router.post(
+    "/projects/{project_id}/llm/guide",
+    response_model=AssistantTurn,
+    responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+)
+async def guide_turn(
+    body: GuideConversation,
+    access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
+    auth: CurrentAuth,
+    db: Session,
+    settings: EffectiveLlm,
+) -> AssistantTurn | StreamingResponse:
+    """One turn of the guided project setup's assistant: typed draft operations (stated, or
+    proposed for the person to accept), one question or one proposal at a time. Never send
+    patient data. With `stream`, server-sent events instead of one JSON body."""
+    require_assistant(settings)
+    check_conversation(settings, body)
+    guide.check_tools(body.messages)
+    await count_turn(db, settings, auth)
+    system = guide.system_prompt(body.locale)
+    if not body.stream:
+        return await providers.complete(settings, system, guide.TOOLS, body.messages)
+    return StreamingResponse(
+        _guide_events(settings, system, body.messages),
+        media_type="text/event-stream",
+        # Proxies pass each piece on as it comes (nginx reads X-Accel-Buffering).
+        headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
     )

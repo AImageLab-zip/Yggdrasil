@@ -220,6 +220,16 @@ describe("each operation writes exactly its encoding", () => {
     expect(none.problems.map((p) => [p.pointer, p.code])).toEqual([
       ["/input/modality", "modality"],
     ]);
+    // A modality entry the draft does not have: the images come first.
+    const unknown = applyOperation(
+      EMPTY,
+      "add_task",
+      { type: "ygg.segmentation.labelmap@1", name: "Seg", modality: "volume", items: ["A"] },
+      context,
+    );
+    expect(unknown.problems.map((p) => [p.pointer, p.code])).toEqual([
+      ["/input/modality", "modality"],
+    ]);
   });
 
   it("update_task, remove_task: IDs stay; dependents refuse the removal", () => {

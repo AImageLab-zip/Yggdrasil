@@ -55,6 +55,7 @@ function contextFor(state: State, privacy = UNDECIDED): DriverContext {
       models: states.models.state,
       privacy: states.privacy.state,
     },
+    entries: state.entries,
     memory: state.memory,
     models: [],
     format: (say) => formatSay(intl, registry, say),

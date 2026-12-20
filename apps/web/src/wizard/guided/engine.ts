@@ -154,26 +154,38 @@ export function undoOperations(entry: ProposalEntry): ProposedOperation[] | unde
 type TurnEvent =
   | { readonly ask: Question }
   | { readonly propose: Proposal }
+  | { readonly refused: Proposal; readonly problems: readonly OperationProblem[] }
   | { readonly say: Say }
   | { readonly remember: Memory };
+
+/** What a turn shows while it runs: thinking, and the text being written. */
+export interface TurnDisplay {
+  readonly thinking?: (on: boolean) => void;
+  readonly stream?: (text: string | undefined) => void;
+}
 
 /** Runs one of the driver's methods and returns what it did, in order. */
 export async function collect(
   run: (sink: ConversationSink) => Promise<void>,
-  thinking: (on: boolean) => void = () => {},
+  display: TurnDisplay | ((on: boolean) => void) = {},
 ): Promise<TurnEvent[]> {
+  const { thinking = () => {}, stream = () => {} } =
+    typeof display === "function" ? { thinking: display } : display;
   const events: TurnEvent[] = [];
   const sink: ConversationSink = {
     ask: (question) => events.push({ ask: question }),
     propose: (proposal) => events.push({ propose: proposal }),
+    refused: (proposal, problems) => events.push({ refused: proposal, problems }),
     say: (text) => events.push({ say: text }),
     remember: (memory) => events.push({ remember: memory }),
     thinking,
+    stream,
   };
   try {
     await run(sink);
   } finally {
     thinking(false);
+    stream(undefined);
   }
   return events;
 }
@@ -216,6 +228,14 @@ export function playTurn(
           : [...closeQuestions(entries), { id: newId(), kind: "question", question: event.ask }];
     } else if ("say" in event) {
       entries.push({ id: newId(), kind: "say", text: event.say });
+    } else if ("refused" in event) {
+      entries.push({
+        id: newId(),
+        kind: "proposal",
+        proposal: event.refused,
+        status: "refused",
+        problems: event.problems,
+      });
     } else if ("remember" in event) {
       memory = event.remember;
     } else if (event.propose.chosen) {
@@ -267,14 +287,14 @@ export async function takeTurn(
   contextFor: (state: Omit<Turn, "refused">) => DriverContext,
   operations: OperationContext,
   newId: () => string,
-  thinking?: (on: boolean) => void,
+  display?: TurnDisplay | ((on: boolean) => void),
 ): Promise<Turn> {
-  const first = playTurn(state, await collect(run, thinking), operations, newId);
+  const first = playTurn(state, await collect(run, display), operations, newId);
   if (asksSomething(first.entries)) return first;
   const context = contextFor(first);
   const second = playTurn(
     first,
-    await collect((sink) => driver.next(context, sink), thinking),
+    await collect((sink) => driver.next(context, sink), display),
     operations,
     newId,
   );

@@ -3848,6 +3848,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/llm/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Guide Turn
+         * @description One turn of the guided project setup's assistant: typed draft operations (stated, or
+         *     proposed for the person to accept), one question or one proposal at a time. Never send
+         *     patient data. With `stream`, server-sent events instead of one JSON body.
+         */
+        post: operations["llm_guide_turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/llm/texts": {
         parameters: {
             query?: never;
@@ -8429,6 +8451,26 @@ export interface components {
             id: string;
             /** Key */
             key: string;
+        };
+        /** GuideConversation */
+        GuideConversation: {
+            /**
+             * Locale
+             * @description The language the model writes in (names, summaries, answers).
+             * @default en
+             * @enum {string}
+             */
+            locale: "en" | "it";
+            /** Messages */
+            messages: components["schemas"]["ConversationMessage"][];
+            /**
+             * Stream
+             * @description Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`
+             *     and `input` pieces, then `turn` (the `AssistantTurn`), or `problem` (a problem+json body)
+             *     when the provider fails on the way.
+             * @default false
+             */
+            stream: boolean;
         };
         /**
          * GuideState
@@ -22557,6 +22599,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantTurn"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    llm_guide_turn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuideConversation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTurn"];
+                    "text/event-stream": string;
                 };
             };
             /** @description Client error */

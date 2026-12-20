@@ -106,6 +106,8 @@ export interface Memory {
   readonly readersDone?: boolean;
   /** The models the person chose from the installation's catalog, or none for now. */
   readonly models?: "none" | readonly string[];
+  /** The person talked to the assistant (typed free text): it leads the conversation since. */
+  readonly assistant?: boolean;
 }
 
 /** A model the installation offers that fits the draft's images. */
@@ -120,6 +122,8 @@ export interface DriverContext {
   readonly text: string;
   readonly registry: PluginRegistry;
   readonly decisions: Readonly<Record<DecisionId, DecisionState>>;
+  /** The log so far (what was asked, answered, proposed and what became of it). */
+  readonly entries: readonly LogEntry[];
   readonly memory: Memory;
   readonly models: readonly ModelOffer[];
   /** The project's request brief, when it has one. */
@@ -132,9 +136,19 @@ export interface DriverContext {
 export interface ConversationSink {
   ask(question: Question): void;
   propose(proposal: Proposal): void;
+  /**
+   * A proposal the driver tried and the operations refused (it checks its own before proposing):
+   * shown as refused, the draft unchanged; the rest of the turn goes on.
+   */
+  refused(proposal: Proposal, problems: readonly OperationProblem[]): void;
   say(text: Say): void;
   remember(memory: Memory): void;
   thinking(on: boolean): void;
+  /**
+   * What the driver is writing this turn, as it grows (an assistant's sentence while the model
+   * writes it); undefined once written. Shown, not kept: the turn's `say`s are what the log keeps.
+   */
+  stream(text: string | undefined): void;
 }
 
 /**

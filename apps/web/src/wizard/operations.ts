@@ -573,6 +573,13 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
         }
         modality = fits[0]?.id;
       }
+      if (modality !== undefined && !draft.modalities.some((entry) => entry.id === modality)) {
+        return refuse(
+          "/input/modality",
+          "modality",
+          `No modality entry ${modality}: add it first.`,
+        );
+      }
       const task: DraftTask = {
         id: freshId(
           slugOf(input.name) || "task",
