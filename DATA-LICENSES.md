@@ -17,9 +17,16 @@ de-identified by its authors.
 | FedBCa | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Cao et al., Scientific Data, 2024. <https://doi.org/10.5281/zenodo.13622759> | `C4_19` |
 | ToothFairy3 | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | Lumetti et al., MICCAI 2026 | `ToothFairy3S_0013` |
 | CholecSeg8k, on Cholec80 | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | Hong et al., 2020; Twinanda et al., 2017 | `V0028` |
-| LIDC-IDRI | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Armato et al., The Cancer Imaging Archive | `LIDC-IDRI-0001` |
-| UPENN-GBM | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Bakas et al., The Cancer Imaging Archive | `UPENN-GBM-00003` |
-| ISIC Archive | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | International Skin Imaging Collaboration | `ISIC_0000002` |
+| LIDC-IDRI | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Armato et al., The Cancer Imaging Archive. <https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX> | `LIDC-IDRI-0001`, `LIDC-IDRI-0002` |
+| UPENN-GBM | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Bakas et al., The Cancer Imaging Archive. <https://doi.org/10.7937/TCIA.709X-DN49> | `UPENN-GBM-00003`, `UPENN-GBM-00283` |
+| ISIC Archive | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | International Skin Imaging Collaboration | `ISIC_0000002`, `ISIC_0000000` |
+| CMMD | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Cui et al., The Cancer Imaging Archive. <https://doi.org/10.7937/tcia.eqde-4b16> | `CMMD-D1-0002` |
+| PTB-XL 1.0.3 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Wagner et al., PhysioNet. <https://doi.org/10.13026/kfzx-aw45> | `00001_hr` |
+| OpenSlide test data | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Carnegie Mellon University, OpenSlide. <https://openslide.cs.cmu.edu/download/openslide-testdata/> | `Aperio/CMU-1-Small-Region.svs` |
+| "Fundus photo right eye" | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Meri Vukicevic, Wikimedia Commons. <https://commons.wikimedia.org/wiki/File:Fundus_photo_right_eye.jpg> | the photograph |
+| "Human Kidney Ultrasound Scan" | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Ahmed, Wikimedia Commons. <https://commons.wikimedia.org/wiki/File:Human_Kidney_Ultrasound_Scan.webm> | the clip |
+| Laparoscopic treatment of a perforated peptic ulcer | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Di Saverio et al., Wikimedia Commons. <https://commons.wikimedia.org/wiki/File:Diagnosis-and-treatment-of-perforated-or-bleeding-peptic-ulcers-2013-WSES-position-paper-1749-7922-9-45-S1.ogv> | the video |
+| "3D model of a human heart" | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | neshallads, via Wikimedia Commons. <https://commons.wikimedia.org/wiki/File:3D_model_of_a_human_heart.stl> | the model (an artist's, not a patient's) |
 
 ## Files and what was changed
 
@@ -34,6 +41,12 @@ de-identified by its authors.
 | `apps/landing/public/capabilities/scribble*.webp` | HCC-TACE-Seg | One slice, cropped and resized, with a scribble and a mask; one 3D render. |
 | `apps/landing/public/capabilities/auto*.webp` | ToothFairy3 | One slice, cropped and resized, with masks. Non-commercial, share-alike. |
 | `apps/landing/public/capabilities/agent*.webp` | FedBCa | One slice, cropped and resized, with a mask. |
+| `plugins/modality-volume/samples/*.nii.gz` | LIDC-IDRI, UPENN-GBM | The setup wizard's preview samples: a chest CT and four brain MRI sequences, cropped, downsampled and stored as 8-bit NIfTI without the DICOM headers. Each samples folder has a SOURCES.md with the details; script: `scripts/samples/build.py`. |
+| `plugins/modality-image2d/samples/*.jpg` | LIDC-IDRI, CMMD, ISIC Archive, "Fundus photo right eye" | Cropped or resized and re-encoded as JPEG without metadata; the fundus photo's burned-in camera text painted out. The adapted fundus photo stays under CC BY-SA 3.0. |
+| `plugins/modality-slide/samples/cmu-1.tiff` | OpenSlide test data | Re-tiled into a three-level pyramidal TIFF; the scanner's description left behind. |
+| `plugins/modality-signal/samples/ecg.edf` | PTB-XL 1.0.3 | The 12 leads converted to EDF with anonymous patient and recording fields. |
+| `plugins/modality-ultrasound/samples/kidney.webm`, `plugins/modality-video/samples/laparoscopy.webm` | "Human Kidney Ultrasound Scan"; laparoscopic perforated ulcer video | A few seconds cut, cropped or resized, re-encoded as VP9 without sound or tags. |
+| `plugins/modality-mesh/samples/heart.stl` | "3D model of a human heart" | Scaled to 120 mm and centred; the header text cleared. |
 | `apps/landing/src/assets/screenshots/**` | LIDC-IDRI, UPENN-GBM, ISIC Archive | Screenshots and a screen recording of the application with these images open (a chest CT, a four-sequence brain MRI, a dermoscopy photo). Made by `apps/web/e2e/landing-screenshots.spec.ts`. |
 
 The segmentation masks, prompts and captions shown with these images were produced by AI agents in

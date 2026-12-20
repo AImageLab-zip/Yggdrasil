@@ -31,7 +31,15 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { UNSAFE_PortalProvider } from "react-aria";
 import { Group, Toolbar } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
@@ -186,7 +194,10 @@ export interface WorkspaceShellProps {
   /**
    * Inside another page (the setup wizard's preview): the shell fills its container rather
    * than the window, takes keys only while the focus is inside it, uses no landmarks (the page has
-   * its own), keeps its worklist docked and has no Guide entry (the page's covers it).
+   * its own) and has no Guide entry (the page's covers it). It lays out by its own width: its
+   * worklist stays docked, but under 1024 px it is a drawer that starts closed and the work column
+   * takes about a third of the width, so the image keeps the rest; under 520 px it is laid out as
+   * on a phone (the image alone, the worklist and the tasks in sheets).
    */
   embedded?: boolean;
   /**
@@ -369,6 +380,16 @@ function revealFocused(element: HTMLElement | null) {
 /** The sections before the toolbar's end. */
 const TOOLBAR_START = TOOLBAR_SECTIONS.filter((section) => !TOOLBAR_END.includes(section));
 
+/**
+ * An embedded shell narrower than this lays out as a tablet's does (its worklist a drawer that
+ * starts closed), and its work column takes a share of its width, so the image keeps most of it.
+ */
+const EMBEDDED_NARROW = 1024;
+/** Narrower still, it lays out as a phone's: the image alone, the panels in sheets. */
+const EMBEDDED_PHONE = 520;
+/** The work column of a narrow embedded shell: this share of its width, within these bounds. */
+const EMBEDDED_TASKS = { share: 0.36, min: 240 } as const;
+
 export function WorkspaceShell({
   header,
   notice,
@@ -389,7 +410,11 @@ export function WorkspaceShell({
   onNotice,
 }: WorkspaceShellProps) {
   const intl = useIntl();
-  const compact = useMediaQuery(COMPACT_QUERY);
+  // An embedded shell lays out by its own width rather than the window's: the setup wizard's
+  // preview sits beside the conversation, far narrower than the window around it.
+  const [boxWidth, setBoxWidth] = useState<number | null>(null);
+  const tinyBox = embedded && boxWidth !== null && boxWidth < EMBEDDED_PHONE;
+  const compact = useMediaQuery(COMPACT_QUERY) || tinyBox;
   const [shortcuts] = useState(() => new ShortcutRegistry());
   const [ownUndo] = useState(() => new UndoStack());
   const undo = pageUndo ?? ownUndo;
@@ -474,11 +499,30 @@ export function WorkspaceShell({
   // The work column: wherever an item's tasks show, in view and annotation mode alike.
   const workOffered = work ?? annotating;
   const tasksShown = workOffered && !focusMode && tasksOpen && !tasksAway;
+  useLayoutEffect(() => {
+    if (!embedded || !root) return;
+    // A box not laid out yet (or not at all, as in jsdom) measures 0: its width is unknown.
+    const measure = () => setBoxWidth(root.getBoundingClientRect().width || null);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [embedded, root]);
+  const narrowBox = embedded && boxWidth !== null && boxWidth < EMBEDDED_NARROW;
+  const tasksWidth =
+    narrowBox && boxWidth !== null
+      ? Math.min(
+          annotateWidth,
+          Math.max(EMBEDDED_TASKS.min, Math.round(boxWidth * EMBEDDED_TASKS.share)),
+        )
+      : annotateWidth;
   // The worklist is pinned (docked beside the work column) by the reader's choice; until they
   // make one, it is pinned where there is no work column to show. With nothing open it docks.
-  // Below `lg` the choice waits for a wider screen: there the worklist is a drawer.
+  // Below `lg` the choice waits for a wider screen: there the worklist is a drawer. An embedded
+  // shell keeps it docked, unless it is narrow itself.
   const pinChosen = pinChoice === null ? !workOffered : pinChoice === "pinned";
-  const pinned = needsItem || embedded || (pinChosen && !narrow);
+  const pinned = needsItem || (embedded ? !narrowBox : pinChosen && !narrow);
   // What the pin says: the reader's choice. With nothing open the worklist is docked whatever it
   // is, and the pin still takes the choice for the items to come.
   const pinShown = needsItem ? pinChoice === "pinned" : pinChosen;
@@ -486,7 +530,9 @@ export function WorkspaceShell({
   // An embedded preview may have no worklist to show: then there is none, nor its toggle.
   const hasWorklist = worklist !== undefined && worklist !== null && worklist !== false;
   const worklistShown =
-    hasWorklist && !focusMode && (needsItem || (worklistAsked ?? (pinned && !narrowStart)));
+    hasWorklist &&
+    !focusMode &&
+    (needsItem || (worklistAsked ?? (pinned && (embedded || !narrowStart))));
   const worklistOver = worklistShown && !pinned;
   const toggleWorklist = () => setAsked({ open: !worklistShown, pinned });
   const closeDrawer = () => {
@@ -581,7 +627,7 @@ export function WorkspaceShell({
     <div
       hidden={!tasksShown}
       className="relative shrink-0"
-      style={{ width: annotateWidth }}
+      style={{ width: tasksWidth }}
       data-guide="task-panel-place"
     >
       <Aside
@@ -593,7 +639,7 @@ export function WorkspaceShell({
       >
         {!tasksAway && <ZoneSlot node={tasksNode} className="contents" />}
       </Aside>
-      {tasksShown && (
+      {tasksShown && !narrowBox && (
         <PanelHandle
           side="start"
           label={intl.formatMessage(messages.resizeTasks)}

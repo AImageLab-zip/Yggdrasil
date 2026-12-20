@@ -176,6 +176,30 @@ describe("WorkspaceShell", () => {
     await expectNoAxeViolations();
   });
 
+  test("embedded: lays out by its own width, not the window's", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    try {
+      // Wide: the worklist docked and open, as on a desktop.
+      width.mockReturnValue(new DOMRect(0, 0, 1200, 700));
+      const wide = renderShell(<Shell embedded />);
+      expect(zone("workspace")?.getAttribute("data-layout")).toBe("desktop");
+      expect(screen.getByRole("button", { name: "Hide the worklist" })).toBeDefined();
+      wide.unmount();
+      // Narrower than 1024 px: the worklist a drawer that starts closed.
+      width.mockReturnValue(new DOMRect(0, 0, 800, 700));
+      const narrow = renderShell(<Shell embedded />);
+      expect(zone("workspace")?.getAttribute("data-layout")).toBe("desktop");
+      expect(screen.queryByRole("button", { name: "Hide the worklist" })).toBeNull();
+      narrow.unmount();
+      // Narrower than 520 px: laid out as on a phone.
+      width.mockReturnValue(new DOMRect(0, 0, 500, 700));
+      renderShell(<Shell embedded />);
+      expect(zone("workspace")?.getAttribute("data-layout")).toBe("phone");
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   test("lays out the four zones with guide anchors; the side zones collapse", async () => {
     renderShell(<Shell />);
     expect(zone("workspace-top-bar")?.textContent).toContain("Demo project");

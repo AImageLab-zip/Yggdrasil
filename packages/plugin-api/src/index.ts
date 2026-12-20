@@ -95,6 +95,8 @@ export type {
   PixelPreview,
   PreparedAsset,
   PreviewAsset,
+  PreviewCredit,
+  PreviewEntry,
   PreviewSequence,
   PreviewSeries,
   ScannedSeries,
@@ -105,6 +107,7 @@ export type {
   ViewerProps,
   ViewerView,
 } from "./modality.ts";
+export { fetchSample } from "./modality.ts";
 export { geometryProblems, type PayloadResult, validatePayload } from "./payload.ts";
 export { parsePluginRef, pluginRef } from "./refs.ts";
 export { PluginRegistry } from "./registry.ts";

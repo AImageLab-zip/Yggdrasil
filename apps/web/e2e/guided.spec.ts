@@ -101,8 +101,11 @@ test("five questions make a project, each answer a change with Undo, then versio
     await expect(page.locator('[data-guide="guided-answer"]').first()).toContainText(
       "Volumes and 2D images",
     );
-    // Both are entries of the preview.
+    // Both are entries of the preview, in its worklist: a drawer, the preview being narrow.
+    const preview = page.locator('[data-guide="workspace-preview-shell"]');
+    await preview.getByRole("button", { name: "Show the worklist" }).click();
     await expect(page.locator('[data-guide="preview-entries"]')).toContainText("2D images");
+    await preview.getByRole("button", { name: "Hide the worklist" }).click();
     await option(page, "outline").click();
     await option(page, "note").click();
     await page.locator('[data-guide="guided-choose"]').click();
@@ -254,13 +257,15 @@ test("a video example shows its sample video in the preview, played by the real 
   await page.keyboard.press("Escape");
   await example(page, "surgical-phase-recognition");
   const preview = page.locator('[data-guide="workspace-preview-shell"]');
-  // The plugin's synthetic WebM, decoded with WebCodecs: the stack viewer and its video bar.
+  // The plugin's sample WebM (12 s of a public laparoscopy video at 15 frames a second), decoded
+  // with WebCodecs: the stack viewer and its video bar, and the video's credit under it.
   await expect(preview.locator('[data-guide="stack-viewer"]')).toHaveAttribute(
     "data-state",
     "ready",
     { timeout: 30_000 },
   );
-  await expect(preview.locator('[data-guide="video-time"]')).toContainText("of 120");
+  await expect(preview.locator('[data-guide="video-time"]')).toContainText("of 180");
+  await expect(page.locator('[data-guide="preview-credit"]')).toContainText("CC BY 4.0");
   await expect(preview.getByText(/No sample images/)).toHaveCount(0);
   await expectNoViolations(page);
 });

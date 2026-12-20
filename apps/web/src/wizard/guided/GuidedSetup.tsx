@@ -106,7 +106,7 @@ const messages = defineMessages({
   previewTitle: { id: "guided.previewTitle", defaultMessage: "What your readers will see" },
   previewText: {
     id: "guided.previewText",
-    defaultMessage: "Synthetic sample images; answers are not kept.",
+    defaultMessage: "Sample images from public datasets; answers are not kept.",
   },
   startOver: { id: "guided.startOver", defaultMessage: "Start over" },
   startOverTitle: { id: "guided.startOver.title", defaultMessage: "Start over?" },

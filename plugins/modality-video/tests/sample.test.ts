@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { bufferSource, webmTrack } from "@yggdrasil/deid/video";
 import { createIngest } from "@yggdrasil/ingest";
 import type { ManifestModality } from "@yggdrasil/specs";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { video } from "../src/index.ts";
 import { VIDEO_INGEST } from "../src/ingest.ts";
-import { SAMPLE_VIDEO, sampleWebm } from "../src/sample.ts";
+import { SAMPLE_VIDEO } from "../src/sample.ts";
 
 const entry: ManifestModality = {
   id: "laparoscopy",
@@ -14,12 +14,21 @@ const entry: ManifestModality = {
   deid: { profile: "strip-metadata" },
 };
 
+afterEach(() => vi.unstubAllGlobals());
+
+const file = () => new Uint8Array(readFileSync(SAMPLE_VIDEO.file));
+
 test("the wizard preview's sample is the WebM ingest records, with what its asset says", async () => {
+  const fetched = vi.fn(async (url: URL) => new Response(readFileSync(url)));
+  vi.stubGlobal("fetch", fetched);
   const [series] = video.previewSamples?.([]) ?? [];
   const [asset] = series?.assets ?? [];
   if (!series || !asset) throw new Error("no sample");
-  expect([series.key, asset.key]).toEqual(["video", "video"]);
-  const bytes = asset.bytes();
+  expect([series.key, asset.key, series.credit?.licence]).toEqual(["video", "video", "CC BY 4.0"]);
+  expect(fetched).not.toHaveBeenCalled();
+  const bytes = await asset.bytes();
+  expect(bytes).toEqual(file());
+  expect(bytes.length).toBeLessThan(1024 * 1024);
   // What the upload would write for this file.
   const pipeline = createIngest(VIDEO_INGEST);
   await pipeline.open([new File([bytes], "sample.webm")], ["sample/sample.webm"]);
@@ -33,20 +42,13 @@ test("the wizard preview's sample is the WebM ingest records, with what its asse
     dateShiftDays: 0,
     pseudonym: "SAMPLE",
   });
-  expect(prepared.meta.video).toEqual(asset.meta.video);
-  expect(asset.meta).toMatchObject({ format: "webm", mediaType: "video/webm" });
+  expect(prepared.meta).toEqual(asset.meta);
 });
 
-test("its scenes start on key frames, so a phase's first frame shows at once", async () => {
-  const track = await webmTrack(bufferSource(sampleWebm()));
+test("a key frame every 3 seconds, so a phase's first frame shows soon", async () => {
+  const track = await webmTrack(bufferSource(file()));
   expect(track.samples).toHaveLength(SAMPLE_VIDEO.frames);
   expect(track.samples.filter((sample) => sample.key).map((sample) => sample.frame)).toEqual([
-    0, 30, 60, 90,
+    0, 45, 90, 135,
   ]);
-});
-
-test("its bytes are the same on every call", () => {
-  const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-  expect(hash(sampleWebm())).toBe(hash(sampleWebm()));
-  expect(sampleWebm().length).toBeLessThan(64 * 1024);
 });

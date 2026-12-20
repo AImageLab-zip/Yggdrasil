@@ -872,7 +872,7 @@ const pageTours = defineMessages({
   "guide.setup.preview": {
     id: "guide.setup.preview",
     defaultMessage:
-      "The workspace this draft generates, on synthetic sample images, updated as you edit.",
+      "The workspace this draft generates, on sample images from public datasets, updated as you edit.",
   },
   "guide.setup.tasks.list": {
     id: "guide.setup.tasks.list",

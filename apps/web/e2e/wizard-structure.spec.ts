@@ -287,14 +287,20 @@ test("the workspace preview follows the draft, on sample images only", async ({ 
   const eeg = await addModality(page, "Signals (ECG, EEG)");
   await eeg.getByRole("textbox", { name: "Display name" }).fill("EEG");
   await eeg.getByRole("textbox", { name: "ID", exact: true }).first().fill("eeg");
+  // The entries are in the preview's worklist, a drawer at this width that closes on a choice.
   const entries = preview.locator('[data-guide="preview-entries"]');
-  await entries.getByText("Teeth", { exact: true }).click();
+  const choose = async (name: string) => {
+    await preview.getByRole("button", { name: "Show the worklist" }).click();
+    await entries.getByText(name, { exact: true }).click();
+    await expect(entries).toBeHidden();
+  };
+  await choose("Teeth");
   await expect(preview.locator('[data-guide="mesh-viewer"]')).toHaveAttribute(
     "data-state",
     "ready",
     { timeout: 30_000 },
   );
-  await entries.getByText("EEG", { exact: true }).click();
+  await choose("EEG");
   await expect(preview.locator('[data-guide="signal-viewer"]')).toHaveAttribute(
     "data-state",
     "ready",
@@ -311,6 +317,8 @@ test("the workspace preview follows the draft, on sample images only", async ({ 
       url.startsWith("http://127.0.0.1:3900"),
   );
   expect(projectData).toEqual([]);
+  // The samples are the app's own files, fetched when shown: the four MRI sequences.
+  expect(fetched.filter((url) => /\/samples\/brain-[a-z0-9]+\.nii\.gz/.test(url))).toHaveLength(4);
 });
 
 test("the dental CBCT template, built in the wizard", async ({ browser }) => {

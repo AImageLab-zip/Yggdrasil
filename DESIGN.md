@@ -349,7 +349,7 @@ The hero is a black stage with light text, an autoplaying real agent run over a 
 - **Do** keep label colours identical in both themes, taken in palette order.
 - **Do** set identifiers and measurements in Martian Mono at 80% width.
 - **Do** let states snap (80 ms) and give anything that moves on the landing a pause control and a reduced-motion end state.
-- **Do** use real material on the landing: real scans, real agent runs, real VTK renders.
+- **Do** use real material on the landing and in the setup preview: real scans, real agent runs, real VTK renders, public-dataset samples with their credit line.
 - **Do** check every new colour pair in `packages/ui/tests/tokens.test.ts`: 4.5:1 for text, 3:1 for borders, indicators and focus.
 
 ### Don't:
