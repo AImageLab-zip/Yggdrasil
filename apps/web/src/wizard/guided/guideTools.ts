@@ -86,7 +86,7 @@ export function guideTools(): GuideTool[] {
     ...operations,
     {
       name: ASK,
-      description: `Ask the person one question about one decision, with up to ${MAX_OPTIONS} short quick answers when the choices are clear (none: they answer in their own words). Ends your turn.`,
+      description: `Ask the person one question about one decision, with up to ${MAX_OPTIONS} short quick answers when the choices are clear (none: they answer in their own words). Set \`multiple\` to true when the answers can go together (several image types, several things to mark, several models), false only when they exclude each other (one reading plan for every task). Ends your turn.`,
       input_schema: {
         type: "object",
         properties: {
@@ -104,6 +104,7 @@ export function guideTools(): GuideTool[] {
               required: ["label"],
             },
           },
+          multiple: { type: "boolean" },
         },
         required: ["decision", "question"],
       },

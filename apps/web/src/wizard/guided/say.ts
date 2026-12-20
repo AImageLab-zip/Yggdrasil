@@ -21,6 +21,12 @@ export function formatValues(
 
 export function formatSay(intl: IntlShape, registry: PluginRegistry, say: Say): string {
   if ("plain" in say) return say.plain;
+  if ("list" in say) {
+    return intl.formatList(
+      say.list.map((item) => formatSay(intl, registry, item)),
+      { type: "conjunction" },
+    );
+  }
   if ("m" in say) {
     const descriptor = GUIDED_MESSAGES[say.m];
     return descriptor ? formatValues(intl, descriptor, say.v) : say.m;

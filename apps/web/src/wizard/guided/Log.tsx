@@ -1,21 +1,24 @@
 /**
- * The conversation's log: a readable record, not chat bubbles. The guide's questions are plain
- * text; the person's answers sit in a bordered box; each change is a card in the words of its
- * operations, violet while it waits for Accept, Change or Not now, one line with Undo once
- * accepted. A polite live region: new entries are read out, earlier ones are not repeated.
+ * The conversation's log, read as a chat: each turn under its speaker (the assistant, marked as
+ * AI, or the setup's own questions), the person's words on their own side, and the open
+ * question's answers inline under it, as part of the turn that asked. Each change is a card in
+ * the words of its operations, violet while it waits for Accept, Change or Not now, one line with
+ * Undo once accepted. Square, flat and quiet: no bubbles. A polite live region: new entries are
+ * read out, earlier ones are not repeated.
  */
 import {
   Badge,
   Button,
   Checkbox,
   cn,
+  Logo,
   NumberField,
   Radio,
   RadioGroup,
   TextArea,
   TextField,
 } from "@yggdrasil/ui";
-import { Check, Info, Undo2 } from "lucide-react";
+import { Check, Info, Sparkles, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   defineMessage,
@@ -35,6 +38,7 @@ import {
   type DecisionId,
   type ExampleEntry,
   type LogEntry,
+  openQuestion,
   type ProposalEntry,
   type ProposedOperation,
 } from "./driver.ts";
@@ -58,6 +62,9 @@ const messages = defineMessages({
   operationSays: { id: "guided.operationSays", defaultMessage: "The draft's check:" },
   thinking: { id: "guided.thinking", defaultMessage: "Thinking…" },
   writing: { id: "guided.writing", defaultMessage: "The assistant is writing…" },
+  assistant: { id: "guided.speaker.assistant", defaultMessage: "Assistant" },
+  guide: { id: "guided.speaker.guide", defaultMessage: "Setup" },
+  you: { id: "guided.speaker.you", defaultMessage: "You:" },
   brief: { id: "guided.brief", defaultMessage: "From the request" },
   taskName: { id: "guided.edit.taskName", defaultMessage: "Name" },
   items: { id: "guided.edit.items", defaultMessage: "Items, one per line" },
@@ -469,7 +476,7 @@ function Entry({
     case "question":
       return (
         <div
-          className="flex max-w-[30rem] flex-col gap-0.5"
+          className="flex max-w-[34rem] flex-col gap-0.5"
           data-guide="guided-question"
           data-decision={entry.question.decision}
         >
@@ -485,10 +492,12 @@ function Entry({
       );
     case "answer":
       return (
+        // The person's own side: at the end of the line, on the well's tone.
         <p
-          className="ms-auto max-w-[85%] border border-line bg-surface px-3 py-2 text-sm whitespace-pre-line"
+          className="ms-auto max-w-[85%] border border-line bg-subtle px-3 py-2 text-sm break-words whitespace-pre-line"
           data-guide="guided-answer"
         >
+          <span className="sr-only">{intl.formatMessage(messages.you)} </span>
           {formatSay(intl, registry, entry.text)}
         </p>
       );
@@ -506,7 +515,7 @@ function Entry({
         );
       }
       return (
-        <p className="max-w-[30rem] text-sm text-fg-muted" data-guide="guided-say">
+        <p className="max-w-[34rem] text-sm whitespace-pre-line text-fg" data-guide="guided-say">
           {formatSay(intl, registry, entry.text)}
         </p>
       );
@@ -519,7 +528,100 @@ function Entry({
   }
 }
 
-/** The log, scrolled to its newest entry, with the brief and attention notices around it. */
+type Speaker = "assistant" | "guide";
+
+/**
+ * Who speaks in an entry: the assistant (its own questions, sentences and reasons) or the setup's
+ * scripted questions; undefined for what either may show (an accepted change), which takes its
+ * turn's speaker.
+ */
+function speakerOf(entry: LogEntry): Speaker | undefined {
+  switch (entry.kind) {
+    case "question":
+      return entry.question.key.startsWith("ai.") ? "assistant" : "guide";
+    case "say":
+      return "plain" in entry.text ? "assistant" : "guide";
+    case "proposal":
+      return entry.proposal.reason && "plain" in entry.proposal.reason ? "assistant" : undefined;
+    case "example":
+      return "guide";
+    case "answer":
+      return undefined;
+  }
+}
+
+/**
+ * Each entry with its speaker, and whether it starts a turn: the person's answers stand apart;
+ * between them, an entry with no speaker of its own takes the one before it (an accepted change
+ * after the sentence that made it), and a new speaker starts a new turn.
+ */
+function turns(
+  entries: readonly LogEntry[],
+): { entry: LogEntry; speaker?: Speaker; starts: boolean }[] {
+  const out: { entry: LogEntry; speaker?: Speaker; starts: boolean }[] = [];
+  let index = 0;
+  while (index < entries.length) {
+    if (entries[index]?.kind === "answer") {
+      out.push({ entry: entries[index] as LogEntry, starts: false });
+      index++;
+      continue;
+    }
+    let end = index;
+    while (end < entries.length && entries[end]?.kind !== "answer") end++;
+    const run = entries.slice(index, end);
+    const own = run.map(speakerOf);
+    let current: Speaker = own.find((speaker) => speaker !== undefined) ?? "guide";
+    run.forEach((entry, i) => {
+      const speaker = own[i] ?? current;
+      out.push({ entry, speaker, starts: i === 0 || speaker !== current });
+      current = speaker;
+    });
+    index = end;
+  }
+  return out;
+}
+
+/** A turn's speaker: the AI marked as such, the scripted questions as the setup's own. */
+function SpeakerLine({ speaker }: { speaker: Speaker }) {
+  const intl = useIntl();
+  return (
+    <p
+      className="flex items-center gap-1.5 text-xs font-medium text-fg-muted"
+      data-guide="guided-speaker"
+      data-speaker={speaker}
+    >
+      {speaker === "assistant" ? (
+        <Sparkles aria-hidden className="size-3.5 shrink-0 text-model-fg" />
+      ) : (
+        <Logo size={14} className="shrink-0 text-fg" />
+      )}
+      {intl.formatMessage(speaker === "assistant" ? messages.assistant : messages.guide)}
+    </p>
+  );
+}
+
+/** The assistant at work: three cells lit in turn (still, with reduced motion). */
+function Typing() {
+  return (
+    <svg viewBox="0 0 11 3" aria-hidden className="h-1.5 w-5.5 shrink-0 fill-fg-muted">
+      {[0, 1, 2].map((i) => (
+        <rect
+          key={i}
+          x={i * 4}
+          width="3"
+          height="3"
+          className="animate-cell motion-reduce:animate-none"
+          style={{ animationDelay: `${(i - 3) * 0.32}s` }}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * The log, scrolled to its newest entry, with the brief and attention notices around it, and
+ * under the open question, its answers (`answers`).
+ */
 export function Log({
   entries,
   text,
@@ -528,6 +630,7 @@ export function Log({
   brief,
   readOnly,
   scrollTo,
+  answers,
 }: {
   entries: readonly LogEntry[];
   text: string;
@@ -537,15 +640,27 @@ export function Log({
   readOnly: boolean;
   /** Bumped to scroll to the newest entry (after selecting a decision). */
   scrollTo: number;
+  /** The open question's answers, shown under it. */
+  answers: ReactNode;
 }) {
   const intl = useIntl();
   const scroller = useRef<HTMLDivElement>(null);
   const count = entries.length;
   const streaming = conversation.streaming;
-  useEffect(() => {
+  const thinking = conversation.thinking;
+  // To the newest entry; when the answers under the open question are taller than the log, to
+  // the question instead, so it is read before its answers.
+  const toNewest = () => {
     const element = scroller.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [count, scrollTo, conversation.thinking]);
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    const asked = element.querySelector<HTMLElement>('[data-open="true"]');
+    if (asked) {
+      const top = asked.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      if (top < 0) element.scrollTop += top - 16;
+    }
+  };
+  useEffect(toNewest, [count, scrollTo, thinking]);
   // While the assistant writes, the newest line stays in view, unless the person scrolled up to
   // read: then the log stays where they are.
   const following = useRef(true);
@@ -555,12 +670,12 @@ export function Log({
       element.scrollTop = element.scrollHeight;
     }
   }, [streaming]);
-  // The composer area below grows and shrinks (Privacy's parts): the newest entry stays in view.
+  // The log's own height changes (the window, the composer growing): the newest entry stays in view.
   useEffect(() => {
     const element = scroller.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      element.scrollTop = element.scrollHeight;
+      if (following.current) element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -568,20 +683,27 @@ export function Log({
   const notices = DECISIONS.flatMap((decision) =>
     states[decision].problems.slice(0, 1).map((problem) => ({ decision, problem })),
   );
+  const list = turns(entries);
+  const open = openQuestion(entries);
+  // The assistant's turn in progress continues its own last lines, or starts under its name.
+  const continuing = list.at(-1)?.speaker === "assistant";
   return (
     <div
       ref={scroller}
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-5"
+      // `relative`: absolutely positioned descendants (screen-reader text, React Aria's hidden
+      // inputs) are laid out and clipped in this pane. Without it they took the page's main area
+      // as their box and stretched it, so the page scrolled into empty space below the frame.
+      className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-5"
       data-guide="guided-log"
       onScroll={(event) => {
         const element = event.currentTarget;
         following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
       }}
     >
-      <div className="flex min-h-full flex-col justify-end">
+      <div className="flex min-h-full flex-col justify-end gap-3">
         {brief && (
           <details
-            className="mb-4 max-w-[30rem] border border-line bg-surface"
+            className="mb-1 max-w-[34rem] border border-line bg-surface"
             data-guide="guided-brief"
           >
             <summary className="cursor-pointer px-3 py-2 text-sm font-medium outline-none focus-visible:focus-ring">
@@ -594,15 +716,20 @@ export function Log({
         )}
         <div role="log" aria-label={intl.formatMessage(messages.log)} aria-live="polite">
           <ol className="flex flex-col gap-3">
-            {entries.map((entry) => (
-              <li key={entry.id} className="flex flex-col">
+            {list.map(({ entry, speaker, starts }) => (
+              <li
+                key={entry.id}
+                className={cn("flex flex-col gap-1.5", starts && "mt-2 first:mt-0")}
+                {...(entry === open && { "data-open": "true" })}
+              >
+                {starts && speaker && <SpeakerLine speaker={speaker} />}
                 <Entry entry={entry} text={text} conversation={conversation} readOnly={readOnly} />
               </li>
             ))}
             {notices.map(({ decision, problem }) => (
               <li key={`attention-${decision}`} className="flex flex-col">
                 <p
-                  className="max-w-[30rem] border border-warn bg-surface px-3 py-2 text-sm text-warn-fg"
+                  className="max-w-[34rem] border border-warn bg-surface px-3 py-2 text-sm text-warn-fg"
                   data-guide="guided-attention"
                 >
                   {intl.formatMessage(attention, {
@@ -612,31 +739,36 @@ export function Log({
                 </p>
               </li>
             ))}
-            {conversation.thinking && (
-              <li>
-                {/* Announced once; the sentence itself is read when it lands in the log. */}
-                <p
-                  className={cn("text-sm text-fg-muted", streaming !== undefined && "sr-only")}
-                  role="status"
-                  data-guide="guided-thinking"
-                >
-                  {intl.formatMessage(
-                    streaming === undefined ? messages.thinking : messages.writing,
-                  )}
-                </p>
-              </li>
-            )}
           </ol>
         </div>
-        {streaming !== undefined && (
-          // Outside the live region: a screen reader is not read each word as it comes.
-          <p
-            className="mt-3 max-w-[30rem] text-sm whitespace-pre-line text-fg-muted"
-            data-guide="guided-streaming"
-          >
-            {streaming}
-          </p>
+        {thinking && (
+          // The assistant's turn as it is written: its name (unless it goes on from its last
+          // lines), the sentence growing, and three cells while it works.
+          <div className={cn("flex flex-col gap-1.5", !continuing && "mt-2")}>
+            {!continuing && <SpeakerLine speaker="assistant" />}
+            {streaming !== undefined && (
+              // Outside the live region: a screen reader is not read each word as it comes.
+              <p
+                className="max-w-[34rem] text-sm whitespace-pre-line text-fg"
+                data-guide="guided-streaming"
+              >
+                {streaming}
+              </p>
+            )}
+            <p className="flex items-center gap-2 text-sm text-fg-muted">
+              <Typing />
+              {/* Announced once; the sentence itself is read when it lands in the log. */}
+              <span
+                className={cn(streaming !== undefined && "sr-only")}
+                role="status"
+                data-guide="guided-thinking"
+              >
+                {intl.formatMessage(streaming === undefined ? messages.thinking : messages.writing)}
+              </span>
+            </p>
+          </div>
         )}
+        {!thinking && answers}
       </div>
     </div>
   );

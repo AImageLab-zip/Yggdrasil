@@ -86,7 +86,11 @@ function standIn(answers: (Turn | Error)[]) {
 async function play(
   driver: ReturnType<typeof assistantDriver>,
   state: State,
-  run: "next" | { text: string } | { option: string; key: string },
+  run:
+    | "next"
+    | { text: string }
+    | { option: string; key: string }
+    | { options: string[]; key: string },
   streamed: (string | undefined)[] = [],
 ) {
   const context = contextFor(state);
@@ -98,7 +102,9 @@ async function play(
         ? driver.next(context, sink)
         : "text" in run
           ? driver.receive({ kind: "text", text: run.text }, context, sink)
-          : driver.receive({ kind: "option", key: run.key, option: run.option }, context, sink),
+          : "options" in run
+            ? driver.receive({ kind: "options", key: run.key, options: run.options }, context, sink)
+            : driver.receive({ kind: "option", key: run.key, option: run.option }, context, sink),
     (next) => contextFor(next),
     operations,
     newId,
@@ -274,6 +280,29 @@ describe("the assistant driver", () => {
     const last = sent[1]?.[0]?.content[0];
     expect(last?.type === "text" && last.text).toContain(
       "chose the quick answer <person>MRI</person>",
+    );
+  });
+
+  it("asks a multiple choice when the answers go together, and reads every one chosen", async () => {
+    const { send, sent } = standIn([
+      turnOf([
+        call("c1", "ask_question", {
+          decision: "images",
+          question: "Which images?",
+          options: [{ label: "CT" }, { label: "X-ray" }, { label: "Photos" }],
+          multiple: true,
+        }),
+      ]),
+      turnOf([call("c2", "add_modality", { plugin: "ygg.volume@1", stated: true })], "end"),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const asked = await play(driver, START, { text: "CT, X-rays and photos." });
+    const question = asked.entries.at(-1) as QuestionEntry;
+    expect(question.question.multiple).toBe(true);
+    await play(driver, asked, { key: question.question.key, options: ["o0", "o2"] });
+    const last = sent[1]?.[0]?.content[0];
+    expect(last?.type === "text" && last.text).toContain(
+      "chose these quick answers to your question: <person>CT</person>, <person>Photos</person>",
     );
   });
 

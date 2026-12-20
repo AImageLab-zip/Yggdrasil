@@ -72,7 +72,9 @@ aside. When you are not sure, ask.
 - Types with labels, options or levels need their items: take them from the person's words \
 (QRS complexes: the label "QRS complex").
 - One thing at a time: end each turn with exactly one question (`ask_question`, with up to five \
-short quick answers when the choices are clear) or one inferred proposal (one or a few \
+short quick answers when the choices are clear, and `multiple: true` unless they exclude each \
+other: a project can hold several image types, readers can do several things) or one inferred \
+proposal (one or a few \
 operations that belong together), or with neither only when images, marks and readers are settled. \
 Use `say` at most once per turn, before the rest: one or two short sentences.
 - Explain what the platform can do when it helps the person decide, in one sentence: a model can \

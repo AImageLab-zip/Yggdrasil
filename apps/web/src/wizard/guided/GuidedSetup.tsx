@@ -1,17 +1,32 @@
 /**
  * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`): the setup of a project
- * with no published version. An almost empty first screen asks what the project is, with the
- * starter templates as examples and five scripted questions, and, when the installation has an
- * assistant and the project's text may go to it, a box for the project in the person's own words
- * (`assistant.ts`); after the first choice it opens, in one snap, into the decisions strip, the
- * conversation on the left and the live Workspace preview on the right. Every change goes through the typed draft operations; the draft is the full
- * editor's, which "Open the full editor" switches to and back from without losing anything.
+ * with no published version. An almost empty first screen asks what the project is: when the
+ * installation has an assistant and the project's text may go to it, a large box for the project
+ * in the person's own words leads (`assistant.ts`), with the starter templates as examples and
+ * the questions as quieter ways in; without one, the questions lead and one line says why. After
+ * the first move it opens, in one snap, into the decisions strip, the conversation on the left
+ * (its composer at the foot while the assistant leads) and the live Workspace preview on the
+ * right; "Start over" leads back to the first screen. Every change goes through the typed draft
+ * operations; the draft is the full editor's, which "Open the full editor" switches to and back
+ * from without losing anything.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Button, buttonClasses, cn, PageHeader, ToggleButton } from "@yggdrasil/ui";
-import { ArrowRight, Eye, SlidersHorizontal } from "lucide-react";
+import {
+  Button,
+  buttonClasses,
+  cn,
+  Dialog,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Modal,
+  PageHeader,
+  ToggleButton,
+} from "@yggdrasil/ui";
+import { ArrowRight, ChevronDown, Eye, Info, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Text } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { AssistantNotice, assistantQuery } from "../../assistant/assistant.tsx";
 import { usePageGuide } from "../../guides/GuideContext.tsx";
@@ -41,6 +56,7 @@ import {
   openQuestion,
   pendingProposals,
 } from "./driver.ts";
+import { startOverLoses, startOverText } from "./engine.ts";
 import { EXAMPLES, exampleLine } from "./examples.ts";
 import { guideSender } from "./guideStream.ts";
 import { Log } from "./Log.tsx";
@@ -62,18 +78,28 @@ const messages = defineMessages({
   help: {
     id: "guided.help",
     defaultMessage:
-      "Start from an example or answer five questions. The preview shows what your readers will see.",
+      "Answer five questions or start from an example. The preview shows what your readers will see.",
   },
   helpAssistant: {
     id: "guided.helpAssistant",
     defaultMessage:
-      "Describe it in a sentence, start from an example or answer five questions. The preview shows what your readers will see.",
+      "Describe it in your own words: the images, what readers mark and who reads them. The assistant asks what is missing; the preview shows what your readers will see.",
+  },
+  assistantOff: {
+    id: "guided.assistantOff",
+    defaultMessage:
+      "The assistant is off on this installation. A superadmin turns it on in Console → Settings → AI assistant.",
+  },
+  assistantEncrypted: {
+    id: "guided.assistantEncrypted",
+    defaultMessage:
+      "This project encrypts its texts, so they are not sent to the assistant: the questions lead.",
   },
   examples: { id: "guided.examples", defaultMessage: "Start from an example" },
   questions: { id: "guided.questions", defaultMessage: "Answer five questions" },
-  questionsHelp: {
-    id: "guided.questionsHelp",
-    defaultMessage: "Start empty and choose each part yourself.",
+  questionsYourself: {
+    id: "guided.questionsYourself",
+    defaultMessage: "Answer the questions yourself",
   },
   brief: { id: "guided.brief.title", defaultMessage: "From the request" },
   conversation: { id: "guided.conversation", defaultMessage: "Conversation" },
@@ -82,6 +108,14 @@ const messages = defineMessages({
     id: "guided.previewText",
     defaultMessage: "Synthetic sample images; answers are not kept.",
   },
+  startOver: { id: "guided.startOver", defaultMessage: "Start over" },
+  startOverTitle: { id: "guided.startOver.title", defaultMessage: "Start over?" },
+  startOverText: {
+    id: "guided.startOver.text",
+    defaultMessage:
+      "This clears the conversation and what it set up in the draft: images, tasks, the patient form, reading plans and models. Privacy choices stay.",
+  },
+  keepGoing: { id: "guided.startOver.keep", defaultMessage: "Keep going" },
 });
 
 const titleMessage = defineMessage<{ title: string }>({
@@ -128,12 +162,14 @@ function TopBar({
   reviewable,
   onReview,
   previewToggle,
+  startOver,
 }: {
   project: Project;
   shared: boolean;
   reviewable: boolean;
   onReview: () => void;
   previewToggle?: React.ReactNode;
+  startOver?: React.ReactNode;
 }) {
   const intl = useIntl();
   return (
@@ -148,6 +184,7 @@ function TopBar({
       }
       actions={
         <>
+          {startOver}
           {previewToggle}
           <Link
             to="/projects/$projectId/setup"
@@ -173,7 +210,65 @@ function TopBar({
   );
 }
 
-/** The first screen: the question, the examples, the questions, the five decisions. Nothing else. */
+/** The examples, in a menu: each its name and one line on what it sets up. */
+function ExampleMenu({
+  onExample,
+  disabled,
+  variant,
+}: {
+  onExample: (id: string) => void;
+  disabled: boolean;
+  variant: "secondary" | "ghost";
+}) {
+  const intl = useIntl();
+  return (
+    <MenuTrigger>
+      <Button variant={variant} isDisabled={disabled} data-guide="guided-examples">
+        {intl.formatMessage(messages.examples)}
+        <ChevronDown aria-hidden />
+      </Button>
+      <Menu
+        placement="bottom start"
+        className="max-w-[min(30rem,90vw)]"
+        onAction={(key) => onExample(String(key))}
+      >
+        {EXAMPLES.map((example) => {
+          const name = templateNames[example.id];
+          const title = name ? intl.formatMessage(name) : example.id;
+          return (
+            <MenuItem
+              key={example.id}
+              id={example.id}
+              textValue={title}
+              className="h-auto flex-col items-start gap-0.5 py-1.5"
+              data-guide="guided-example"
+              data-example={example.id}
+            >
+              <Text slot="label" className="text-sm font-medium">
+                {title}
+              </Text>
+              <Text slot="description" className="text-xs text-fg-muted">
+                {exampleLine(example.text, registry, intl)}
+              </Text>
+            </MenuItem>
+          );
+        })}
+      </Menu>
+    </MenuTrigger>
+  );
+}
+
+/**
+ * Why the questions lead: the installation has no assistant (a superadmin turns it on), or this
+ * project's texts are encrypted and do not go to it.
+ */
+export type AssistantAbsence = "off" | "encrypted";
+
+/**
+ * The first screen: the question, one way in that leads (the box for the project in one's own
+ * words, or the questions without an assistant), the others quieter, the five decisions.
+ * Nothing else.
+ */
 function FirstState({
   brief,
   onExample,
@@ -181,6 +276,7 @@ function FirstState({
   onText,
   driver,
   model,
+  absence,
   decisions,
   readOnly,
 }: {
@@ -191,19 +287,24 @@ function FirstState({
   driver: ConversationDriver;
   /** The assistant's model, when the driver is the assistant. */
   model: string | undefined;
+  /** Why there is no assistant here, when there is none. */
+  absence: AssistantAbsence | undefined;
   decisions: React.ReactNode;
   readOnly: boolean;
 }) {
   const intl = useIntl();
+  const own = driver.acceptsText;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    // `relative`: absolutely positioned descendants (screen-reader text, hidden inputs) stay in
+    // this pane instead of stretching the page (see the log).
+    <div className="relative min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[47.5rem] flex-col gap-6 px-4 pt-[clamp(2rem,10vh,7.5rem)] pb-12">
         <div className="flex flex-col gap-2">
           <h2 className="text-2xl font-semibold tracking-tight">
             {intl.formatMessage(messages.question)}
           </h2>
           <p className="text-base text-balance text-fg-muted" data-guide="guided-preview">
-            {intl.formatMessage(driver.acceptsText ? messages.helpAssistant : messages.help)}
+            {intl.formatMessage(own ? messages.helpAssistant : messages.help)}
           </p>
         </div>
         {brief && (
@@ -218,67 +319,55 @@ function FirstState({
             <p className="max-h-24 overflow-y-auto text-sm whitespace-pre-wrap">{brief}</p>
           </section>
         )}
-        {driver.acceptsText && (
-          <div className="flex flex-col gap-2">
-            <StartBox driver={driver} onSend={onText} disabled={readOnly} />
-            {model && <AssistantNotice model={model} guide="guided-assistant-notice" />}
-          </div>
+        {own && (
+          <StartBox
+            driver={driver}
+            onSend={onText}
+            disabled={readOnly}
+            notice={model && <AssistantNotice model={model} guide="guided-assistant-notice" />}
+          />
         )}
-        <section
-          aria-labelledby="guided-examples-title"
-          className="flex flex-col gap-2"
-          data-guide="guided-start"
-        >
-          <h3
-            id="guided-examples-title"
-            className="text-xs font-semibold tracking-wide text-fg-muted uppercase"
+        {absence && !readOnly && (
+          <p
+            className="flex items-start gap-1.5 text-sm text-fg-muted"
+            data-guide="guided-assistant-absent"
           >
-            {intl.formatMessage(messages.examples)}
-          </h3>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {EXAMPLES.map((example) => {
-              const name = templateNames[example.id];
-              return (
-                <li key={example.id} className="flex">
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => onExample(example.id)}
-                    className="flex w-full flex-col items-start gap-1 border border-line-strong bg-surface px-3 py-2.5 text-start outline-none hover:border-fg hover:bg-subtle focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-                    data-guide="guided-example"
-                    data-example={example.id}
-                  >
-                    <span className="text-sm font-medium">
-                      {name ? intl.formatMessage(name) : example.id}
-                    </span>
-                    <span className="text-xs text-fg-muted">
-                      {exampleLine(example.text, registry, intl)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-            <li className="flex">
-              <button
-                type="button"
-                disabled={readOnly}
-                onClick={onQuestions}
-                className="flex w-full items-center gap-3 border border-fg bg-surface px-3 py-2.5 text-start outline-none hover:bg-subtle focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {intl.formatMessage(
+              absence === "off" ? messages.assistantOff : messages.assistantEncrypted,
+            )}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2" data-guide="guided-start">
+          {own ? (
+            <>
+              <ExampleMenu onExample={onExample} disabled={readOnly} variant="secondary" />
+              <Button
+                variant="ghost"
+                isDisabled={readOnly}
+                onPress={onQuestions}
                 data-guide="guided-questions"
               >
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-sm font-medium">
-                    {intl.formatMessage(messages.questions)}
-                  </span>
-                  <span className="text-xs text-fg-muted">
-                    {intl.formatMessage(messages.questionsHelp)}
-                  </span>
-                </span>
-                <ArrowRight aria-hidden className="size-4 shrink-0 rtl:rotate-180" />
-              </button>
-            </li>
-          </ul>
-        </section>
+                {intl.formatMessage(messages.questionsYourself)}
+                <ArrowRight aria-hidden className="rtl:rotate-180" />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                isDisabled={readOnly}
+                onPress={onQuestions}
+                autoFocus={!readOnly}
+                data-guide="guided-questions"
+              >
+                {intl.formatMessage(messages.questions)}
+                <ArrowRight aria-hidden className="rtl:rotate-180" />
+              </Button>
+              <ExampleMenu onExample={onExample} disabled={readOnly} variant="secondary" />
+            </>
+          )}
+        </div>
         {decisions}
       </div>
     </div>
@@ -295,6 +384,12 @@ export function GuidedSetup({ project }: { project: Project }) {
   // only those who can edit this project's setup reach it.
   const assistant = useQuery({ ...assistantQuery, retry: false });
   const assistantOn = assistant.data?.enabled === true && !readOnly && !wizard.encryptText;
+  const absence: AssistantAbsence | undefined =
+    assistantOn || readOnly
+      ? undefined
+      : assistant.data?.enabled === true && wizard.encryptText
+        ? "encrypted"
+        : "off";
   const driver = useMemo<ConversationDriver>(
     () =>
       assistantOn
@@ -400,6 +495,7 @@ export function GuidedSetup({ project }: { project: Project }) {
   }, [guided.settled, guided.sites, project.open, question, states.privacy.state, conversation]);
 
   const [reviewing, setReviewing] = useState(false);
+  const [askingStartOver, setAskingStartOver] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const [scrollTo, setScrollTo] = useState(0);
@@ -439,6 +535,7 @@ export function GuidedSetup({ project }: { project: Project }) {
           brief={brief}
           driver={driver}
           model={assistantOn ? (assistant.data?.model ?? undefined) : undefined}
+          absence={absence}
           readOnly={readOnly}
           onExample={(id) => {
             const template = EXAMPLES.find((example) => example.id === id);
@@ -453,6 +550,28 @@ export function GuidedSetup({ project }: { project: Project }) {
       </div>
     );
   }
+
+  // Back to the first screen, to choose another way in: the conversation and what it set up go.
+  const startOver = () => {
+    setAskingStartOver(false);
+    setReviewing(false);
+    setPreviewOpen(false);
+    asked.current = false;
+    conversation.reset(startOverText(wizard.text));
+  };
+  const startOverButton = !readOnly && (
+    <Button
+      variant="ghost"
+      isDisabled={conversation.thinking}
+      onPress={() =>
+        startOverLoses(conversation.entries, wizard.text) ? setAskingStartOver(true) : startOver()
+      }
+      data-guide="guided-start-over"
+    >
+      <RotateCcw aria-hidden />
+      {intl.formatMessage(messages.startOver)}
+    </Button>
+  );
 
   const selectDecision = (decision: DecisionId) => {
     setReviewing(false);
@@ -473,6 +592,7 @@ export function GuidedSetup({ project }: { project: Project }) {
           setReviewing(true);
           setPreviewOpen(false);
         }}
+        startOver={startOverButton}
         previewToggle={
           <ToggleButton
             isSelected={previewOpen}
@@ -495,7 +615,7 @@ export function GuidedSetup({ project }: { project: Project }) {
         <section
           aria-label={intl.formatMessage(messages.conversation)}
           className={cn(
-            "flex min-h-0 w-full flex-col border-line bg-canvas xl:w-[clamp(26rem,40%,32.5rem)] xl:shrink-0 xl:border-e",
+            "relative flex min-h-0 w-full flex-col border-line bg-canvas xl:w-[clamp(26rem,40%,32.5rem)] xl:shrink-0 xl:border-e",
             previewOpen && "max-xl:hidden",
           )}
           data-guide="guided-conversation"
@@ -520,42 +640,48 @@ export function GuidedSetup({ project }: { project: Project }) {
                 brief={brief}
                 readOnly={readOnly}
                 scrollTo={scrollTo}
-              />
-              <AnswerArea
-                question={question}
-                pending={pending}
-                readOnly={readOnly}
-                focusKey={focusKey}
-                onAnswer={(answer, shown) => {
-                  if (answer.kind === "option" && answer.key === "done") {
-                    setReviewing(true);
-                    return;
-                  }
-                  void conversation.answer(answer, shown).then(moved);
-                }}
-                onBack={() => void conversation.reopen("marks").then(moved)}
-                privacy={<Privacy wizard={wizard} facts={facts} />}
-                composer={
-                  driver.acceptsText ? (
-                    <FreeTextComposer
-                      driver={driver}
-                      disabled={readOnly || conversation.thinking}
-                      onSend={(text) =>
-                        void conversation
-                          .answer({ kind: "text", text }, { plain: text })
-                          .then(moved)
+                answers={
+                  <AnswerArea
+                    question={question}
+                    pending={pending}
+                    readOnly={readOnly}
+                    focusKey={focusKey}
+                    onAnswer={(answer, shown) => {
+                      if (answer.kind === "option" && answer.key === "done") {
+                        setReviewing(true);
+                        return;
                       }
-                    />
-                  ) : null
+                      void conversation.answer(answer, shown).then(moved);
+                    }}
+                    onBack={() => void conversation.reopen("marks").then(moved)}
+                    privacy={<Privacy wizard={wizard} facts={facts} />}
+                  />
                 }
               />
+              {driver.acceptsText && (
+                // The composer stays at the foot while the assistant leads, as in any chat.
+                <div className="shrink-0 border-t border-line bg-surface px-4 py-3 lg:px-5">
+                  <FreeTextComposer
+                    driver={driver}
+                    disabled={readOnly}
+                    busy={conversation.thinking}
+                    notice={
+                      assistant.data?.model && <AssistantNotice model={assistant.data.model} />
+                    }
+                    // Focus stays in the box, as in any chat: the reply is read out from the log.
+                    onSend={(text) =>
+                      void conversation.answer({ kind: "text", text }, { plain: text })
+                    }
+                  />
+                </div>
+              )}
             </>
           )}
         </section>
         <section
           aria-labelledby="guided-preview-title"
           className={cn(
-            "min-w-0 flex-1 flex-col gap-2 p-4",
+            "relative min-w-0 flex-1 flex-col gap-2 p-4",
             previewOpen ? "flex" : "hidden xl:flex",
           )}
           data-guide="guided-preview"
@@ -574,6 +700,21 @@ export function GuidedSetup({ project }: { project: Project }) {
           />
         </section>
       </div>
+      {askingStartOver && (
+        <Modal isOpen onOpenChange={(open) => !open && setAskingStartOver(false)}>
+          <Dialog title={intl.formatMessage(messages.startOverTitle)} role="alertdialog">
+            <p className="text-sm">{intl.formatMessage(messages.startOverText)}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onPress={() => setAskingStartOver(false)}>
+                {intl.formatMessage(messages.keepGoing)}
+              </Button>
+              <Button variant="danger" onPress={startOver} data-guide="guided-start-over-confirm">
+                {intl.formatMessage(messages.startOver)}
+              </Button>
+            </div>
+          </Dialog>
+        </Modal>
+      )}
     </div>
   );
 }

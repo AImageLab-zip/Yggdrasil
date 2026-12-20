@@ -65,6 +65,8 @@ export interface ConversationApi {
   undo(id: string): Promise<void>;
   example(template: StarterTemplate): Promise<void>;
   reopen(decision: DecisionId): Promise<void>;
+  /** Back to the first screen: the log and memory forgotten, the draft as `text`. */
+  reset(text: string): void;
 }
 
 const newId = () => crypto.randomUUID();
@@ -282,6 +284,10 @@ export function useConversation({
       if (readOnly) return;
       const state = latest.current;
       await play(state, (sink) => driver.reopen(decision, contextFor(state), sink));
+    },
+    reset(next) {
+      if (readOnly || busy.current) return;
+      commit({ entries: [], memory: {}, text: next });
     },
   };
 }

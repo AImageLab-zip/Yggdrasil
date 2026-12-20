@@ -1,14 +1,17 @@
 /**
  * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`): a project with no
  * published version opens on it.
- * - Without a language model (the installation's assistant reported off): examples and five
- *   scripted questions; every answer a change in the log with Undo; a refused change says why and
- *   leaves the draft; the Privacy decision through the full editor's own pieces, nothing
- *   preselected; "Review and create" in plain sentences, then version 1. The full editor works on
- *   the same draft, both ways.
- * - With the assistant (the suite's stand-in provider, `llm-stub.ts`): a typed sentence becomes
- *   the changes it stated, accepted with Undo, and one waiting proposal with its reason, written
- *   as it streams in; accepted, the scripted questions go on to models, privacy and the review.
+ * - Without a language model (the installation's assistant reported off): one line says so, the
+ *   questions lead and the examples wait in a menu; several image types and several things to
+ *   mark at once; every answer a change in the log with Undo; a refused change says why and
+ *   leaves the draft; the page itself never scrolls; the Privacy decision through the full
+ *   editor's own pieces, nothing preselected; "Review and create" in plain sentences, then
+ *   version 1. The full editor works on the same draft, both ways, and "Start over" leads back to
+ *   the first screen after asking.
+ * - With the assistant (the suite's stand-in provider, `llm-stub.ts`): the box for one's own words
+ *   leads; a typed sentence becomes the changes it stated, accepted with Undo, and one waiting
+ *   proposal with its reason, written as it streams in under the assistant's name; accepted, the
+ *   scripted questions go on to models, privacy and the review.
  */
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
@@ -44,6 +47,16 @@ async function openSetup(
 
 const option = (page: Page, id: string) =>
   page.locator(`[data-guide="guided-option"][data-option="${id}"]`);
+const example = async (page: Page, id: string) => {
+  await page.locator('[data-guide="guided-examples"]').click();
+  await page.locator(`[data-guide="guided-example"][data-example="${id}"]`).click();
+};
+/** How far the page's main area scrolls: the guided frame fills it, its panes scroll inside. */
+const pageScroll = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.querySelector("main");
+    return main ? main.scrollHeight - main.clientHeight : 0;
+  });
 const decision = (page: Page, id: string) => page.locator(`[data-guide="guided-decision-${id}"]`);
 
 test("five questions make a project, each answer a change with Undo, then version 1", async ({
@@ -59,28 +72,48 @@ test("five questions make a project, each answer a change with Undo, then versio
     await page.keyboard.press("Escape");
     await expect(page.locator(".driver-popover")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "What is your project?" })).toBeVisible();
-    await expect(page.locator('[data-guide="guided-example"]')).toHaveCount(5);
-    // No box for free text: nothing here reads it without an assistant.
+    // No box for free text: nothing here reads it without an assistant. One line says why.
     await expect(page.locator('[data-guide="guided-start-text"]')).toHaveCount(0);
+    await expect(page.locator('[data-guide="guided-assistant-absent"]')).toContainText(
+      "Console → Settings → AI assistant",
+    );
+    // The questions lead; the examples wait in a menu.
+    await expect(page.locator('[data-guide="guided-questions"]')).toBeFocused();
+    await page.locator('[data-guide="guided-examples"]').click();
+    await expect(page.locator('[data-guide="guided-example"]')).toHaveCount(5);
+    await page.keyboard.press("Escape");
     await expect(page.locator('[data-guide="guided-review-open"]')).toBeDisabled();
     await expectNoViolations(page);
   });
 
-  await test.step("questions by click, each answer applied with Undo", async () => {
+  await test.step("questions by click, several answers at once, each applied with Undo", async () => {
     await page.locator('[data-guide="guided-questions"]').click();
     await expect(page.locator('[data-guide="guided-decisions"]')).toBeVisible();
-    // Keyboard: the focus moves to the question's first quick answer.
-    await expect(option(page, "ygg.volume@1")).toBeFocused();
-    await option(page, "ygg.volume@1").click();
+    // Keyboard: the focus moves to the question's first quick answer, a check box.
+    await expect(option(page, "ygg.volume@1").getByRole("checkbox")).toBeFocused();
+    await page.keyboard.press("Space");
+    await option(page, "ygg.image2d@1").click();
+    await expect(page.locator('[data-guide="guided-choose"]')).toHaveText(
+      "Continue with 2 choices",
+    );
+    await page.locator('[data-guide="guided-choose"]').click();
     await expect(decision(page, "images")).toHaveAttribute("data-state", "decided");
+    await expect(page.locator('[data-guide="guided-answer"]').first()).toContainText(
+      "Volumes and 2D images",
+    );
+    // Both are entries of the preview.
+    await expect(page.locator('[data-guide="preview-entries"]')).toContainText("2D images");
     await option(page, "outline").click();
+    await option(page, "note").click();
+    await page.locator('[data-guide="guided-choose"]').click();
     await page.locator('[data-guide="guided-names"] textarea').fill("Liver\nTumour\nPortal vein");
     await page.locator('[data-guide="guided-add"]').click();
     await expect(decision(page, "marks")).toHaveAttribute("data-state", "decided");
-    // The preview's work column has the task.
+    // The preview's work column has both tasks.
     await expect(page.locator('[data-guide="preview-task-structures"]')).toContainText(
       "Portal vein",
     );
+    await expect(page.locator('[data-guide="preview-task-notes"]')).toBeVisible();
     await option(page, "done").click();
     await option(page, "two").click();
     // Two readers on an outline: a correction stage is proposed, waiting for the person.
@@ -94,6 +127,8 @@ test("five questions make a project, each answer a change with Undo, then versio
     await expectNoViolations(page);
     await proposal.locator('[data-guide="guided-proposal-accept"]').click();
     await expect(decision(page, "readers")).toHaveAttribute("data-state", "decided");
+    // A conversation taller than its pane scrolls in the pane, never the page below the frame.
+    expect(await pageScroll(page)).toBeLessThanOrEqual(1);
   });
 
   await test.step("a refused change says why and leaves the draft as it was", async () => {
@@ -171,7 +206,7 @@ test("an example opens with its decisions made, and the full editor edits the sa
     .waitFor({ timeout: 3000 })
     .catch(() => undefined);
   await page.keyboard.press("Escape");
-  await page.locator('[data-guide="guided-example"][data-example="dental-cbct"]').click();
+  await example(page, "dental-cbct");
   for (const id of ["images", "marks"]) {
     await expect(decision(page, id)).toHaveAttribute("data-state", "decided");
   }
@@ -186,6 +221,25 @@ test("an example opens with its decisions made, and the full editor edits the sa
   await page.locator('[data-guide="wizard-guided"]').click();
   await expect(page.locator('[data-guide="guided-decisions"]')).toBeVisible();
   await expect(page.locator('[data-guide="guided-accepted"]')).toContainText("Dental CBCT");
+  // Back to the first screen to choose differently: it asks first, since the draft has parts.
+  await page.locator('[data-guide="guided-start-over"]').click();
+  await expect(page.getByRole("alertdialog", { name: "Start over?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep going" }).click();
+  await expect(page.locator('[data-guide="guided-accepted"]')).toContainText("Dental CBCT");
+  await page.locator('[data-guide="guided-start-over"]').click();
+  await page.locator('[data-guide="guided-start-over-confirm"]').click();
+  await expect(page.getByRole("heading", { name: "What is your project?" })).toBeVisible();
+  // Its decisions are open again.
+  for (const name of ["Images, open", "What to mark, open"]) {
+    await expect(
+      page.locator(`[data-guide="guided-decisions"] li[aria-label="${name}"]`),
+    ).toBeVisible();
+  }
+  await example(page, "surgical-phase-recognition");
+  await expect(page.locator('[data-guide="guided-accepted"]')).toContainText(
+    "Surgical phase recognition",
+  );
+  await expect(page.locator('[data-guide="guided-accepted"]')).not.toContainText("Dental CBCT");
 });
 
 test("a video example shows its sample video in the preview, played by the real player", async ({
@@ -198,9 +252,7 @@ test("a video example shows its sample video in the preview, played by the real 
     .waitFor({ timeout: 3000 })
     .catch(() => undefined);
   await page.keyboard.press("Escape");
-  await page
-    .locator('[data-guide="guided-example"][data-example="surgical-phase-recognition"]')
-    .click();
+  await example(page, "surgical-phase-recognition");
   const preview = page.locator('[data-guide="workspace-preview-shell"]');
   // The plugin's synthetic WebM, decoded with WebCodecs: the stack viewer and its video bar.
   await expect(preview.locator('[data-guide="stack-viewer"]')).toHaveAttribute(
@@ -226,11 +278,19 @@ test("with the assistant, a sentence becomes accepted changes and one proposal",
   await page.keyboard.press("Escape");
   const before = (await stubChats("guide")).length;
 
-  await test.step("the first screen has the box for the project in one's own words", async () => {
+  await test.step("the first screen leads with the box for one's own words", async () => {
     await expect(page.locator('[data-guide="guided-assistant-notice"]')).toContainText(
       "AI assistant (e2e-stub). No patient data",
     );
-    await expect(page.locator('[data-guide="guided-example"]')).toHaveCount(5);
+    await expect(
+      page.getByRole("textbox", { name: "Your project in your own words" }),
+    ).toBeFocused();
+    // Examples and the questions stay, quieter.
+    await expect(page.locator('[data-guide="guided-examples"]')).toBeVisible();
+    await expect(page.locator('[data-guide="guided-questions"]')).toHaveText(
+      "Answer the questions yourself",
+    );
+    await expect(page.locator('[data-guide="guided-assistant-absent"]')).toHaveCount(0);
     await expectNoViolations(page);
   });
 
@@ -243,6 +303,10 @@ test("with the assistant, a sentence becomes accepted changes and one proposal",
     await expect(page.locator('[data-guide="guided-answer"]')).toContainText("Abdominal CT.");
     await expect(page.locator('[data-guide="guided-streaming"]')).toContainText("Abdominal CT");
     await expect(page.locator('[data-guide="guided-say"]')).toHaveText(GUIDE_SAYS);
+    // The assistant's turn under its name, marked as AI.
+    await expect(
+      page.locator('[data-guide="guided-speaker"][data-speaker="assistant"]').first(),
+    ).toHaveText("Assistant");
     await expect(page.locator('[data-guide="guided-streaming"]')).toHaveCount(0);
     const accepted = page.locator('[data-guide="guided-accepted"]');
     await expect(accepted).toHaveCount(2);

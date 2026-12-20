@@ -774,6 +774,11 @@ const pageTours = defineMessages({
     defaultMessage:
       "Settings in four parts: protection, data, work and publishing. Each step edits one part of the manifest; a mark counts what is left to do there. A field shows what it needs once you edit or leave it, and every step shows it all once you reach Review. Once published, the same steps stay the project's settings.",
   },
+  "guide.setupGuided.ownWords": {
+    id: "guide.setupGuided.ownWords",
+    defaultMessage:
+      "Describe your project in your own words. The assistant asks what is missing and proposes each change for you to accept.",
+  },
   "guide.setupGuided.start": {
     id: "guide.setupGuided.start",
     defaultMessage:

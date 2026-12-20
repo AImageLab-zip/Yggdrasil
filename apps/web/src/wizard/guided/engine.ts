@@ -3,7 +3,7 @@
  * undoing one, and playing a driver's turn into the log. The screen (`GuidedSetup.tsx`) holds the
  * state and saves it; the tests drive these directly.
  */
-import { parseManifest } from "../canonical.ts";
+import { parseManifest, serialize } from "../canonical.ts";
 import {
   applyOperation,
   type OperationContext,
@@ -76,6 +76,26 @@ export function applyOperations(
       modalities: idsOf(current, "modalities").filter((id) => !before.modalities.includes(id)),
     },
   };
+}
+
+/**
+ * The draft as the first screen starts it again: what the conversation set up (images, tasks,
+ * the patient form and timepoints, models, guides) taken out; the manifest's version and the
+ * project's settings (retention, ethics reference, submission: the Privacy decision's) kept.
+ */
+export function startOverText(text: string): string {
+  const manifest = parseManifest(text) ?? {};
+  return serialize({
+    manifestVersion: manifest.manifestVersion ?? 1,
+    modalities: [],
+    tasks: [],
+    ...(manifest.settings !== undefined && { settings: manifest.settings }),
+  });
+}
+
+/** Whether starting over loses something: an answer, a change or a draft with parts in it. */
+export function startOverLoses(entries: readonly LogEntry[], text: string): boolean {
+  return entries.some((entry) => entry.kind !== "question") || startOverText(text) !== text;
 }
 
 interface TaskShape {

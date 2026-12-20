@@ -103,6 +103,7 @@ function guide(chat: Chat): Answer {
           decision: "images",
           question: "Which images will your readers look at?",
           options: [{ label: "CT" }, { label: "MRI" }],
+          multiple: true,
         },
       },
     ],

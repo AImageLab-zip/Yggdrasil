@@ -28,6 +28,7 @@ import {
   type Answer,
   type ConversationDriver,
   type ConversationSink,
+  chosenOptions,
   type DecisionId,
   type DriverContext,
   type LogEntry,
@@ -90,9 +91,10 @@ export function logText(context: DriverContext, entries: readonly LogEntry[]): s
     switch (entry.kind) {
       case "question": {
         const options = entry.question.options?.map((o) => sayText(context, o.label)) ?? [];
+        const several = entry.question.multiple ? " (several may be chosen)" : "";
         lines.push(
           `- Asked (${entry.question.decision}): ${sayText(context, entry.question.text)}${
-            options.length > 0 ? ` Quick answers: ${options.join(" | ")}.` : ""
+            options.length > 0 ? ` Quick answers${several}: ${options.join(" | ")}.` : ""
           }${entry.closed ? "" : " [open]"}`,
         );
         break;
@@ -279,6 +281,7 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
               label: { plain: option.label.trim() },
               ...(option.help && { help: { plain: option.help.trim() } }),
             })),
+            ...(input.multiple === true && options.length > 1 && { multiple: true }),
           }),
         };
         outcome.results.push(result(block, "Shown to the person; wait for their answer."));
@@ -485,16 +488,20 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
 
   const answerText = (answer: Answer, context: DriverContext): string | undefined => {
     if (answer.kind === "text") return `The person wrote: <person>${quoted(answer.text)}</person>`;
-    if (answer.kind !== "option" || !answer.key.startsWith("ai.")) return undefined;
+    if (answer.kind === "input" || !answer.key.startsWith("ai.")) return undefined;
     const asked = [...context.entries]
       .reverse()
       .find((entry) => entry.kind === "question" && entry.question.key === answer.key);
-    const option =
-      asked?.kind === "question"
-        ? asked.question.options?.find((candidate) => candidate.id === answer.option)
-        : undefined;
-    const label = option ? context.format(option.label) : answer.option;
-    return `The person chose the quick answer <person>${quoted(label)}</person> to your question.`;
+    const labels = chosenOptions(answer).map((id) => {
+      const option =
+        asked?.kind === "question"
+          ? asked.question.options?.find((candidate) => candidate.id === id)
+          : undefined;
+      return `<person>${quoted(option ? context.format(option.label) : id)}</person>`;
+    });
+    return labels.length === 1
+      ? `The person chose the quick answer ${labels[0]} to your question.`
+      : `The person chose these quick answers to your question: ${labels.join(", ")}.`;
   };
 
   return {

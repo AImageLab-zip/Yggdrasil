@@ -11,16 +11,17 @@ import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { pluginRef } from "@yggdrasil/plugin-api/refs";
 import { parseManifest } from "../canonical.ts";
 import type { ReadingPlan } from "../operations.ts";
-import type {
-  Answer,
-  ConversationDriver,
-  ConversationSink,
-  DecisionId,
-  DriverContext,
-  ProposedOperation,
-  Question,
-  QuestionOption,
-  Say,
+import {
+  type Answer,
+  type ConversationDriver,
+  type ConversationSink,
+  chosenOptions,
+  type DecisionId,
+  type DriverContext,
+  type ProposedOperation,
+  type Question,
+  type QuestionOption,
+  type Say,
 } from "./driver.ts";
 import type { GuidedMessageKey } from "./messages.ts";
 
@@ -288,6 +289,12 @@ const IMAGE_HINTS: Readonly<Record<string, GuidedMessageKey>> = {
   "ygg.forms": "image.forms",
 };
 
+/**
+ * Image types that cannot go with others: a project of clinical forms has no images, so it is
+ * chosen on its own.
+ */
+const ALONE: ReadonlySet<string> = new Set(["ygg.forms"]);
+
 function imagesQuestion(context: DriverContext): Question {
   const draft = shape(context.text);
   const options: QuestionOption[] = context.registry.modalities().map((plugin) => {
@@ -295,6 +302,7 @@ function imagesQuestion(context: DriverContext): Question {
     return {
       id: ref,
       label: { modality: ref, part: "name" },
+      ...(ALONE.has(plugin.descriptor.id) && { exclusive: true }),
       ...(IMAGE_HINTS[plugin.descriptor.id]
         ? { help: say(IMAGE_HINTS[plugin.descriptor.id] as GuidedMessageKey) }
         : plugin.descriptor.description !== undefined && {
@@ -308,6 +316,8 @@ function imagesQuestion(context: DriverContext): Question {
     text: say(draft.modalities.length > 0 ? "q.images.more" : "q.images"),
     help: say("q.images.help"),
     options,
+    // One project can hold several kinds (a CT, X-rays and clinical photos): each is an entry.
+    multiple: true,
   };
 }
 
@@ -318,6 +328,8 @@ function marksQuestion(context: DriverContext): Question {
     decision: "marks",
     text: say(draft.tasks.length > 0 ? "q.marks.more" : "q.marks"),
     help: say("q.marks.help"),
+    // Readers can outline, classify and write a note on the same item: each choice is a task.
+    multiple: true,
     options: offeredIntents(context.text, context.registry).map((intent) => ({
       id: intent.id,
       label: say(intent.label),
@@ -327,6 +339,7 @@ function marksQuestion(context: DriverContext): Question {
   };
 }
 
+/** One reading plan applies to every task: its answers exclude each other. */
 function readersQuestion(): Question {
   return {
     key: "readers",
@@ -343,6 +356,8 @@ function modelsQuestion(context: DriverContext): Question {
     decision: "models",
     text: say(context.models.length > 0 ? "q.models" : "q.models.none"),
     help: say(context.models.length > 0 ? "q.models.help" : "q.models.noneHelp"),
+    // Several models can run on the same images (a segmentation, a classifier).
+    ...(context.models.length > 0 && { multiple: true }),
     options: [
       ...context.models.map((model) => ({
         id: model.id,
@@ -353,6 +368,7 @@ function modelsQuestion(context: DriverContext): Question {
         id: "none",
         label: say(context.models.length > 0 ? "models.skip" : "models.goOn"),
         help: say("models.skip.help"),
+        exclusive: true,
       },
     ],
   };
@@ -399,6 +415,7 @@ export function nextQuestion(context: DriverContext): Question {
   return doneQuestion();
 }
 
+/** Another task or done: one or the other. */
 function moreQuestion(): Question {
   return {
     key: "marks.more",
@@ -411,7 +428,11 @@ function moreQuestion(): Question {
   };
 }
 
-function namesQuestion(intent: Intent): Question {
+/**
+ * The names of a task of `intent`. `then`: the intents chosen with it that still follow, asked
+ * in turn once this one is answered.
+ */
+function namesQuestion(intent: Intent, then: readonly Intent[] = []): Question {
   return {
     key: intent.items === "measure" ? "marks.measure" : "marks.names",
     decision: "marks",
@@ -425,9 +446,31 @@ function namesQuestion(intent: Intent): Question {
             ...(intent.placeholder && { placeholder: say(intent.placeholder) }),
           },
         }),
-    context: { intent: intent.id, ...(intent.asksName && { asksName: "true" }) },
+    context: {
+      intent: intent.id,
+      ...(intent.asksName && { asksName: "true" }),
+      ...(then.length > 0 && { next: then.map((intent) => intent.id).join(" ") }),
+    },
   };
 }
+
+/**
+ * The tasks of the intents chosen together, in the catalog's order: those named by nobody (a
+ * note) are added at once, until one needs names; its question carries the rest.
+ */
+function addIntents(intents: readonly Intent[], context: DriverContext, sink: ConversationSink) {
+  for (const [index, intent] of intents.entries()) {
+    if (intent.items !== "none") {
+      sink.ask(namesQuestion(intent, intents.slice(index + 1)));
+      return;
+    }
+    const operation = taskOperation(intent, {}, context);
+    if (operation) sink.propose({ decision: "marks", chosen: true, operations: [operation] });
+  }
+}
+
+/** The intents of these IDs, in the catalog's order. */
+const intentsOf = (ids: readonly string[]) => INTENTS.filter((intent) => ids.includes(intent.id));
 
 /** The question a decision starts from, asked again when the person selects it. */
 export function decisionQuestion(decision: DecisionId, context: DriverContext): Question {
@@ -498,27 +541,22 @@ export function correctionOperations(planId: string, text: string): ProposedOper
 /** The person's answer as the driver's turns. */
 export function receive(answer: Answer, context: DriverContext, sink: ConversationSink): void {
   if (answer.kind === "text") return;
+  const chosen = chosenOptions(answer);
   switch (answer.key) {
     case "images":
-      if (answer.kind !== "option") return;
-      sink.propose({
-        decision: "images",
-        chosen: true,
-        operations: [{ name: "add_modality", input: { plugin: answer.option } }],
-      });
-      return;
-    case "marks": {
-      if (answer.kind !== "option") return;
-      const intent = INTENTS.find((candidate) => candidate.id === answer.option);
-      if (!intent) return;
-      if (intent.items === "none") {
-        const operation = taskOperation(intent, {}, context);
-        if (operation) sink.propose({ decision: "marks", chosen: true, operations: [operation] });
-        return;
+      if (chosen.length === 0) return;
+      // Each kind its own entry and its own line with Undo.
+      for (const plugin of chosen) {
+        sink.propose({
+          decision: "images",
+          chosen: true,
+          operations: [{ name: "add_modality", input: { plugin } }],
+        });
       }
-      sink.ask(namesQuestion(intent));
       return;
-    }
+    case "marks":
+      addIntents(intentsOf(chosen), context, sink);
+      return;
     case "marks.names":
     case "marks.measure": {
       if (answer.kind !== "input") return;
@@ -526,19 +564,21 @@ export function receive(answer: Answer, context: DriverContext, sink: Conversati
       if (!intent) return;
       const operation = taskOperation(intent, answer.values, context);
       if (operation) sink.propose({ decision: "marks", chosen: true, operations: [operation] });
+      const then = answer.context?.next?.split(" ").filter(Boolean) ?? [];
+      if (then.length > 0) addIntents(intentsOf(then), context, sink);
       return;
     }
     case "marks.more":
-      if (answer.kind !== "option") return;
-      if (answer.option === "another") sink.ask(marksQuestion(context));
-      else sink.remember({ ...context.memory, marksDone: true });
+      if (chosen[0] === "another") sink.ask(marksQuestion(context));
+      else if (chosen[0] === "done") sink.remember({ ...context.memory, marksDone: true });
       return;
     case "readers": {
-      if (answer.kind !== "option") return;
-      const operations = planOperations(answer.option, context.text);
+      const [plan] = chosen;
+      if (plan === undefined) return;
+      const operations = planOperations(plan, context.text);
       sink.remember({ ...context.memory, marksDone: true, readersDone: true });
       if (operations.length > 0) sink.propose({ decision: "readers", chosen: true, operations });
-      const correction = correctionOperations(answer.option, context.text);
+      const correction = correctionOperations(plan, context.text);
       if (correction.length > 0) {
         sink.propose({
           decision: "readers",
@@ -549,14 +589,13 @@ export function receive(answer: Answer, context: DriverContext, sink: Conversati
       }
       return;
     }
-    case "models":
-      if (answer.kind !== "option") return;
-      sink.remember({
-        ...context.memory,
-        models: answer.option === "none" ? "none" : [answer.option],
-      });
-      if (answer.option !== "none") sink.say({ m: "models.later" });
+    case "models": {
+      if (chosen.length === 0) return;
+      const none = chosen.includes("none");
+      sink.remember({ ...context.memory, models: none ? "none" : chosen });
+      if (!none) sink.say({ m: "models.later" });
       return;
+    }
   }
 }
 

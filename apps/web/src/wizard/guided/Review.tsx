@@ -143,7 +143,7 @@ export function Review({
   return (
     <section
       aria-labelledby="guided-review-title"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 lg:px-5"
+      className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 lg:px-5"
       data-guide="guided-review"
     >
       <div className="flex max-w-[34rem] flex-col gap-5">

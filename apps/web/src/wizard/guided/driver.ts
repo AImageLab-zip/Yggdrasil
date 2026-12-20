@@ -31,7 +31,9 @@ export type DecisionState = "open" | "proposed" | "decided" | "attention";
 export type Say =
   | { readonly m: GuidedMessageKey; readonly v?: Readonly<Record<string, string | number>> }
   | { readonly plain: string }
-  | { readonly modality: string; readonly part: "name" | "description" };
+  | { readonly modality: string; readonly part: "name" | "description" }
+  /** Several texts as one list ("CT, X-rays and photos"): the answers to a multiple choice. */
+  | { readonly list: readonly Say[] };
 
 /** A quick answer: an option tile with its one line on what it means in practice. */
 export interface QuestionOption {
@@ -40,6 +42,11 @@ export interface QuestionOption {
   readonly help?: Say;
   /** The group it is shown under (what to mark: on the image, answers, in time). */
   readonly group?: Say;
+  /**
+   * In a question with several answers, one that cannot go with the others ("Forms only, no
+   * images", "No models for now"): it answers on its own, at once.
+   */
+  readonly exclusive?: boolean;
 }
 
 /** A short typed answer the driver reads itself (not free text for a model). */
@@ -58,6 +65,11 @@ export interface Question {
   readonly text: Say;
   readonly help?: Say;
   readonly options?: readonly QuestionOption[];
+  /**
+   * The person may choose several of the options (image types, what to mark, models): every
+   * question is a multiple choice unless its answers exclude each other (one reading plan).
+   */
+  readonly multiple?: boolean;
   readonly input?: QuestionInput;
   /** What the driver needs back with the answer (the intent a names question is for). */
   readonly context?: Readonly<Record<string, string>>;
@@ -87,6 +99,13 @@ export type Answer =
       readonly kind: "option";
       readonly key: string;
       readonly option: string;
+      readonly context?: Readonly<Record<string, string>>;
+    }
+  /** Several options of a question that takes several (`multiple`), in the order offered. */
+  | {
+      readonly kind: "options";
+      readonly key: string;
+      readonly options: readonly string[];
       readonly context?: Readonly<Record<string, string>>;
     }
   | {
@@ -213,6 +232,13 @@ export interface ExampleEntry extends EntryBase {
 }
 
 export type LogEntry = QuestionEntry | AnswerEntry | SayEntry | ProposalEntry | ExampleEntry;
+
+/** The options an answer chose: one, or several of a multiple choice. */
+export function chosenOptions(answer: Answer): readonly string[] {
+  if (answer.kind === "option") return [answer.option];
+  if (answer.kind === "options") return answer.options;
+  return [];
+}
 
 /** The question still waiting for an answer: the last one, unless closed. */
 export function openQuestion(entries: readonly LogEntry[]): QuestionEntry | undefined {

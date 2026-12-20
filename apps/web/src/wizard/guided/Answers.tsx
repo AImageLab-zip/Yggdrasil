@@ -1,17 +1,22 @@
 /**
- * The composer area at the foot of the conversation: the open question's quick answers as option
- * tiles (each with one line on what it means in practice), its short typed answer, or the Privacy
- * parts; and, when the driver reads free text, the text box. It stays in place while the log
- * scrolls above it.
+ * The answer to the open question, inline in the conversation under it, as part of the turn that
+ * asked it: its quick answers as option tiles (each with one line on what it means in practice),
+ * check tiles and Continue when several go together, its short typed answer, or the Privacy
+ * parts. The free-text composer is the conversation's own, at its foot.
  */
-import { Button, TextArea, TextField } from "@yggdrasil/ui";
-import { ArrowLeft } from "lucide-react";
+import { Button, cn, TextArea, TextField } from "@yggdrasil/ui";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { Form } from "react-aria-components";
-import { defineMessages, useIntl } from "react-intl";
+import {
+  Checkbox as AriaCheckbox,
+  CheckboxGroup as AriaCheckboxGroup,
+  Form,
+  Text,
+} from "react-aria-components";
+import { defineMessage, defineMessages, useIntl } from "react-intl";
 import { registry } from "../../plugins.ts";
 import type { Answer, QuestionEntry, QuestionOption, Say } from "./driver.ts";
-import { formatSay } from "./say.ts";
+import { formatSay, formatValues } from "./say.ts";
 import { parseNames } from "./scripted.ts";
 
 const messages = defineMessages({
@@ -36,7 +41,30 @@ const messages = defineMessages({
     id: "guided.readOnly",
     defaultMessage: "This project is archived: its setup can be read, not changed.",
   },
+  several: { id: "guided.several", defaultMessage: "Choose all that apply." },
+  or: { id: "guided.orInstead", defaultMessage: "Or instead" },
 });
+
+const chooseMessage = defineMessage<{ count: number }>({
+  id: "guided.choose",
+  defaultMessage:
+    "{count, plural, =0 {Continue} one {Continue with # choice} other {Continue with # choices}}",
+});
+
+/** A question's options under their groups (what to mark: on the image, answers, in time). */
+function grouped(intl: ReturnType<typeof useIntl>, options: readonly QuestionOption[]) {
+  const groups: { name: string | undefined; options: QuestionOption[] }[] = [];
+  for (const option of options) {
+    const name = option.group && formatSay(intl, registry, option.group);
+    const group = groups.find((candidate) => candidate.name === name);
+    if (group) group.options.push(option);
+    else groups.push({ name, options: [option] });
+  }
+  return groups;
+}
+
+const tileClasses =
+  "flex w-full items-start gap-2.5 border border-line-strong bg-surface px-3 py-2 text-start outline-none";
 
 function OptionTile({
   option,
@@ -55,7 +83,10 @@ function OptionTile({
         type="button"
         disabled={disabled}
         onClick={onChoose}
-        className="flex w-full flex-col items-start gap-0.5 border border-line-strong bg-surface px-3 py-2 text-start outline-none hover:border-fg hover:bg-subtle focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+        className={cn(
+          tileClasses,
+          "flex-col gap-0.5 hover:border-fg hover:bg-subtle focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50",
+        )}
         data-guide="guided-option"
         data-option={option.id}
       >
@@ -66,7 +97,7 @@ function OptionTile({
   );
 }
 
-/** The quick answers, under their groups when they have some. */
+/** The quick answers of a question with one answer, under their groups when they have some. */
 function OptionTiles({
   question,
   onAnswer,
@@ -77,14 +108,6 @@ function OptionTiles({
   disabled: boolean;
 }) {
   const intl = useIntl();
-  const options = question.question.options ?? [];
-  const groups: { name: string | undefined; options: QuestionOption[] }[] = [];
-  for (const option of options) {
-    const name = option.group && formatSay(intl, registry, option.group);
-    const group = groups.find((candidate) => candidate.name === name);
-    if (group) group.options.push(option);
-    else groups.push({ name, options: [option] });
-  }
   const choose = (option: QuestionOption) =>
     onAnswer(
       {
@@ -97,13 +120,9 @@ function OptionTiles({
     );
   return (
     <div className="flex flex-col gap-3">
-      {groups.map((group) => (
+      {grouped(intl, question.question.options ?? []).map((group) => (
         <section key={group.name ?? ""} aria-label={group.name} className="flex flex-col gap-1.5">
-          {group.name && (
-            <h3 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">
-              {group.name}
-            </h3>
-          )}
+          {group.name && <GroupHeading name={group.name} />}
           <ul className="grid gap-2 sm:grid-cols-2">
             {group.options.map((option) => (
               <OptionTile
@@ -116,6 +135,128 @@ function OptionTiles({
           </ul>
         </section>
       ))}
+    </div>
+  );
+}
+
+function GroupHeading({ name }: { name: string }) {
+  return <h3 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">{name}</h3>;
+}
+
+/** A quick answer of a multiple choice: a check tile, its line on what it means under its name. */
+function CheckTile({ option, disabled }: { option: QuestionOption; disabled: boolean }) {
+  const intl = useIntl();
+  const help = option.help && formatSay(intl, registry, option.help);
+  return (
+    <AriaCheckbox
+      value={option.id}
+      isDisabled={disabled}
+      // `relative`: React Aria's visually hidden input stays inside the tile, not the page.
+      className={cn(
+        tileClasses,
+        "group relative cursor-default data-disabled:cursor-not-allowed data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:border-fg data-hovered:bg-subtle data-selected:border-fg data-selected:bg-subtle",
+      )}
+      data-guide="guided-option"
+      data-option={option.id}
+    >
+      <span
+        aria-hidden
+        className="mt-0.5 flex size-4 shrink-0 items-center justify-center border border-line-strong bg-surface text-surface group-data-selected:border-fg group-data-selected:bg-fg [&_svg]:size-3"
+      >
+        <Check strokeWidth={3} className="hidden group-data-selected:block" />
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{formatSay(intl, registry, option.label)}</span>
+        {help && <span className="text-xs text-fg-muted">{help}</span>}
+      </span>
+    </AriaCheckbox>
+  );
+}
+
+/**
+ * The quick answers of a question that takes several: check tiles (a checkbox group: Tab reaches
+ * it, Space ticks), then Continue with what is ticked. An option that cannot go with the others
+ * ("Forms only, no images") answers on its own, as a tile of its own under them.
+ */
+function ChoiceTiles({
+  question,
+  onAnswer,
+  disabled,
+}: {
+  question: QuestionEntry;
+  onAnswer: (answer: Answer, shown: Say) => void;
+  disabled: boolean;
+}) {
+  const intl = useIntl();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const options = question.question.options ?? [];
+  const together = options.filter((option) => !option.exclusive);
+  const alone = options.filter((option) => option.exclusive);
+  const context = question.question.context && { context: question.question.context };
+  const submit = () => {
+    // In the order offered, not the order ticked: tasks are added in the catalog's order.
+    const picked = together.filter((option) => chosen.includes(option.id));
+    if (picked.length === 0) return;
+    onAnswer(
+      { kind: "options", key: question.question.key, options: picked.map((o) => o.id), ...context },
+      picked.length === 1 && picked[0] ? picked[0].label : { list: picked.map((o) => o.label) },
+    );
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <AriaCheckboxGroup
+        value={chosen}
+        onChange={setChosen}
+        isDisabled={disabled}
+        aria-label={formatSay(intl, registry, question.question.text)}
+        className="flex flex-col gap-3"
+        data-guide="guided-choices"
+      >
+        <Text slot="description" className="text-xs text-fg-muted">
+          {intl.formatMessage(messages.several)}
+        </Text>
+        {grouped(intl, together).map((group) => (
+          <div key={group.name ?? ""} className="flex flex-col gap-1.5">
+            {group.name && <GroupHeading name={group.name} />}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {group.options.map((option) => (
+                <CheckTile key={option.id} option={option} disabled={disabled} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </AriaCheckboxGroup>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          isDisabled={disabled || chosen.length === 0}
+          onPress={submit}
+          data-guide="guided-choose"
+        >
+          {formatValues(intl, chooseMessage, { count: chosen.length })}
+          <ArrowRight aria-hidden className="rtl:rotate-180" />
+        </Button>
+      </div>
+      {alone.length > 0 && (
+        <section aria-label={intl.formatMessage(messages.or)} className="flex flex-col gap-1.5">
+          <GroupHeading name={intl.formatMessage(messages.or)} />
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {alone.map((option) => (
+              <OptionTile
+                key={option.id}
+                option={option}
+                disabled={disabled}
+                onChoose={() =>
+                  onAnswer(
+                    { kind: "option", key: question.question.key, option: option.id, ...context },
+                    option.label,
+                  )
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -248,8 +389,9 @@ function FormActions({ onBack, disabled }: { onBack: () => void; disabled: boole
 }
 
 /**
- * The composer area. `focusKey` changes after each of the person's moves: focus then goes to the
- * first control of what is asked next, or to the waiting proposal.
+ * The answer to the open question, inline under it. `focusKey` changes after each of the
+ * person's moves: focus then goes to the first control of what is asked next, or to the waiting
+ * proposal.
  */
 export function AnswerArea({
   question,
@@ -257,7 +399,6 @@ export function AnswerArea({
   onAnswer,
   onBack,
   privacy,
-  composer,
   readOnly,
   focusKey,
 }: {
@@ -268,8 +409,6 @@ export function AnswerArea({
   /** Back from a typed answer to the choice before it. */
   onBack: () => void;
   privacy: ReactNode;
-  /** The free-text composer, when the driver reads free text. */
-  composer: ReactNode;
   readOnly: boolean;
   focusKey: number;
 }) {
@@ -308,21 +447,24 @@ export function AnswerArea({
         disabled={readOnly}
       />
     );
+  } else if (question?.question.options && question.question.multiple) {
+    body = (
+      <ChoiceTiles key={question.id} question={question} onAnswer={onAnswer} disabled={readOnly} />
+    );
   } else if (question?.question.options) {
     body = <OptionTiles question={question} onAnswer={onAnswer} disabled={readOnly} />;
   } else if (pending) {
     body = <p className="text-sm text-fg-muted">{intl.formatMessage(messages.waiting)}</p>;
   }
-  if (body === null && composer === null) return null;
+  if (body === null) return null;
   return (
     <section
       ref={area}
       aria-label={intl.formatMessage(messages.answers)}
-      className="flex max-h-[min(60%,32rem)] shrink-0 flex-col gap-3 overflow-y-auto border-t border-line bg-surface px-4 py-3 lg:px-5"
+      className="flex max-w-[40rem] flex-col gap-3"
       data-guide="guided-answers"
     >
       {body}
-      {composer}
     </section>
   );
 }

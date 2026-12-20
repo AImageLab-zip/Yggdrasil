@@ -24,12 +24,20 @@ import {
   closeQuestions,
   collect,
   playTurn,
+  startOverLoses,
+  startOverText,
   takeTurn,
   undoOperations,
 } from "./engine.ts";
 import { applyExample, exampleLine, exampleParts } from "./examples.ts";
 import { formatSay } from "./say.ts";
-import { nextQuestion, offeredIntents, parseNames, scriptedDriver } from "./scripted.ts";
+import {
+  decisionQuestion,
+  nextQuestion,
+  offeredIntents,
+  parseNames,
+  scriptedDriver,
+} from "./scripted.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
@@ -204,6 +212,125 @@ describe("the scripted driver", () => {
     });
   });
 
+  it("asks every question as a multiple choice unless its answers exclude each other", async () => {
+    const state = await begin();
+    const images = openQuestion(state.entries)?.question;
+    expect(images?.multiple).toBe(true);
+    // Clinical forms have no images: chosen on their own.
+    expect(images?.options?.filter((option) => option.exclusive).map((o) => o.id)).toEqual([
+      "ygg.forms@1",
+    ]);
+    const withVolume = {
+      ...state,
+      text: applyOperations(
+        EMPTY,
+        [{ name: "add_modality", input: { plugin: "ygg.volume@1" } }],
+        operations,
+      ).text,
+    };
+    const context = contextFor(withVolume);
+    expect(nextQuestion(context)).toMatchObject({ key: "marks", multiple: true });
+    // Models: several at once, or none for now, which goes alone.
+    const offered = {
+      ...context,
+      models: [
+        { id: "m1", name: "One" },
+        { id: "m2", name: "Two" },
+      ],
+    };
+    const models = decisionQuestion("models", offered);
+    expect(models.multiple).toBe(true);
+    expect(models.options?.find((option) => option.id === "none")?.exclusive).toBe(true);
+    // Without models to offer, the one answer is to go on.
+    expect(decisionQuestion("models", context).multiple).toBeUndefined();
+    // One reading plan for every task.
+    const withTask = applyOperations(
+      context.text,
+      [{ name: "add_task", input: { type: "ygg.value.text@1", name: "Notes" } }],
+      operations,
+    ).text;
+    const readers = decisionQuestion("readers", { ...context, text: withTask });
+    expect(readers.key).toBe("readers");
+    expect(readers.multiple).toBeUndefined();
+  });
+
+  it("adds every image type chosen, each its own change with Undo", async () => {
+    let state = await begin();
+    state = await answer(state, {
+      kind: "options",
+      key: "images",
+      options: ["ygg.volume@1", "ygg.image2d@1"],
+    });
+    expect(readDraft(state.text).modalities.map((m) => m.plugin)).toEqual([
+      "ygg.volume@1",
+      "ygg.image2d@1",
+    ]);
+    const cards = state.entries.filter(
+      (entry): entry is ProposalEntry => entry.kind === "proposal" && entry.status === "accepted",
+    );
+    expect(cards.map((card) => card.added?.modalities)).toEqual([["volume"], ["image2d"]]);
+    expect(keyOf(state)).toBe("marks");
+  });
+
+  it("asks the names of each thing to mark chosen together, in turn", async () => {
+    let state = await begin();
+    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
+    // Ticked in another order: added in the catalog's.
+    state = await answer(state, {
+      kind: "options",
+      key: "marks",
+      options: ["note", "grade", "outline"],
+    });
+    expect(openQuestion(state.entries)?.question).toMatchObject({
+      key: "marks.names",
+      context: { intent: "outline", next: "grade note" },
+    });
+    state = await answer(state, {
+      kind: "input",
+      key: "marks.names",
+      values: { names: "Liver" },
+      context: { intent: "outline", next: "grade note" },
+    });
+    expect(openQuestion(state.entries)?.question).toMatchObject({
+      key: "marks.names",
+      context: { intent: "grade", asksName: "true", next: "note" },
+    });
+    state = await answer(state, {
+      kind: "input",
+      key: "marks.names",
+      values: { name: "Severity", names: "Mild\nSevere" },
+      context: { intent: "grade", asksName: "true", next: "note" },
+    });
+    // The note needs no names: added at once, then the next question.
+    expect(readDraft(state.text).tasks.map((task) => task.type)).toEqual([
+      "ygg.segmentation.labelmap@1",
+      "ygg.classification.ordinal@1",
+      "ygg.value.text@1",
+    ]);
+    expect(keyOf(state)).toBe("marks.more");
+  });
+
+  it("remembers every model chosen, or none", async () => {
+    const base = await begin();
+    const context = contextFor(base);
+    const chosen = await collect((sink) =>
+      driver.receive({ kind: "options", key: "models", options: ["m1", "m2"] }, context, sink),
+    );
+    expect(chosen).toContainEqual({ remember: { models: ["m1", "m2"] } });
+    const none = await collect((sink) =>
+      driver.receive({ kind: "option", key: "models", option: "none" }, context, sink),
+    );
+    expect(none).toEqual([{ remember: { models: "none" } }]);
+  });
+
+  it("shows the answers of a multiple choice as one list", () => {
+    expect(
+      formatSay(intl, registry, {
+        list: [{ modality: "ygg.volume@1", part: "name" }, { plain: "Photos" }],
+      }),
+    ).toBe("Volumes and Photos");
+  });
+
   it("reads names one per line, or by commas, once each", () => {
     expect(parseNames(" Liver \n\nTumour;  portal   vein ,LIVER")).toEqual([
       "Liver",
@@ -214,6 +341,31 @@ describe("the scripted driver", () => {
 });
 
 describe("moves on the log", () => {
+  it("starts over from the draft's settings, and says when that loses something", async () => {
+    const draft = serialize({
+      manifestVersion: 1,
+      settings: { retentionMonths: 12 },
+      modalities: [{ id: "volume", plugin: "ygg.volume@1" }],
+      tasks: [],
+      guides: { intro: "Read carefully." },
+    });
+    expect(startOverText(draft)).toBe(
+      serialize({
+        manifestVersion: 1,
+        settings: { retentionMonths: 12 },
+        modalities: [],
+        tasks: [],
+      }),
+    );
+    expect(startOverText(EMPTY)).toBe(EMPTY);
+    // Only a question asked, nothing in the draft: nothing to lose.
+    const asked = await begin();
+    expect(startOverLoses(asked.entries, EMPTY)).toBe(false);
+    expect(startOverLoses(asked.entries, draft)).toBe(true);
+    const answered = await answer(asked, { kind: "option", key: "images", option: "ygg.volume@1" });
+    expect(startOverLoses(answered.entries, answered.text)).toBe(true);
+  });
+
   it("logs a refused operation with its reason and leaves the draft unchanged", async () => {
     let state = await begin();
     state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });

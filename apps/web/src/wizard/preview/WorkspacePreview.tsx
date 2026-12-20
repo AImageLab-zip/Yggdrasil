@@ -236,11 +236,15 @@ export function PreviewWorkspace({
               className="p-3"
               data-guide="preview-entries"
             >
-              {entries.map((candidate) => (
-                <Radio key={candidate.id} value={candidate.id}>
-                  {text(candidate.name ?? "") || candidate.id}
-                </Radio>
-              ))}
+              {entries.map((candidate) => {
+                // An entry without a name of its own (guided setup adds them so) by its kind.
+                const kind = registry.modality(candidate.plugin);
+                return (
+                  <Radio key={candidate.id} value={candidate.id}>
+                    {text(candidate.name ?? "") || (kind ? modalityName(intl, kind) : candidate.id)}
+                  </Radio>
+                );
+              })}
             </RadioGroup>
           )
         }
