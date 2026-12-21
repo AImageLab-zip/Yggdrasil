@@ -1,10 +1,10 @@
 /*
  * The home page's stage (`components/HeroStage.astro`), kept apart from the rest of the site's
  * styles so the hero can be replaced on its own. Imported by the component. Plain type, sharp
- * edges; the voxel rendering is the only pixel accent. From 48rem the text column starts at the
+ * edges; the only pixel accent is the line that brings in the next scan. From 48rem the text column starts at the
  * page container's edge (the same gutter as every section and the header) and takes about two
- * fifths of the window; the rendering takes the rest, up to the window's right edge, its subject
- * framed toward the text so no empty black opens between them.
+ * fifths of the window; the rendering takes the rest, up to the window's right edge, and each scan
+ * is framed to fill it, so no empty black opens between them.
  */
 @layer components {
   .hero {
@@ -18,6 +18,16 @@
   .hero .button.outline:hover {
     background: var(--stage-fg);
     color: #000;
+  }
+  /* The rendering's share of the window from 48rem. Past the page container's width the text column
+   * stops growing, so wide windows give it a little more, and the headline keeps its size. */
+  .hero {
+    --hero-render: 55vw;
+  }
+  @media (width >= 100rem) {
+    .hero {
+      --hero-render: 52vw;
+    }
   }
   .hero-in {
     position: relative;
@@ -52,18 +62,11 @@
   .hero-title-accent {
     color: var(--stage-accent);
   }
-  .hero-sub {
-    max-inline-size: 30ch;
-    margin: 0;
-    color: var(--stage-muted);
-    font-size: clamp(1.125rem, 0.95rem + 0.45vw, 1.4375rem);
-    line-height: 1.45;
-  }
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-    margin-block-start: 0.5rem;
+    margin-block-start: 1rem;
   }
   .hero-actions .button {
     min-block-size: 3rem;
@@ -76,7 +79,7 @@
     grid-area: render;
     position: relative;
     margin: 0;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 6 / 5;
     overflow: hidden;
   }
   .hero-picture {
@@ -93,6 +96,26 @@
     object-fit: cover;
     object-position: 50% 50%;
     background: #000;
+  }
+  .hero-scan {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  /* The next scan comes in from the right behind this line of small square pixels. */
+  .hero-scan[data-wiping]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 0; /* rtl: physical */
+    z-index: 1;
+    inline-size: 3px;
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--stage-accent) 0 3px,
+      transparent 3px 9px
+    );
   }
   .hero-picture [hidden] {
     display: none;
@@ -185,7 +208,7 @@
     display: block;
   }
 
-  /* The console: what is happening now, the two scans, and what is real. */
+  /* The console: what is happening now, and the five scans. */
   .hero-console {
     grid-area: console;
     position: relative;
@@ -226,45 +249,56 @@
     background: currentColor;
     vertical-align: -0.12em;
   }
-  /* Before the script has started there is nothing to label. */
-  .hero-in:not([data-ready]) .hero-caption,
-  .hero-in:not([data-ready]) .hero-agents {
-    visibility: hidden;
-  }
-  .hero-agents {
+  .hero-tabs {
     display: flex;
-    flex-wrap: nowrap;
-    gap: 0.125rem;
+    flex-wrap: wrap;
     max-inline-size: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
-  .hero-agent {
-    flex-shrink: 0;
-    min-block-size: 2.25rem;
-    padding: 0 0.625rem;
+  .hero-tab {
+    position: relative;
+    min-block-size: 2.5rem;
+    padding: 0 0.6875rem;
     border: 0;
     background: transparent;
     box-shadow: inset 0 -1px 0 var(--stage-line);
     color: var(--stage-muted);
     font: inherit;
     font-size: 0.9375rem;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .hero-agent:hover {
+  .hero-tab:hover,
+  .hero-tab[aria-selected="true"] {
     color: var(--stage-fg);
   }
-  .hero-agent[aria-pressed="true"] {
-    box-shadow: inset 0 -2px 0 var(--stage-accent);
-    color: var(--stage-fg);
+  .hero-tab[aria-selected="true"] {
+    box-shadow: inset 0 -2px 0 var(--stage-muted);
   }
-  .hero-agent:focus-visible {
+  .hero-tab:focus-visible {
     outline-offset: -2px;
   }
-  .hero-real {
-    margin: 0;
-    color: var(--stage-muted);
-    font-size: 0.875rem;
+  /* How far the selected scan has played. */
+  .hero-tab-bar {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 2px;
+    background: var(--stage-accent);
+    transform: scaleX(var(--played, 0));
+    transform-origin: left;
+    opacity: 0;
+  }
+  .hero-tab-bar:dir(rtl) {
+    transform-origin: right;
+  }
+  .hero-tab[aria-selected="true"] .hero-tab-bar {
+    opacity: 1;
+  }
+
+  /* Before the script has started there is nothing to label. */
+  .hero-in:not([data-ready]) .hero-caption,
+  .hero-in:not([data-ready]) .hero-tabs {
+    visibility: hidden;
   }
 
   @media (width >= 48rem) {
@@ -275,7 +309,7 @@
         calc((100% - var(--page-max)) / 2 + var(--page-pad))
       );
       /* The second track is the rendering's share of the window; the text gets what is left. */
-      grid-template-columns: minmax(0, 1fr) minmax(0, var(--hero-render, 54vw));
+      grid-template-columns: minmax(0, 1fr) minmax(0, var(--hero-render));
       grid-template-rows: minmax(0, 1fr) auto;
       grid-template-areas:
         "copy ."
@@ -294,32 +328,47 @@
     .hero-title {
       margin-inline-end: -1.5rem;
     }
-    /* Up to the window's right edge; only its first strip melts into the black beside the text. */
+    /* Up to the window's right edge; only its first strip melts into the black, just past the text. */
     .hero-render {
       position: absolute;
       inset-block: 0;
-      inset-inline: calc(100% - var(--hero-render, 54vw) - 3vw) 0;
+      inset-inline: calc(100% - var(--hero-render)) 0;
       z-index: 0;
       aspect-ratio: auto;
     }
     .hero-picture {
-      mask-image: linear-gradient(to right, transparent 0, #000 18%);
+      mask-image: linear-gradient(to right, transparent 0, #000 10%);
     }
     .hero-picture:dir(rtl) {
-      mask-image: linear-gradient(to left, transparent 0, #000 18%);
+      mask-image: linear-gradient(to left, transparent 0, #000 10%);
     }
-    /* The scans sit right of centre in their frames: framed so the subject meets the text column;
-     * what a narrower window crops comes off the back (left), which melts into the black anyway. */
-    .hero-picture img,
-    .hero-picture video {
-      object-position: 85% 50%;
-    }
+    /* The five tabs stay on one line: it may use the column's end padding. */
     .hero-console {
       padding-block: 1.5rem 1.75rem;
+      padding-inline-end: 0;
+      container-type: inline-size;
+    }
+    @container (width < 31rem) {
+      .hero-tab {
+        padding-inline: 0.375rem;
+      }
+    }
+    @container (width < 26.5rem) {
+      .hero-tab {
+        padding-inline: 0.3125rem;
+        font-size: 0.8125rem;
+      }
     }
     .hero-caption-line {
       min-block-size: 1.35em;
       font-size: 1.375rem;
+    }
+    /* Narrow columns wrap some captions: keep room for two lines, so nothing jumps. */
+    @container (width < 26.5rem) {
+      .hero-caption-line {
+        min-block-size: 2.7em;
+        align-content: end;
+      }
     }
   }
 }

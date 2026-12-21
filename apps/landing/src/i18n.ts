@@ -68,7 +68,6 @@ const en = {
     hero: {
       line1: "Collect and annotate",
       line2: "medical imaging datasets.",
-      sub: "Open models and an AI agent propose the masks. A clinician has the last word.",
       request: "Request a project",
       docs: "Read the docs",
     },
@@ -329,9 +328,9 @@ const en = {
     fullPaper: "The paper has the full method and its limitations:",
     howTitle: "How this was made",
     how: [
-      "The 3D scenes on the home page are two public scans rendered with VTK: a dental cone-beam CT (ToothFairy3, case F_009, CC BY-NC-SA 4.0) and a brain MRI (UPENN-GBM, case 00003, CC BY 4.0). The grey surface is the scan itself.",
-      "The dental masks are ToothFairy3's reference labels for that case. The brain case has no reference masks here, so its masks were computed from the scan by intensity thresholds for the page. No model, agent or person produced any of them.",
-      "The sequence is staged: which masks arrive automatically, which the agent draws and which follow the reader's clicks is a storyboard of how masks arrive in Yggdrasil, and the pace and the growth are drawn. The replays above are the real agent runs.",
+      "The 3D scenes on the home page are five public scans rendered with VTK: a dental cone-beam CT (ToothFairy3, case F_009, CC BY-NC-SA 4.0), a brain MRI (Mindboggle-101, case OASIS-TRT-20-1, CC BY 4.0), a spine CT (VerSe 2020, case 631, CC BY-SA 4.0), an MR angiography (TopCoW 2024, case 002: open use with the source named, commercial use with the data owner's permission) and an abdominal CT (TotalSegmentator dataset, case s0011, CC BY 4.0). The slices and the grey surfaces come from the scans and their labels.",
+      "Every coloured structure is a reference label published with its dataset, smoothed for the picture. Nothing was segmented for this page: no model or agent on Yggdrasil made them. The datasets made theirs in different ways: in Mindboggle-101 the cortex regions were drawn by hand while the ventricles and inner structures are automatic FreeSurfer labels; VerSe and TotalSegmentator started from automatic segmentations that people corrected.",
+      "The sequence is staged: which labels arrive automatically, which the agent adds and which follows the reader's click is a storyboard of how labels arrive in Yggdrasil, and the order, the pace and the camera are ours. The replays above are the real agent runs.",
     ],
     agentCols: { agent: "Agent", maker: "Provider", harness: "Harness" },
     posterAlt: (task: string, caseId: string) =>
@@ -415,8 +414,8 @@ const en = {
     where: "Shown",
     notesTitle: "What was changed",
     notes: [
-      "The images were cropped, resized, windowed or re-encoded; the 3D scenes are renderings with VTK of the scans, with masks drawn as voxels.",
-      "The 3D scenes' dental masks are ToothFairy3's reference labels; the brain masks were computed from the scan by intensity thresholds. Which step draws them is staged.",
+      "The images were cropped, resized, windowed or re-encoded; the 3D scenes are renderings with VTK of the scans, with the labels drawn as smoothed surfaces.",
+      "The 3D scenes' structures are the datasets' own reference labels, not the output of a model run on Yggdrasil. Which step draws them is staged.",
       "The masks, prompts and captions in the agent replays are the AI agents' own, from the study, not the datasets' reference annotations.",
     ],
     howMade: "How the 3D scenes were made",
@@ -471,7 +470,6 @@ const it: Dictionary = {
     hero: {
       line1: "Raccogli e annota",
       line2: "dataset di imaging medico.",
-      sub: "Modelli aperti e un agente di IA propongono le maschere. L'ultima parola spetta a un clinico.",
       request: "Richiedi un progetto",
       docs: "Leggi la documentazione",
     },
@@ -731,9 +729,9 @@ const it: Dictionary = {
     fullPaper: "L'articolo riporta il metodo completo e i suoi limiti:",
     howTitle: "Come è stato fatto",
     how: [
-      "Le scene 3D della pagina iniziale sono due scansioni pubbliche rese con VTK: una CBCT dentale (ToothFairy3, caso F_009, CC BY-NC-SA 4.0) e una RM cerebrale (UPENN-GBM, caso 00003, CC BY 4.0). La superficie grigia è la scansione stessa.",
-      "Le maschere dentali sono le etichette di riferimento di ToothFairy3 per quel caso. Il caso cerebrale qui non ha maschere di riferimento, quindi le sue maschere sono state calcolate dalla scansione con soglie di intensità per la pagina. Nessun modello, agente o persona ne ha prodotta alcuna.",
-      "La sequenza è una messa in scena: quali maschere arrivano in automatico, quali disegna l'agente e quali seguono i clic del lettore è uno storyboard di come le maschere arrivano in Yggdrasil, e il ritmo e la crescita sono disegnati. Le esecuzioni riprodotte sopra sono quelle reali degli agenti.",
+      "Le scene 3D della pagina iniziale sono cinque scansioni pubbliche rese con VTK: una CBCT dentale (ToothFairy3, caso F_009, CC BY-NC-SA 4.0), una RM cerebrale (Mindboggle-101, caso OASIS-TRT-20-1, CC BY 4.0), una TC della colonna (VerSe 2020, caso 631, CC BY-SA 4.0), un'angio-RM (TopCoW 2024, caso 002: uso libero citando la fonte, uso commerciale con il permesso del proprietario dei dati) e una TC dell'addome (dataset TotalSegmentator, caso s0011, CC BY 4.0). Le sezioni e le superfici grigie vengono dalle scansioni e dalle loro etichette.",
+      "Ogni struttura colorata è un'etichetta di riferimento pubblicata con il suo dataset, lisciata per l'immagine. Nulla è stato segmentato per questa pagina: nessun modello o agente su Yggdrasil le ha prodotte. I dataset hanno prodotto le loro in modi diversi: in Mindboggle-101 le regioni della corteccia sono disegnate a mano, mentre i ventricoli e le strutture interne sono etichette automatiche di FreeSurfer; VerSe e TotalSegmentator sono partiti da segmentazioni automatiche corrette da persone.",
+      "La sequenza è una messa in scena: quali etichette arrivano in automatico, quali aggiunge l'agente e quale segue il clic del lettore è uno storyboard di come le etichette arrivano in Yggdrasil; l'ordine, il ritmo e la camera sono nostri. Le esecuzioni riprodotte sopra sono quelle reali degli agenti.",
     ],
     agentCols: { agent: "Agente", maker: "Fornitore", harness: "Ambiente" },
     posterAlt: (task: string, caseId: string) =>
@@ -817,8 +815,8 @@ const it: Dictionary = {
     where: "Dove",
     notesTitle: "Cosa è stato modificato",
     notes: [
-      "Le immagini sono state ritagliate, ridimensionate, finestrate o ricodificate; le scene 3D sono rese con VTK delle scansioni, con le maschere disegnate come voxel.",
-      "Le maschere dentali delle scene 3D sono le etichette di riferimento di ToothFairy3; quelle cerebrali sono state calcolate dalla scansione con soglie di intensità. Quale passo le disegna è simulato.",
+      "Le immagini sono state ritagliate, ridimensionate, finestrate o ricodificate; le scene 3D sono rese con VTK delle scansioni, con le etichette disegnate come superfici lisciate.",
+      "Le strutture delle scene 3D sono le etichette di riferimento dei dataset stessi, non l'output di un modello eseguito su Yggdrasil. Quale passo le disegna è simulato.",
       "Le maschere, i prompt e le didascalie delle riproduzioni dell'agente sono quelli degli agenti di IA, dallo studio, non le annotazioni di riferimento dei dataset.",
     ],
     howMade: "Come sono state fatte le scene 3D",

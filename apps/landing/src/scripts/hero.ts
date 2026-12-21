@@ -1,14 +1,16 @@
 /**
  * The home page's stage (see `components/HeroStage.astro`). No dependencies.
  *
- * On load it plays the first scene's video (muted, inline), then the next and so on, round the
- * list (the two scans alternate). Only the first video loads at once; the next one is fetched while
- * the current one plays. Each caption is typed in small chunks as the video reaches it (the typing
- * follows the video's clock, so pausing pauses it); the finished sentence is announced once. The
- * pointer follows the place being drawn, frame by frame (`track-<scene>.json`), tagged with whoever
- * draws it, and rings when the reader clicks. One button pauses and plays; the scene buttons switch
- * scan. With reduced motion nothing plays by itself: the first scene's final still and its last
- * caption, whole, until the reader presses play.
+ * On load it plays the first scan's video (muted, inline), then the next and so on, round the list.
+ * Only the first video loads at once; each next one is fetched while the current one plays. A scan
+ * does not cut to the next: the new one is wiped in over the old, behind a line of pixels, so one of
+ * the two is always on the stage (a video that is not ready yet leaves the old one up). Each caption
+ * is typed in small chunks as the video reaches it (the typing follows the video's clock, so pausing
+ * pauses it); the finished sentence is announced once. The pointer follows the place being drawn,
+ * frame by frame (`track-<scene>.json`), tagged with whoever draws it, and rings when the reader
+ * clicks. The tabs (arrow keys, Home, End) select a scan, one button pauses and plays, and playback
+ * stops while the stage is off the screen. With reduced motion nothing plays by itself and nothing
+ * wipes: each scan is its final still with its last caption, until the visitor presses play.
  */
 
 interface Caption {
@@ -30,7 +32,10 @@ interface Pointer {
   pointer: Frame[];
 }
 
-const ASPECT = 1200 / 800;
+const ASPECT = 1200 / 1000;
+/** The wipe from one scan to the next (ms), and how long before the end it starts (s). */
+const WIPE = 950;
+const EARLY = 0.9;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** A caption as typed chunks: a word or a piece of one, each with the moment it appears (s). */
@@ -65,6 +70,7 @@ class Stage {
   private readonly poster: HTMLImageElement;
   private readonly still: HTMLImageElement;
   private readonly videos: HTMLVideoElement[];
+  private readonly tabs: HTMLButtonElement[];
   private readonly cursor: HTMLElement;
   private readonly tag: HTMLElement;
   private readonly pauseButton: HTMLButtonElement;
@@ -78,6 +84,10 @@ class Stage {
    */
   private engaged = false;
   private readonly format: "webm" | "mp4";
+  private wiping: Animation[] = [];
+  private finishWipe: (() => void) | undefined;
+  /** The visitor wants it to play; it still waits while the stage is off the screen. */
+  private onScreen = true;
   private current = 0;
   /** The video element showing the current run. */
   private shown = 0;
@@ -98,6 +108,7 @@ class Stage {
     this.poster = get<HTMLImageElement>("[data-poster]");
     this.still = get<HTMLImageElement>("[data-still]");
     this.videos = [...root.querySelectorAll<HTMLVideoElement>("[data-video]")];
+    this.tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-scene]")];
     this.cursor = get("[data-cursor]");
     this.tag = get("[data-cursor-tag]");
     this.pauseButton = get<HTMLButtonElement>("[data-pause]");
@@ -105,7 +116,7 @@ class Stage {
     this.sizer = get("[data-sizer]");
     this.said = get("[data-said]");
     const probe = document.createElement("video");
-    this.format = probe.canPlayType('video/webm; codecs="vp9"') ? "webm" : "mp4";
+    this.format = probe.canPlayType('video/webm; codecs="av01.0.08M.08"') ? "webm" : "mp4";
     if (this.runs.length === 0) return;
 
     this.pauseButton.hidden = false;
@@ -114,17 +125,31 @@ class Stage {
       if (this.playing) this.pause();
       else this.play();
     });
-    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-scene]")) {
-      button.addEventListener("click", () => {
-        this.engaged = true;
-        this.switchTo(Number(button.dataset.scene));
+    this.tabs.forEach((tab, k) => {
+      tab.addEventListener("click", () => this.select(k));
+      tab.addEventListener("keydown", (event) => {
+        const rtl = getComputedStyle(root).direction === "rtl";
+        const n = this.tabs.length;
+        const step = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[event.key];
+        const to =
+          event.key === "Home" ? 0 : event.key === "End" ? n - 1 : step ? (k + step + n) % n : -1;
+        if (to < 0) return;
+        event.preventDefault();
+        this.tabs[to]?.focus();
+        this.select(to);
       });
-    }
+    });
     for (const video of this.videos) {
       video.addEventListener("ended", () => {
-        if (video === this.videos[this.shown]) this.next();
+        if (video === this.video && this.playing) this.next();
       });
     }
+    new IntersectionObserver(([entry]) => {
+      this.onScreen = entry?.isIntersecting ?? true;
+      if (!this.playing) return;
+      if (this.onScreen) this.resume();
+      else this.hold();
+    }).observe(this.picture);
     new ResizeObserver(() => this.tick(false)).observe(this.picture);
     reduceMotion.addEventListener("change", () => {
       if (reduceMotion.matches) this.pause();
@@ -163,9 +188,13 @@ class Stage {
   /** The labels of the current scene: the pressed scene button, the text list. */
   private showRun(): void {
     const run = this.run;
-    for (const button of this.root.querySelectorAll<HTMLElement>("[data-scene]")) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.scene) === this.current));
-    }
+    this.tabs.forEach((tab, k) => {
+      const on = k === this.current;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      tab.style.setProperty("--played", "0");
+      if (on) this.root.querySelector("[data-panel]")?.setAttribute("aria-labelledby", tab.id);
+    });
     for (const list of document.querySelectorAll<HTMLElement>("[data-steps]")) {
       list.hidden = Number(list.dataset.steps) !== this.current;
     }
@@ -216,38 +245,53 @@ class Stage {
       `${this.base}final-${run.token}${w === 800 ? "-800" : ""}.${ext}`;
     const ext = (this.poster.currentSrc || this.poster.src).endsWith(".avif") ? "avif" : "webp";
     this.still.sizes = this.poster.sizes;
-    this.still.srcset = `${at(800, ext)} 800w, ${at(1600, ext)} 1600w`;
-    this.still.src = at(1600, ext);
+    this.still.srcset = `${at(800, ext)} 800w, ${at(1440, ext)} 1440w`;
+    this.still.src = at(1440, ext);
     this.still.alt = run.alt;
     this.still.hidden = false;
     this.poster.hidden = true;
+    this.settle();
     for (const video of this.videos) {
       video.hidden = true;
       video.pause();
     }
     this.cursor.hidden = true;
+    this.tabs[this.current]?.style.setProperty("--played", "1");
     this.setCaption(run.captions.length - 1, true);
   }
 
+  private select(index: number): void {
+    this.engaged = true;
+    if (index === this.current && this.playing) return;
+    if (index === this.current && !this.still.hidden && reduceMotion.matches) return;
+    if (index === this.current) this.play();
+    else this.switchTo(index);
+  }
+
   private play(): void {
-    const video = this.video;
-    if (!video.src.endsWith(this.src(this.current))) {
-      video.src = this.src(this.current);
-      video.preload = "auto";
-    }
     this.playing = true;
     this.reflect();
+    this.start(this.video);
+  }
+
+  /** Play `video` and, once it has a frame, put it on the stage: over the last one, if any. */
+  private start(video: HTMLVideoElement): void {
+    const src = this.src(this.current);
+    if (!video.src.endsWith(src)) video.src = src;
+    video.preload = "auto";
+    if (video.ended) video.currentTime = 0;
     video
       .play()
       .then(() => {
-        if (!this.playing) return;
-        video.hidden = false;
-        this.poster.hidden = true;
-        this.still.hidden = true;
-        for (const other of this.videos) if (other !== video) other.hidden = true;
-        this.tick(true);
+        // Another scan was picked, or it was paused, while this one was loading.
+        if (video !== this.video || !video.src.endsWith(this.src(this.current))) return;
+        if (video.hidden) this.reveal(video);
+        if (!this.playing || !this.onScreen) this.hold();
+        this.tick(this.playing);
       })
-      .catch(() => {
+      .catch((error: DOMException) => {
+        // An interrupted start (a pause, a new source) is not a failure.
+        if (error.name === "AbortError" || video !== this.video) return;
         // Autoplay refused (or the file failed): show the end state instead.
         this.playing = false;
         this.reflect();
@@ -255,10 +299,69 @@ class Stage {
       });
   }
 
-  private pause(): void {
-    this.playing = false;
+  /** Bring `video` in over what is on the stage: behind a line of pixels, or at once. */
+  private reveal(video: HTMLVideoElement): void {
+    this.settle();
+    const other = this.videos.find((v) => v !== video);
+    const over = !this.poster.hidden && this.current === 0 ? undefined : other;
+    const box = video.parentElement as HTMLElement;
+    video.hidden = false;
+    const done = () => {
+      for (const animation of this.wiping) animation.cancel();
+      this.wiping = [];
+      this.finishWipe = undefined;
+      delete box.dataset.wiping;
+      box.style.zIndex = "";
+      this.poster.hidden = true;
+      this.still.hidden = true;
+      if (other) {
+        other.pause();
+        other.hidden = true;
+      }
+    };
+    if (!over || reduceMotion.matches) {
+      done();
+      return;
+    }
+    box.style.zIndex = "1";
+    box.dataset.wiping = "true";
+    const timing = {
+      duration: WIPE,
+      easing: "cubic-bezier(0.6, 0, 0.2, 1)",
+      fill: "both" as const,
+    };
+    // The frame slides in and its picture slides back by as much: the picture stays put while its
+    // edge, with the line of pixels on it, crosses the stage.
+    const slide = (el: HTMLElement, from: string) =>
+      el.animate([{ transform: `translateX(${from})` }, { transform: "translateX(0%)" }], timing);
+    const cut = slide(box, "100%");
+    this.wiping = [cut, slide(video, "-100%")];
+    this.finishWipe = done;
+    cut.onfinish = () => {
+      if (this.wiping[0] === cut) done();
+    };
+  }
+
+  /** End a wipe in progress at once, on the scan it was bringing in. */
+  private settle(): void {
+    this.finishWipe?.();
+  }
+
+  private hold(): void {
     cancelAnimationFrame(this.raf);
     for (const video of this.videos) video.pause();
+    for (const animation of this.wiping) animation.pause();
+  }
+
+  private resume(): void {
+    for (const animation of this.wiping) animation.play();
+    this.start(this.video);
+  }
+
+  private pause(): void {
+    this.playing = false;
+    this.hold();
+    this.settle();
     this.reflect();
   }
 
@@ -268,30 +371,29 @@ class Stage {
       "aria-label",
       (this.playing ? this.strings.pause : this.strings.play) ?? "",
     );
-    this.pauseButton.setAttribute("aria-pressed", String(!this.playing));
   }
 
   private next(): void {
     this.switchTo((this.current + 1) % this.runs.length);
   }
 
-  /** Scene `index`, in the spare video element (already loaded when it was prefetched). */
+  /** Scan `index`, in the spare video element (already loaded when it was prefetched). */
   private switchTo(index: number): void {
-    const wasPlaying = this.playing || !reduceMotion.matches;
+    this.settle();
     cancelAnimationFrame(this.raf);
-    for (const video of this.videos) video.pause();
     this.current = index;
-    const spare = (this.shown + 1) % this.videos.length;
-    const video = this.videos[spare] as HTMLVideoElement;
-    if (!video.src.endsWith(this.src(index))) video.src = this.src(index);
-    video.currentTime = 0;
-    this.shown = spare;
+    this.shown = (this.shown + 1) % this.videos.length;
+    const video = this.video;
+    video.hidden = true;
+    this.cursor.hidden = true;
     this.showRun();
     if (reduceMotion.matches && !this.playing) {
       this.showFinal();
       return;
     }
-    if (wasPlaying) this.play();
+    if (video.src.endsWith(this.src(index))) video.currentTime = 0;
+    this.setCaption(0, false);
+    this.play();
   }
 
   /** Prefetch the next scene's video into the spare element, and its pointer track. */
@@ -305,6 +407,13 @@ class Stage {
     void this.loadPointer(index);
   }
 
+  /** Whether the next scan can start at once. */
+  private ready(): boolean {
+    const spare = this.videos[(this.shown + 1) % this.videos.length] as HTMLVideoElement;
+    const index = (this.current + 1) % this.runs.length;
+    return spare.src.endsWith(this.src(index)) && spare.readyState >= 3;
+  }
+
   private tick(loop: boolean): void {
     cancelAnimationFrame(this.raf);
     const step = () => {
@@ -314,6 +423,7 @@ class Stage {
         this.cursor.hidden = true;
         return;
       }
+
       const time = video.currentTime;
       const run = this.run;
       // The caption: the last one whose time has come, typed as far as the clock has gone.
@@ -324,7 +434,16 @@ class Stage {
       if (k !== this.caption) this.setCaption(k, false);
       this.typeTo(time - (run.captions[k]?.t ?? 0));
       this.placeCursor(time);
-      if (time > run.duration / 2) this.prefetch();
+      this.tabs[this.current]?.style.setProperty(
+        "--played",
+        Math.min(1, time / run.duration).toFixed(4),
+      );
+      if (time > run.duration * 0.35 && this.wiping.length === 0) this.prefetch();
+      // The next scan comes in over the last moment of this one, if it is ready.
+      if (loop && this.playing && time > run.duration - EARLY && this.ready()) {
+        this.next();
+        return;
+      }
       if (loop && this.playing) this.raf = requestAnimationFrame(step);
     };
     if (loop) this.raf = requestAnimationFrame(step);

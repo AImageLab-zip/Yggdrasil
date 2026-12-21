@@ -1,91 +1,126 @@
 Origin of the landing hero's 3D assets (apps/landing/public/hero3d/), rendered 2026-12-21 on one
 GPU workstation, off-screen, VTK through EGL on the GPU. Re-run: WORK_DIR=<dir> ./render_scenes.sh
-(about 6 minutes).
+(about 9 minutes).
 
 WHAT IS WHAT
-Real: the scans, and every voxel of every mask.
-- maxillo: the masks are ToothFairy3's own reference labels for the case (labels 11-48 the teeth,
-  3 and 4 the inferior alveolar canals, 1 the lower jaw, 2 the upper jaw).
-- brain: the case has no reference masks here. The masks were computed for this page from the scan,
-  by intensity thresholds, morphology and connected components only (scenes.py, brain_masks): the
-  tumour (a dark core under 0.8 x the 25th percentile of T1 after contrast within 40 mm of the
-  lesion, plus the bright rim above its 82nd percentile around it), the oedema (FLAIR resampled onto
-  the T1 grid, above its 88th percentile within 45 mm, connected to the tumour) and the ventricles
-  (the largest dark T1 component near the middle of the brain). No model produced any mask.
-Staged: who draws which mask. "Automatic segmentation", "an agent" and "a reader clicks" are a
-storyboard of how masks arrive in Yggdrasil, not runs of a model, an agent or a person. Also staged:
-the pace, the growth (cells appear in order of their distance from a seed: the mask's centre cell, or
-for the reader the cell nearest each half's centre, where the pointer clicks) and the camera.
+Real: the five scans, and every label. Each coloured structure is a reference label its dataset
+publishes for that case. Nothing was segmented for this page; no model or agent on Yggdrasil made any
+label. How each dataset made its own:
+- maxillo (ToothFairy3): the dataset's reference labels: 11-48 the teeth, 3 and 4 the inferior
+  alveolar canals, 1 the lower jaw (2, the upper jaw, only shapes the glass surface).
+- brain (Mindboggle-101): the cortex regions (DKT31 protocol, 1000s left, 2000s right) are manual;
+  the cerebellum, brain stem, ventricles, caudate, putamen, thalamus and hippocampus are automatic
+  FreeSurfer labels (aseg), as the dataset ships them in the same file.
+- spine (VerSe 2020): one label per vertebra: automatic segmentations its authors corrected by hand.
+  The case has 13 thoracic vertebrae; the extra one is label 28 (T13).
+- arteries (TopCoW 2024): the Circle of Willis segments in the MR angiography (labels 1-8, 11, 12).
+- abdomen (TotalSegmentator dataset v1): the dataset's masks, which its authors made iteratively:
+  a model's segmentations corrected by people. They are the published reference, not a run of the
+  TotalSegmentator tool for this page.
+Staged: who draws which label. "Automatic segmentation", "an agent" and "a reader clicks" are a
+storyboard of how labels arrive in Yggdrasil, not runs of a model, an agent or a person. Also staged:
+the order, the pace, the way a label spreads from a point, and the camera.
+From the scan, without a label (grey, never coloured): the jaw bone, the bones around the spine (ribs,
+sacrum, pelvis, skull base), the vessels beyond the Circle of Willis and the faint outline of the
+brain around them. They are thresholds on the scan's intensities, only to show what is there.
 
-DATA
-- ToothFairy3 (https://ditto.ing.unimore.it/toothfairy3/), licence CC BY-NC-SA 4.0.
-  Case ToothFairy3F_009: cone-beam CT, 410 x 410 x 268 voxels, 0.3 mm isotropic. The files'
-  voxels run toward the patient's right and feet; they are turned 180 degrees
-  about the front-back axis (no mirroring) to read as LPS. Nothing else changed.
-- UPENN-GBM (The Cancer Imaging Archive), licence CC BY 4.0 (Bakas et al., 2022,
-  https://doi.org/10.7937/TCIA.709X-DN49). Case UPENN-GBM-00003: T1 and T1 after contrast,
-  192 x 256 x 192 voxels, 0.977 x 0.977 x 1 mm, co-registered; FLAIR (3 mm slices) resampled
-  linearly onto the T1 grid. The scan is defaced at the source.
+DATA (all de-identified by their authors; none of these files is in the repository)
+- ToothFairy3 (https://ditto.ing.unimore.it/toothfairy3/), licence CC BY-NC-SA 4.0. Lumetti et al.,
+  MICCAI 2026. Case ToothFairy3F_009: cone-beam CT, 410 x 410 x 268 voxels, 0.3 mm. The files' voxels
+  run toward the patient's right and feet; they are turned 180 degrees about the front-back axis (no
+  mirroring) to read as LPS. The renders (*-maxillo*, poster*) stay under CC BY-NC-SA 4.0.
+- Mindboggle-101 (https://mindboggle.info, https://osf.io/9ahyp/), licence CC BY 4.0. Klein A,
+  Tourville J, Frontiers in Neuroscience 6:171 (2012), doi:10.3389/fnins.2012.00171. Case
+  OASIS-TRT-20-1: T1 MRI, 256 x 256 x 160 voxels, 1 mm, the skull-stripped volume.
+- VerSe 2020 (https://osf.io/4skx2/), licence CC BY-SA 4.0. Löffler M et al., Radiology: Artificial
+  Intelligence 2020, doi:10.1148/ryai.2020190138; Liebl H, Schinz D et al., Scientific Data 2021;
+  8:284, doi:10.1038/s41597-021-01060-0; Sekuboyina A et al., Medical Image Analysis 2021;73:102166,
+  doi:10.1016/j.media.2021.102166. Case sub-verse631: CT, 512 x 1190 x 158 voxels, 0.686 x 0.686 x
+  2 mm. The renders (*-spine*) stay under CC BY-SA 4.0.
+- TopCoW 2024 (https://doi.org/10.5281/zenodo.15692630). Not a Creative Commons licence: "Open use.
+  Must provide the source. Use for commercial purposes requires permission of the data owner"
+  (https://opendata.swiss/en/terms-of-use). Yang K et al., "Benchmarking the CoW with the TopCoW
+  Challenge: Topology-Aware Anatomical Segmentation of the Circle of Willis for CTA and MRA",
+  arXiv:2312.17670. Case topcow_mr_002: MR angiography, 480 x 536 x 248 voxels, 0.297 x 0.297 x
+  0.6 mm, cropped to the braincase and defaced at the source. The same terms hold for *-arteries*.
+- TotalSegmentator dataset v1 (https://doi.org/10.5281/zenodo.6802614), licence CC BY 4.0. Wasserthal
+  J et al., Radiology: Artificial Intelligence 2023;5(5):e230024, doi:10.1148/ryai.230024. Case s0011:
+  CT, 311 x 311 x 431 voxels, 1.5 mm, cropped here from below L5 to the top of the liver.
 
 LIBRARIES
-Python 3.12, VTK 9.7.2, nibabel, pydicom 3.0.2, NumPy, SciPy, Pillow (AVIF, WebP), ffmpeg
-(libvpx-vp9, libx264). Scripts: scenes.py, encode_stills.py, render_scenes.sh.
+Python 3.12, VTK 9.7.2, nibabel 5.5.0, NumPy 2.5.5, SciPy 1.18.1, Pillow 13.0.0 (AVIF, WebP), ffmpeg
+(libsvtav1, libx264). Scripts: stage3d.py, scenes.py, encode_stills.py, render_scenes.sh.
 
 GEOMETRY
-- Context surface (scenes.py, context_surface): maxillo, the CBCT smoothed (Gaussian, sigma 0.8
-  cells) on a 0.6 mm grid, iso-surface at 900, every 26-connected piece at least a twentieth of the
-  largest kept; brain, the filled head mask (T1 > 90, closed and hole-filled) on a 2 mm grid at 0.5.
-  FlyingEdges3D, windowed sinc (20 iterations, pass band 0.05). Translucent grey (.62, .61, .58),
-  opacity 0.32 once in.
-- Masks: maxillo on a 0.6 mm grid (2 x 2 x 2 voxels, a cell on where at least half are), brain on
-  the T1 grid (about 1 mm). Every face between a cell in the mask and one outside it is one flat
-  quad; no edges are drawn. Opaque, except the oedema (0.38) and the jaws (0.5), back faces culled.
-- The 2D slice: sagittal, through the upper central incisors (maxillo) or the tumour's centre
-  (brain), textured on its true place in the volume, fading as the 3D comes in.
+- Surfaces (stage3d.surface): the mask or the field resampled linearly to a finer grid, a Gaussian,
+  FlyingEdges3D, windowed sinc. Grid step / Gaussian sigma in mm: teeth and canals 0.3 / 0.3-0.4,
+  jaw 0.45 / 0.4, bone 0.4 / 0.32 (the scan above 900 near the jaws), cortex 0.6 / 0.55, deep nuclei
+  0.6 / 0.9, vertebrae 0.75 / 0.95, arteries 0.3 / 0.3, organs 1.0 / 1.8 (liver 2.2), vessels 0.8 /
+  1.7, pancreas 0.8 / 1.6. Dropped as specks: ventricle pieces under a twentieth of the largest.
+- Cortex: the labels' matter weighted by the T1 (grey matter against fluid), so the grooves keep their
+  depth. Each vertex takes the label most of its seven nearest cortex cells have.
+- Glass: when what lies inside has its turn, the jaws, the near half of the brain, the liver and the
+  stomach show only their silhouettes (for the jaws and the brain on a smoother surface).
+- Light: a key, a fill and a rim light, and a per-vertex openness from blurred copies of the solid
+  matter at a few distances along the normal. What a glass surface covers is lit without it.
+- A label spreads from a seed (a crown's tip, a vessel's end, the click) in order of the steps to each
+  cell inside its mask; on the cortex, of the distance from the region's centre.
 
-TIMELINE (seconds; the same for both scenes, 17 s each, 20 fps)
-0-1.6 the slice alone; 1.6-3.6 the 3D comes in; 3.6-8.4 automatic segmentation (maxillo: the 32
-teeth, colour by type; brain: the oedema); 8.6-11.6 an agent (both alveolar canals; the tumour);
-11.8-15.2 a reader's two clicks (lower then upper jaw; the two halves of the ventricles); then hold.
+TIMELINE (seconds; the same for every scene, 11.6 s, 24 fps)
+0-1 the viewer scrolls a few slices and stops; 1.3-3.1 the back plane leaves the slice and the anatomy
+grows behind it; 2.5-4.3 the front plane does the same toward the viewer, carrying the scan's slice at
+its place; 4.3-7.3 the automatic step; 7.6-8.9 the agent's; 9.6 the reader's click; then hold.
 
 CAMERA
-Perspective, view angle 18 deg. Azimuth 0 looks from the patient's left, so the face points to the
-frame's left (toward the page's text); it turns 150 deg (smoothstep from 1.6 s to the end) through
-the front. Elevation rises to 8 deg. View up = head. The frame holds max(1.3 x the surface's height,
-1.1 x its larger width) vertically, and the focal point sits 0.15 of that to the screen's left of
-the surface's centre, so the subject sits right of centre: the page covers a narrower box with the
-3:2 frame and fades its left part under the text.
-
-LOOK
-Lights: VTK light kit (key 0.95, elevation 48, azimuth 18; key/fill 2.6, key/head 3.2,
-key/back 2.4). Depth peeling (12 peels). Background: opaque true black. Label colours from
-packages/ui tokens (--ygg-label-N).
+Perspective, 20 degrees. Keys per scene in scenes.py, interpolated monotonically. The dental and brain
+scenes open on the patient's left side, the face toward the page's text, and turn at most 90 degrees.
 
 ENCODING
-Frames 1200 x 800 (rendered at 2400 x 1600, Lanczos), 20 fps. RGB to BT.709 limited range, tagged
-bt709. WebM: VP9, CRF 44, -b:v 0, GOP 100. MP4: H.264 High, CRF 30, preset veryslow, tune
-animation, GOP 100, +faststart. No audio. Stills (poster: the maxillo scene's first frame;
-final-<scene>: the end state): 1600 x 1068 and 800 x 534, AVIF quality 70 / 68, WebP 85.
-track-<scene>.json: per frame [[x, y] in 0..1 of the frame from the top-left, or null; "agent",
-"reader" or null; whether a click shows].
+Frames 1200 x 1000 (rendered at 2400 x 2000, Lanczos), 24 fps. RGB to BT.709 limited range, tagged
+bt709. WebM: AV1 10-bit (SVT-AV1, preset 3, CRF 52, tune 0). MP4: H.264 High, CRF 32, preset veryslow,
+tune animation, +faststart. No audio. Stills (poster: the dental scene's first frame; final-<scene>:
+each end state): 1440 x 1200 and 800 x 667, AVIF quality 70 / 68, WebP 85. track-<scene>.json: per
+frame [[x, y] in 0..1 of the frame from the top-left, or null; "agent", "reader" or null; whether a
+click shows].
 
-FILES (bytes; 2083239 in all, against 22 MB for the liver hero before)
-final-brain-800.avif                         9515
-final-brain-800.webp                         9738
-final-brain.avif                            23849
-final-brain.webp                            26858
-final-maxillo-800.avif                      17782
-final-maxillo-800.webp                      18254
-final-maxillo.avif                          52796
-final-maxillo.webp                          51142
-poster-800.avif                             13301
-poster-800.webp                             12192
-poster.avif                                 28972
-poster.webp                                 29272
-scenes.json                                  2201
-track-brain.json                            10651
-track-maxillo.json                          10649
-turn-brain.mp4                             289806
-turn-brain.webm                            243468
-turn-maxillo.mp4                           620150
-turn-maxillo.webm                          612643
+FILES (bytes; 8983663 in all; a visitor's browser gets one video format and one still format)
+final-abdomen-800.avif                       35378
+final-abdomen-800.webp                       40780
+final-abdomen.avif                           76148
+final-abdomen.webp                           88006
+final-arteries-800.avif                      26136
+final-arteries-800.webp                      29710
+final-arteries.avif                          58051
+final-arteries.webp                          63644
+final-brain-800.avif                         34282
+final-brain-800.webp                         41398
+final-brain.avif                             71012
+final-brain.webp                             85618
+final-maxillo-800.avif                       26268
+final-maxillo-800.webp                       32778
+final-maxillo.avif                           57179
+final-maxillo.webp                           71598
+final-spine-800.avif                         23232
+final-spine-800.webp                         28052
+final-spine.avif                             49019
+final-spine.webp                             58120
+poster-800.avif                              17603
+poster-800.webp                              18712
+poster.avif                                  31403
+poster.webp                                  37160
+scenes.json                                   4819
+track-abdomen.json                            8508
+track-arteries.json                           8498
+track-brain.json                              8500
+track-maxillo.json                            8429
+track-spine.json                              8518
+turn-abdomen.mp4                           1145073
+turn-abdomen.webm                           742466
+turn-arteries.mp4                           927401
+turn-arteries.webm                          634136
+turn-brain.mp4                              878896
+turn-brain.webm                             662828
+turn-maxillo.mp4                            847599
+turn-maxillo.webm                           583246
+turn-spine.mp4                              822372
+turn-spine.webm                             591087

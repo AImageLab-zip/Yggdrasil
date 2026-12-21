@@ -8,8 +8,8 @@ pydicom, Pillow, VTK) and ffmpeg. Writes:
 - `public/showcase/dental-cbct.webp`: one axial slice of ToothFairy3 case `ToothFairy3F_009` (the
   hero's dental scan) with the dataset's own reference labels: the teeth (coloured by type), both
   inferior alveolar canals, the lower jaw's outline.
-- `public/showcase/brain-mri.webp`: one axial slice of UPENN-GBM case `UPENN-GBM-00003` (the hero's
-  brain scan) after contrast, with a click mark on the tumour. No mask: it shows the prompt only.
+- `public/showcase/brain-mri.webp`: one axial slice of UPENN-GBM case `UPENN-GBM-00003` after
+  contrast, with a click mark on the tumour. No mask: it shows the prompt only.
 - `public/modalities/<name>.webp`: one picture per imaging modality plugin, from the plugin's own
   public samples (`plugins/modality-*/samples/`, credited in their SOURCES.md). The forms plugin
   has no images and no picture.
@@ -17,10 +17,10 @@ pydicom, Pillow, VTK) and ffmpeg. Writes:
 Only crops, scaling, windows and the label palette are added; nothing is painted or generated.
 """
 
+import glob
 import io
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import nibabel as nib
@@ -39,7 +39,6 @@ UPENN = Path(
 ).expanduser()
 CARD = (960, 600)
 THUMB = (640, 400)
-sys.path.insert(0, str(HERE.parent / "render3d"))
 
 
 def rgb(hexcode: str) -> np.ndarray:
@@ -107,9 +106,22 @@ def dental() -> None:
     save(cover(im, CARD, (0.5, 0.42)), SHOWCASE / "dental-cbct.webp")
 
 
-def brain() -> None:
-    from scenes import dicom_series
+def dicom_series(folder: Path):
+    import pydicom
 
+    ds = sorted(
+        (pydicom.dcmread(p) for p in glob.glob(str(folder / "*.dcm"))),
+        key=lambda d: float(d.ImagePositionPatient[2]),
+    )
+    vol = np.stack([d.pixel_array.astype(np.float32) for d in ds])
+    ps = [float(v) for v in ds[0].PixelSpacing]  # row spacing (j), column spacing (i)
+    dz = abs(float(ds[1].ImagePositionPatient[2]) - float(ds[0].ImagePositionPatient[2]))
+    origin = np.array([float(v) for v in ds[0].ImagePositionPatient])
+    ori = np.array([float(v) for v in ds[0].ImageOrientationPatient])
+    return vol, (dz, ps[0], ps[1]), origin, ori, [float(d.ImagePositionPatient[2]) for d in ds]
+
+
+def brain() -> None:
     t1c, *_ = dicom_series(UPENN / "t1post")
     k = 124  # through the tumour's centre
     sl = t1c[k]  # rows: front to back; columns: patient's right to left
@@ -117,8 +129,7 @@ def brain() -> None:
     im = Image.fromarray(grey(sl, lo, hi).astype(np.uint8))
     im = im.resize((im.width * 4, im.height * 4), Image.LANCZOS)
     im = cover(im, CARD, (0.5, 0.5))
-    # The click: on the darkest point of the necrotic core near where it was found by eye
-    # (the same seed as `brain_masks`).
+    # The click: on the darkest point of the necrotic core near where it was found by eye.
     box = sl[130:171, 58:99]
     j, i = np.unravel_index(np.argmin(ndimage.uniform_filter(box, 5)), box.shape)
     scale = 4

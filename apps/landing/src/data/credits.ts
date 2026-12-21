@@ -14,6 +14,8 @@ export interface Credit {
   /** Authors and publisher, as the source asks to be credited. */
   by: string;
   href?: string;
+  /** Further papers the source asks to be cited with it. */
+  also?: { by: string; href: string }[];
   licence: string;
   licenceHref: string;
   /** The cases or files used. */
@@ -23,6 +25,7 @@ export interface Credit {
 }
 
 const CC_BY_4 = "https://creativecommons.org/licenses/by/4.0/";
+const CC_BY_SA_4 = "https://creativecommons.org/licenses/by-sa/4.0/";
 const CC_BY_NC_SA_4 = "https://creativecommons.org/licenses/by-nc-sa/4.0/";
 const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
 
@@ -35,8 +38,70 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_NC_SA_4,
     cases: "ToothFairy3F_009, ToothFairy3S_0013",
     where: {
-      en: "Home page: the dental 3D scene, the dental model card and the link preview picture. Models and agent pages: the dental pictures and replays.",
-      it: "Pagina iniziale: la scena 3D dentale, la scheda del modello dentale e l'immagine di anteprima dei link. Pagine dei modelli e dell'agente: le immagini e le riproduzioni dentali.",
+      en: "Home page: the CBCT 3D scene, the dental model card and the link preview picture. Models and agent pages: the dental pictures and replays.",
+      it: "Pagina iniziale: la scena 3D della CBCT, la scheda del modello dentale e l'immagine di anteprima dei link. Pagine dei modelli e dell'agente: le immagini e le riproduzioni dentali.",
+    },
+  },
+  {
+    name: "Mindboggle-101",
+    by: "Klein and Tourville, Frontiers in Neuroscience, 2012",
+    href: "https://doi.org/10.3389/fnins.2012.00171",
+    also: [{ by: "mindboggle.info", href: "https://mindboggle.info" }],
+    licence: "CC BY 4.0",
+    licenceHref: CC_BY_4,
+    cases: "OASIS-TRT-20-1",
+    where: {
+      en: "Home page: the brain MRI 3D scene (the cortex regions labelled by hand, the inner structures and the ventricles by FreeSurfer, as the dataset publishes them).",
+      it: "Pagina iniziale: la scena 3D della RM cerebrale (le regioni della corteccia etichettate a mano, le strutture interne e i ventricoli da FreeSurfer, come li pubblica il dataset).",
+    },
+  },
+  {
+    name: "VerSe 2020",
+    by: "Löffler et al., Radiology: Artificial Intelligence, 2020",
+    href: "https://doi.org/10.1148/ryai.2020190138",
+    also: [
+      {
+        by: "Liebl, Schinz et al., Scientific Data, 2021",
+        href: "https://doi.org/10.1038/s41597-021-01060-0",
+      },
+      {
+        by: "Sekuboyina et al., Medical Image Analysis, 2021",
+        href: "https://doi.org/10.1016/j.media.2021.102166",
+      },
+    ],
+    licence: "CC BY-SA 4.0",
+    licenceHref: CC_BY_SA_4,
+    cases: "sub-verse631",
+    where: {
+      en: "Home page: the spine CT 3D scene (the renders are shared under the same licence).",
+      it: "Pagina iniziale: la scena 3D della TC della colonna (le rese sono condivise con la stessa licenza).",
+    },
+  },
+  {
+    name: "TopCoW 2024",
+    by: "Yang et al., Benchmarking the CoW with the TopCoW Challenge, 2024",
+    href: "https://doi.org/10.5281/zenodo.15692630",
+    also: [{ by: "arXiv:2312.17670", href: "https://arxiv.org/abs/2312.17670" }],
+    licence:
+      "Open use. Must provide the source. Use for commercial purposes requires permission of the data owner",
+    licenceHref: "https://opendata.swiss/en/terms-of-use",
+    cases: "topcow_mr_002",
+    where: {
+      en: "Home page: the angiography 3D scene.",
+      it: "Pagina iniziale: la scena 3D dell'angiografia.",
+    },
+  },
+  {
+    name: "TotalSegmentator dataset",
+    by: "Wasserthal et al., Radiology: Artificial Intelligence, 2023",
+    href: "https://doi.org/10.1148/ryai.230024",
+    also: [{ by: "Zenodo", href: "https://doi.org/10.5281/zenodo.6802614" }],
+    licence: "CC BY 4.0",
+    licenceHref: CC_BY_4,
+    cases: "s0011",
+    where: {
+      en: "Home page: the abdominal CT 3D scene.",
+      it: "Pagina iniziale: la scena 3D della TC dell'addome.",
     },
   },
   {
@@ -47,8 +112,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_4,
     cases: "UPENN-GBM-00003, UPENN-GBM-00283",
     where: {
-      en: "Home page: the brain 3D scene, the brain model card and the volumes sample. Docs: screenshots of the application.",
-      it: "Pagina iniziale: la scena 3D cerebrale, la scheda del modello cerebrale e l'esempio di volumi. Documentazione: schermate dell'applicazione.",
+      en: "Home page: the brain model card and the volumes sample. Docs: screenshots of the application.",
+      it: "Pagina iniziale: la scheda del modello cerebrale e l'esempio di volumi. Documentazione: schermate dell'applicazione.",
     },
   },
   {

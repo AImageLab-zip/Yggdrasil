@@ -44,7 +44,7 @@ const jsonLd = {
               <dt>{credit.name}</dt>
               <dd>
                 <p>
-                  {credit.href ? <a href={credit.href} rel="noopener" class="link">{credit.by}</a> : credit.by}.{" "}
+                  {credit.href ? <a href={credit.href} rel="noopener" class="link">{credit.by}</a> : credit.by}{credit.also?.map((c) => <>; <a href={c.href} rel="noopener" class="link">{c.by}</a></>)}.{" "}
                   {c.licence}: <a href={credit.licenceHref} rel="noopener license" class="link">{credit.licence}</a>.
                 </p>
                 <p>{c.cases}: <span class="credits-cases">{credit.cases}</span>.</p>

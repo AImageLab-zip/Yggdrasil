@@ -1,7 +1,7 @@
 ---
 /**
- * The home page. Its first screen is the black stage (`HeroStage.astro`): two public scans, from a
- * 2D slice to 3D, their masks arriving automatically, from an agent and from a reader's clicks.
+ * The home page. Its first screen is the black stage (`HeroStage.astro`): five public scans, from a
+ * slice to 3D, their labels arriving automatically, from an agent and from a reader's click.
  * Then: the open models, each on a real image; from a folder to a dataset (upload, encryption, the
  * guided setup); every modality the plugins read, each with its own sample (the forms plugin, with
  * no images, a few drawn form fields); privacy in three
@@ -9,6 +9,7 @@
  * (`src/pages/index.astro`, `src/pages/it/index.astro`).
  */
 import { requestUrl, siteUrl, sourceUrl } from "../config.ts";
+import { heroSizes } from "../data/hero.ts";
 import { modalities } from "../data/modalities.ts";
 import { ARXIV_ID, headline, PAPER_URL, paper } from "../data/paper.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
@@ -72,8 +73,8 @@ const jsonLd = {
     rel="preload"
     as="image"
     type="image/avif"
-    imagesrcset="/hero3d/poster-800.avif 800w, /hero3d/poster.avif 1600w"
-    imagesizes="(min-width: 48rem) 55vw, 100vw"
+    imagesrcset="/hero3d/poster-800.avif 800w, /hero3d/poster.avif 1440w"
+    imagesizes={heroSizes}
     fetchpriority="high"
   />
   <HeroStage lang={lang} />

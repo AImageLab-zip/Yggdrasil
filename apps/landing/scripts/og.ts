@@ -33,14 +33,12 @@ body { display: grid; grid-template-columns: 520px 680px; font-family: "Host Gro
 .name svg { width: 60px; height: 32px; fill: #36c9a1; }
 h1 { margin: 0; font-size: 58px; font-weight: 600; line-height: 1.04; letter-spacing: -0.03em; }
 .accent { color: #36c9a1; }
-.sub { margin: 20px 0 0; color: #b1b6c1; font-size: 22px; line-height: 1.4; }
 .credit { margin: 0; color: #8d93a0; font-size: 15px; line-height: 1.4; }
 .render { width: 680px; height: 630px; object-fit: cover; object-position: 60% 50%; }
 </style></head><body>
 <div class="copy">
   <p class="name"><svg viewBox="${viewBox}"><path fill-rule="evenodd" d="${tree}"/></svg>Yggdrasil</p>
-  <div><h1>Collect and annotate <span class="accent">medical imaging datasets.</span></h1>
-  <p class="sub">Open-source: open segmentation models and AI agents propose, clinicians have the last word.</p></div>
+  <div><h1>Collect and annotate <span class="accent">medical imaging datasets.</span></h1></div>
   <p class="credit">A public dental CBCT with its reference labels (ToothFairy3, CC BY-NC-SA 4.0), rendered with VTK. Research use only.</p>
 </div>
 <img class="render" src="file://${image}" alt="">

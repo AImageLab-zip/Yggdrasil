@@ -1,11 +1,11 @@
 /**
  * The home page's stage: the scenes it plays and its words, in every language.
  *
- * Two public scans, rendered by `scripts/render3d/scenes.py` into `public/hero3d/` (`scenes.json`
- * holds each scene's length and captions; `track-<scene>.json` the pointer per frame, whose it is
- * and when it clicks). Each opens as one 2D slice, becomes 3D, and its masks arrive in three beats:
- * automatic, an agent, a reader's clicks. The masks are real (the dataset's reference labels, or
- * intensity thresholds computed for this page); who draws which, and the pace, are staged.
+ * Five public scans, rendered by `scripts/render3d/scenes.py` into `public/hero3d/` (`scenes.json`
+ * holds each scene's length, tab and captions; `track-<scene>.json` the pointer per frame, whose it
+ * is and when it clicks). Each opens as one slice in a viewer, its anatomy grows out of the slice in
+ * 3D, and the dataset's own reference labels fill in: automatic first, then one step by an agent,
+ * then one reader's click. The labels are real; who draws which, the order and the pace are staged.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,8 +19,10 @@ export interface HeroCaption {
 }
 
 export interface HeroScene {
-  token: "maxillo" | "brain";
+  token: "maxillo" | "brain" | "spine" | "arteries" | "abdomen";
   title: Record<Lang, string>;
+  /** The short name on its tab. */
+  tab: Record<Lang, string>;
   /** Seconds. */
   duration: number;
   captions: HeroCaption[];
@@ -32,12 +34,14 @@ export function heroScenes(): HeroScene[] {
   return (JSON.parse(readFileSync(file, "utf8")) as { scenes: HeroScene[] }).scenes;
 }
 
+/** The picture's width in the page, for `sizes` (the poster is preloaded with the same). */
+export const heroSizes = "(min-width: 100rem) 52vw, (min-width: 48rem) 55vw, 100vw";
+
 interface HeroText {
   scenes: string;
   pause: string;
   play: string;
   who: { agent: string; reader: string };
-  staged: string;
   steps: string;
   stepsNote: string;
   posterAlt: string;
@@ -50,15 +54,20 @@ export const heroText: Record<Lang, HeroText> = {
     pause: "Pause the animation",
     play: "Play the animation",
     who: { agent: "Agent", reader: "Reader" },
-    staged: "Public scans · real masks · staged sequence",
     steps: "This scene, step by step",
     stepsNote: "One line per step of the animation.",
     posterAlt: "One sagittal slice of a public dental cone-beam CT, before it is shown in 3D.",
     finalAlt: {
       maxillo:
-        "A 3D rendering of a public dental cone-beam CT: the jawbones in translucent grey, all 32 teeth coloured by type, both inferior alveolar canals in red, the lower jaw in violet and the upper jaw in blue, drawn as small voxel cubes.",
+        "A 3D rendering of a public dental cone-beam CT: 32 teeth with their roots, from pale green incisors to blue molars, the nerve canals in coral and the lower jaw in translucent amber.",
       brain:
-        "A 3D rendering of a public brain MRI: the head in translucent grey, the oedema in amber, the tumour in red and the ventricles in blue, drawn as small voxel cubes.",
+        "A 3D rendering of a public brain MRI, the near half turned to glass: the folded cortex coloured by lobe, and inside it the ventricles, the deep nuclei and the hippocampus.",
+      spine:
+        "A 3D rendering of a public spine CT: every vertebra from the neck to the lower back in a ramp from sand to violet, an extra thoracic one in coral.",
+      arteries:
+        "A 3D rendering of a public MR angiography: the arteries at the base of the brain, coloured by segment, inside the faint outline of the brain.",
+      abdomen:
+        "A 3D rendering of a public abdominal CT: kidneys, spleen, pancreas and the large vessels behind a liver and a stomach of glass.",
     },
   },
   it: {
@@ -66,16 +75,21 @@ export const heroText: Record<Lang, HeroText> = {
     pause: "Metti in pausa l'animazione",
     play: "Riproduci l'animazione",
     who: { agent: "Agente", reader: "Lettore" },
-    staged: "Scansioni pubbliche · maschere reali · sequenza simulata",
     steps: "Questa scena, passo per passo",
     stepsNote: "Una riga per passo dell'animazione.",
     posterAlt:
       "Una sezione sagittale di una CBCT dentale pubblica, prima di essere mostrata in 3D.",
     finalAlt: {
       maxillo:
-        "Una resa 3D di una CBCT dentale pubblica: le ossa mascellari in grigio traslucido, tutti i 32 denti colorati per tipo, i due canali alveolari inferiori in rosso, la mandibola in viola e la mascella in blu, disegnati come piccoli cubi di voxel.",
+        "Una resa 3D di una CBCT dentale pubblica: 32 denti con le radici, dagli incisivi verde chiaro ai molari blu, i canali dei nervi in corallo e la mandibola in ambra traslucida.",
       brain:
-        "Una resa 3D di una RM cerebrale pubblica: la testa in grigio traslucido, l'edema in ambra, il tumore in rosso e i ventricoli in blu, disegnati come piccoli cubi di voxel.",
+        "Una resa 3D di una RM cerebrale pubblica, con la metà più vicina trasparente: la corteccia con le sue pieghe colorata per lobo e, all'interno, i ventricoli, i nuclei profondi e l'ippocampo.",
+      spine:
+        "Una resa 3D di una TC pubblica della colonna: ogni vertebra dal collo alla zona lombare in una scala dal sabbia al viola, una toracica in più in corallo.",
+      arteries:
+        "Una resa 3D di un'angio-RM pubblica: le arterie alla base del cervello, colorate per segmento, dentro il contorno tenue del cervello.",
+      abdomen:
+        "Una resa 3D di una TC pubblica dell'addome: reni, milza, pancreas e grandi vasi dietro un fegato e uno stomaco trasparenti.",
     },
   },
 };
