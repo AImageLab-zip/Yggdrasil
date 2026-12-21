@@ -1,7 +1,7 @@
 /**
  * The link-preview picture (`public/og.png`, 1200 x 630): the site's headline beside a real VTK
  * rendering of the hero (`public/hero3d/`, made by `scripts/render3d/`), set in the site's own
- * face, with the full mark of `docs/brand/logo-full.svg` in the accent green. Drawn by headless Chromium from a local HTML file; nothing is fetched from elsewhere.
+ * face, with the mark of `docs/brand/logo.svg` in the accent green. Drawn by headless Chromium from a local HTML file; nothing is fetched from elsewhere.
  *
  *   node scripts/og.ts [rendering.webp]
  */
@@ -17,11 +17,11 @@ const font = here(
   "../node_modules/@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2",
 );
 const out = here("../public/og.png");
-// The full mark of the brand files, in the dark theme's accent green on the black card.
-const brand = readFileSync(here("../../../docs/brand/logo-full.svg"), "utf8");
+// The mark, in the dark theme's accent green on the black card.
+const brand = readFileSync(here("../../../docs/brand/logo.svg"), "utf8");
 const tree = /<path[^>]*\sd="([^"]+)"/.exec(brand)?.[1];
 const viewBox = /viewBox="([^"]+)"/.exec(brand)?.[1];
-if (!tree || !viewBox) throw new Error("docs/brand/logo-full.svg has no path or no viewBox");
+if (!tree || !viewBox) throw new Error("docs/brand/logo.svg has no path or no viewBox");
 
 const html = `<!doctype html>
 <html><head><meta charset="utf-8"><style>

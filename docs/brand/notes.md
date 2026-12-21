@@ -4,13 +4,15 @@ The name Yggdrasil is the only fixed element; the mark, colours and faces below 
 
 ## Mark
 
-An eye with a tree in its iris. It goes back to the original "tree of life inside an eye" (owner, 15 October 2026), redrawn geometric for the Yggdrasil 4 look: an almond eye with pointed corners, a round iris, and inside it a simple tree whose leaves are small almonds, the eye's own shape. Two drawings, chosen by size, each one filled path (`fill-rule="evenodd"`) on the same 124 x 66 view box, so swapping them never moves the mark:
+An eye with the world tree in its iris, after the original "tree of life inside an eye" (owner, October 2026): an almond eye with pointed corners, and in its round iris an abstract tree in a few strokes about as heavy as the iris ring, with a thick trunk, four curved boughs and three roots that all grow into the ring, so tree and iris are one drawing. The boughs stay curved and the trunk thick so that it reads as a tree: a straight upright with two straight arms is a rune with extremist uses.
 
-- `logo.svg`: the small drawing, heavy lids and a solid iris with a three-leaf tree cut out of it, so the eye still reads at 16 px. Used below 32 px high, and as the favicon of the app and the landing site.
-- `logo-full.svg`: the full drawing, an iris ring around a branching tree of five leaves, from 32 px high (the landing's large lockups, the social card).
-- `logo.png`: the full drawing, 1000 px wide, in the light theme's green.
+One drawing at every size, one filled path (`fill-rule="evenodd"`) on a 124 x 66 view box:
 
-The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (each file switches with `prefers-color-scheme`). The name beside it stays in ink. `mark.py` draws all three files (it needs Inkscape on the PATH to outline the strokes) and prints the paths; in the app, `Logo` in `packages/ui/src/components/Logo.tsx` holds the same two paths and picks one by height, so paste them there too. On the landing site, `Lockup.astro` reads the SVGs.
+- `logo.svg`: the mark; the landing site's lockup and the favicon of the app and the landing site.
+- `logo.png`: the same, 1000 px wide, in the light theme's green.
+- `apple-touch-icon.png`: the home-screen icon of both sites, 180 px, the mark on white.
+
+The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (`logo.svg` switches with `prefers-color-scheme`, so the favicon shows on light and dark tabs). The name beside it stays in ink. `python3 docs/brand/mark.py` draws every file here, `lockup.svg` included, and writes the path into `packages/ui/src/components/Logo.tsx` (it needs Inkscape on the PATH to outline the strokes); then `pnpm --filter @yggdrasil/landing og` redraws the link-preview picture. `mark.py` also keeps two variants that were not chosen, "crown" (a five-boughed tree cut out of a solid iris) and "canopy" (the same iris, a tree with an outlined crown): `mark.py --variants DIR` draws all three, and changing `MARK` swaps the logo everywhere.
 
 ## Lockup
 

@@ -1,66 +1,71 @@
-"""Draw the Yggdrasil mark: an eye whose iris holds a tree, its leaves small eyes too.
+"""Draw the Yggdrasil mark: an eye whose iris holds the world tree.
 
-Writes logo.svg (the small drawing, below 32 px high and the favicon), logo-full.svg (32 px high
-and up) and logo.png (the full drawing, 1000 px wide) next to this file, and prints both paths for
+One drawing at every size. Writes logo.svg (also the favicon), logo.png (1000 px wide),
+apple-touch-icon.png and lockup.svg next to this file, and puts the same path into
 `packages/ui/src/components/Logo.tsx`. The shapes are authored as strokes and outlined into one
 filled path by Inkscape (1.4, on PATH), so every file holds a single `fill-rule="evenodd"` path on
-the same 124 x 66 view box.
+a 124 x 66 view box.
 
-    python3 docs/brand/mark.py
+    python3 docs/brand/mark.py                  # the mark (MARK below), everywhere
+    python3 docs/brand/mark.py --variants DIR   # every variant, as DIR/<name>.svg
+
+`apps/landing/scripts/og.ts` redraws the link-preview picture from logo.svg.
 """
 
-import math
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).resolve().parent
+LOGO_TSX = HERE / "../../packages/ui/src/components/Logo.tsx"
 LIGHT, DARK = "#00775b", "#36c9a1"  # signal-600 in each theme (packages/ui/src/tokens.css)
 # The eye: pointed corners, drawn on a 112 x 64 sheet; shifted by (6, 1) into the 124 x 66 box so
-# the mitred corners of the heavier small drawing fit.
+# its mitred corners fit.
 EYE = "M4,32 C24,21 35,4 56,4 C77,4 88,21 108,32 C88,43 77,60 56,60 C35,60 24,43 4,32 Z"
 CX, CY = 56, 32
 
-FULL = dict(
-    lid=5.5,
-    r=21,
-    ring=3.6,
-    fork=38,
-    root=52.5,
-    tw=3.2,
-    bw=6.5,
-    w1=2.6,
-    wshrink=0.8,
-    main=[-40, 40],
-    split=[-24, 24],
-    l=6.5,
-    shrink=0.75,
-    depth=2,
-    L=8.5,
-    W=3.1,
-    crown=6,
-)
-SMALL = dict(
-    lid=9,
-    r=22,
-    disc=True,
-    fork=38,
-    root=48,
-    tw=4.4,
-    bw=6,
-    w1=3.6,
-    wshrink=0.8,
-    main=[-45, 45],
-    split=[],
-    l=5,
-    shrink=0.7,
-    depth=1,
-    L=11,
-    W=4.4,
-    crown=4,
-)
+# The trees, as centre lines around the iris's centre. `pairs` are drawn twice, the second time
+# mirrored; every line runs on through the trunk, which is as thick as the lines are many.
+VARIANTS = {
+    # A solid iris with the tree cut out of it: five boughs, three roots, their tips all at the same
+    # distance from the iris's rim.
+    "crown": dict(
+        lid=7,
+        disc=22.5,
+        line=3.6,
+        pairs=[
+            "M-12.6,13.6 C-7,13.6 -2.2,12 -2.2,6.5 L-2.2,3 C-2.2,-3 -7.5,-5.8 -17.2,-6.6",
+            "M-2,4 C-2,-4 -5,-9.5 -10.6,-15.1",
+        ],
+        single=["M0,17.6 L0,-18.4"],
+    ),
+    # An iris ring the boughs and roots grow into: four boughs, three roots.
+    "bound": dict(
+        lid=6.5,
+        ring=(21, 4.6),
+        line=4.4,
+        pairs=[
+            "M-14,15.5 C-7,13 -2.6,11 -2.6,5 C-2.6,-2 -8,-5 -20,-6",
+            "M-2.4,5 C-2.4,-5 -4,-12 -8,-19",
+        ],
+        single=["M0,20 L0,2"],
+    ),
+    # A solid iris; one line draws the outline of a full canopy, down the trunk into the roots.
+    "canopy": dict(
+        lid=7,
+        disc=22.5,
+        line=3.8,
+        pairs=[
+            "M-12,14.5 C-7,14 -2.2,12.5 -2.2,7 L-2.2,4 C-2.2,1 -6,0 -10,0 "
+            "C-18.5,0 -18.5,-10 -12,-10 C-12,-17.5 -4,-19 0,-14.5",
+        ],
+        single=["M0,17 L0,-5"],
+    ),
+}
+MARK = "bound"  # the owner's choice, 21 December 2026
 
 
 def inkscape(*args):
@@ -70,49 +75,19 @@ def inkscape(*args):
     subprocess.run([program, *args], check=True, capture_output=True)  # noqa: S603
 
 
-def at(x, y, a, d):
-    """The point `d` away from (x, y) at `a` degrees clockwise from straight up."""
-    return x + d * math.sin(math.radians(a)), y - d * math.cos(math.radians(a))
-
-
-def leaf(x, y, a, length, width):
-    """An almond leaf (the eye's own shape) from its base, pointing at `a`."""
-    tip = at(x, y, a, length)
-    c1 = at(*at(x, y, a, length * 0.25), a + 90, width * 0.95)
-    c2 = at(*at(x, y, a, length * 0.75), a + 90, width * 0.75)
-    c3 = at(*at(x, y, a, length * 0.75), a - 90, width * 0.75)
-    c4 = at(*at(x, y, a, length * 0.25), a - 90, width * 0.95)
-    f = lambda p: f"{p[0]:.3f},{p[1]:.3f}"  # noqa: E731
-    return (
-        f'<path stroke="none" d="M{f((x, y))} C{f(c1)} {f(c2)} {f(tip)} '
-        f'C{f(c3)} {f(c4)} {f((x, y))} Z"/>'
-    )
+def mirrored(line):
+    """The same line on the other side of the trunk."""
+    return re.sub(r"(-?[\d.]+),", lambda m: f"{-float(m[1]):g},", line)
 
 
 def tree(v):
-    out = []
-    fy, tw, bw = v["fork"], v["tw"], v["bw"]
-    # A trunk that widens to its foot, standing on the iris.
-    out.append(
-        f'<path stroke="none" d="M{CX - tw / 2},{fy - 0.8} L{CX + tw / 2},{fy - 0.8} '
-        f'L{CX + bw / 2},{v["root"]} L{CX - bw / 2},{v["root"]} Z"/>'
+    lines = [*v["pairs"], *map(mirrored, v["pairs"]), *v["single"]]
+    return (
+        f'<g fill="none" stroke-width="{v["line"]}" stroke-linecap="round" '
+        f'transform="translate({CX} {CY})">'
+        + "".join(f'<path d="{line}"/>' for line in lines)
+        + "</g>"
     )
-
-    def branch(x, y, a, length, width, depth):
-        sx, sy = at(x, y, a, -0.9)
-        ex, ey = at(x, y, a, length)
-        out.append(f'<path stroke-width="{width:.3f}" d="M{sx:.3f},{sy:.3f} L{ex:.3f},{ey:.3f}"/>')
-        if depth > 1:
-            for s in v["split"]:
-                branch(ex, ey, a + s, length * v["shrink"], width * v["wshrink"], depth - 1)
-        else:
-            out.append(leaf(*at(ex, ey, a, -0.9), a, v["L"] + 0.9, v["W"]))
-
-    for a in v["main"]:
-        branch(CX, fy, a, v["l"], v["w1"], v["depth"])
-    out.append(f'<path stroke-width="{v["w1"] * 0.9:.3f}" d="M{CX},{fy} V{fy - v["crown"]}"/>')
-    out.append(leaf(CX, fy - v["crown"] + 0.9, 0, v["L"] + 0.9, v["W"]))
-    return "".join(out)
 
 
 def outline(body):
@@ -176,13 +151,13 @@ def shift(d, dx, dy):
 
 def drawing(v):
     eye = f'<path fill="none" stroke-width="{v["lid"]}" d="{EYE}"/>'
-    if v.get("disc"):
-        # A solid iris with the tree cut out of it: the union draws lids and tree, the disc is
-        # appended, and even-odd filling turns the tree into a hole in it.
-        r = v["r"]
+    if r := v.get("disc"):
+        # The union draws lids and tree, the disc is appended, and even-odd filling turns the tree
+        # into a hole in it.
         disc = f"M{CX - r},{CY}A{r},{r} 0 1 0 {CX + r},{CY}A{r},{r} 0 1 0 {CX - r},{CY}Z"
         return shift(outline(eye + tree(v)) + disc, 6, 1)
-    iris = f'<circle cx="{CX}" cy="{CY}" r="{v["r"]}" fill="none" stroke-width="{v["ring"]}"/>'
+    r, width = v["ring"]
+    iris = f'<circle cx="{CX}" cy="{CY}" r="{r}" fill="none" stroke-width="{width}"/>'
     return shift(outline(eye + iris + tree(v)), 6, 1)
 
 
@@ -201,21 +176,47 @@ def svg(d):
 """
 
 
-if __name__ == "__main__":
-    small, full = drawing(SMALL), drawing(FULL)
-    (HERE / "logo.svg").write_text(svg(small))
-    (HERE / "logo-full.svg").write_text(svg(full))
+def lockup(d):
+    face = "font-family=\"'Host Grotesk Variable', 'Host Grotesk', sans-serif\""
+    head = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 276 36" width="276" height="36"'
+    return f"""{head} role="img" aria-label="Yggdrasil by AImageLab">
+  <title>Yggdrasil by AImageLab</title>
+  <!-- The mark of logo.svg, 24 px high, in the accent green; the name in ink. -->
+  <path transform="translate(0 7) scale(0.3636)" fill="{LIGHT}" fill-rule="evenodd" d="{d}"/>
+  <!-- Live text: Host Grotesk must be installed to render exactly; outline it before use outside the web. -->
+  <text x="52" y="27" {face} font-weight="700" font-size="26" letter-spacing="-0.5" fill="#0c0e12">Yggdrasil</text>
+  <text x="180" y="27" {face} font-weight="400" font-size="14" fill="#565c69">by AImageLab</text>
+</svg>
+"""  # noqa: E501
+
+
+def png(body, view_box, width, out):
     with tempfile.TemporaryDirectory() as tmp:
         flat = Path(tmp, "flat.svg")
         flat.write_text(
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 66">'
-            f'<path fill="{LIGHT}" fill-rule="evenodd" d="{full}"/></svg>'
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view_box}">{body}</svg>'
         )
-        inkscape(
-            str(flat),
-            "--export-type=png",
-            "-w",
-            "1000",
-            f"--export-filename={HERE / 'logo.png'}",
-        )
-    print(f"EYE_SMALL = {small}\nEYE_FULL = {full}")
+        inkscape(str(flat), "--export-type=png", "-w", str(width), f"--export-filename={out}")
+
+
+def write_mark():
+    d = drawing(VARIANTS[MARK])
+    (HERE / "logo.svg").write_text(svg(d))
+    (HERE / "lockup.svg").write_text(lockup(d))
+    path = f'<path fill="{LIGHT}" fill-rule="evenodd" d="{d}"/>'
+    png(path, "0 0 124 66", 1000, HERE / "logo.png")
+    # Phones put this one on the home screen, without transparency: the mark on a white square.
+    ground = '<path fill="#fff" d="M-13,-42H137V108H-13Z"/>'
+    png(ground + path, "-13 -42 150 150", 180, HERE / "apple-touch-icon.png")
+    text, found = re.subn(r'(const MARK =\s+")[^"]+', rf"\g<1>{d}", LOGO_TSX.read_text())
+    if found != 1:
+        raise SystemExit(f"{LOGO_TSX} has no MARK path")
+    LOGO_TSX.write_text(text)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--variants"]:
+        for name, variant in VARIANTS.items():
+            Path(sys.argv[2], f"{name}.svg").write_text(svg(drawing(variant)))
+    else:
+        write_mark()

@@ -1,39 +1,31 @@
 ---
-import small from "../../../../docs/brand/logo.svg?raw";
 /**
  * The mark and the name "Yggdrasil", with "by AImageLab" where `byline` asks for it (spec §17).
  *
- * The mark is read from the brand files, so changing the logo is a change of those files only:
- * `docs/brand/logo.svg` (the small drawing, which holds at 16 px) and `docs/brand/logo-full.svg`
- * (the eye with the full tree, for 32 px high and up). Each holds one path on the same 124 x 66
- * viewBox. The eye is drawn in the accent green (`signal-600`); the name stays in the text colour.
- * The text is a brand mark, not translated copy.
+ * The mark is read from `docs/brand/logo.svg` (one path, one drawing at every size, which the
+ * favicon serves too), so changing the logo is a change of the brand files only. It is drawn in the
+ * accent green (`signal-600`); the name stays in the text colour. The text is a brand mark, not
+ * translated copy.
  */
-import full from "../../../../docs/brand/logo-full.svg?raw";
+import logo from "../../../../docs/brand/logo.svg?raw";
 
 interface Props {
   size?: "sm" | "md" | "lg";
   byline?: boolean;
-  /** Draw the full tree: only where the mark is large (32 px high and up). */
-  detailed?: boolean;
   class?: string;
 }
 
-const { size = "md", byline = false, detailed = size === "lg", class: className } = Astro.props;
+const { size = "md", byline = false, class: className } = Astro.props;
 
 /** The brand file's viewBox and its one path. */
-function mark(svg: string): { viewBox: string; d: string } {
-  const viewBox = /viewBox="([^"]+)"/.exec(svg)?.[1];
-  const d = /<path[^>]*\sd="([^"]+)"/.exec(svg)?.[1];
-  if (!viewBox || !d) throw new Error("Lockup: a brand SVG has no viewBox or no path");
-  return { viewBox, d };
-}
-const tree = mark(detailed ? full : small);
+const viewBox = /viewBox="([^"]+)"/.exec(logo)?.[1];
+const d = /<path[^>]*\sd="([^"]+)"/.exec(logo)?.[1];
+if (!viewBox || !d) throw new Error("Lockup: docs/brand/logo.svg has no viewBox or no path");
 ---
 
 <span class:list={["lockup", size, className]}>
-  <svg class="mark" viewBox={tree.viewBox} aria-hidden="true" focusable="false">
-    <path fill="currentColor" fill-rule="evenodd" d={tree.d}></path>
+  <svg class="mark" viewBox={viewBox} aria-hidden="true" focusable="false">
+    <path fill="currentColor" fill-rule="evenodd" d={d}></path>
   </svg>
   <span class="words">
     <span class="name">Yggdrasil</span>

@@ -26,6 +26,7 @@ export default defineConfig({
       description:
         "Collect, view, annotate and process medical images, de-identified and encrypted in the browser.",
       favicon: "/favicon.svg",
+      head: [{ tag: "link", attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" } }],
       customCss: ["./src/styles/docs.css"],
       components: {
         SiteTitle: "./src/components/DocsSiteTitle.astro",

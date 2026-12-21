@@ -669,7 +669,7 @@ No tracking cookies; if analytics are needed, a self-hosted, cookie-free tool su
 
 Visual board: [Yggdrasil — Brand & UI sketch](https://claude.ai/artifact/2jktuitkV5ho3K2dz6FUUk), with the logo, palette, type and components, plus sketches of the annotation workspace with a guide step, the phone view, the project wizard, the superadmin console and the landing page.
 
-**Logo** (owner, 15 Oct 2026; replaces the node-graph mark; redrawn geometric 21 Dec 2026): a tree inside the iris of an eye, the eye in the accent green (`docs/brand/logo.svg`, `logo-full.svg`, drawn by `docs/brand/mark.py`). It is the favicon too, and pairs with the wordmark "Yggdrasil" in ink.
+**Logo** (owner, 15 Oct 2026; replaces the node-graph mark; redrawn 21 Dec 2026): an abstract world tree (trunk, boughs and roots) inside the iris of an eye, in the accent green (`docs/brand/logo.svg`, drawn by `docs/brand/mark.py`). One drawing at every size; it is the favicon too, and pairs with the wordmark "Yggdrasil" in ink.
 
 **AImageLab attribution (decided)**: the endorsed lockup "Yggdrasil by AImageLab" appears on the landing page header, hero and footer, the sign-in screen, the app footer and About dialog, the docs site, the README, CITATION.cff and every exported dataset card. Inside the annotation workspace it stays in the footer and About dialog only, so images keep the screen.
 

@@ -74,6 +74,7 @@ const imageUrl = new URL(image, Astro.site).href;
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="color-scheme" content="light" />
     <meta name="referrer" content="no-referrer" />
     {/* The text faces, early: a late font swap would move the page (layout shift). */}
@@ -91,8 +92,7 @@ const imageUrl = new URL(image, Astro.site).href;
     <footer class="site-footer">
       <div class="site-footer-in">
         <div class="site-footer-brand">
-          {/* The nav's drawing, at footer size, until the new logo lands. */}
-          <Lockup size="lg" detailed={false} byline />
+          <Lockup size="lg" byline />
           <p>
             {m.layout.developedBy}{" "}
             <a href={lab.href}>{m.layout.lab}</a>.
