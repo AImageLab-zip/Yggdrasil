@@ -15,6 +15,13 @@ Yggdrasil 4: an AGPL-3.0, zero-knowledge platform to collect, view, annotate, pr
 
 A change is one branch off `dev`, `make check` (and the E2E specs it touches), and one PR into `dev`, squash-merged once its light checks pass (sign-off, workflows, secrets, dependencies: the full suites do not run on PRs into `dev`); `dev` deploys itself to the dev mirror. `main` is what runs live: it changes only by a PR from `dev` (a merge commit), on which the whole CI runs (API, SDK, web, landing, E2E, smoke, reproducible images); once merged, it schedules a maintenance window and deploys at its start. A change to a decision in `docs/architecture.md` edits it in the same PR, with the reason.
 
+## Working with agents (token budget)
+
+- **Subagent model by task.** Routine work runs on Sonnet: running tests and E2E specs, merging, watching CI and deploys, renders and screenshots, mechanical edits. Opus is for design (UI/UX), architecture and non-trivial code. Run heavy agents one at a time.
+- **Short reports.** A subagent returns a pass/fail line per check, the PR or commit, and a summary of the diff: never full logs, test output or file dumps. Point to log files instead (`tail` them when needed).
+- **One session per piece of work.** Start a fresh session for each PR rather than continuing one long conversation; hand over through the PR description and the project note, not the chat history.
+- **Find code with the graph.** A code-only graphify graph of `dev` lives in `~/Lab/ygg-graph` (refresh: `git -C ~/Lab/ygg-graph checkout --detach origin/dev && (cd ~/Lab/ygg-graph && graphify update .)`). Use `graphify explain "<symbol>"` and `graphify path "<A>" "<B>"` with `--graph ~/Lab/ygg-graph/graphify-out/graph.json` for callers and callees; free-text `graphify query` is too noisy to rely on.
+
 ## Layout
 
 | Path | Contents |
