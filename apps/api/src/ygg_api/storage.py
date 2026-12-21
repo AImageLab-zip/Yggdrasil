@@ -212,7 +212,9 @@ class Storage:
         # A part's Content-Type is ignored: the object keeps the type its multipart upload was
         # created with (`create_multipart_upload`). It is not signed here because the frozen
         # processor contract (upload-response-v1) gives parts no headers to send; every HTTP
-        # client sends the `Content-Length` it signs.
+        # client sends the `Content-Length` it signs. Clients send no Content-Type on parts: Ceph
+        # RGW refuses an unsigned one (403), and the S3 host drops it from older clients
+        # (deploy/caddy/s3.caddy).
         return self._presign(
             "upload_part",
             key,

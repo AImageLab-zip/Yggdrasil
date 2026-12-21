@@ -134,13 +134,11 @@ async function requestSlots<S extends SlotRequest>(
 }
 
 /**
- * The type every object is stored and served as. A part's is ignored by storage, so
- * parts send it too; a single PUT sends its slot's `headers`, which its URL signs with the
- * container's SHA-256.
+ * A part sends no headers: its URL signs only its length, and some storage (Ceph RGW) refuses a
+ * part that carries an unsigned `Content-Type`. The object keeps the type its multipart upload
+ * was created with. A single PUT sends its slot's `headers`, which its URL signs.
  */
-const CONTENT_TYPE: Readonly<Record<string, string>> = {
-  "Content-Type": "application/octet-stream",
-};
+const NO_HEADERS: Readonly<Record<string, string>> = {};
 
 /** Where to PUT a range, and the headers its URL signs. */
 interface Target {
@@ -257,7 +255,7 @@ export async function transferAssets<S extends SlotRequest>(
           const pick = (u: SlotUpload): Target | undefined => {
             const url =
               u.method === "multipart" ? u.parts.find((p) => p.number === number)?.url : undefined;
-            return url === undefined ? undefined : { url, headers: CONTENT_TYPE };
+            return url === undefined ? undefined : { url, headers: NO_HEADERS };
           };
           if (!(await send(source, urlOf(pick), start, start + bytesOf(number)))) return;
           done.add(number);
