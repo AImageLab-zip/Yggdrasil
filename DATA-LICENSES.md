@@ -41,6 +41,11 @@ de-identified by its authors.
 | `apps/landing/public/hero3d/*-spine*` | VerSe 2020 | Same as above. Shared under CC BY-SA 4.0. |
 | `apps/landing/public/hero3d/*-arteries*` | TopCoW 2024 | Same as above. Open use with the source; commercial use requires permission of the data owner. |
 | `apps/landing/public/hero3d/*-abdomen*` | TotalSegmentator dataset | Same as above. |
+| `apps/landing/public/models/nninteractive*` | HCC-TACE-Seg | Slices windowed, resized and encoded as video and stills, with an agent's prompts and nnInteractive's masks. Script for this and the next three: `apps/landing/scripts/models/build.py`. |
+| `apps/landing/public/models/sam3*` | CholecSeg8k | Frames cropped, resized and slowed down, with an agent's clicks and SAM 3's masks. Non-commercial, share-alike. |
+| `apps/landing/public/models/cbct*` | ToothFairy3 (`ToothFairy3S_0013`) | Slices windowed and resized, with the dataset's reference labels. Non-commercial, share-alike. |
+| `apps/landing/public/models/agent*` | FedBCa | Slices windowed, cropped and resized, with an agent's prompts and nnInteractive's masks. |
+| `apps/landing/public/workspace/**` | ToothFairy3 (`ToothFairy3F_009`) | A screen recording of the application with the scan and the dataset's reference labels (grouped in six classes, one tooth taken out of one slice). Made by `apps/web/e2e/landing-workspace.spec.ts`. Non-commercial, share-alike. |
 | `apps/landing/scripts/capabilities/turn-opus.webm` | HCC-TACE-Seg | The CT rendered in 3D with VTK (bone surface), with the masks an AI agent produced on it drawn as voxels; the input of `scripts/capabilities/build.py`. |
 | `apps/landing/public/replays/liver/**` | HCC-TACE-Seg | Selected slices windowed and resized to WebP; the agents' prompts and masks stored beside them as JSON. Scripts: `apps/landing/scripts/replays/`. |
 | `apps/landing/public/replays/bladder/**` | FedBCa | Same as above. |
@@ -60,8 +65,9 @@ de-identified by its authors.
 
 The segmentation masks, prompts and captions shown with these images were produced by AI agents in
 the study "Is an AI Agent a Medical Reader?" (<https://arxiv.org/abs/2612.04626>); they are not the
-datasets' reference annotations. The home page's 3D scenes are the exception: their
-structures are the reference labels published with each dataset. Nothing was segmented for the page.
+datasets' reference annotations. The exceptions, on the home page, are the 3D scenes, the CBCT clip
+(`public/models/cbct*`) and the workspace recording: their structures are the reference labels
+published with each dataset. Nothing was segmented for the page.
 
 ## Fonts
 

@@ -2,19 +2,21 @@
 /**
  * The home page. Its first screen is the black stage (`HeroStage.astro`): five public scans, from a
  * slice to 3D, their labels arriving automatically, from an agent and from a reader's click.
- * Then: the open models, each on a real image; from a folder to a dataset (upload, encryption, the
- * guided setup); every modality the plugins read, each with its own sample (the forms plugin, with
- * no images, a few drawn form fields); privacy in three
- * lines; the paper's three numbers; and the open source. Rendered once per language
+ * Then: the open models, one playing at a time (`ModelsStage.astro`); the application itself, a
+ * recorded loop of its workspace; every modality the plugins read, each with its own sample (the
+ * forms plugin, with no images, a few drawn form fields); privacy in three lines; the paper's three numbers; and the open source. Rendered once per language
  * (`src/pages/index.astro`, `src/pages/it/index.astro`).
  */
-import { requestUrl, siteUrl, sourceUrl } from "../config.ts";
+import { siteUrl, sourceUrl } from "../config.ts";
 import { heroSizes } from "../data/hero.ts";
 import { modalities } from "../data/modalities.ts";
 import { ARXIV_ID, headline, PAPER_URL, paper } from "../data/paper.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 import Landing from "../layouts/Landing.astro";
+import ClipBar from "./ClipBar.astro";
+import ClipScreen from "./ClipScreen.astro";
 import HeroStage from "./HeroStage.astro";
+import ModelsStage from "./ModelsStage.astro";
 
 interface Props {
   lang: Lang;
@@ -25,23 +27,6 @@ const m = t(lang);
 const h = m.home;
 const path = (p: string) => localePath(lang, p);
 
-// The model cards: each on a real image, each linking to its section of the models page. The
-// dental and brain pictures are built by `scripts/showcase/build.py`; the click and agent ones are
-// the capability pictures (`scripts/capabilities/build.py`), a frame and the mask a model returned.
-const cards = [
-  { ...h.hub.cards.dental, href: "#auto", picture: ["/showcase/dental-cbct.webp"] },
-  { ...h.hub.cards.brain, href: "#scribble", picture: ["/showcase/brain-mri.webp"] },
-  {
-    ...h.hub.cards.click,
-    href: "#video",
-    picture: ["/capabilities/click.webp", "/capabilities/click-mask.webp"],
-  },
-  {
-    ...h.hub.cards.agent,
-    href: "#agent",
-    picture: ["/capabilities/agent.webp", "/capabilities/agent-mask.webp"],
-  },
-];
 const kinds = modalities(lang);
 
 const jsonLd = {
@@ -79,70 +64,45 @@ const jsonLd = {
   />
   <HeroStage lang={lang} />
 
-  <section class="band showcase" aria-labelledby="hub-title">
-    <div class="wrap stack" style="--stack: 2rem">
-      <div class="section-head">
-        <div class="stack">
-          <h2 id="hub-title" class="title">{h.hub.title}</h2>
-          <p class="lede">{h.hub.lede}</p>
-        </div>
-        <a href={path("/models/")} class="link go">{h.hub.more}</a>
+  <section class="band models-band" aria-labelledby="hub-title">
+    <div class="wrap stack" style="--stack: 1.75rem">
+      <div class="stack" style="--stack: 0.75rem">
+        <h2 id="hub-title" class="title">{h.hub.title}</h2>
+        <p class="lede">{h.hub.lede}</p>
       </div>
-      <ul class="model-cards">
+      <ModelsStage lang={lang} />
+    </div>
+  </section>
+
+  <section class="band surface workspace-band" aria-labelledby="workspace-title">
+    <div class="wrap stack" style="--stack: 1.75rem">
+      <h2 id="workspace-title" class="title">{h.workspace.title}</h2>
+      <div class="clip-frame workspace-loop" data-clips>
+        <div class="clip-screens">
+          <ClipScreen
+            base="/workspace/loop"
+            still="/workspace/still"
+            alt={h.workspace.alt}
+            width={1920}
+            height={1200}
+            small={960}
+            sizes="(min-width: 84rem) 76rem, 92vw"
+          />
+        </div>
+        <ClipBar lang={lang} notes={[h.workspace.source]} />
+      </div>
+      <ul class="workspace-steps">
         {
-          cards.map((card) => (
+          h.workspace.steps.map((step, k) => (
             <li>
-              <a href={`${path("/models/")}${card.href}`} class="model-card">
-                <span class="model-card-picture">
-                  {card.picture.map((src, k) => (
-                    <img src={src} alt={k === 0 ? card.alt : ""} width="960" height="600" loading="lazy" decoding="async" />
-                  ))}
-                </span>
-                <span class="model-card-body">
-                  <span class="model-card-tag">{h.hub.running}</span>
-                  <span class="model-card-title">{card.title}</span>
-                  <span class="model-card-model">
-                    {card.model} · <span class="muted">{card.by}</span>
-                  </span>
-                  <span class="model-card-text">{card.text}</span>
-                  <span class="model-card-caption">{card.caption}</span>
-                </span>
-              </a>
+              <h3 class="workspace-step">
+                <a href={path(["/docs/upload/", "/docs/annotate/", "/docs/export/"][k] ?? "/docs/")} class="link go">{step.title}</a>
+              </h3>
+              <p>{step.text}</p>
             </li>
           ))
         }
       </ul>
-      <div class="also">
-        <h3 class="also-title">{h.hub.alsoTitle}</h3>
-        <ul class="also-list">
-          {h.hub.also.map((item) => <li>{item}</li>)}
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="band surface" aria-labelledby="collect-title">
-    <div class="wrap stack" style="--stack: 2rem">
-      <div class="stack">
-        <h2 id="collect-title" class="title">{h.collect.title}</h2>
-        <p class="lede">{h.collect.lede}</p>
-      </div>
-      <ol class="collect-steps">
-        {
-          h.collect.steps.map((step, k) => (
-            <li>
-              <h3 class="collect-title">{step.title}</h3>
-              <p class="collect-text">{step.text}</p>
-              <a
-                href={[path("/docs/upload/"), path("/privacy-by-design/"), requestUrl][k]}
-                class="link go"
-              >
-                {step.link}
-              </a>
-            </li>
-          ))
-        }
-      </ol>
     </div>
   </section>
 
@@ -256,3 +216,7 @@ const jsonLd = {
     </div>
   </section>
 </Landing>
+
+<script>
+  import "../scripts/clips.ts";
+</script>

@@ -51,6 +51,7 @@ pnpm --filter @yggdrasil/ui dev   # design-system gallery on :5174 (both themes)
 pnpm --filter @yggdrasil/landing dev    # landing page and docs on :4321 (build-time YGG_SITE_URL, YGG_APP_URL, … in apps/landing/src/config.ts)
 pnpm --filter @yggdrasil/landing test   # astro build + link checker; `… a11y` then runs axe on dist/ (both themes, phone width)
 YGG_LANDING_SCREENSHOT=1 YGG_LANDING_DATA=<folder> pnpm --filter @yggdrasil/web exec playwright test landing-screenshots   # the landing page's pictures and hero video from the E2E stack on public datasets (layout in the spec's header; needs ImageMagick's magick, ffmpeg and uv)
+YGG_LANDING_WORKSPACE=<ToothFairy3 folder> pnpm --filter @yggdrasil/web exec playwright test landing-workspace --no-deps   # the landing page's workspace recording, on a public dental CBCT (the spec's header; a GPU, ffmpeg, a Python with numpy, nibabel and Pillow)
 make migrate    # ygg-admin migrate; new revision: uv run alembic revision --autogenerate --rev-id NNNN -m "…"
 make worker     # Procrastinate worker (ygg-worker)
 make seed       # encrypted demo project `seed-demo` with synthetic DICOM/NIfTI/PNG, plus the open demo project `seed-open-demo` (a published reference reading, a public task's landmark and the SDK's threshold processor's proposal, run with uv) and its visitor, the demo account visitor@seed.example.org (after dev-up; idempotent; replaces pre-YGG1-1.1 data; device keys in .seed/, which E2E helpers put into a browser's IndexedDB)

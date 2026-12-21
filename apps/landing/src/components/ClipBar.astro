@@ -1,0 +1,23 @@
+---
+/** The strip under a clip: where its image and its masks come from, and the pause button. */
+import { type Lang, t } from "../i18n.ts";
+
+interface Props {
+  lang: Lang;
+  /** One per clip; the selected clip's is shown. */
+  notes: string[];
+}
+
+const { lang, notes } = Astro.props;
+const c = t(lang).home.clips;
+---
+
+<div class="clip-bar">
+  <div class="clip-notes">
+    {notes.map((note, k) => <p data-note aria-hidden={k > 0 ? "true" : undefined}>{note}</p>)}
+  </div>
+  <button type="button" class="clip-pause" data-pause data-label-pause={c.pause} data-label-play={c.play} aria-label={c.play} hidden>
+    <svg class="when-playing" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1.5 0h2.5v10H1.5zM6 0h2.5v10H6z"></path></svg>
+    <svg class="when-paused" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1 0 L10 5 L1 10 Z"></path></svg>
+  </button>
+</div>

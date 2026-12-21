@@ -71,59 +71,12 @@ const en = {
       request: "Request a project",
       docs: "Read the docs",
     },
+    clips: { pause: "Pause the video", play: "Play the video" },
     hub: {
       title: "Yggdrasil empowers open medical models.",
-      lede: "The models the medical imaging community publishes, ready to run on your project. What they draw arrives as a proposal for a reader to check.",
-      running: "Running",
-      cards: {
-        dental: {
-          title: "Dental CBCT, 77 structures at once",
-          model: "CBCT segmentation",
-          by: "AImageLab",
-          text: "Segments a whole cone-beam CT as a job, with no prompt: the jawbones, every tooth, the alveolar canals, the sinuses and the pharynx.",
-          caption:
-            "Shown: ToothFairy3, case F_009, with the dataset's own reference labels, the kind of structures this model returns. Not the model's output.",
-          alt: "An axial slice of a dental cone-beam CT through the lower jaw: the teeth filled in colour by type, both alveolar canals in red and the jawbone outlined in violet.",
-        },
-        brain: {
-          title: "A brain tumour in 3D, from one click",
-          model: "nnInteractive",
-          by: "DKFZ",
-          text: "Click on the tumour, or scribble across it, on one slice and get its mask through the whole volume. A negative click cuts away what leaked.",
-          caption:
-            "Shown: UPENN-GBM, case 00003, an MRI after contrast, and where the click goes. No mask is drawn here.",
-          alt: "An axial brain MRI after contrast with a ring-enhancing tumour, and a green click mark in its dark core.",
-        },
-        click: {
-          title: "Any structure, from a click",
-          model: "SAM 2 · SAM 3",
-          by: "Meta",
-          text: "Click on a structure in a slice or a video frame and get its mask; in a video, SAM 3 follows it through every frame of the clip.",
-          caption:
-            "Shown: CholecSeg8k, case V0028, and the mask SAM 3 returned for one click in an agent's run.",
-          alt: "A laparoscopic video frame with the gallbladder covered by a blue mask from one click.",
-        },
-        agent: {
-          title: "An AI agent reads the scan",
-          model: "Agent reader",
-          by: "AImageLab, on DKFZ's nninteractive-agent",
-          text: "An unmodified AI agent prompts nnInteractive as a reader would, checks the result in 3D and commits one mask per structure with its confidence. Every run can be replayed.",
-          caption:
-            "Shown: FedBCa, case C4_19, and the bladder tumour Claude Opus 5.5 segmented in the study.",
-          alt: "A bladder MRI slice with the tumour on the right wall covered by the mask an AI agent drew.",
-        },
-      },
-      alsoTitle: "Also in the catalog",
-      also: [
-        "ATLAS: surgical anatomy in video",
-        "Subarachnoid haemorrhage on head CT",
-        "Teeth and landmarks on intra-oral scans",
-        "Views and teeth in intra-oral photographs",
-        "Bits2Bites: occlusion classes",
-        "Qwen3-ASR: dictation in 30 languages",
-        "Your own model, through the Python SDK",
-      ],
-      more: "Every model, its authors and its licence",
+      lede: "Run them on your images. A reader checks what they draw.",
+      list: "Models",
+      more: (n: number) => `All ${n} models, their authors and licences`,
       // The picture above each capability: what it shows, for screen readers.
       art: {
         click:
@@ -140,25 +93,14 @@ const en = {
         dictated: "Liver lesion, right lobe, 4 cm.",
       },
     },
-    collect: {
-      title: "From a folder to a dataset",
-      lede: "Three steps between a scanner's export and the first annotation.",
+    workspace: {
+      title: "One workspace, from upload to export.",
+      alt: "The workspace with a dental cone-beam CT open in three planes and in 3D, the teeth, the nerve canals and the lower jaw coloured by label.",
+      source: "Recorded in the application. Case and labels: ToothFairy3.",
       steps: [
-        {
-          title: "Drop a folder",
-          text: "Drop the folder a scanner or PACS exported, as it is. The page sorts it into patients, studies and series, removes identifying data in your browser and shows what changes before anything leaves your computer. An interrupted upload resumes when you choose the same files again.",
-          link: "How uploads read a folder",
-        },
-        {
-          title: "Zero-knowledge storage",
-          text: "In an end-to-end encrypted project every file and annotation is encrypted in the browser with the project's key. The server stores only ciphertext and the keys stay on members' devices, so the operator cannot read your images.",
-          link: "What the server can see",
-        },
-        {
-          title: "A project in a few answers",
-          text: "A guided setup asks what is on the images, what should be marked, who annotates and which models propose first, then writes the project from your answers. You can also describe it to the assistant; every setting stays editable.",
-          link: "Request a project",
-        },
+        { title: "Upload", text: "De-identified and encrypted in your browser." },
+        { title: "Annotate", text: "Models propose, you correct." },
+        { title: "Export", text: "A versioned dataset, ready to use." },
       ],
     },
     modalities: {
@@ -331,6 +273,8 @@ const en = {
       "The 3D scenes on the home page are five public scans rendered with VTK: a dental cone-beam CT (ToothFairy3, case F_009, CC BY-NC-SA 4.0), a brain MRI (Mindboggle-101, case OASIS-TRT-20-1, CC BY 4.0), a spine CT (VerSe 2020, case 631, CC BY-SA 4.0), an MR angiography (TopCoW 2024, case 002: open use with the source named, commercial use with the data owner's permission) and an abdominal CT (TotalSegmentator dataset, case s0011, CC BY 4.0). The slices and the grey surfaces come from the scans and their labels.",
       "Every coloured structure is a reference label published with its dataset, smoothed for the picture. Nothing was segmented for this page: no model or agent on Yggdrasil made them. The datasets made theirs in different ways: in Mindboggle-101 the cortex regions were drawn by hand while the ventricles and inner structures are automatic FreeSurfer labels; VerSe and TotalSegmentator started from automatic segmentations that people corrected.",
       "The sequence is staged: which labels arrive automatically, which the agent adds and which follows the reader's click is a storyboard of how labels arrive in Yggdrasil, and the order, the pace and the camera are ours. The replays above are the real agent runs.",
+      "The model clips on the home page show slices and frames of public cases. The masks of nnInteractive and SAM 3 are the models' own answers to the prompts Claude Opus 5.5 sent in the study, and the agent's clip is one of its runs. The CBCT clip shows ToothFairy3's reference labels (case S_0013), not a model's output. The pace, the pointer's path and the way a mask spreads are ours.",
+      "The workspace clip is a recording of the application on ToothFairy3 case F_009, with the dataset's reference labels imported as a proposal. We took one tooth out of one slice so that the brush could put it back. Waiting times are cut, the zoom was added, and the pointer is drawn over the recording.",
     ],
     agentCols: { agent: "Agent", maker: "Provider", harness: "Harness" },
     posterAlt: (task: string, caseId: string) =>
@@ -418,7 +362,7 @@ const en = {
       "The 3D scenes' structures are the datasets' own reference labels, not the output of a model run on Yggdrasil. Which step draws them is staged.",
       "The masks, prompts and captions in the agent replays are the AI agents' own, from the study, not the datasets' reference annotations.",
     ],
-    howMade: "How the 3D scenes were made",
+    howMade: "How the scenes and clips were made",
     record: "Every file, its source and what was changed (DATA-LICENSES.md)",
   },
   security: {
@@ -473,59 +417,12 @@ const it: Dictionary = {
       request: "Richiedi un progetto",
       docs: "Leggi la documentazione",
     },
+    clips: { pause: "Metti in pausa il video", play: "Riproduci il video" },
     hub: {
       title: "Yggdrasil dà forza ai modelli medici aperti.",
-      lede: "I modelli che la comunità dell'imaging medico pubblica, pronti da eseguire nel tuo progetto. Ciò che disegnano arriva come proposta da verificare per un lettore.",
-      running: "Attivo",
-      cards: {
-        dental: {
-          title: "CBCT dentale, 77 strutture in una volta",
-          model: "Segmentazione CBCT",
-          by: "AImageLab",
-          text: "Segmenta un'intera CBCT come elaborazione, senza prompt: le ossa mascellari, ogni dente, i canali alveolari, i seni e la faringe.",
-          caption:
-            "Nell'immagine: ToothFairy3, caso F_009, con le etichette di riferimento del dataset, il tipo di strutture che questo modello restituisce. Non è l'output del modello.",
-          alt: "Una sezione assiale di una CBCT dentale attraverso la mandibola: i denti colorati per tipo, i due canali alveolari in rosso e l'osso mandibolare contornato in viola.",
-        },
-        brain: {
-          title: "Un tumore cerebrale in 3D, da un clic",
-          model: "nnInteractive",
-          by: "DKFZ",
-          text: "Fai clic sul tumore, o tracciaci sopra un tratto, su una sezione e ottieni la sua maschera in tutto il volume. Un clic negativo toglie ciò che è uscito dai bordi.",
-          caption:
-            "Nell'immagine: UPENN-GBM, caso 00003, una RM con contrasto, e dove va il clic. Qui non è disegnata alcuna maschera.",
-          alt: "Una RM cerebrale assiale con contrasto con un tumore a captazione ad anello, e un segno verde di clic nel suo centro scuro.",
-        },
-        click: {
-          title: "Qualsiasi struttura, da un clic",
-          model: "SAM 2 · SAM 3",
-          by: "Meta",
-          text: "Fai clic su una struttura in una sezione o in un frame video e ottieni la sua maschera; in un video SAM 3 la segue in ogni frame della clip.",
-          caption:
-            "Nell'immagine: CholecSeg8k, caso V0028, e la maschera che SAM 3 ha restituito per un clic nell'esecuzione di un agente.",
-          alt: "Un frame di video laparoscopico con la colecisti coperta da una maschera blu ottenuta da un clic.",
-        },
-        agent: {
-          title: "Un agente di IA legge la scansione",
-          model: "Agente lettore",
-          by: "AImageLab, su nninteractive-agent del DKFZ",
-          text: "Un agente di IA non modificato dà i prompt a nnInteractive come farebbe un lettore, controlla il risultato in 3D e conferma una maschera per struttura con la sua sicurezza. Ogni esecuzione si può rivedere.",
-          caption:
-            "Nell'immagine: FedBCa, caso C4_19, e il tumore vescicale segmentato da Claude Opus 5.5 nello studio.",
-          alt: "Una sezione di RM vescicale con il tumore sulla parete destra coperto dalla maschera disegnata da un agente di IA.",
-        },
-      },
-      alsoTitle: "Anche nel catalogo",
-      also: [
-        "ATLAS: anatomia chirurgica nei video",
-        "Emorragia subaracnoidea su TC del cranio",
-        "Denti e punti di repere su scansioni intraorali",
-        "Viste e denti nelle fotografie intraorali",
-        "Bits2Bites: classi di occlusione",
-        "Qwen3-ASR: dettatura in 30 lingue",
-        "Il tuo modello, con l'SDK Python",
-      ],
-      more: "Ogni modello, i suoi autori e la sua licenza",
+      lede: "Eseguili sulle tue immagini. Un lettore verifica ciò che disegnano.",
+      list: "Modelli",
+      more: (n: number) => `Tutti i ${n} modelli, con autori e licenze`,
       art: {
         click:
           "Un clic sulla colecisti in un frame di video chirurgico, e la maschera prodotta da quel clic.",
@@ -541,25 +438,14 @@ const it: Dictionary = {
         dictated: "Lesione nel lobo destro, 4 cm.",
       },
     },
-    collect: {
-      title: "Da una cartella a un dataset",
-      lede: "Tre passi tra l'esportazione di uno scanner e la prima annotazione.",
+    workspace: {
+      title: "Una sola area di lavoro, dal caricamento all'esportazione.",
+      alt: "L'area di lavoro con una CBCT dentale aperta su tre piani e in 3D, con i denti, i canali dei nervi e la mandibola colorati per etichetta.",
+      source: "Registrato nell'applicazione. Caso ed etichette: ToothFairy3.",
       steps: [
-        {
-          title: "Trascina una cartella",
-          text: "Trascina la cartella esportata da uno scanner o da un PACS, così com'è. La pagina la divide in pazienti, studi e serie, rimuove i dati identificativi nel tuo browser e mostra cosa cambia prima che qualcosa lasci il tuo computer. Un caricamento interrotto riprende quando scegli di nuovo gli stessi file.",
-          link: "Come il caricamento legge una cartella",
-        },
-        {
-          title: "Archiviazione a conoscenza zero",
-          text: "In un progetto cifrato end-to-end ogni file e ogni annotazione è cifrato nel browser con la chiave del progetto. Il server conserva solo testo cifrato e le chiavi restano sui dispositivi dei membri, quindi il gestore non può leggere le tue immagini.",
-          link: "Cosa vede il server",
-        },
-        {
-          title: "Un progetto in poche risposte",
-          text: "Una configurazione guidata chiede cosa c'è nelle immagini, cosa va segnato, chi annota e quali modelli propongono per primi, poi scrive il progetto dalle tue risposte. Puoi anche descriverlo all'assistente; ogni impostazione resta modificabile.",
-          link: "Richiedi un progetto",
-        },
+        { title: "Carica", text: "De-identificazione e cifratura nel tuo browser." },
+        { title: "Annota", text: "I modelli propongono, tu correggi." },
+        { title: "Esporta", text: "Un dataset con le sue versioni, pronto da usare." },
       ],
     },
     modalities: {
@@ -732,6 +618,8 @@ const it: Dictionary = {
       "Le scene 3D della pagina iniziale sono cinque scansioni pubbliche rese con VTK: una CBCT dentale (ToothFairy3, caso F_009, CC BY-NC-SA 4.0), una RM cerebrale (Mindboggle-101, caso OASIS-TRT-20-1, CC BY 4.0), una TC della colonna (VerSe 2020, caso 631, CC BY-SA 4.0), un'angio-RM (TopCoW 2024, caso 002: uso libero citando la fonte, uso commerciale con il permesso del proprietario dei dati) e una TC dell'addome (dataset TotalSegmentator, caso s0011, CC BY 4.0). Le sezioni e le superfici grigie vengono dalle scansioni e dalle loro etichette.",
       "Ogni struttura colorata è un'etichetta di riferimento pubblicata con il suo dataset, lisciata per l'immagine. Nulla è stato segmentato per questa pagina: nessun modello o agente su Yggdrasil le ha prodotte. I dataset hanno prodotto le loro in modi diversi: in Mindboggle-101 le regioni della corteccia sono disegnate a mano, mentre i ventricoli e le strutture interne sono etichette automatiche di FreeSurfer; VerSe e TotalSegmentator sono partiti da segmentazioni automatiche corrette da persone.",
       "La sequenza è una messa in scena: quali etichette arrivano in automatico, quali aggiunge l'agente e quale segue il clic del lettore è uno storyboard di come le etichette arrivano in Yggdrasil; l'ordine, il ritmo e la camera sono nostri. Le esecuzioni riprodotte sopra sono quelle reali degli agenti.",
+      "Le clip dei modelli nella pagina iniziale mostrano slice e frame di casi pubblici. Le maschere di nnInteractive e di SAM 3 sono le risposte dei modelli ai prompt inviati da Claude Opus 5.5 nello studio, e la clip dell'agente è una delle sue esecuzioni. La clip della CBCT mostra le etichette di riferimento di ToothFairy3 (caso S_0013), non l'output di un modello. Il ritmo, il percorso del puntatore e il modo in cui una maschera si estende sono nostri.",
+      "La clip dell'area di lavoro è una registrazione dell'applicazione sul caso F_009 di ToothFairy3, con le etichette di riferimento del dataset importate come proposta. Abbiamo tolto un dente da una slice perché il pennello potesse rimetterlo. Le attese sono tagliate, lo zoom è aggiunto e il puntatore è disegnato sulla registrazione.",
     ],
     agentCols: { agent: "Agente", maker: "Fornitore", harness: "Ambiente" },
     posterAlt: (task: string, caseId: string) =>
@@ -819,7 +707,7 @@ const it: Dictionary = {
       "Le strutture delle scene 3D sono le etichette di riferimento dei dataset stessi, non l'output di un modello eseguito su Yggdrasil. Quale passo le disegna è simulato.",
       "Le maschere, i prompt e le didascalie delle riproduzioni dell'agente sono quelli degli agenti di IA, dallo studio, non le annotazioni di riferimento dei dataset.",
     ],
-    howMade: "Come sono state fatte le scene 3D",
+    howMade: "Come sono state fatte le scene e le clip",
     record: "Ogni file, la sua fonte e cosa è stato modificato (DATA-LICENSES.md)",
   },
   security: {

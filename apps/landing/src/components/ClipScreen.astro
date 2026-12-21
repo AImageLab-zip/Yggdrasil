@@ -1,0 +1,30 @@
+---
+/**
+ * One looping clip: its still (its text alternative, and all there is without script or with
+ * reduced motion) and the video over it, loaded and played by `scripts/clips.ts`. The files are
+ * `<base>.webm`, `<base>.mp4`, and the still `<still>[-<small>].avif/webp`.
+ */
+interface Props {
+  base: string;
+  /** The still's files, when not named as the clip. */
+  still?: string;
+  alt: string;
+  width: number;
+  height: number;
+  /** The smaller still's width. */
+  small: number;
+  sizes: string;
+  hidden?: boolean;
+}
+
+const { base, still = base, alt, width, height, small, sizes, hidden = false } = Astro.props;
+const set = (ext: string) => `${still}-${small}.${ext} ${small}w, ${still}.${ext} ${width}w`;
+---
+
+<div class="clip-screen" data-clip={base} hidden={hidden}>
+  <picture>
+    <source type="image/avif" srcset={set("avif")} sizes={sizes} />
+    <img src={`${still}.webp`} srcset={set("webp")} sizes={sizes} width={width} height={height} alt={alt} loading="lazy" decoding="async" />
+  </picture>
+  <video width={width} height={height} muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" hidden></video>
+</div>

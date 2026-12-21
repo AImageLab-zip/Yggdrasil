@@ -38,8 +38,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_NC_SA_4,
     cases: "ToothFairy3F_009, ToothFairy3S_0013",
     where: {
-      en: "Home page: the CBCT 3D scene, the dental model card and the link preview picture. Models and agent pages: the dental pictures and replays.",
-      it: "Pagina iniziale: la scena 3D della CBCT, la scheda del modello dentale e l'immagine di anteprima dei link. Pagine dei modelli e dell'agente: le immagini e le riproduzioni dentali.",
+      en: "Home page: the CBCT 3D scene, the CBCT segmentation clip, the workspace recording and the link preview picture. Models and agent pages: the dental pictures and replays.",
+      it: "Pagina iniziale: la scena 3D della CBCT, la clip della segmentazione CBCT, la registrazione dell'area di lavoro e l'immagine di anteprima dei link. Pagine dei modelli e dell'agente: le immagini e le riproduzioni dentali.",
     },
   },
   {
@@ -112,8 +112,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_4,
     cases: "UPENN-GBM-00003, UPENN-GBM-00283",
     where: {
-      en: "Home page: the brain model card and the volumes sample. Docs: screenshots of the application.",
-      it: "Pagina iniziale: la scheda del modello cerebrale e l'esempio di volumi. Documentazione: schermate dell'applicazione.",
+      en: "Home page: the volumes sample. Docs: screenshots of the application.",
+      it: "Pagina iniziale: l'esempio di volumi. Documentazione: schermate dell'applicazione.",
     },
   },
   {
@@ -123,8 +123,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_NC_SA_4,
     cases: "V0028",
     where: {
-      en: "Home page: the surgical video model card. Models and agent pages: the video pictures and replays.",
-      it: "Pagina iniziale: la scheda del modello sul video chirurgico. Pagine dei modelli e dell'agente: le immagini e le riproduzioni video.",
+      en: "Home page: the SAM 3 clip. Models and agent pages: the video pictures and replays.",
+      it: "Pagina iniziale: la clip di SAM 3. Pagine dei modelli e dell'agente: le immagini e le riproduzioni video.",
     },
   },
   {
@@ -135,8 +135,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_4,
     cases: "C4_19",
     where: {
-      en: "Home page: the agent model card. Models and agent pages: the bladder pictures and replays.",
-      it: "Pagina iniziale: la scheda dell'agente. Pagine dei modelli e dell'agente: le immagini e le riproduzioni della vescica.",
+      en: "Home page: the agent reader's clip. Models and agent pages: the bladder pictures and replays.",
+      it: "Pagina iniziale: la clip dell'agente lettore. Pagine dei modelli e dell'agente: le immagini e le riproduzioni della vescica.",
     },
   },
   {
@@ -147,8 +147,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_4,
     cases: "HCC_054",
     where: {
-      en: "Models and agent pages: the liver pictures and replays.",
-      it: "Pagine dei modelli e dell'agente: le immagini e le riproduzioni del fegato.",
+      en: "Home page: the nnInteractive clip. Models and agent pages: the liver pictures and replays.",
+      it: "Pagina iniziale: la clip di nnInteractive. Pagine dei modelli e dell'agente: le immagini e le riproduzioni del fegato.",
     },
   },
   {
