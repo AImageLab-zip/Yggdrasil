@@ -65,6 +65,8 @@ EXCLUDED = (EXPORT_PREFIX,)
 """Key prefixes a backup never holds."""
 TRANSFERS = 8
 """Objects copied at a time."""
+PART_THREADS = 2
+"""Connections one object's transfer uses; with `TRANSFERS`, within `storage.POOL_CONNECTIONS`."""
 HASH_BLOCK = 1024 * 1024
 
 type Report = Callable[[str], None]
@@ -288,7 +290,7 @@ def _list_bucket(storage: Storage, root: str) -> list[Remote]:
 
 
 def _transfer_config() -> TransferConfig:
-    return TransferConfig(max_concurrency=2, use_threads=True)
+    return TransferConfig(max_concurrency=PART_THREADS, use_threads=True)
 
 
 def _copy_down(storage: Storage, root: str, remote: Remote, objects: Path) -> None:

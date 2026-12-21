@@ -59,6 +59,10 @@ host's proxy (deploy/caddy/s3.caddy) keeps exactly this shape and drops any othe
 DELETE_BATCH = 1000
 """Keys per DeleteObjects request (the S3 maximum)."""
 READ_BLOCK = 1024 * 1024
+POOL_CONNECTIONS = 32
+"""Connections a client keeps open (botocore's default is 10). Backups and restores copy up to
+`backup.TRANSFERS` objects at once, each over up to `backup.PART_THREADS` connections; a smaller
+pool makes urllib3 discard connections and log a warning for each."""
 """Bytes read at a time when the server hashes an object."""
 
 
@@ -94,6 +98,7 @@ def _client(settings: Settings, endpoint_url: str) -> S3Client:
         connect_timeout=5,
         read_timeout=30,
         retries={"max_attempts": 3, "mode": "standard"},
+        max_pool_connections=POOL_CONNECTIONS,
     )
     return boto3.client(
         "s3",
