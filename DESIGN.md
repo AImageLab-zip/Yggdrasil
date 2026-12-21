@@ -16,15 +16,15 @@ colors:
   surface: "#ffffff"
   track: "#858b98"
   on-fill: "#ffffff"
-  signal-50: "#eef3ff"
-  signal-200: "#b9cdff"
-  signal-600: "#2156ea"
-  signal-700: "#1a45c2"
+  signal-50: "#e9fcf4"
+  signal-200: "#aeecd5"
+  signal-600: "#00775b"
+  signal-700: "#006149"
   focus-amber: "#ffb224"
   focus-ring-light: "#b86e00"
   focus-core: "#0b0c0f"
-  ok: "#12a05c"
-  ok-fg: "#0b7a44"
+  ok: "#3e9d4b"
+  ok-fg: "#2c7837"
   warn: "#b87503"
   warn-fg: "#8a5a00"
   error: "#e5392b"
@@ -195,8 +195,8 @@ The pixel/voxel style is an accent people notice, never the core: the voxel 3D r
 
 **Key Characteristics:**
 - Square corners (0 px) on every control and panel; radio buttons stay round.
-- Primary action is an ink fill: black in light, near-white in dark. Blue means selected, current or a link, never "press me".
-- Colour roles are strict: green done, amber focus and tour, red error, violet made by a machine, label colours are data.
+- Primary action is an ink fill: black in light, near-white in dark. Ash green, the accent, means selected, current or a link, never "press me".
+- Colour roles are strict: ash green selected and current, leaf green done, blue in progress, amber focus and tour, red error, violet made by a machine, label colours are data.
 - Flat surfaces with 1 px lines; a single overlay shadow for floating layers.
 - Host Grotesk for all text; Martian Mono set narrow for identifiers and measurements; a pixel cut only for tiny counters.
 - States snap (80 ms: `--ygg-snap`, also Tailwind's default transition duration); no decorative motion in the app.
@@ -211,13 +211,13 @@ A cool ink neutral scale plus flat single-purpose hues, every one declared once 
 - **Ink Hover** (#3d424d light, #b1b6c1 dark; `ink-700`): hover step of every ink fill.
 
 ### Secondary
-- **Signal Blue** (#2156ea light, #7198ff dark; `signal-600`): selected, current, link. The selected tab's underline, the current page in navigation, progress fill, a 3:1 indicator on any surface. Tints `signal-50` (#eef3ff) and `signal-200` (#b9cdff) mark selected rows and text selection.
+- **Ash Green** (#00775b light, #36c9a1 dark; `signal-600`): the accent. Selected, current, link, and the logo's eye. The selected tab's underline, the current page in navigation, progress fill, link underlines and arrows on the landing site. It holds 4.5:1 as text on every surface in both themes, and under white (light) or ink (dark) text. Tints `signal-50` (#e9fcf4) and `signal-200` (#aeecd5) mark selected rows and text selection. The token keeps its name, `signal`; the scale is the pre-redesign `ash` green, made a little more saturated.
 
 ### Tertiary (single-job hues)
-- **Done Green** (#12a05c / #3ddc84; `ok`, text step `ok-fg` #0b7a44 / #5be39a): finished, saved, passed.
+- **Done Green** (#3e9d4b / #62d970; `ok`, text step `ok-fg` #2c7837 / #7be085): finished, saved, passed. A leaf green, about 40° yellower than the ash accent, so a done badge never reads as a selection (`tokens.test.ts` keeps them apart).
 - **Guide Amber** (#ffb224; `guide-amber`, outline step `focus-ring` #b86e00 light / #ffb224 dark): the focus ring and the tour highlight, nothing else. A small amber square also marks a tool or panel that has news for the reader.
 - **Error Red** (#e5392b / #ff6b5e; `error`, text and danger-fill step `error-fg` #b3261b / #ff8a80).
-- **Warn** (#b87503 / #ffb224; `warn`, text step `warn-fg` #8a5a00 / #ffc45c): needs attention. **Info** (#2156ea / #7198ff; `info`, text step `info-fg`): new or in progress (queued, running, pending).
+- **Warn** (#b87503 / #ffb224; `warn`, text step `warn-fg` #8a5a00 / #ffc45c): needs attention. **Info** (#2156ea / #7198ff; `info`, text step `info-fg`): new or in progress (queued, running, pending). Blue now has this one job.
 - **Model Violet** (#6d4df2 / #a18cff; `model`, text step `model-fg` #5234d4 / #b9a9ff): anything a machine made (proposals, agent runs, smart segment).
 
 ### Neutral
@@ -233,9 +233,9 @@ A cool ink neutral scale plus flat single-purpose hues, every one declared once 
 Twelve hues (`label-1` #e5484d through `label-12` #7ce2fe), ordered for separation on grey-scale images and identical in both themes. Manifests store them as uppercase `#RRGGBB` (`packages/ui/src/palette.ts`); a label without its own colour takes the next unused one.
 
 ### Named Rules
-**The One Job Rule.** Each hue has one meaning. Blue is selection, current place and links; green is done; amber is focus and the tour; red is error; violet is machine-made. If a colour is doing a second job, it is wrong.
+**The One Job Rule.** Each hue has one meaning. Ash green is selection, current place and links; leaf green is done; blue is in progress; amber is focus and the tour; red is error; violet is machine-made. If a colour is doing a second job, it is wrong.
 
-**The Ink Action Rule.** The primary action is an ink fill, never a blue one. Test: no button, nav item or call to action is filled with `signal-600`.
+**The Ink Action Rule.** The primary action is an ink fill, never a green one. Test: no button, nav item or call to action is filled with `signal-600`.
 
 **The Labels Own the Colour Rule.** In the Workspace, chrome stays neutral and an active tool is an inverse ink cell, because every saturated colour on the reading-room screen must belong to an annotation label.
 
@@ -320,7 +320,7 @@ Popover, menu, dialog and sheet: surface, 1 px `line` border, 0 px radius, the o
 ### Progress, meters and loading
 Progress and meter bars are 8 px high on the cell track; progress fills with `signal-600`, meters with signal, warn or error by level; indeterminate slides a 40% bar (off under reduced motion). Tracks are only as wide as the whole cells that fit and fills light whole cells (`cell-width`, `cell-fill`): a cell is never cut or half lit. The loader is the eight-cell ring (64 px in viewers, 32 px elsewhere) with an optional byte bar and, in viewers, a rotating one-line quip.
 
-Console charts draw one series in ink (`ink-600`, the bar under the readout in `fg`) with square marks; the weekly heat map ramps `ink-500` to `ink-900` from an empty `subtle` cell. Blue in a chart would be a second job.
+Console charts draw one series in ink (`ink-600`, the bar under the readout in `fg`) with square marks; the weekly heat map ramps `ink-500` to `ink-900` from an empty `subtle` cell. The accent in a chart would be a second job.
 
 ### Workspace tools (signature)
 Icon-only tools in the toolbar above the image: 36 px square cells (40 px for a finger) with 20 px icons in muted ink; hover `ink-200`; the selected or active tool is an inverse ink cell. The name and key appear in a tooltip on hover and keyboard focus; a tool with more than one gesture says them there in a short note (the outline tool: "Click for corners, drag to trace."), so its icon stays one icon. A tool that cannot act on what is shown is faded to 35% and keeps its place, so the toolbar is the same in every project. In tool popovers the same tools become rows: icon, name, key cap.
@@ -332,7 +332,7 @@ Text over the image is kept quiet: orientation letters, the slice position in th
 Driver.js tours outline the highlighted element in guide amber (2 px, 2 px offset, dark core); the tour popover is an ordinary overlay with ink "Next" and secondary "Back" buttons.
 
 ### Logo
-A tree whose branches thin as they divide, like a vascular tree. Two drawings of the same tree, chosen by size: the small one (four generations of branches, legible at 16 px) below 40 px, the full one with fine twigs from 40 px. Drawn in `currentColor` (`text-fg`). The owner may change it later; keep `Logo.tsx` and `docs/brand/logo.svg` / `logo-full.svg` in sync.
+An eye with a tree in its iris, after the original "tree of life inside an eye" (owner, October 2026), redrawn geometric: an almond eye with pointed corners, a round iris, and a simple tree whose leaves are small almonds, the eye's own shape. Two drawings on one 124 x 66 view box, chosen by height: the small one (heavy lids, a solid iris with three leaves cut out of it, so the eye reads at 16 px) below 32 px and as the favicon, the full one (an iris ring around a branching tree of five leaves) from 32 px. The mark is the accent green (`signal-600`); the name "Yggdrasil" beside it stays in ink. `docs/brand/mark.py` draws both files; keep `Logo.tsx` and `docs/brand/logo.svg` / `logo-full.svg` in sync.
 
 ### Landing stage and capability pictures (signature)
 The hero is a black stage with light text, an autoplaying real agent run over a real voxel rendering, a model strip to switch runs, and a pause control. Capability boxes each show one capability on real material (real agent runs on public cases, the hero's VTK rendering, the SDK's own example) as a short sequence of at most about 4 s that then holds its end state; the row loops behind a pause control. Without script or with reduced motion, each shows its end state.
@@ -341,7 +341,7 @@ The hero is a black stage with light text, an autoplaying real agent run over a 
 
 ### Do:
 - **Do** fill the primary action with ink (`fg`: #0c0e12 light, #f2f3f6 dark) and hover to `ink-700`.
-- **Do** use `signal-600` (#2156ea / #7198ff) only for selected, current and links, and for progress fill; draw chart series in ink.
+- **Do** use `signal-600` (#00775b / #36c9a1) only for selected, current and links, for progress fill and for the logo; draw chart series in ink.
 - **Do** keep every control and panel at 0 px radius; only radio buttons are round.
 - **Do** keep the image well true black (#000000) and the Workspace chrome neutral; show an active tool as an inverse ink cell.
 - **Do** use the amber focus ring (`focus-ring` outline, 1 px dark core) for every focusable element, and guide amber for the tour highlight.
@@ -353,7 +353,7 @@ The hero is a black stage with light text, an autoplaying real agent run over a 
 - **Do** check every new colour pair in `packages/ui/tests/tokens.test.ts`: 4.5:1 for text, 3:1 for borders, indicators and focus.
 
 ### Don't:
-- **Don't** fill a button, nav item or call to action with blue.
+- **Don't** fill a button, nav item or call to action with the accent green.
 - **Don't** add a radius, a pill or a rounded dot to a control, badge or status mark.
 - **Don't** use colour for Workspace chrome; colour on the reading-room screen belongs to labels.
 - **Don't** use the pixel font for anything but tiny counters, and don't make the pixel/voxel style the core of a surface.
@@ -366,9 +366,9 @@ The hero is a black stage with light text, an autoplaying real agent run over a 
 
 ## Known Drift
 
-The 2026-12-19 grep found blue fills, 56 `rounded-full` and 7 other radii, 58 arbitrary font sizes, the pixel font as a display specimen, off-token motion and stale brand notes; all were fixed on 2026-12-20, and `apps/web/src/design.test.ts` now fails on a radius, an arbitrary text size or a blue fill outside the exceptions below. What is left, on purpose:
+The 2026-12-19 grep found accent fills, 56 `rounded-full` and 7 other radii, 58 arbitrary font sizes, the pixel font as a display specimen, off-token motion and stale brand notes; all were fixed on 2026-12-20, and `apps/web/src/design.test.ts` now fails on a radius, an arbitrary text size or an accent fill outside the exceptions below. What is left, on purpose:
 
-- **Blue fills that are a role, not an action:** progress fill (`ProgressBar`, the meter's accent), the rail's current-page start bar, and selection tints (`ItemList`'s selected row, `HistorySection`'s shown entry).
+- **Accent fills that are a role, not an action:** progress fill (`ProgressBar`, the meter's accent), the rail's current-page start bar, and selection tints (`ItemList`'s selected row, `HistorySection`'s shown entry).
 - **Round:** the radio button and its dot only (`RadioGroup.tsx`).
 - **Sizes outside the scale, not text classes:** SVG text drawn in image or chart units (`ShapeOverlay` measurement labels, the dental odontogram's tooth numbers), which scale with their drawing. The landing site keeps its own 13 / 15 / 17 px steps and a 13 px ground lattice (`apps/landing`, not touched by this pass).
 - **Motion that follows a value, not a state:** the loader's byte bar (200 ms), the image overlay details' fade (100 ms), the video bar's fade and the replay caption's dimming, the dictation level meter; everything else runs on `--ygg-snap`.

@@ -237,7 +237,7 @@
     color: var(--stage-fg);
   }
   .hero-agent[aria-pressed="true"] {
-    box-shadow: inset 0 -2px 0 var(--stage-fg);
+    box-shadow: inset 0 -2px 0 var(--stage-accent);
     color: var(--stage-fg);
   }
   .hero-agent:focus-visible {
@@ -263,6 +263,7 @@
   .hero-credit a {
     color: var(--ygg-fg);
     text-decoration: underline;
+    text-decoration-color: var(--ygg-signal-600);
     text-underline-offset: 0.2em;
   }
 

@@ -1,7 +1,7 @@
 /**
  * The link-preview picture (`public/og.png`, 1200 x 630): the site's headline beside a real VTK
  * rendering of the hero (`public/hero3d/`, made by `scripts/render3d/`), set in the site's own
- * face, with the full tree of `docs/brand/logo-full.svg`. Drawn by headless Chromium from a local HTML file; nothing is fetched from elsewhere.
+ * face, with the full mark of `docs/brand/logo-full.svg` in the accent green. Drawn by headless Chromium from a local HTML file; nothing is fetched from elsewhere.
  *
  *   node scripts/og.ts [rendering.webp]
  */
@@ -17,10 +17,11 @@ const font = here(
   "../node_modules/@fontsource-variable/host-grotesk/files/host-grotesk-latin-wght-normal.woff2",
 );
 const out = here("../public/og.png");
-// The full tree of the brand files, in one colour (white on the black card).
+// The full mark of the brand files, in the dark theme's accent green on the black card.
 const brand = readFileSync(here("../../../docs/brand/logo-full.svg"), "utf8");
 const tree = /<path[^>]*\sd="([^"]+)"/.exec(brand)?.[1];
-if (!tree) throw new Error("docs/brand/logo-full.svg has no path");
+const viewBox = /viewBox="([^"]+)"/.exec(brand)?.[1];
+if (!tree || !viewBox) throw new Error("docs/brand/logo-full.svg has no path or no viewBox");
 
 const html = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
@@ -29,14 +30,14 @@ html, body { margin: 0; width: 1200px; height: 630px; background: #000; color: #
 body { display: grid; grid-template-columns: 520px 680px; font-family: "Host Grotesk", sans-serif; }
 .copy { display: grid; align-content: space-between; padding: 56px 0 48px 64px; }
 .name { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
-.name svg { width: 48px; height: 48px; fill: #f2f3f6; }
+.name svg { width: 60px; height: 32px; fill: #36c9a1; }
 h1 { margin: 0; font-size: 58px; font-weight: 600; line-height: 1.04; letter-spacing: -0.03em; }
 .sub { margin: 20px 0 0; color: #b1b6c1; font-size: 22px; line-height: 1.4; }
 .credit { margin: 0; color: #8d93a0; font-size: 15px; line-height: 1.4; }
 .render { width: 680px; height: 630px; object-fit: cover; object-position: 45% 50%; }
 </style></head><body>
 <div class="copy">
-  <p class="name"><svg viewBox="0 0 100 100"><path fill-rule="evenodd" d="${tree}"/></svg>Yggdrasil</p>
+  <p class="name"><svg viewBox="${viewBox}"><path fill-rule="evenodd" d="${tree}"/></svg>Yggdrasil</p>
   <div><h1>Models and clinicians read the same scan.</h1>
   <p class="sub">Open-source medical image annotation, where AI agents and clinicians work on the same images.</p></div>
   <p class="credit">An AI agent's real masks on a public CT (HCC-TACE-Seg, CC BY 4.0), rendered with VTK. Research use only.</p>

@@ -138,7 +138,7 @@ export function Layout() {
       </a>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-2 md:hidden">
         <Drawer />
-        <Logo size={20} />
+        <Logo size={16} />
         <div className="flex-1" />
         {phone && <GuideOffer compact />}
       </header>

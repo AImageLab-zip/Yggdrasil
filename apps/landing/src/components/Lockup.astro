@@ -5,8 +5,8 @@ import small from "../../../../docs/brand/logo.svg?raw";
  *
  * The mark is read from the brand files, so changing the logo is a change of those files only:
  * `docs/brand/logo.svg` (the small drawing, which holds at 16 px) and `docs/brand/logo-full.svg`
- * (the full tree, for 40 px and up). Each holds one path on a square 100 x 100 viewBox, drawn here
- * in one colour, the text colour (`currentColor`): near-black on the light ground, white on black.
+ * (the eye with the full tree, for 32 px high and up). Each holds one path on the same 124 x 66
+ * viewBox. The eye is drawn in the accent green (`signal-600`); the name stays in the text colour.
  * The text is a brand mark, not translated copy.
  */
 import full from "../../../../docs/brand/logo-full.svg?raw";
@@ -14,7 +14,7 @@ import full from "../../../../docs/brand/logo-full.svg?raw";
 interface Props {
   size?: "sm" | "md" | "lg";
   byline?: boolean;
-  /** Draw the full tree: only where the mark is large (40 px and up). */
+  /** Draw the full tree: only where the mark is large (32 px high and up). */
   detailed?: boolean;
   class?: string;
 }
@@ -58,11 +58,12 @@ const tree = mark(detailed ? full : small);
   .lg {
     --lockup-size: 2.25rem;
   }
-  /* About 28 px beside a 20 px name: the tree stands a little taller than the capitals. */
+  /* The eye about as high as the name's capitals and descenders, and 1.8 times as wide. */
   .mark {
     flex-shrink: 0;
-    block-size: 1.4em;
-    inline-size: 1.4em;
+    block-size: 0.92em;
+    inline-size: calc(0.92em * 124 / 66);
+    color: var(--ygg-signal-600);
   }
   .words {
     display: inline-flex;

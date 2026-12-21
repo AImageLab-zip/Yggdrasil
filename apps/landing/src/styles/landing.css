@@ -16,6 +16,8 @@
   --stage-fg: #f2f3f6;
   --stage-muted: #b1b6c1;
   --stage-line: #2f333c;
+  /* The accent on the stage: the dark theme's signal-600, whatever the page's theme. */
+  --stage-accent: #36c9a1;
 }
 
 @layer base {
@@ -125,10 +127,12 @@
     background: #d1d5dd;
   }
 
+  /* Links keep ink text and take the accent in their underline and arrow. */
   .link {
     color: var(--ygg-fg);
     font-weight: 500;
     text-decoration: underline;
+    text-decoration-color: var(--ygg-signal-600);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.22em;
   }
@@ -142,7 +146,7 @@
     inline-size: 0.6em;
     block-size: 0.6em;
     margin-inline-start: 0.4em;
-    background: currentColor;
+    background: var(--ygg-signal-600);
     clip-path: polygon(0 40%, 60% 40%, 60% 0, 100% 50%, 60% 100%, 60% 60%, 0 60%);
   }
   .link.go:dir(rtl)::after {
@@ -153,6 +157,7 @@
   .muted a {
     color: inherit;
     text-decoration: underline;
+    text-decoration-color: var(--ygg-signal-600);
     text-underline-offset: 0.2em;
   }
 
@@ -228,6 +233,7 @@
     text-underline-offset: 0.35em;
   }
   .site-nav a[aria-current="page"] {
+    text-decoration-color: var(--ygg-signal-600);
     text-decoration-thickness: 2px;
   }
   .site-lang {
@@ -441,7 +447,7 @@
     content: counter(item);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: var(--ygg-fg-muted);
+    color: var(--ygg-signal-600);
   }
   /* A state cell: a small flat label. */
   .chip {
@@ -934,7 +940,8 @@
     place-items: center;
     inline-size: 1.5rem;
     block-size: 1.5rem;
-    border: 1px solid var(--ygg-fg);
+    border: 1px solid var(--ygg-signal-600);
+    color: var(--ygg-signal-600);
     font-size: 0.8125rem;
     font-weight: 600;
   }
@@ -965,7 +972,7 @@
     gap: 0.5rem;
     align-content: start;
     padding-block-start: 1rem;
-    border-block-start: 1px solid currentColor;
+    border-block-start: 2px solid var(--ygg-signal-600);
   }
   .numbers dt {
     display: grid;
@@ -1272,7 +1279,7 @@
     z-index: 2;
     margin: 0;
     padding: 0.25rem 0.5rem;
-    background: #3ddc84;
+    background: #62d970;
     color: #000;
     font-size: 0.8125rem;
     font-weight: 500;
@@ -1372,7 +1379,7 @@
     --cell: #686e7b;
   }
   .replay-cell.commit {
-    --cell: #3ddc84;
+    --cell: #62d970;
   }
   .replay-cell.undo,
   .replay-cell.discard,

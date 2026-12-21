@@ -4,16 +4,17 @@ The name Yggdrasil is the only fixed element; the mark, colours and faces below 
 
 ## Mark
 
-A tree, clearly, whose branches thin as they divide, like a vascular tree. It is drawn, not built from pixels, but it sits well beside the voxel accent. Two drawings of the same tree, chosen by size, each one filled path on a 100 × 100 view box:
+An eye with a tree in its iris. It goes back to the original "tree of life inside an eye" (owner, 15 October 2026), redrawn geometric for the Yggdrasil 4 look: an almond eye with pointed corners, a round iris, and inside it a simple tree whose leaves are small almonds, the eye's own shape. Two drawings, chosen by size, each one filled path (`fill-rule="evenodd"`) on the same 124 x 66 view box, so swapping them never moves the mark:
 
-- `logo.svg`: the small drawing, four generations of branches, thick enough to hold at 16 px. Used below 40 px, and as the favicon of the app and the landing site.
-- `logo-full.svg`: the full drawing with fine twigs, from 40 px up (the landing's large lockups, the social card).
+- `logo.svg`: the small drawing, heavy lids and a solid iris with a three-leaf tree cut out of it, so the eye still reads at 16 px. Used below 32 px high, and as the favicon of the app and the landing site.
+- `logo-full.svg`: the full drawing, an iris ring around a branching tree of five leaves, from 32 px high (the landing's large lockups, the social card).
+- `logo.png`: the full drawing, 1000 px wide, in the light theme's green.
 
-Both are one colour: ink #0c0e12 on light, #f2f3f6 on dark (each file switches with `prefers-color-scheme`). In the app, `Logo` in `packages/ui/src/components/Logo.tsx` draws the same paths in `currentColor` and picks the drawing by height; on the landing site, `Lockup.astro` reads the SVGs. Change the SVGs and `Logo.tsx` together. `logo.png` is the retired "tree inside an eye" mark, kept for the record and used nowhere.
+The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (each file switches with `prefers-color-scheme`). The name beside it stays in ink. `mark.py` draws all three files (it needs Inkscape on the PATH to outline the strokes) and prints the paths; in the app, `Logo` in `packages/ui/src/components/Logo.tsx` holds the same two paths and picks one by height, so paste them there too. On the landing site, `Lockup.astro` reads the SVGs.
 
 ## Lockup
 
-"Yggdrasil by AImageLab": the mark, the wordmark "Yggdrasil" in Host Grotesk with tight tracking (semibold in the app, bold on the landing site), and "by AImageLab" in Host Grotesk regular, smaller, in muted ink (#565c69). In the app use the `Lockup` component; its text is fixed, a brand mark rather than translated copy. `lockup.svg` uses live text and needs Host Grotesk installed; outline the text before using it outside the web.
+"Yggdrasil by AImageLab": the mark in green, the wordmark "Yggdrasil" in ink, in Host Grotesk with tight tracking (semibold in the app, bold on the landing site), and "by AImageLab" in Host Grotesk regular, smaller, in muted ink (#565c69). In the app use the `Lockup` component; its text is fixed, a brand mark rather than translated copy. `lockup.svg` uses live text and needs Host Grotesk installed; outline the text before using it outside the web.
 
 It appears on the landing site and docs, the signed-out pages (sign-in, request, download), the app's rail and the About dialog. The credit "Developed by AImageLab, University of Modena and Reggio Emilia" stays in every installation's footer.
 
@@ -35,9 +36,9 @@ Tokens live in `packages/ui/src/tokens.css`, one `light-dark()` declaration each
 | `ink-50` to `ink-800` | #f5f6f8 to #272b33 | #0e1013 to #d1d5dd | Canvas (50), wells (100), lines (200), muted text (600) |
 | `surface` | #ffffff | #15171b | Panels, cards, inputs, overlays |
 | `ink-950` | #000000 | #000000 | The image well, true black in both themes; the dark stage of the signed-out pages |
-| `signal-600` | #2156ea | #7198ff | Selected, current, link; progress fill. Never a button fill |
+| `signal-600` | #00775b | #36c9a1 | The accent, ash green: selected, current, link; progress fill; the mark. Never a button fill |
 | `guide-amber` / `focus-ring` | #ffb224 / #b86e00 | #ffb224 | The focus ring and the tour highlight only |
-| `ok` / `ok-fg` | #12a05c / #0b7a44 | #3ddc84 / #5be39a | Done, saved, passed |
+| `ok` / `ok-fg` | #3e9d4b / #2c7837 | #62d970 / #7be085 | Done, saved, passed (a leaf green, kept apart from the accent) |
 | `warn` / `warn-fg` | #b87503 / #8a5a00 | #ffb224 / #ffc45c | Needs attention |
 | `error` / `error-fg` | #e5392b / #b3261b | #ff6b5e / #ff8a80 | Errors; `error-fg` also fills the danger button |
 | `info` / `info-fg` | #2156ea / #1a45c2 | #7198ff / #95b3ff | In progress (queued, running, pending) |

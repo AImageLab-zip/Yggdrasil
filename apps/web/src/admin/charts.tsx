@@ -1,7 +1,7 @@
 /**
  * The console's charts (dataviz rules): one series per chart in ink (`ink-600`, over 3:1 against
  * the light and dark surfaces; the bar under the readout in `fg`), thin square marks with 2 px
- * gaps, hairline grid, a hover and keyboard readout, and a table view for every value. Blue stays
+ * gaps, hairline grid, a hover and keyboard readout, and a table view for every value. The accent stays
  * for what is selected or current (DESIGN.md, the One Job Rule).
  */
 import { Button, Cell, Column, Row, Stat, Table, TableBody, TableHeader } from "@yggdrasil/ui";

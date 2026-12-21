@@ -669,7 +669,7 @@ No tracking cookies; if analytics are needed, a self-hosted, cookie-free tool su
 
 Visual board: [Yggdrasil — Brand & UI sketch](https://claude.ai/artifact/2jktuitkV5ho3K2dz6FUUk), with the logo, palette, type and components, plus sketches of the annotation workspace with a guide step, the phone view, the project wizard, the superadmin console and the landing page.
 
-**Logo** (owner, 15 Oct 2026; replaces the node-graph mark): the tree of life, leaves above and roots below, inside the outline of an eye (`docs/brand/logo.png`, traced as `docs/brand/logo.svg`). It is the favicon too, and pairs with the wordmark "Yggdrasil" in IBM Plex Sans SemiBold.
+**Logo** (owner, 15 Oct 2026; replaces the node-graph mark; redrawn geometric 21 Dec 2026): a tree inside the iris of an eye, the eye in the accent green (`docs/brand/logo.svg`, `logo-full.svg`, drawn by `docs/brand/mark.py`). It is the favicon too, and pairs with the wordmark "Yggdrasil" in ink.
 
 **AImageLab attribution (decided)**: the endorsed lockup "Yggdrasil by AImageLab" appears on the landing page header, hero and footer, the sign-in screen, the app footer and About dialog, the docs site, the README, CITATION.cff and every exported dataset card. Inside the annotation workspace it stays in the footer and About dialog only, so images keep the screen.
 
@@ -677,11 +677,11 @@ Visual board: [Yggdrasil — Brand & UI sketch](https://claude.ai/artifact/2jktu
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `signal-600` primary | #12715B | #3FB894 | Primary buttons, links, logo |
+| `signal-600` accent (ash green) | #00775B | #36C9A1 | Selected, current, links, logo; never a button fill (the primary action is ink) |
 | `ink-950` viewer surface | #0B0F0E | #0B0F0E | Image canvas, always dark |
 | `bark` neutrals | #F7F8F8 to #1A2321 | #111716 to #E6EBEA | Surfaces, borders, text |
 | `guide-amber` | #F5A524 | #F5A524 | Walkthrough highlight and focus ring only |
-| Status | #1F9D55 ok, #D98E04 warn, #D93F3F error, #2F6FDB info | Same hues, lighter steps | Messages and badges |
+| Status | #3E9D4B ok, #B87503 warn, #E5392B error, #2156EA info | Same hues, lighter steps | Messages and badges |
 
 **Theme**: the app follows the system's light or dark setting unless the account menu sets Light or Dark (System is the default); each browser keeps its choice. The landing site follows the system.
 

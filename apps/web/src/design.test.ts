@@ -110,8 +110,8 @@ test("text sizes are on the type scale (DESIGN.md, Typography)", () => {
   expect(strays(/(?<=["'`\s:])text-\[\d[\d.]*(px|rem|em)\]/)).toEqual([]);
 });
 
-test("blue never fills a button, nav item or count (DESIGN.md, the Ink Action Rule)", () => {
-  // Progress fill is blue by rule: the progress bar and the meter's accent. (The replay's track
+test("the accent never fills a button, nav item or count (DESIGN.md, the Ink Action Rule)", () => {
+  // Progress fill is the accent by rule: the progress bar and the meter's accent. (The replay's track
   // marks the run so far by dimming the steps to come, not with a fill.) The current page's start
   // bar in the rail (`before:`) is a mark of where you are, not a fill.
   const exempt = [

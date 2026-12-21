@@ -60,11 +60,14 @@ describe.each(themes)("%s theme", (theme) => {
   test("text on surfaces is at least 4.5:1", () => {
     const pairs: Array<[string, string]> = [];
     for (const bg of surfaces) {
-      for (const fg of ["fg", "fg-muted", ...statuses.map((s) => `${s}-fg`)]) pairs.push([fg, bg]);
+      // signal-600 is link and current-page text as well as an indicator.
+      for (const fg of ["fg", "fg-muted", "signal-600", ...statuses.map((s) => `${s}-fg`)])
+        pairs.push([fg, bg]);
     }
     for (const bg of ["signal-600", "signal-700", "signal-800", "error-fg"])
       pairs.push(["on-fill", bg]);
     pairs.push(["signal-700", "signal-50"]);
+    pairs.push(["signal-900", "signal-50"]);
     // Tooltips and the primary button: inverted, the surface colour on the text colour.
     pairs.push(["surface", "fg"]);
     pairs.push(["surface", "ink-800"]);
@@ -108,6 +111,20 @@ describe.each(themes)("%s theme", (theme) => {
       expect(contrast(c("focus-ring"), c(bg)), `focus-ring on ${bg}`).toBeGreaterThanOrEqual(3);
     }
   });
+});
+
+test("the accent and the done green stay apart", () => {
+  // The One Job Rule: selected (signal) and done (ok) are both green, so their hues must differ.
+  const hue = (name: string, theme: Theme) => {
+    const [r, g, b] = rgb(name, theme).map((v) => v / 255) as Rgb;
+    const max = Math.max(r, g, b);
+    const d = max - Math.min(r, g, b);
+    const h = max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  for (const theme of themes) {
+    expect(hue("signal-600", theme) - hue("ok-fg", theme), theme).toBeGreaterThanOrEqual(25);
+  }
 });
 
 test("the viewer surface and the label palette do not change with the theme", () => {

@@ -48,7 +48,7 @@ export interface CountProps extends HTMLAttributes<HTMLSpanElement>, GuideProps 
 
 /**
  * A count beside a name (what needs you, unread requests, open feedback, active filters): a square
- * ink cell, never a blue pill. `quiet` outlines it, so filled and outlined differ without colour.
+ * ink cell, never an accent pill. `quiet` outlines it, so filled and outlined differ without colour.
  */
 export function Count({ quiet = false, small = false, className, ...props }: CountProps) {
   return (
