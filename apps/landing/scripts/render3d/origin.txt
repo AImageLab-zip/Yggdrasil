@@ -18,9 +18,9 @@ the pace, the growth (cells appear in order of their distance from a seed: the m
 for the reader the cell nearest each half's centre, where the pointer clicks) and the camera.
 
 DATA
-- ToothFairy3 (https://ditto.ing.unimore.it/toothfairy3/), licence CC BY-SA 4.0 as stated by the
-  dataset's dataset.json. Case ToothFairy3F_009: cone-beam CT, 410 x 410 x 268 voxels, 0.3 mm
-  isotropic. The files' voxels run toward the patient's right and feet; they are turned 180 degrees
+- ToothFairy3 (https://ditto.ing.unimore.it/toothfairy3/), licence CC BY-NC-SA 4.0.
+  Case ToothFairy3F_009: cone-beam CT, 410 x 410 x 268 voxels, 0.3 mm isotropic. The files'
+  voxels run toward the patient's right and feet; they are turned 180 degrees
   about the front-back axis (no mirroring) to read as LPS. Nothing else changed.
 - UPENN-GBM (The Cancer Imaging Archive), licence CC BY 4.0 (Bakas et al., 2022,
   https://doi.org/10.7937/TCIA.709X-DN49). Case UPENN-GBM-00003: T1 and T1 after contrast,

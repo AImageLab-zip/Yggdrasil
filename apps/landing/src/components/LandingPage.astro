@@ -3,7 +3,8 @@
  * The home page. Its first screen is the black stage (`HeroStage.astro`): two public scans, from a
  * 2D slice to 3D, their masks arriving automatically, from an agent and from a reader's clicks.
  * Then: the open models, each on a real image; from a folder to a dataset (upload, encryption, the
- * guided setup); every modality the plugins read, each with its own sample; privacy in three
+ * guided setup); every modality the plugins read, each with its own sample (the forms plugin, with
+ * no images, a few drawn form fields); privacy in three
  * lines; the paper's three numbers; and the open source. Rendered once per language
  * (`src/pages/index.astro`, `src/pages/it/index.astro`).
  */
@@ -161,7 +162,25 @@ const jsonLd = {
                 {kind.picture ? (
                   <img src={kind.picture} alt="" width="640" height="400" loading="lazy" decoding="async" />
                 ) : (
-                  <span class="modality-none">{h.modalities.noImages}</span>
+                  <span class="modality-form" aria-hidden="true">
+                    <span class="form-row">
+                      <span class="form-label">{h.modalities.form.fields[0]}</span>
+                      <span class="form-field">54</span>
+                    </span>
+                    <span class="form-row">
+                      <span class="form-label">{h.modalities.form.fields[1]}</span>
+                      <span class="form-field">
+                        {h.modalities.form.histology}
+                        <span class="caret"></span>
+                      </span>
+                    </span>
+                    <span class="form-check">
+                      <span class="box">
+                        <svg viewBox="0 0 12 12" width="10" height="10" focusable="false"><path d="M2.5 6.5 5 9l4.5-6"></path></svg>
+                      </span>
+                      {h.modalities.form.fields[2]}
+                    </span>
+                  </span>
                 )}
               </span>
               <h3 class="modality-name">{kind.name}</h3>

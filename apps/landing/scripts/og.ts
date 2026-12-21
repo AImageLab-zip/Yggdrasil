@@ -41,7 +41,7 @@ h1 { margin: 0; font-size: 58px; font-weight: 600; line-height: 1.04; letter-spa
   <p class="name"><svg viewBox="${viewBox}"><path fill-rule="evenodd" d="${tree}"/></svg>Yggdrasil</p>
   <div><h1>Collect and annotate <span class="accent">medical imaging datasets.</span></h1>
   <p class="sub">Open-source: open segmentation models and AI agents propose, clinicians have the last word.</p></div>
-  <p class="credit">A public dental CBCT with its reference labels (ToothFairy3, CC BY-SA 4.0), rendered with VTK. Research use only.</p>
+  <p class="credit">A public dental CBCT with its reference labels (ToothFairy3, CC BY-NC-SA 4.0), rendered with VTK. Research use only.</p>
 </div>
 <img class="render" src="file://${image}" alt="">
 </body></html>`;

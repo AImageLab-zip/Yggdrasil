@@ -1,8 +1,10 @@
 /*
  * The home page's stage (`components/HeroStage.astro`), kept apart from the rest of the site's
  * styles so the hero can be replaced on its own. Imported by the component. Plain type, sharp
- * edges; the voxel rendering is the only pixel accent. From 48rem the rendering fills the stage's
- * right part edge to edge (cover) and fades into the black under the text column.
+ * edges; the voxel rendering is the only pixel accent. From 48rem the text column starts at the
+ * page container's edge (the same gutter as every section and the header) and takes about two
+ * fifths of the window; the rendering takes the rest, up to the window's right edge, its subject
+ * framed toward the text so no empty black opens between them.
  */
 @layer components {
   .hero {
@@ -31,53 +33,42 @@
     position: relative;
     z-index: 1;
     display: grid;
-    gap: 1.25rem;
+    gap: 1.5rem;
     align-content: center;
     justify-items: start;
     padding: 2.25rem var(--page-pad) 1.25rem;
   }
   .hero-title {
-    max-inline-size: 14em;
+    max-inline-size: 12em;
     margin: 0;
-    /* Two or three lines: sized to its column (about 11 em per line). */
-    font-size: clamp(2.125rem, 9cqi, 4rem);
+    /* Three lines on wide screens, sized to its column ("annotate medical" is about 7 em); it may
+     * use the column's end padding (from 48rem). */
+    font-size: clamp(2.5rem, 14.5cqi, 5.5rem);
     font-weight: 600;
-    line-height: 1.04;
-    letter-spacing: -0.03em;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
   }
   /* The second half of the headline, in the stage's accent. */
   .hero-title-accent {
     color: var(--stage-accent);
   }
-  /* Models and agents: what the platform adds, one line each, under the headline. */
-  .hero-points {
-    display: grid;
-    gap: 0.5rem;
-    max-inline-size: 40ch;
+  .hero-sub {
+    max-inline-size: 30ch;
     margin: 0;
-    padding: 0;
-    list-style: none;
     color: var(--stage-muted);
-    font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+    font-size: clamp(1.125rem, 0.95rem + 0.45vw, 1.4375rem);
     line-height: 1.45;
-  }
-  .hero-points li {
-    display: grid;
-    grid-template-columns: 0.875rem minmax(0, 1fr);
-    gap: 0.625rem;
-  }
-  .hero-points li::before {
-    content: "";
-    inline-size: 0.5rem;
-    block-size: 0.5rem;
-    margin-block-start: 0.55em;
-    background: var(--stage-accent);
   }
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-    margin-block-start: 0.75rem;
+    margin-block-start: 0.5rem;
+  }
+  .hero-actions .button {
+    min-block-size: 3rem;
+    padding-inline: 1.25rem;
+    font-size: 1rem;
   }
 
   /* The rendering. Only the pointer and the small pause button sit on it. */
@@ -250,14 +241,14 @@
   }
   .hero-agent {
     flex-shrink: 0;
-    min-block-size: 2rem;
-    padding: 0 0.5rem;
+    min-block-size: 2.25rem;
+    padding: 0 0.625rem;
     border: 0;
     background: transparent;
     box-shadow: inset 0 -1px 0 var(--stage-line);
     color: var(--stage-muted);
     font: inherit;
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
     cursor: pointer;
   }
   .hero-agent:hover {
@@ -273,64 +264,62 @@
   .hero-real {
     margin: 0;
     color: var(--stage-muted);
-    font-size: 0.8125rem;
-  }
-
-  .hero-after {
-    display: grid;
-    gap: 0.25rem;
-    justify-items: start;
-    padding: 0.75rem var(--page-pad) 0;
-  }
-  .hero-credit {
-    margin: 0;
-    color: var(--ygg-fg-muted);
-    font-size: 0.8125rem;
-  }
-  .hero-credit a {
-    color: var(--ygg-fg);
-    text-decoration: underline;
-    text-decoration-color: var(--ygg-signal-600);
-    text-underline-offset: 0.2em;
+    font-size: 0.875rem;
   }
 
   @media (width >= 48rem) {
     .hero-in {
-      grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+      /* The page container's left edge, as `.wrap` places it (a percentage of the stage's width). */
+      padding-inline-start: max(
+        var(--page-pad),
+        calc((100% - var(--page-max)) / 2 + var(--page-pad))
+      );
+      /* The second track is the rendering's share of the window; the text gets what is left. */
+      grid-template-columns: minmax(0, 1fr) minmax(0, var(--hero-render, 54vw));
       grid-template-rows: minmax(0, 1fr) auto;
       grid-template-areas:
         "copy ."
         "console .";
-      block-size: clamp(32rem, calc(100svh - var(--header-h) - 2.5rem), 52rem);
+      /* About the window's height, low enough on narrower windows that the scan is not cropped;
+       * taller only when the text needs it. */
+      min-block-size: clamp(34rem, min(calc(100svh - var(--header-h) - 2rem), 56vw), 54rem);
+    }
+    .hero-copy,
+    .hero-console {
+      padding-inline: 0 1.5rem;
     }
     .hero-copy {
-      padding-block: 2.5rem 1rem;
-      padding-inline-end: 1rem;
+      padding-block: 2.5rem 1.5rem;
     }
-    /* Edge to edge on the right; its inner edge melts into the black under the text. */
+    .hero-title {
+      margin-inline-end: -1.5rem;
+    }
+    /* Up to the window's right edge; only its first strip melts into the black beside the text. */
     .hero-render {
       position: absolute;
       inset-block: 0;
-      inset-inline: 34% 0;
+      inset-inline: calc(100% - var(--hero-render, 54vw) - 3vw) 0;
       z-index: 0;
       aspect-ratio: auto;
     }
     .hero-picture {
-      mask-image: linear-gradient(to right, transparent 0, #000 24%);
+      mask-image: linear-gradient(to right, transparent 0, #000 18%);
     }
     .hero-picture:dir(rtl) {
-      mask-image: linear-gradient(to left, transparent 0, #000 24%);
+      mask-image: linear-gradient(to left, transparent 0, #000 18%);
     }
+    /* The scans sit right of centre in their frames: framed so the subject meets the text column;
+     * what a narrower window crops comes off the back (left), which melts into the black anyway. */
     .hero-picture img,
     .hero-picture video {
-      object-position: 50% 0%;
+      object-position: 85% 50%;
     }
     .hero-console {
-      padding-block: 0.5rem 1.5rem;
+      padding-block: 1.5rem 1.75rem;
     }
     .hero-caption-line {
       min-block-size: 1.35em;
-      font-size: 1.25rem;
+      font-size: 1.375rem;
     }
   }
 }

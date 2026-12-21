@@ -91,7 +91,8 @@ const imageUrl = new URL(image, Astro.site).href;
     <footer class="site-footer">
       <div class="site-footer-in">
         <div class="site-footer-brand">
-          <Lockup size="lg" byline />
+          {/* The nav's drawing, at footer size, until the new logo lands. */}
+          <Lockup size="lg" detailed={false} byline />
           <p>
             {m.layout.developedBy}{" "}
             <a href={lab.href}>{m.layout.lab}</a>.

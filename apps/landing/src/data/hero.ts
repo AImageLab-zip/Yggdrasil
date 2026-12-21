@@ -40,8 +40,6 @@ interface HeroText {
   staged: string;
   steps: string;
   stepsNote: string;
-  credit: string;
-  howMade: string;
   posterAlt: string;
   finalAlt: Record<HeroScene["token"], string>;
 }
@@ -55,9 +53,6 @@ export const heroText: Record<Lang, HeroText> = {
     staged: "Public scans · real masks · staged sequence",
     steps: "This scene, step by step",
     stepsNote: "One line per step of the animation.",
-    credit:
-      "Images: ToothFairy3, case F_009, CC BY-SA 4.0; UPENN-GBM, case 00003, CC BY 4.0. The dental masks are ToothFairy3's reference labels, the brain masks intensity thresholds; which step draws them is staged.",
-    howMade: "How this was made",
     posterAlt: "One sagittal slice of a public dental cone-beam CT, before it is shown in 3D.",
     finalAlt: {
       maxillo:
@@ -74,9 +69,6 @@ export const heroText: Record<Lang, HeroText> = {
     staged: "Scansioni pubbliche · maschere reali · sequenza simulata",
     steps: "Questa scena, passo per passo",
     stepsNote: "Una riga per passo dell'animazione.",
-    credit:
-      "Immagini: ToothFairy3, caso F_009, CC BY-SA 4.0; UPENN-GBM, caso 00003, CC BY 4.0. Le maschere dentali sono le etichette di riferimento di ToothFairy3, quelle del cervello soglie di intensità; quale passo le disegna è simulato.",
-    howMade: "Come è stato fatto",
     posterAlt:
       "Una sezione sagittale di una CBCT dentale pubblica, prima di essere mostrata in 3D.",
     finalAlt: {

@@ -101,7 +101,7 @@ YGG_TOTALSEG_DESCRIPTOR=descriptor-craniofacial.json \
 
 ### Results (8 October 2026)
 
-- **Data:** `ToothFairy3S_0048_0000.nii.gz` from [ToothFairy 3](https://ditto.ing.unimore.it/toothfairy3/) (maxillofacial CBCT, de-identified, CC BY-SA 4.0): 370 × 311 × 171 voxels of 0.3 mm, float64.
+- **Data:** `ToothFairy3S_0048_0000.nii.gz` from [ToothFairy 3](https://ditto.ing.unimore.it/toothfairy3/) (maxillofacial CBCT, de-identified, CC BY-NC-SA 4.0): 370 × 311 × 171 voxels of 0.3 mm, float64.
 - **Machine:** 22 CPU cores, 30 GB of RAM, no GPU (a GPU run was not possible). Image built with the default `TASKS` (`total_fast total craniofacial_structures`): 6.6 GB, built in about 4 minutes.
 - **`craniofacial_structures`** (`descriptor-craniofacial.json`, CPU): the job ran in 75 s (container start, model load and prediction included; upload through the ingest 13–17 s). It found 5 of 7 structures: mandible (1,102,101 voxels), teeth_lower (420,473), skull (859,948), head (13,997,641) and teeth_upper (465,671); no sinus in this field of view. The voxels are identical to a direct `TotalSegmentator -ta craniofacial_structures` run on the same file, and the mask lies on the anatomy in the viewer. The proposal was shown and accepted in the workspace.
 - **`total`, 1.5 mm** (`descriptor.json`, `{"fast": false, "device": "cpu"}`, labels skull, brain, spinal_cord, vertebrae_C1–C3): the job ran in 57 s and found skull (3,249,401 voxels) and 500 voxels of "brain" (a spurious finding: this field of view holds no brain); no cervical vertebra. `total` is trained on CT, not CBCT, and the jaw-only field of view suits it poorly; the craniofacial task is the one to use on such data. The proposal was accepted in the workspace.

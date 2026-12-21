@@ -2,7 +2,7 @@
 
 VTK renderings of two public scans for the home page's stage (`../../public/hero3d/`):
 
-- `maxillo`: ToothFairy3, case `ToothFairy3F_009` (dental cone-beam CT, CC BY-SA 4.0), with the
+- `maxillo`: ToothFairy3, case `ToothFairy3F_009` (dental cone-beam CT, CC BY-NC-SA 4.0), with the
   dataset's own reference labels: the 32 teeth, both inferior alveolar canals and both jaws.
 - `brain`: UPENN-GBM, case `UPENN-GBM-00003` (MRI: T1, T1 after contrast, FLAIR; CC BY 4.0). This
   case has no masks here, so `scenes.py` computes them for the page by intensity thresholds and

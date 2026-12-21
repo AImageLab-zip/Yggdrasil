@@ -1,0 +1,87 @@
+---
+/**
+ * Image credits (`/credits/`, linked from every footer): each public dataset or openly licensed
+ * file the site's pictures, videos and 3D scenes come from, with its authors, licence, the cases
+ * used and where it is shown (`src/data/credits.ts`), then what was changed. The licences (Creative
+ * Commons) ask for this attribution; the repository's `DATA-LICENSES.md` is the full record.
+ */
+import { siteUrl, sourceFile } from "../../config.ts";
+import { credits } from "../../data/credits.ts";
+import { type Lang, localePath, t } from "../../i18n.ts";
+import Landing from "../../layouts/Landing.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = t(lang);
+const c = m.credits;
+const path = (x: string) => localePath(lang, x);
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  name: c.meta.title,
+  description: c.meta.description,
+  url: `${siteUrl}${path("/credits/")}`,
+  inLanguage: lang,
+};
+---
+
+<Landing lang={lang} title={c.meta.title} description={c.meta.description} jsonLd={jsonLd}>
+  <header class="wrap page-head">
+    <h1 class="page-title">{c.title}</h1>
+    <p class="lede">{c.lede}</p>
+  </header>
+
+  <section class="band surface" aria-labelledby="sources-title">
+    <div class="wrap split">
+      <h2 id="sources-title" class="title">{c.sourcesTitle}</h2>
+      <dl class="terms credits">
+        {
+          credits.map((credit) => (
+            <div>
+              <dt>{credit.name}</dt>
+              <dd>
+                <p>
+                  {credit.href ? <a href={credit.href} rel="noopener" class="link">{credit.by}</a> : credit.by}.{" "}
+                  {c.licence}: <a href={credit.licenceHref} rel="noopener license" class="link">{credit.licence}</a>.
+                </p>
+                <p>{c.cases}: <span class="credits-cases">{credit.cases}</span>.</p>
+                <p>{c.where}: {credit.where[lang]}</p>
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="changes-title">
+    <div class="wrap split">
+      <h2 id="changes-title" class="title">{c.notesTitle}</h2>
+      <div class="stack">
+        <ul class="ruled">
+          {c.notes.map((line) => <li>{line}</li>)}
+        </ul>
+        <ul class="link-row">
+          <li><a href={`${path("/agent/")}#how-made`} class="link go">{c.howMade}</a></li>
+          <li><a href={sourceFile("DATA-LICENSES.md")} class="link go">{c.record}</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</Landing>
+
+<style>
+  .credits dd {
+    display: grid;
+    gap: 0.125rem;
+  }
+  .credits dd p {
+    margin: 0;
+  }
+  .credits-cases {
+    overflow-wrap: anywhere;
+  }
+</style>

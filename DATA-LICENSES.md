@@ -55,9 +55,6 @@ the study "Is an AI Agent a Medical Reader?" (<https://arxiv.org/abs/2612.04626>
 datasets' reference annotations. The home page's 3D scenes are the exception: their masks are
 ToothFairy3's reference labels and, for the brain, intensity thresholds; no model produced them.
 
-ToothFairy3's own `dataset.json` states CC BY-SA 4.0 for the dataset; the table above keeps the
-stricter CC BY-NC-SA 4.0 recorded earlier until its authors confirm which applies.
-
 ## Fonts
 
 `packages/ui/src/fonts/GeistPixel-Square.woff2` is the pixel cut of Geist (Vercel, with

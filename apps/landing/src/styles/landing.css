@@ -8,7 +8,9 @@
 @source "..";
 
 :root {
-  --page-pad: clamp(1rem, 4vw, 3.5rem);
+  /* The page gutter: 48 px on a tablet, 64 px from a laptop up; every section, the header and the
+   * hero start there. */
+  --page-pad: clamp(1.25rem, 5vw, 4rem);
   --page-max: 84rem;
   --measure: 70ch;
   --header-h: 3.5rem;
@@ -168,7 +170,8 @@
     text-underline-offset: 0.2em;
   }
 
-  /* Header: a slim light bar across the whole window, kept at the top while the page scrolls. */
+  /* Header: a slim light bar across the whole window, kept at the top while the page scrolls; its
+   * content sits in the page container, on the sections' gutters. */
   .site-header {
     position: sticky;
     inset-block-start: 0;
@@ -181,7 +184,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem 1rem;
-    padding: 0.5rem 1rem;
+    max-inline-size: var(--page-max);
+    margin-inline: auto;
+    padding: 0.5rem var(--page-pad);
   }
   /* Below 64rem: the mark and the main action, then the links on their own row. */
   .site-header-in::after {
@@ -255,7 +260,7 @@
       flex-wrap: nowrap;
       gap: 0 1.75rem;
       min-block-size: var(--header-h);
-      padding: 0 1.5rem;
+      padding-block: 0;
     }
     .site-header-in::after {
       display: none;
@@ -536,7 +541,9 @@
   .section-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    /* The link on the lede's last line, at the container's end (a stack would shrink it to fit). */
+    justify-self: stretch;
+    align-items: last baseline;
     justify-content: space-between;
     gap: 1rem 2rem;
   }
@@ -1042,9 +1049,61 @@
     block-size: 100%;
     object-fit: cover;
   }
-  .modality-none {
-    color: var(--stage-muted);
-    font-size: 0.875rem;
+  /* The forms plugin has no images: a few fields of a form, drawn in the site's own controls. */
+  .modality-picture:has(.modality-form) {
+    background: var(--ygg-surface);
+    border: 1px solid var(--ygg-line-strong);
+  }
+  .modality-form {
+    display: grid;
+    gap: 0.625rem;
+    inline-size: 78%;
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+  .modality-form .form-row {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .modality-form .form-label {
+    color: var(--ygg-fg-muted);
+  }
+  .modality-form .form-field,
+  .modality-form .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: 1.625rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--ygg-line-strong);
+    background: var(--ygg-canvas);
+    color: var(--ygg-fg);
+  }
+  .modality-form .form-check {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .modality-form .box {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 1px solid var(--ygg-fg);
+    background: var(--ygg-fg);
+  }
+  .modality-form .box svg {
+    fill: none;
+    stroke: var(--ygg-surface);
+    stroke-width: 2;
+  }
+  .modality-form .caret {
+    margin-inline-start: auto;
+    inline-size: 0.5rem;
+    block-size: 0.3125rem;
+    background: var(--ygg-fg-muted);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
   }
   .modality-name {
     display: flex;

@@ -1,7 +1,8 @@
 ---
 /**
  * The footer links of spec §16: docs, status page, security policy, privacy
- * notice, plus the terms of use and the source, in `lang`.
+ * notice, plus the terms of use, the source and the image credits (the pictures' licences ask for
+ * attribution), in `lang`.
  */
 import { sourceUrl, statusUrl } from "../config.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
@@ -20,6 +21,7 @@ const links = [
   { href: path("/privacy/"), label: m.privacy },
   { href: path("/terms/"), label: m.terms },
   { href: sourceUrl, label: m.source },
+  { href: path("/credits/"), label: m.credits },
 ];
 ---
 

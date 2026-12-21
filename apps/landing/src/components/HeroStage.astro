@@ -5,15 +5,15 @@
  * slice, becomes 3D, and its masks arrive as small voxel cubes in three beats (an automatic
  * segmentation, an agent, a reader's clicks) while the head turns half a turn at most, from facing
  * the text (VTK renders, `scripts/render3d/scenes.py`; the files are in `public/hero3d/`, their
- * origin in `scripts/render3d/origin.txt`). The rendering fills the stage's right part edge to edge
- * and fades into the black under the text.
+ * origin in `scripts/render3d/origin.txt`). The text column, aligned with the page's container, takes
+ * about two fifths; the rendering the rest, up to the window's right edge.
  *
  * It plays by itself (`scripts/hero.ts`), one short caption per beat, typed as it is said; the
  * pointer is tagged with whoever draws (the agent, or the reader). A small button pauses it; the
  * scene strip switches scan. With reduced motion nothing plays: the first scene's final still and
  * its last caption. The server renders the first scene's first frame (its 2D slice), which is what
  * the video starts on, so it takes over without a flash. How it was made is told on the agent page
- * (`#how-made`).
+ * (`#how-made`); the images' credits on the credits page (`/credits/`), linked from the footer.
  */
 import "../styles/hero.css";
 import { requestUrl } from "../config.ts";
@@ -30,7 +30,6 @@ const h = m.home.hero;
 const x = heroText[lang];
 const scenes = heroScenes();
 const base = "/hero3d/";
-const agentPage = localePath(lang, "/agent/");
 
 // What the script needs, in the page's language.
 const data = scenes.map((scene) => ({
@@ -83,9 +82,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
     <div class="hero-copy">
       <h1 id="hero-title" class="hero-title">{h.line1} <span class="hero-title-accent">{h.line2}</span></h1>
-      <ul class="hero-points">
-        {h.points.map((point) => <li>{point}</li>)}
-      </ul>
+      <p class="hero-sub">{h.sub}</p>
       <div class="hero-actions">
         <a href={requestUrl} class="button inverse">{h.request}</a>
         <a href={localePath(lang, "/docs/")} class="button outline">{h.docs}</a>
@@ -112,12 +109,6 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
       <p class="hero-real">{x.staged}</p>
     </div>
   </div>
-</section>
-
-<div class="hero-after">
-  <p class="hero-credit">
-    {x.credit} <a href={`${agentPage}#how-made`}>{x.howMade}</a>
-  </p>
   {/* The animation's text alternative: the playing scene's steps, for screen readers only. */}
   <div class="sr-only">
     <p>{x.steps}. {x.stepsNote}</p>
@@ -137,7 +128,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
       ))
     }
   </div>
-</div>
+</section>
 
 <script>
   import "../scripts/hero.ts";

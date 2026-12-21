@@ -57,6 +57,7 @@ const en = {
     privacy: "Privacy notice",
     terms: "Terms of use",
     source: "Source code (AGPL-3.0)",
+    credits: "Image credits",
   },
   home: {
     meta: {
@@ -67,11 +68,7 @@ const en = {
     hero: {
       line1: "Collect and annotate",
       line2: "medical imaging datasets.",
-      points: [
-        "Open segmentation models propose the masks: automatic, or from a click.",
-        "An AI agent can read the scans alongside your team.",
-        "A clinician reviews every proposal and has the last word.",
-      ],
+      sub: "Open models and an AI agent propose the masks. A clinician has the last word.",
       request: "Request a project",
       docs: "Read the docs",
     },
@@ -168,7 +165,10 @@ const en = {
     modalities: {
       title: "Every modality the platform reads",
       lede: "Each modality is a plugin: this is the full list in this release, each with one of its own public samples.",
-      noImages: "No images",
+      form: {
+        fields: ["Age at diagnosis", "Histology", "Reviewed"],
+        histology: "Adenocarcinoma",
+      },
       formats: "File types",
       link: "File formats in the docs",
     },
@@ -329,7 +329,7 @@ const en = {
     fullPaper: "The paper has the full method and its limitations:",
     howTitle: "How this was made",
     how: [
-      "The 3D scenes on the home page are two public scans rendered with VTK: a dental cone-beam CT (ToothFairy3, case F_009, CC BY-SA 4.0) and a brain MRI (UPENN-GBM, case 00003, CC BY 4.0). The grey surface is the scan itself.",
+      "The 3D scenes on the home page are two public scans rendered with VTK: a dental cone-beam CT (ToothFairy3, case F_009, CC BY-NC-SA 4.0) and a brain MRI (UPENN-GBM, case 00003, CC BY 4.0). The grey surface is the scan itself.",
       "The dental masks are ToothFairy3's reference labels for that case. The brain case has no reference masks here, so its masks were computed from the scan by intensity thresholds for the page. No model, agent or person produced any of them.",
       "The sequence is staged: which masks arrive automatically, which the agent draws and which follow the reader's clicks is a storyboard of how masks arrive in Yggdrasil, and the pace and the growth are drawn. The replays above are the real agent runs.",
     ],
@@ -401,6 +401,27 @@ const en = {
     notReadable: "Not readable",
     notReadableValue: "Patient, images, annotations, forms",
   },
+  credits: {
+    meta: {
+      title: "Image credits · Yggdrasil",
+      description:
+        "Where the pictures, videos and 3D scenes of the Yggdrasil site come from, with their authors and licences.",
+    },
+    title: "Image credits",
+    lede: "Every picture, video and 3D scene on these pages is made from public, de-identified research data or openly licensed files. Each stays under its source's licence, not the platform's.",
+    sourcesTitle: "Sources",
+    licence: "Licence",
+    cases: "Used",
+    where: "Shown",
+    notesTitle: "What was changed",
+    notes: [
+      "The images were cropped, resized, windowed or re-encoded; the 3D scenes are renderings with VTK of the scans, with masks drawn as voxels.",
+      "The 3D scenes' dental masks are ToothFairy3's reference labels; the brain masks were computed from the scan by intensity thresholds. Which step draws them is staged.",
+      "The masks, prompts and captions in the agent replays are the AI agents' own, from the study, not the datasets' reference annotations.",
+    ],
+    howMade: "How the 3D scenes were made",
+    record: "Every file, its source and what was changed (DATA-LICENSES.md)",
+  },
   security: {
     title: "Security policy",
     description: "How to report a vulnerability in Yggdrasil privately.",
@@ -439,6 +460,7 @@ const it: Dictionary = {
     privacy: "Informativa sulla privacy",
     terms: "Condizioni d'uso",
     source: "Codice sorgente (AGPL-3.0)",
+    credits: "Crediti delle immagini",
   },
   home: {
     meta: {
@@ -449,11 +471,7 @@ const it: Dictionary = {
     hero: {
       line1: "Raccogli e annota",
       line2: "dataset di imaging medico.",
-      points: [
-        "Modelli di segmentazione aperti propongono le maschere: in automatico o da un clic.",
-        "Un agente di IA può leggere le scansioni accanto al tuo gruppo.",
-        "Un clinico rivede ogni proposta e ha l'ultima parola.",
-      ],
+      sub: "Modelli aperti e un agente di IA propongono le maschere. L'ultima parola spetta a un clinico.",
       request: "Richiedi un progetto",
       docs: "Leggi la documentazione",
     },
@@ -549,7 +567,10 @@ const it: Dictionary = {
     modalities: {
       title: "Tutte le modalità che la piattaforma legge",
       lede: "Ogni modalità è un plugin: questo è l'elenco completo di questa versione, ognuna con un suo campione pubblico.",
-      noImages: "Nessuna immagine",
+      form: {
+        fields: ["Età alla diagnosi", "Istologia", "Rivisto"],
+        histology: "Adenocarcinoma",
+      },
       formats: "Tipi di file",
       link: "I formati di file nella documentazione",
     },
@@ -710,7 +731,7 @@ const it: Dictionary = {
     fullPaper: "L'articolo riporta il metodo completo e i suoi limiti:",
     howTitle: "Come è stato fatto",
     how: [
-      "Le scene 3D della pagina iniziale sono due scansioni pubbliche rese con VTK: una CBCT dentale (ToothFairy3, caso F_009, CC BY-SA 4.0) e una RM cerebrale (UPENN-GBM, caso 00003, CC BY 4.0). La superficie grigia è la scansione stessa.",
+      "Le scene 3D della pagina iniziale sono due scansioni pubbliche rese con VTK: una CBCT dentale (ToothFairy3, caso F_009, CC BY-NC-SA 4.0) e una RM cerebrale (UPENN-GBM, caso 00003, CC BY 4.0). La superficie grigia è la scansione stessa.",
       "Le maschere dentali sono le etichette di riferimento di ToothFairy3 per quel caso. Il caso cerebrale qui non ha maschere di riferimento, quindi le sue maschere sono state calcolate dalla scansione con soglie di intensità per la pagina. Nessun modello, agente o persona ne ha prodotta alcuna.",
       "La sequenza è una messa in scena: quali maschere arrivano in automatico, quali disegna l'agente e quali seguono i clic del lettore è uno storyboard di come le maschere arrivano in Yggdrasil, e il ritmo e la crescita sono disegnati. Le esecuzioni riprodotte sopra sono quelle reali degli agenti.",
     ],
@@ -781,6 +802,27 @@ const it: Dictionary = {
     readableValue: "1 serie, 133 file, 70,0 MB, caricata alle 14:02",
     notReadable: "Non leggibile",
     notReadableValue: "Paziente, immagini, annotazioni, moduli",
+  },
+  credits: {
+    meta: {
+      title: "Crediti delle immagini · Yggdrasil",
+      description:
+        "Da dove vengono le immagini, i video e le scene 3D del sito di Yggdrasil, con i loro autori e licenze.",
+    },
+    title: "Crediti delle immagini",
+    lede: "Ogni immagine, video e scena 3D di queste pagine è fatta da dati di ricerca pubblici e anonimizzati o da file con licenza aperta. Ciascuno resta sotto la licenza della sua fonte, non quella della piattaforma.",
+    sourcesTitle: "Fonti",
+    licence: "Licenza",
+    cases: "Usati",
+    where: "Dove",
+    notesTitle: "Cosa è stato modificato",
+    notes: [
+      "Le immagini sono state ritagliate, ridimensionate, finestrate o ricodificate; le scene 3D sono rese con VTK delle scansioni, con le maschere disegnate come voxel.",
+      "Le maschere dentali delle scene 3D sono le etichette di riferimento di ToothFairy3; quelle cerebrali sono state calcolate dalla scansione con soglie di intensità. Quale passo le disegna è simulato.",
+      "Le maschere, i prompt e le didascalie delle riproduzioni dell'agente sono quelli degli agenti di IA, dallo studio, non le annotazioni di riferimento dei dataset.",
+    ],
+    howMade: "Come sono state fatte le scene 3D",
+    record: "Ogni file, la sua fonte e cosa è stato modificato (DATA-LICENSES.md)",
   },
   security: {
     title: "Politica di sicurezza",
