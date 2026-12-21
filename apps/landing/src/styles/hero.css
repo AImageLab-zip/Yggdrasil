@@ -39,18 +39,39 @@
   .hero-title {
     max-inline-size: 14em;
     margin: 0;
-    /* Two lines in every language: sized to its column (about 11 em per line). */
+    /* Two or three lines: sized to its column (about 11 em per line). */
     font-size: clamp(2.125rem, 9cqi, 4rem);
     font-weight: 600;
     line-height: 1.04;
     letter-spacing: -0.03em;
   }
-  .hero-sub {
-    max-inline-size: 36ch;
+  /* The second half of the headline, in the stage's accent. */
+  .hero-title-accent {
+    color: var(--stage-accent);
+  }
+  /* Models and agents: what the platform adds, one line each, under the headline. */
+  .hero-points {
+    display: grid;
+    gap: 0.5rem;
+    max-inline-size: 40ch;
     margin: 0;
+    padding: 0;
+    list-style: none;
     color: var(--stage-muted);
-    font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
-    line-height: 1.5;
+    font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+    line-height: 1.45;
+  }
+  .hero-points li {
+    display: grid;
+    grid-template-columns: 0.875rem minmax(0, 1fr);
+    gap: 0.625rem;
+  }
+  .hero-points li::before {
+    content: "";
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    margin-block-start: 0.55em;
+    background: var(--stage-accent);
   }
   .hero-actions {
     display: flex;
@@ -105,17 +126,39 @@
     stroke: #000;
     stroke-width: 2;
   }
+  /* The agent's tag is the accent; the reader's is white. */
   .hero-cursor-tag {
     position: absolute;
     inset-inline-start: 13px;
     inset-block-start: 18px;
     padding: 0.0625rem 0.375rem;
-    background: #fff;
+    background: var(--stage-accent);
     color: #000;
     font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.35;
     white-space: nowrap;
+  }
+  .hero-cursor[data-who="reader"] .hero-cursor-tag {
+    background: #fff;
+  }
+  /* A click: a ring that opens around the pointer's tip. */
+  .hero-cursor-ring {
+    position: absolute;
+    inset-inline-start: -14px;
+    inset-block-start: -14px;
+    inline-size: 28px;
+    block-size: 28px;
+    border: 2px solid #fff;
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  .hero-cursor[data-click="true"] .hero-cursor-ring {
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      transform 0.25s ease-out,
+      opacity 0.25s ease-out;
   }
   /* The one control on the picture: small and quiet, in its corner. */
   .hero-pause {
@@ -151,7 +194,7 @@
     display: block;
   }
 
-  /* The console: who is reading, what a mask costs it, what it is doing now, and the other agents. */
+  /* The console: what is happening now, the two scans, and what is real. */
   .hero-console {
     grid-area: console;
     position: relative;
@@ -169,22 +212,6 @@
     margin: 0;
     max-inline-size: 34rem;
     line-height: 1.35;
-  }
-  .hero-caption-who {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 0.75rem;
-    align-items: baseline;
-  }
-  .hero-caption-model {
-    color: var(--stage-fg);
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-  .hero-caption-cost {
-    color: var(--stage-muted);
-    font-size: 0.8125rem;
-    font-variant-numeric: tabular-nums;
   }
   /* The line keeps the whole sentence's box (an invisible copy) while it is typed over it. */
   .hero-caption-line {
@@ -208,7 +235,7 @@
     background: currentColor;
     vertical-align: -0.12em;
   }
-  /* Before the script has picked a run there is nothing to label. */
+  /* Before the script has started there is nothing to label. */
   .hero-in:not([data-ready]) .hero-caption,
   .hero-in:not([data-ready]) .hero-agents {
     visibility: hidden;

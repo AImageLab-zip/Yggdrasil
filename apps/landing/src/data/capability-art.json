@@ -30,7 +30,7 @@
       "run": "Claude Opus 5.5",
       "step": 6,
       "slice": 55,
-      "render": "hero3d/turn-opus.webm at 6 s"
+      "render": "turn-opus.webm at 6 s"
     }
   },
   "auto": {

@@ -1,13 +1,14 @@
 /**
  * The home page's stage (see `components/HeroStage.astro`). No dependencies.
  *
- * On load it picks one of the runs at random and plays its video (muted, inline), then the next run
- * and so on, round the list. Only the first run's video loads at once; the next one is fetched
- * while the current one plays. Each caption is typed in small chunks as the video reaches it (the
- * typing follows the video's clock, so pausing pauses it); the finished sentence is announced once.
- * The agent's pointer follows the place it works on, frame by frame (`run-<token>.json`). One
- * button pauses and plays; the model buttons switch run. With reduced motion nothing plays by
- * itself: the chosen run's final still and its last caption, whole, until the reader presses play.
+ * On load it plays the first scene's video (muted, inline), then the next and so on, round the
+ * list (the two scans alternate). Only the first video loads at once; the next one is fetched while
+ * the current one plays. Each caption is typed in small chunks as the video reaches it (the typing
+ * follows the video's clock, so pausing pauses it); the finished sentence is announced once. The
+ * pointer follows the place being drawn, frame by frame (`track-<scene>.json`), tagged with whoever
+ * draws it, and rings when the reader clicks. One button pauses and plays; the scene buttons switch
+ * scan. With reduced motion nothing plays by itself: the first scene's final still and its last
+ * caption, whole, until the reader presses play.
  */
 
 interface Caption {
@@ -16,18 +17,17 @@ interface Caption {
 }
 interface HeroRun {
   token: string;
-  model: string;
-  short: string;
-  cost: string;
-  costNote: string;
+  title: string;
   duration: number;
   captions: Caption[];
   alt: string;
 }
+/** Per frame: where the pointer is (0..1 of the frame from the top-left), whose it is, a click. */
+type Frame = [[number, number] | null, "agent" | "reader" | null, boolean];
 interface Pointer {
   fps: number;
   frames: number;
-  pointer: ([number, number] | null)[];
+  pointer: Frame[];
 }
 
 const ASPECT = 1200 / 800;
@@ -66,12 +66,13 @@ class Stage {
   private readonly still: HTMLImageElement;
   private readonly videos: HTMLVideoElement[];
   private readonly cursor: HTMLElement;
+  private readonly tag: HTMLElement;
   private readonly pauseButton: HTMLButtonElement;
   private readonly typed: HTMLElement;
   private readonly sizer: HTMLElement;
   private readonly said: HTMLElement;
   /**
-   * Whether the visitor has used the hero (pause, play or a model). Until then the run plays
+   * Whether the visitor has used the hero (pause, play or a scene). Until then the scene plays
    * unattended and the captions are not announced: a polite announcement every few seconds would
    * talk over the rest of the page. The run is also written out as text under the stage.
    */
@@ -89,7 +90,7 @@ class Stage {
   private pointer: Pointer | undefined;
 
   constructor(private readonly root: HTMLElement) {
-    this.runs = JSON.parse(root.dataset.runs ?? "[]") as HeroRun[];
+    this.runs = JSON.parse(root.dataset.scenes ?? "[]") as HeroRun[];
     this.strings = JSON.parse(root.dataset.strings ?? "{}") as Record<string, string>;
     this.base = root.dataset.base ?? "/hero3d/";
     const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector) as T;
@@ -98,6 +99,7 @@ class Stage {
     this.still = get<HTMLImageElement>("[data-still]");
     this.videos = [...root.querySelectorAll<HTMLVideoElement>("[data-video]")];
     this.cursor = get("[data-cursor]");
+    this.tag = get("[data-cursor-tag]");
     this.pauseButton = get<HTMLButtonElement>("[data-pause]");
     this.typed = get("[data-typed]");
     this.sizer = get("[data-sizer]");
@@ -106,17 +108,16 @@ class Stage {
     this.format = probe.canPlayType('video/webm; codecs="vp9"') ? "webm" : "mp4";
     if (this.runs.length === 0) return;
 
-    this.current = Math.floor(Math.random() * this.runs.length);
     this.pauseButton.hidden = false;
     this.pauseButton.addEventListener("click", () => {
       this.engaged = true;
       if (this.playing) this.pause();
       else this.play();
     });
-    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-agent]")) {
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-scene]")) {
       button.addEventListener("click", () => {
         this.engaged = true;
-        this.switchTo(Number(button.dataset.agent));
+        this.switchTo(Number(button.dataset.scene));
       });
     }
     for (const video of this.videos) {
@@ -151,7 +152,7 @@ class Stage {
     const token = this.runs[index]?.token ?? "";
     let got = this.pointers.get(token);
     if (!got) {
-      got = fetch(`${this.base}run-${token}.json`)
+      got = fetch(`${this.base}track-${token}.json`)
         .then((r) => (r.ok ? (r.json() as Promise<Pointer>) : undefined))
         .catch(() => undefined);
       this.pointers.set(token, got);
@@ -159,38 +160,11 @@ class Stage {
     return got;
   }
 
-  /** The labels of the current run: model, cost, the pressed model button, the text list. */
+  /** The labels of the current scene: the pressed scene button, the text list. */
   private showRun(): void {
     const run = this.run;
-    this.setText("[data-model]", run.model);
-    const cost = this.root.querySelector<HTMLElement>("[data-cost]");
-    if (cost) {
-      // The short label on screen; its full meaning for pointers (title) and screen readers.
-      const shown = document.createElement("span");
-      shown.setAttribute("aria-hidden", "true");
-      shown.textContent = run.cost;
-      const full = document.createElement("span");
-      full.className = "sr-only";
-      full.textContent = run.costNote;
-      cost.title = run.costNote;
-      cost.replaceChildren(shown, full);
-    }
-    this.setText("[data-cursor-tag]", run.short);
-    for (const button of this.root.querySelectorAll<HTMLElement>("[data-agent]")) {
-      const on = Number(button.dataset.agent) === this.current;
-      button.setAttribute("aria-pressed", String(on));
-      // On a phone the strip scrolls sideways: bring the playing model into it (the strip only,
-      // never the page).
-      const strip = button.parentElement;
-      if (on && strip && strip.scrollWidth > strip.clientWidth) {
-        const left = button.offsetLeft - strip.offsetLeft;
-        if (
-          left < strip.scrollLeft ||
-          left + button.offsetWidth > strip.scrollLeft + strip.clientWidth
-        ) {
-          strip.scrollLeft = left - 8;
-        }
-      }
+    for (const button of this.root.querySelectorAll<HTMLElement>("[data-scene]")) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.scene) === this.current));
     }
     for (const list of document.querySelectorAll<HTMLElement>("[data-steps]")) {
       list.hidden = Number(list.dataset.steps) !== this.current;
@@ -201,11 +175,6 @@ class Stage {
       if (this.runs[this.current]?.token === run.token) this.pointer = p;
     });
     this.root.dataset.ready = "true";
-  }
-
-  private setText(selector: string, text: string): void {
-    const el = this.root.querySelector(selector);
-    if (el) el.textContent = text;
   }
 
   /** Show caption `k` of the current run: the sizer holds the whole line (no layout shift). */
@@ -240,7 +209,7 @@ class Stage {
     if (this.engaged && this.said.textContent !== text) this.said.textContent = text;
   }
 
-  /** Reduced motion (or a failed video): the run's end state, still, with its last caption. */
+  /** Reduced motion (or a failed video): the scene's end state, still, with its last caption. */
   private showFinal(): void {
     const run = this.run;
     const at = (w: number, ext: string) =>
@@ -306,7 +275,7 @@ class Stage {
     this.switchTo((this.current + 1) % this.runs.length);
   }
 
-  /** Run `index`, in the spare video element (already loaded when it was prefetched). */
+  /** Scene `index`, in the spare video element (already loaded when it was prefetched). */
   private switchTo(index: number): void {
     const wasPlaying = this.playing || !reduceMotion.matches;
     cancelAnimationFrame(this.raf);
@@ -325,7 +294,7 @@ class Stage {
     if (wasPlaying) this.play();
   }
 
-  /** Prefetch the next run's video into the spare element, and its pointer track. */
+  /** Prefetch the next scene's video into the spare element, and its pointer track. */
   private prefetch(): void {
     const index = (this.current + 1) % this.runs.length;
     const spare = this.videos[(this.shown + 1) % this.videos.length] as HTMLVideoElement;
@@ -362,17 +331,23 @@ class Stage {
     else step();
   }
 
-  /** Pin the agent's pointer on the place it works on, inside the drawn (covering) picture. */
+  /** Pin the pointer on the place being drawn, inside the drawn (covering) picture. */
   private placeCursor(time: number): void {
     const p = this.pointer;
     const video = this.video;
-    const at =
-      p && !video.hidden ? p.pointer[Math.min(p.frames - 1, Math.floor(time * p.fps))] : null;
+    const frame =
+      p && !video.hidden ? p.pointer[Math.min(p.frames - 1, Math.floor(time * p.fps))] : undefined;
+    const [at, who, click] = frame ?? [null, null, false];
     const box = this.picture.getBoundingClientRect();
-    if (!at || box.width === 0 || box.height === 0) {
+    if (!at || !who || box.width === 0 || box.height === 0) {
       this.cursor.hidden = true;
       return;
     }
+    if (this.cursor.dataset.who !== who) {
+      this.cursor.dataset.who = who;
+      this.tag.textContent = this.strings[who] ?? "";
+    }
+    this.cursor.dataset.click = String(click);
     // object-fit: cover, placed by object-position (percentages).
     const scale = Math.max(box.width / ASPECT, box.height);
     const w = scale * ASPECT;

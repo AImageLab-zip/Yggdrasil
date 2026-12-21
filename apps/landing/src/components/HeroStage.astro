@@ -1,22 +1,23 @@
 ---
 /**
  * The home page's first screen: one true-black stage. The headline, subline and actions sit at the
- * left; behind and beside them, real AI agents segment a public CT (HCC-TACE-Seg HCC_054, CC BY
- * 4.0) in 3D: each run's masks grow as voxel cubes, in the run's own order and from its own prompts,
- * over the CT's skeleton, while the view turns once (VTK renders, `scripts/render3d/runs.py`; the
- * files are in `public/hero3d/`, their origin in `scripts/render3d/origin.txt`). The rendering fills
- * the stage's right part edge to edge and fades into the black under the text.
+ * left; beside them two public scans play in turn, the maxillofacial one first: each opens as one 2D
+ * slice, becomes 3D, and its masks arrive as small voxel cubes in three beats (an automatic
+ * segmentation, an agent, a reader's clicks) while the head turns half a turn at most, from facing
+ * the text (VTK renders, `scripts/render3d/scenes.py`; the files are in `public/hero3d/`, their
+ * origin in `scripts/render3d/origin.txt`). The rendering fills the stage's right part edge to edge
+ * and fades into the black under the text.
  *
- * It plays by itself (`scripts/hero.ts`): a random run first, then the others in turn, each tagged
- * with its model and the model's average cost per mask, with one short caption per step, typed as
- * it is said. A small button pauses it; the model strip switches run. With reduced motion nothing
- * plays: the chosen run's final still and its last caption. The server renders only the neutral
- * start frame (the skeleton alone, the first frame of every run), so the random run takes over
- * without a flash. How it was made is told on the agent page (`#how-made`).
+ * It plays by itself (`scripts/hero.ts`), one short caption per beat, typed as it is said; the
+ * pointer is tagged with whoever draws (the agent, or the reader). A small button pauses it; the
+ * scene strip switches scan. With reduced motion nothing plays: the first scene's final still and
+ * its last caption. The server renders the first scene's first frame (its 2D slice), which is what
+ * the video starts on, so it takes over without a flash. How it was made is told on the agent page
+ * (`#how-made`).
  */
 import "../styles/hero.css";
 import { requestUrl } from "../config.ts";
-import { dollars, heroRuns, heroText, SHORT } from "../data/hero.ts";
+import { heroScenes, heroText } from "../data/hero.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 
 interface Props {
@@ -27,28 +28,25 @@ const { lang } = Astro.props;
 const m = t(lang);
 const h = m.home.hero;
 const x = heroText[lang];
-const runs = heroRuns();
+const scenes = heroScenes();
 const base = "/hero3d/";
 const agentPage = localePath(lang, "/agent/");
 
 // What the script needs, in the page's language.
-const data = runs.map((run) => ({
-  token: run.token,
-  model: run.model,
-  short: SHORT[run.token] ?? run.model,
-  cost: x.costLabel(dollars(run.cost, lang)),
-  costNote: x.costNote(dollars(run.cost, lang)),
-  duration: run.duration,
-  captions: run.captions.map((c) => ({ t: c.t, text: c[lang] })),
-  alt: x.finalAlt(run.model),
+const data = scenes.map((scene) => ({
+  token: scene.token,
+  title: scene.title[lang],
+  duration: scene.duration,
+  captions: scene.captions.map((c) => ({ t: c.t, text: c[lang] })),
+  alt: x.finalAlt[scene.token],
 }));
-const strings = { pause: x.pause, play: x.play };
+const strings = { pause: x.pause, play: x.play, agent: x.who.agent, reader: x.who.reader };
 const sizes = "(min-width: 48rem) 66vw, 100vw";
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 ---
 
 <section class="hero" data-theme="dark" aria-labelledby="hero-title">
-  <div class="hero-in" data-hero data-base={base} data-runs={JSON.stringify(data)} data-strings={JSON.stringify(strings)}>
+  <div class="hero-in" data-hero data-base={base} data-scenes={JSON.stringify(data)} data-strings={JSON.stringify(strings)}>
     <figure class="hero-render" id="hero-render">
       <div class="hero-picture" data-picture>
         <picture>
@@ -65,12 +63,13 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
             decoding="async"
           />
         </picture>
-        {/* The chosen run's end state (reduced motion); the script sets its source. */}
+        {/* The scene's end state (reduced motion); the script sets its source. */}
         <img class="hero-still" data-still src={`${base}poster.webp`} alt="" hidden width="1600" height="1068" decoding="async" />
         <video class="hero-video" data-video muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" hidden></video>
         <video class="hero-video" data-video muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" hidden></video>
       </div>
       <div class="hero-cursor" data-cursor aria-hidden="true" hidden>
+        <span class="hero-cursor-ring"></span>
         <svg viewBox="0 0 26 30" width="16" height="19" focusable="false">
           <path d="M2 2 L2 24 L8.5 18.5 L13 28 L17.5 26 L13 17 L21.5 17 Z"></path>
         </svg>
@@ -83,44 +82,34 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
     </figure>
 
     <div class="hero-copy">
-      <h1 id="hero-title" class="hero-title">{h.line1} {h.line2}</h1>
-      <p class="hero-sub">{h.sub}</p>
+      <h1 id="hero-title" class="hero-title">{h.line1} <span class="hero-title-accent">{h.line2}</span></h1>
+      <ul class="hero-points">
+        {h.points.map((point) => <li>{point}</li>)}
+      </ul>
       <div class="hero-actions">
         <a href={requestUrl} class="button inverse">{h.request}</a>
-        <a href={`${agentPage}#replay`} class="button outline">{h.seeAll}</a>
+        <a href={localePath(lang, "/docs/")} class="button outline">{h.docs}</a>
       </div>
     </div>
 
     <div class="hero-console">
       <p class="hero-caption" data-caption>
-        <span class="hero-caption-who">
-          <span class="hero-caption-model" data-model></span>
-          <span class="hero-caption-cost" data-cost></span>
-        </span>
         <span class="hero-caption-line">
           <span class="hero-caption-sizer" data-sizer aria-hidden="true"></span>
           <span class="hero-caption-typed" data-typed aria-hidden="true"></span>
         </span>
         <span class="sr-only" data-said aria-live="polite"></span>
       </p>
-      <div class="hero-agents" role="group" aria-label={x.agents}>
+      <div class="hero-agents" role="group" aria-label={x.scenes}>
         {
-          data.map((run, k) => (
-            <button
-              type="button"
-              class="hero-agent"
-              data-agent={k}
-              aria-pressed="false"
-              aria-controls="hero-render"
-              aria-label={run.model}
-              title={run.model}
-            >
-              {run.short}
+          data.map((scene, k) => (
+            <button type="button" class="hero-agent" data-scene={k} aria-pressed="false" aria-controls="hero-render">
+              {scene.title}
             </button>
           ))
         }
       </div>
-      <p class="hero-real">{m.replay.tag}</p>
+      <p class="hero-real">{x.staged}</p>
     </div>
   </div>
 </section>
@@ -129,17 +118,15 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
   <p class="hero-credit">
     {x.credit} <a href={`${agentPage}#how-made`}>{x.howMade}</a>
   </p>
-  {/* The animation's text alternative: the playing run's steps, for screen readers only. */}
+  {/* The animation's text alternative: the playing scene's steps, for screen readers only. */}
   <div class="sr-only">
     <p>{x.steps}. {x.stepsNote}</p>
     {
-      data.map((run, k) => (
+      data.map((scene, k) => (
         <div data-steps={k} hidden={k !== 0}>
-          <p>
-            {run.model} · <span title={run.costNote}>{run.cost}</span>
-          </p>
+          <p>{scene.title}</p>
           <ol>
-            {run.captions.map((c) => (
+            {scene.captions.map((c) => (
               <li>
                 <span class="replay-steps-t">{clock(c.t)}</span>
                 <span class="replay-steps-text">{c.text}</span>

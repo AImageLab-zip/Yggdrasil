@@ -247,7 +247,7 @@ Twelve hues (`label-1` #e5484d through `label-12` #7ce2fe), ordered for separati
 
 ### Hierarchy
 The app's scale is 12 / 14 / 16 / 20 / 24 / 32 px on a 14 px base, plus one 13 px step for the Workspace's dense rows; Tailwind's defaults are removed so only these sizes exist.
-- **Display** (600, fluid from 2.125rem up to 4rem, line-height 1.04, tracking -0.03em): the landing hero headline only, two lines in every language. Large but not shouting. Landing page titles use the same voice smaller (up to 3.5rem).
+- **Display** (600, fluid from 2.125rem up to 4rem, line-height 1.04, tracking -0.03em): the landing hero headline only, two or three lines. Large but not shouting. Landing page titles use the same voice smaller (up to 3.5rem).
 - **Headline** (600, 2rem / 2.5rem): an app page title (`PageHeader`).
 - **Title** (600, 1rem / 1.5rem): dialog and tour titles; section titles at 20 px (`text-lg`) where needed.
 - **Body** (400, 0.875rem / 1.25rem): all interface text, buttons, navigation, menus, table cells. Buttons and navigation are 500 at this size, never larger.
@@ -268,7 +268,7 @@ The landing site runs interface text at 15 px (0.9375rem) and body copy at 16 px
 - **Grid:** a 4 px spacing unit (`p-1` = 4 px); controls are one cell high: 28 px compact (default) with 8 px horizontal padding, 40 px comfortable with 12 px. `data-density` switches a subtree; a coarse pointer (tablet, pen) gets comfortable everywhere.
 - **App frame:** from 64rem wide and 700 px high (`frame:` variant) a page fills the window and its panels scroll on their own; below that the page grows and the window scrolls.
 - **Workspace:** forced dark. The image takes the screen; a single toolbar row above the image (44 px high) holds icon-only tools in groups; one work column (the task panel) stays in the same place between View and Annotate; the worklist is a drawer (a side panel on wide screens, a dialog on narrow ones); a right rail of 44 px holds panel switches. Side panels have 36-40 px headers with 12 px uppercase titles.
-- **Landing:** max width 84rem with fluid side padding `clamp(1rem, 4vw, 3.5rem)`, a 56 px header, sections with fluid block padding (about 48-88 px). The hero is a dark stage: copy on the left, the real voxel rendering filling the right part edge to edge from 48rem.
+- **Landing:** max width 84rem with fluid side padding `clamp(1rem, 4vw, 3.5rem)`, a 56 px header that spans the whole window and stays at the top (sticky), sections with fluid block padding (about 48-88 px). The hero is a dark stage: copy on the left, the real voxel rendering filling the right part edge to edge from 48rem.
 - **Breakpoints:** 40rem, 48rem, 56rem, 64rem, 72rem (landing); 64rem plus 700 px height (app frame).
 
 ## Elevation & Depth
@@ -334,8 +334,8 @@ Driver.js tours outline the highlighted element in guide amber (2 px, 2 px offse
 ### Logo
 An eye with a tree in its iris, after the original "tree of life inside an eye" (owner, October 2026), redrawn geometric: an almond eye with pointed corners, a round iris, and a simple tree whose leaves are small almonds, the eye's own shape. Two drawings on one 124 x 66 view box, chosen by height: the small one (heavy lids, a solid iris with three leaves cut out of it, so the eye reads at 16 px) below 32 px and as the favicon, the full one (an iris ring around a branching tree of five leaves) from 32 px. The mark is the accent green (`signal-600`); the name "Yggdrasil" beside it stays in ink. `docs/brand/mark.py` draws both files; keep `Logo.tsx` and `docs/brand/logo.svg` / `logo-full.svg` in sync.
 
-### Landing stage and capability pictures (signature)
-The hero is a black stage with light text, an autoplaying real agent run over a real voxel rendering, a model strip to switch runs, and a pause control. Capability boxes each show one capability on real material (real agent runs on public cases, the hero's VTK rendering, the SDK's own example) as a short sequence of at most about 4 s that then holds its end state; the row loops behind a pause control. Without script or with reduced motion, each shows its end state.
+### Landing stage, model cards and modalities (signature)
+The hero is a black stage with light text: the headline says what the platform is for (collect and annotate datasets), its second half in the stage's accent green, with models and agents as supporting lines under green square markers. Beside it two public scans play in turn, maxillofacial first, then brain: each opens as one 2D slice, becomes 3D, and its masks grow as small voxel cubes in three beats (automatic, an agent, a reader's clicks) while the head turns at most 180°, starting with the face toward the text. The pointer carries a green "Agent" tag or a white "Reader" tag and rings on a click. A scene strip switches scan; a pause control stops it; with reduced motion it shows the first scene's end state. The masks are real (reference labels or thresholds) and the credit line says which; who draws which is staged, and the stage says so. Under it, large model cards on real images on a plain ground (no lattice), each with a green "Running" marker and a caption that says what the picture is and is not; then the three steps from a folder to a dataset; then every modality plugin with its own sample on black. Capability pictures (short sequences on real material) remain on the models page.
 
 ## Do's and Don'ts
 

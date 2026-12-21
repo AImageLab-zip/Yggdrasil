@@ -1,15 +1,17 @@
 ---
 /**
- * The home page. Its first screen is the black stage (`HeroStage.astro`): one real agent run on a
- * public CT, rendered in 3D from the CT and the agent's masks. Then: what the hub's models can do,
- * how a project is set up, privacy in three lines, the paper's three numbers, and the open source.
- * Rendered once per language (`src/pages/index.astro`, `src/pages/it/index.astro`).
+ * The home page. Its first screen is the black stage (`HeroStage.astro`): two public scans, from a
+ * 2D slice to 3D, their masks arriving automatically, from an agent and from a reader's clicks.
+ * Then: the open models, each on a real image; from a folder to a dataset (upload, encryption, the
+ * guided setup); every modality the plugins read, each with its own sample; privacy in three
+ * lines; the paper's three numbers; and the open source. Rendered once per language
+ * (`src/pages/index.astro`, `src/pages/it/index.astro`).
  */
 import { requestUrl, siteUrl, sourceUrl } from "../config.ts";
+import { modalities } from "../data/modalities.ts";
 import { ARXIV_ID, headline, PAPER_URL, paper } from "../data/paper.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 import Landing from "../layouts/Landing.astro";
-import CapabilityArt, { type Capability } from "./CapabilityArt.astro";
 import HeroStage from "./HeroStage.astro";
 
 interface Props {
@@ -21,16 +23,24 @@ const m = t(lang);
 const h = m.home;
 const path = (p: string) => localePath(lang, p);
 
-// The capabilities in plain words, each with its picture; each links to its section of the models
-// page.
-const cells: { label: string; models: string; href: string; art: Capability }[] = [
-  { ...h.hub.cells.click, href: "#click", art: "click" },
-  { ...h.hub.cells.scribble, href: "#scribble", art: "scribble" },
-  { ...h.hub.cells.auto, href: "#auto", art: "auto" },
-  { ...h.hub.cells.agent, href: "#agent", art: "agent" },
-  { ...h.hub.cells.dictate, href: "#dictate", art: "dictate" },
-  { ...h.hub.cells.yours, href: "#bring-your-own", art: "yours" },
+// The model cards: each on a real image, each linking to its section of the models page. The
+// dental and brain pictures are built by `scripts/showcase/build.py`; the click and agent ones are
+// the capability pictures (`scripts/capabilities/build.py`), a frame and the mask a model returned.
+const cards = [
+  { ...h.hub.cards.dental, href: "#auto", picture: ["/showcase/dental-cbct.webp"] },
+  { ...h.hub.cards.brain, href: "#scribble", picture: ["/showcase/brain-mri.webp"] },
+  {
+    ...h.hub.cards.click,
+    href: "#video",
+    picture: ["/capabilities/click.webp", "/capabilities/click-mask.webp"],
+  },
+  {
+    ...h.hub.cards.agent,
+    href: "#agent",
+    picture: ["/capabilities/agent.webp", "/capabilities/agent-mask.webp"],
+  },
 ];
+const kinds = modalities(lang);
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -67,68 +77,105 @@ const jsonLd = {
   />
   <HeroStage lang={lang} />
 
-  <section class="wrap abilities" aria-labelledby="hub-title" data-cap-group>
-    <div class="abilities-head">
-      <div class="abilities-intro">
-        <h2 id="hub-title" class="title">{h.hub.title}</h2>
-        <p class="lede">{h.hub.lede}</p>
-      </div>
-      <div class="abilities-tools">
+  <section class="band showcase" aria-labelledby="hub-title">
+    <div class="wrap stack" style="--stack: 2rem">
+      <div class="section-head">
+        <div class="stack">
+          <h2 id="hub-title" class="title">{h.hub.title}</h2>
+          <p class="lede">{h.hub.lede}</p>
+        </div>
         <a href={path("/models/")} class="link go">{h.hub.more}</a>
-        {/* Shown by the script, which is what moves the pictures. */}
-        <button
-          type="button"
-          class="cap-pause"
-          data-cap-toggle
-          data-label-pause={h.hub.pause}
-          data-label-play={h.hub.play}
-          aria-label={h.hub.pause}
-          hidden
-        >
-          <svg class="when-playing" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1.5 0h2.5v10H1.5zM6 0h2.5v10H6z"></path></svg>
-          <svg class="when-paused" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1 0 L10 5 L1 10 Z"></path></svg>
-        </button>
+      </div>
+      <ul class="model-cards">
+        {
+          cards.map((card) => (
+            <li>
+              <a href={`${path("/models/")}${card.href}`} class="model-card">
+                <span class="model-card-picture">
+                  {card.picture.map((src, k) => (
+                    <img src={src} alt={k === 0 ? card.alt : ""} width="960" height="600" loading="lazy" decoding="async" />
+                  ))}
+                </span>
+                <span class="model-card-body">
+                  <span class="model-card-tag">{h.hub.running}</span>
+                  <span class="model-card-title">{card.title}</span>
+                  <span class="model-card-model">
+                    {card.model} · <span class="muted">{card.by}</span>
+                  </span>
+                  <span class="model-card-text">{card.text}</span>
+                  <span class="model-card-caption">{card.caption}</span>
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="also">
+        <h3 class="also-title">{h.hub.alsoTitle}</h3>
+        <ul class="also-list">
+          {h.hub.also.map((item) => <li>{item}</li>)}
+        </ul>
       </div>
     </div>
-    <ul class="abilities-list">
-      {
-        cells.map((cell) => (
-          <li>
-            <a href={`${path("/models/")}${cell.href}`} class="ability">
-              <CapabilityArt kind={cell.art} lang={lang} />
-              <span class="ability-label">{cell.label}</span>
-              <span class="ability-models">{cell.models}</span>
-            </a>
-          </li>
-        ))
-      }
-    </ul>
   </section>
 
-  <section class="band surface" aria-labelledby="create-title">
-    <div class="wrap split">
+  <section class="band surface" aria-labelledby="collect-title">
+    <div class="wrap stack" style="--stack: 2rem">
       <div class="stack">
-        <h2 id="create-title" class="title">{h.create.title}</h2>
-        <p class="lede">{h.create.lede}</p>
+        <h2 id="collect-title" class="title">{h.collect.title}</h2>
+        <p class="lede">{h.collect.lede}</p>
       </div>
-      <div class="stack" style="--stack: 1.5rem">
-        <ol class="create-flow">
-          {
-            h.create.steps.map((step) => (
-              <li>
-                <h3 class="create-question">{step.question}</h3>
-                <p class="create-answer">
-                  <span class="muted">{h.create.example}:</span> {step.answer}
+      <ol class="collect-steps">
+        {
+          h.collect.steps.map((step, k) => (
+            <li>
+              <h3 class="collect-title">{step.title}</h3>
+              <p class="collect-text">{step.text}</p>
+              <a
+                href={[path("/docs/upload/"), path("/privacy-by-design/"), requestUrl][k]}
+                class="link go"
+              >
+                {step.link}
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="modalities-title">
+    <div class="wrap stack" style="--stack: 2rem">
+      <div class="section-head">
+        <div class="stack">
+          <h2 id="modalities-title" class="title">{h.modalities.title}</h2>
+          <p class="lede">{h.modalities.lede}</p>
+        </div>
+        <a href={path("/docs/formats/")} class="link go">{h.modalities.link}</a>
+      </div>
+      <ul class="modality-grid">
+        {
+          kinds.map((kind) => (
+            <li class="modality">
+              <span class="modality-picture">
+                {kind.picture ? (
+                  <img src={kind.picture} alt="" width="640" height="400" loading="lazy" decoding="async" />
+                ) : (
+                  <span class="modality-none">{h.modalities.noImages}</span>
+                )}
+              </span>
+              <h3 class="modality-name">{kind.name}</h3>
+              <p class="modality-text">{kind.text}</p>
+              {kind.extensions.length > 0 && (
+                <p class="modality-formats">
+                  <span class="sr-only">{h.modalities.formats}: </span>
+                  {kind.extensions.map((ext) => `.${ext}`).join(" ")}
                 </p>
-                <p class="create-text">{step.text}</p>
-              </li>
-            ))
-          }
-        </ol>
-        <p class="prose">{h.create.assistant}</p>
-        <p class="prose muted">{h.create.advanced}</p>
-        <a href={requestUrl} class="button">{m.layout.request}</a>
-      </div>
+              )}
+            </li>
+          ))
+        }
+      </ul>
     </div>
   </section>
 
@@ -170,7 +217,6 @@ const jsonLd = {
       <ul class="link-row">
         <li><a href={PAPER_URL} rel="noopener" class="link go">{h.paper.read}</a></li>
         <li><a href={path("/agent/")} class="link go">{h.paper.watch}</a></li>
-        <li><a href={path("/cite/")} class="link go">{h.paper.cite}</a></li>
       </ul>
     </div>
   </section>
@@ -190,7 +236,3 @@ const jsonLd = {
     </div>
   </section>
 </Landing>
-
-<script>
-  import "../scripts/capabilities.ts";
-</script>

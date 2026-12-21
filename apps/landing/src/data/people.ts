@@ -5,16 +5,6 @@
  * the annotation workspace.
  */
 
-import type { Dictionary } from "../i18n.ts";
-
-export interface Person {
-  name: string;
-  /** The role, translated on the page (`cite.roles` in `src/i18n.ts`). */
-  role: keyof Dictionary["cite"]["roles"];
-  /** A public profile, e.g. the person's GitHub page. */
-  href?: string;
-}
-
 export interface Organisation {
   name: string;
   href: string;
@@ -23,12 +13,6 @@ export interface Organisation {
 }
 
 export type SponsorTier = "Institution" | "Lab" | "Supporter";
-
-/** The maintainers, as listed in GOVERNANCE.md. */
-export const team: Person[] = [
-  { name: "Lorenzo", role: "lead", href: "https://github.com/lorenzobrg" },
-  { name: "Omar Carpentiero", role: "maintainer", href: "https://github.com/homarone00" },
-];
 
 /** The lab; its name, which names the university too, is translated (`team.lab`). */
 export const lab: Organisation = {

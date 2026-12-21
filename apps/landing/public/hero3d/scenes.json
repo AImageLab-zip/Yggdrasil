@@ -1,0 +1,84 @@
+{
+  "scenes": [
+    {
+      "token": "maxillo",
+      "title": {
+        "en": "Maxillofacial CBCT",
+        "it": "CBCT maxillo-facciale"
+      },
+      "duration": 17.0,
+      "captions": [
+        {
+          "t": 0.0,
+          "en": "A CBCT scan as it was uploaded: one slice.",
+          "it": "Una CBCT come è stata caricata: una sezione."
+        },
+        {
+          "t": 1.6,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 3.6,
+          "en": "Automatic segmentation: all 32 teeth.",
+          "it": "Segmentazione automatica: tutti i 32 denti."
+        },
+        {
+          "t": 8.6,
+          "en": "An agent traces both inferior alveolar canals.",
+          "it": "Un agente traccia i due canali alveolari inferiori."
+        },
+        {
+          "t": 11.8,
+          "en": "A reader clicks twice: the lower and upper jaws.",
+          "it": "Un lettore clicca due volte: mandibola e mascella."
+        },
+        {
+          "t": 15.399999999999999,
+          "en": "Ready for review.",
+          "it": "Pronto per la revisione."
+        }
+      ]
+    },
+    {
+      "token": "brain",
+      "title": {
+        "en": "Brain MRI",
+        "it": "RM cerebrale"
+      },
+      "duration": 17.0,
+      "captions": [
+        {
+          "t": 0.0,
+          "en": "A brain MRI after contrast: one slice.",
+          "it": "Una RM cerebrale con contrasto: una sezione."
+        },
+        {
+          "t": 1.6,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 3.6,
+          "en": "Automatic segmentation: the oedema.",
+          "it": "Segmentazione automatica: l'edema."
+        },
+        {
+          "t": 8.6,
+          "en": "An agent outlines the tumour.",
+          "it": "Un agente delinea il tumore."
+        },
+        {
+          "t": 11.8,
+          "en": "A reader clicks twice: the ventricles.",
+          "it": "Un lettore clicca due volte: i ventricoli."
+        },
+        {
+          "t": 15.399999999999999,
+          "en": "Ready for review.",
+          "it": "Pronto per la revisione."
+        }
+      ]
+    }
+  ]
+}

@@ -15,7 +15,7 @@ de-identified by its authors.
 |---|---|---|---|
 | HCC-TACE-Seg | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Moawad et al., The Cancer Imaging Archive, 2021. <https://doi.org/10.7937/TCIA.5FNA-0924> | `HCC_054` |
 | FedBCa | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Cao et al., Scientific Data, 2024. <https://doi.org/10.5281/zenodo.13622759> | `C4_19` |
-| ToothFairy3 | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | Lumetti et al., MICCAI 2026 | `ToothFairy3S_0013` |
+| ToothFairy3 | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | Lumetti et al., MICCAI 2026. <https://ditto.ing.unimore.it/toothfairy3/> | `ToothFairy3S_0013`, `ToothFairy3F_009` |
 | CholecSeg8k, on Cholec80 | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | Hong et al., 2020; Twinanda et al., 2017 | `V0028` |
 | LIDC-IDRI | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Armato et al., The Cancer Imaging Archive. <https://doi.org/10.7937/K9/TCIA.2015.LO9QL9SX> | `LIDC-IDRI-0001`, `LIDC-IDRI-0002` |
 | UPENN-GBM | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Bakas et al., The Cancer Imaging Archive. <https://doi.org/10.7937/TCIA.709X-DN49> | `UPENN-GBM-00003`, `UPENN-GBM-00283` |
@@ -32,7 +32,8 @@ de-identified by its authors.
 
 | Files | Made from | Changes |
 |---|---|---|
-| `apps/landing/public/hero3d/**`, `apps/landing/public/og.png` | HCC-TACE-Seg | The CT rendered in 3D with VTK (bone surface), with the segmentation masks AI agents produced on it drawn as voxels; encoded as images and video. Scripts: `apps/landing/scripts/render3d/`. |
+| `apps/landing/public/hero3d/**`, `apps/landing/public/og.png` | ToothFairy3, UPENN-GBM | One slice and a 3D rendering with VTK (bone or skin surface) of each scan, with masks drawn as voxels: ToothFairy3's reference labels for `ToothFairy3F_009`; for `UPENN-GBM-00003`, masks computed from the scan by intensity thresholds. Encoded as images and video. Scripts: `apps/landing/scripts/render3d/` (details in its `origin.txt`). |
+| `apps/landing/scripts/capabilities/turn-opus.webm` | HCC-TACE-Seg | The CT rendered in 3D with VTK (bone surface), with the masks an AI agent produced on it drawn as voxels; the input of `scripts/capabilities/build.py`. |
 | `apps/landing/public/replays/liver/**` | HCC-TACE-Seg | Selected slices windowed and resized to WebP; the agents' prompts and masks stored beside them as JSON. Scripts: `apps/landing/scripts/replays/`. |
 | `apps/landing/public/replays/bladder/**` | FedBCa | Same as above. |
 | `apps/landing/public/replays/dental/**` | ToothFairy3 | Same as above. Non-commercial, share-alike. |
@@ -51,7 +52,11 @@ de-identified by its authors.
 
 The segmentation masks, prompts and captions shown with these images were produced by AI agents in
 the study "Is an AI Agent a Medical Reader?" (<https://arxiv.org/abs/2612.04626>); they are not the
-datasets' reference annotations.
+datasets' reference annotations. The home page's 3D scenes are the exception: their masks are
+ToothFairy3's reference labels and, for the brain, intensity thresholds; no model produced them.
+
+ToothFairy3's own `dataset.json` states CC BY-SA 4.0 for the dataset; the table above keeps the
+stricter CC BY-NC-SA 4.0 recorded earlier until its authors confirm which applies.
 
 ## Fonts
 

@@ -7,7 +7,8 @@ Everything is built from material the site already ships, so it can be re-run fr
 
 - `public/replays/<case>/`: the replay player's real agent runs on public cases (built by
   `scripts/replays/build.py`): each slice or frame the agent read, and the run's masks on it.
-- `public/hero3d/turn-opus.webm`: the hero's VTK voxel rendering of the same Opus run on HCC_054.
+- `scripts/capabilities/turn-opus.webm`: a VTK voxel rendering of the same Opus run on HCC_054
+  (the home page's hero until December 2026, kept here as this script's input).
 
 What is real: every image is a slice or frame of a public case, every mask is the run's own mask on
 that slice, voxel for voxel, and every prompt mark is at the run's coordinates. Only crops, scaling,
@@ -182,7 +183,7 @@ def scribble() -> dict:
                 "-ss",
                 "6",
                 "-i",
-                str(LANDING / "public/hero3d/turn-opus.webm"),
+                str(HERE / "turn-opus.webm"),
                 "-frames:v",
                 "1",
                 str(frame),
@@ -208,7 +209,7 @@ def scribble() -> dict:
             "run": run["model"],
             "step": s["n"],
             "slice": s["slice"],
-            "render": "hero3d/turn-opus.webm at 6 s",
+            "render": "turn-opus.webm at 6 s",
         },
     }
 
