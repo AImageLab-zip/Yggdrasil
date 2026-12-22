@@ -54,7 +54,7 @@ Yggdrasil 4 is an open-source, patient-centred platform to collect, view, annota
 
 - **Character (owner, 2026-12-19):** the core is sharp, clear and modern: "a tool that works". Sharp corners stay. The pixel or voxel style is a subtle accent people notice, never the core.
 - **The mark is a tree, clearly, with a twist:** its branching is vessel-like, as in a vascular tree. It is not built from pixels, but it must sit well beside the voxel accent.
-- The name **Yggdrasil** is the only fixed element (confirmed 2026-12-18). The mark, colours and typefaces are free to replace; the "tree inside an eye" logo and ash green are not commitments.
+- The name **Yggdrasil** is the only fixed element (confirmed 2026-12-18). The mark is the world tree of the owner's drawing (his official choice, 22 December 2026) and the accent is ash green; the typefaces are free to replace.
 - Credit "Developed by AImageLab, University of Modena and Reggio Emilia" stays in every installation's footer.
 - Voice: short, literal, technical. "Upload 3 series", not "Let's get your data in!". "De-identify", not "anonymize". One word per thing (People, Settings, Release, Reader, smart segment).
 - Sponsors are never shown inside the annotation workspace.

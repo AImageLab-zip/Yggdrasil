@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
-// The mark has one source: docs/brand/logo.svg.
-import logo from "../../../../docs/brand/logo.svg?raw";
+// The mark drawn for a browser tab (docs/brand/mark.py).
+import icon from "../../../../docs/brand/favicon.svg?raw";
 
 export const GET: APIRoute = () =>
-  new Response(logo, { headers: { "Content-Type": "image/svg+xml" } });
+  new Response(icon, { headers: { "Content-Type": "image/svg+xml" } });

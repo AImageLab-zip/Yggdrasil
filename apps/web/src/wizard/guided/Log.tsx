@@ -593,7 +593,7 @@ function SpeakerLine({ speaker }: { speaker: Speaker }) {
       {speaker === "assistant" ? (
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-model-fg" />
       ) : (
-        <Logo size={11} className="shrink-0" />
+        <Logo size={14} className="shrink-0" />
       )}
       {intl.formatMessage(speaker === "assistant" ? messages.assistant : messages.guide)}
     </p>

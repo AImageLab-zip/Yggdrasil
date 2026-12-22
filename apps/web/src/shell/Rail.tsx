@@ -486,7 +486,7 @@ export function Rail({
           className="inline-flex min-h-6 min-w-6 items-center justify-center self-start rounded-control outline-none focus-visible:focus-ring"
         >
           {/* The rail's foot credits AImageLab: the maker is named once. */}
-          {collapsed ? <Logo size={16} /> : <Lockup size="sm" byline={false} />}
+          {collapsed ? <Logo size={22} /> : <Lockup size="sm" byline={false} />}
         </Link>
         {!collapsed && <InstitutionName className="text-xs" />}
       </div>

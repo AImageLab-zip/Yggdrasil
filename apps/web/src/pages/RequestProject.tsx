@@ -422,7 +422,7 @@ function Shell({ children, done = 0 }: { children: ReactNode; done?: number }) {
           data-guide="request-home"
         >
           <Lockup size="sm" className="max-sm:hidden" />
-          <Logo size={16} className="sm:hidden" />
+          <Logo size={22} className="sm:hidden" />
         </Link>
         <div className="flex-1" />
         {signUp && (
