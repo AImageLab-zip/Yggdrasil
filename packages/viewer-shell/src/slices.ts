@@ -191,3 +191,38 @@ export function sliceCounts(
   }
   return counts;
 }
+
+/**
+ * The normals of the volume viewer's planes (axial, sagittal, coronal: Cornerstone's cameras, in
+ * LPS): each plane's slice counter runs along its normal.
+ */
+const PLANE_NORMALS: readonly Vec3[] = [
+  [0, 0, -1],
+  [1, 0, 0],
+  [0, -1, 0],
+];
+
+/**
+ * The number the volume viewer's counter gives slice `index` of a volume along index axis `axis`,
+ * from 1, in the plane closest to it: what text that names a slice says. The counter runs along
+ * the plane's normal, so on many volumes it counts from the other end than the voxels. On an
+ * oblique volume, whose slices cross the plane's, it is the number at the slice's centre.
+ */
+export function sliceNumber(geometry: VolumeGeometry, axis: 0 | 1 | 2, index: number): number {
+  const { direction, spacing, dimensions } = geometry;
+  const along = (a: 0 | 1 | 2, [x, y, z]: Vec3) =>
+    direction[a][0] * x + direction[a][1] * y + direction[a][2] * z;
+  const normal = PLANE_NORMALS.reduce((best, candidate) =>
+    Math.abs(along(axis, candidate)) > Math.abs(along(axis, best)) ? candidate : best,
+  );
+  const steps = ([0, 1, 2] as const).map((a) => along(a, normal) * spacing[a]);
+  const extents = steps.map((step, a) => Math.abs(step) * ((dimensions[a] ?? 1) - 1));
+  const range = extents.reduce((sum, extent) => sum + extent, 0);
+  if (range === 0) return 1;
+  const count = Math.round(range / Math.hypot(...steps)) + 1;
+  const from = (steps[axis] ?? 0) > 0 ? index : dimensions[axis] - 1 - index;
+  const at = (range - (extents[axis] ?? 0)) / 2 + from * Math.abs(steps[axis] ?? 0);
+  // As Cornerstone's `getSliceIndex` counts; the epsilon keeps a whole number whole.
+  const n = Math.floor((at / range) * count + 1e-6);
+  return Math.min(count - 1, Math.max(0, n)) + 1;
+}

@@ -127,10 +127,14 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
   await test.step("the arrow keys step; the viewer follows the agent's view", async () => {
     await page.keyboard.press("ArrowRight");
     await expect(clock).toContainText("Step 2 of 15");
-    await expect(player.locator('[data-guide="replay-doing"]')).toHaveText("Looks at slice 3");
     await expect
       .poll(() => volumeHook(page, series).voi("axial"))
       .toEqual({ lower: -50, upper: 250 });
+    // The slice has the number the viewer's own counter shows.
+    const slice = page.locator('[data-guide="volume-axial"] [data-guide="volume-position"]');
+    await expect
+      .poll(async () => `Looks at slice ${/\d+/.exec(await slice.innerText())?.[0]}`)
+      .toBe(await player.locator('[data-guide="replay-doing"]').innerText());
   });
 
   await test.step("a step of the work column jumps there: a commit shows over the image", async () => {

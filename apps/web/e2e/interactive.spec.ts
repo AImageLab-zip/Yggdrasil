@@ -249,6 +249,34 @@ test("smart segment: a preview from a box or clicks, Escape discards, Enter acce
       await expect(status).toHaveAttribute("data-status", "ready");
     });
 
+    await test.step("leaving the task with a preview asks; Escape stays, Discard goes on", async () => {
+      const [x, y] = await volumeHook(page, seriesId).clientPoint("axial", RIGHT);
+      await page.mouse.click(x, y);
+      await expect(result).toHaveAttribute("data-result", "preview", { timeout: 30_000 });
+      // The slice is named by the number the view's counter shows.
+      const slice = page.locator('[data-guide="volume-axial"] [data-guide="volume-position"]');
+      await expect(result).toHaveText(`Slice ${/\d+/.exec(await slice.innerText())?.[0]}`);
+      const question = page.getByRole("alertdialog", { name: "Keep the smart segment result?" });
+      await page.keyboard.press("Alt+ArrowDown");
+      await expect(question).toBeVisible();
+      await expectNoViolations(page);
+      await page.keyboard.press("Escape");
+      await expect(question).toHaveCount(0);
+      await expect(organ).toBeVisible();
+      await expect(result).toHaveAttribute("data-result", "preview");
+      await page.keyboard.press("Alt+ArrowDown");
+      await question.getByRole("button", { name: "Discard" }).click();
+      await expect(page.locator('[data-guide="task-outline"]')).toBeVisible();
+      await expect.poll(async () => (await maskAt(page, seriesId, RIGHT))[3]).toBe(0);
+      expect(await saved(seriesId, "organ")).toEqual([]);
+      // Back: nothing to keep, nothing asked.
+      await page.keyboard.press("Alt+ArrowUp");
+      await expect(organ).toBeVisible();
+      await expect(question).toHaveCount(0);
+      await page.keyboard.press("s");
+      await expect(status).toHaveText("Ready");
+    });
+
     await test.step("clicks refine the preview; Enter accepts it as one change", async () => {
       const [x, y] = await volumeHook(page, seriesId).clientPoint("axial", RIGHT);
       await page.mouse.click(x, y);

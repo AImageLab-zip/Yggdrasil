@@ -11,8 +11,9 @@
  *   replaces it (the saved body's voxel counts say which);
  * - after a reload the mask is shown where it was painted;
  * - a processor proposal (written and signed as the registered processor does) can be shown,
- *   taken as the start of the reader's own mask (`derivedFrom`), and rejected or accepted in
- *   review mode;
+ *   painted on (the stroke is saved on top of a copy of it, `derivedFrom` naming it; undone or
+ *   cleared, no annotation is left and Accept is offered again) and accepted as the reader's own
+ *   mask;
  * - an Enhanced CT (one multi-frame instance, frames out of order) gets the single-frame
  *   phantom's geometry at upload, opens in MPR with crosshairs, and is painted the same way;
  *   strokes on two sagittal slices are interpolated between sagittal slices, as one undo step.
@@ -468,7 +469,60 @@ test("labelmaps: paint, save, reload, and a processor proposal", async ({ page }
     await expect(show).toHaveAttribute("aria-pressed", "false");
     await show.click();
     await expect(show).toHaveAttribute("aria-pressed", "true");
-    await item.locator('[data-guide="labelmap-proposal-accept"]').click();
+
+    // Painted on instead of accepted: the stroke goes on top of the proposal, and both are saved.
+    const own = async () =>
+      (await project.annotations(seriesId)).filter(
+        ({ row }) => row.task === "organ@1" && row.provenance.actor.kind === "user",
+      );
+    const accept = item.locator('[data-guide="labelmap-proposal-accept"]');
+    await organ.locator('[data-guide="labelmap-label-lung"]').click();
+    await brushWithin(page, organ, false);
+    await organ.getByRole("slider", { name: "Diameter" }).fill("12");
+    await expect(organ.locator('[data-guide="labelmap-task"]')).toHaveAttribute(
+      "data-mask",
+      "ready",
+    );
+    // Arming the brush keeps nothing by itself.
+    await expectSynced(page);
+    expect(await own()).toEqual([]);
+    const [x, y] = await volumeHook(page, seriesId).clientPoint("axial", BESIDE);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect.poll(async () => (await maskAt(page, seriesId, BESIDE))[1]).toBeGreaterThan(120);
+    expect((await maskAt(page, seriesId, ANTERIOR))[1]).toBeGreaterThan(120);
+    await expect(accept).toHaveCount(0);
+    await expect(show).toHaveAttribute("aria-pressed", "false");
+    await expectSynced(page);
+    await expect.poll(async () => (await own()).length).toBe(1);
+    const [painted] = await own();
+    expect(painted?.row.provenance.derivedFrom).toEqual([proposal]);
+    const mask = painted?.row.assets[0];
+    if (!mask) throw new Error("no mask saved");
+    const kept = (await maskVoxels(await project.readAsset(mask))).voxels;
+    const isAnterior = ({ world }: { world: Point3 }) =>
+      orientationPhantomValue(world) === ORIENTATION_PHANTOM.anterior;
+    expect(kept.filter(isAnterior)).toHaveLength(16);
+    expect(kept.filter((voxel) => !isAnterior(voxel)).length).toBeGreaterThan(0);
+    // One undo: the proposal alone again, no annotation of the reader's, and Accept is back.
+    await page.keyboard.press("Control+z");
+    await expect.poll(async () => (await maskAt(page, seriesId, BESIDE))[3]).toBe(0);
+    expect((await maskAt(page, seriesId, ANTERIOR))[1]).toBeGreaterThan(120);
+    await expect(accept).toBeVisible();
+    await expect.poll(own, { timeout: 20_000 }).toEqual([]);
+    // Painted on again and cleared: nothing drawn, and Accept is offered still.
+    await page.mouse.down();
+    await page.mouse.up();
+    await expectSynced(page);
+    await organ.locator('[data-guide="labelmap-clear"]').click();
+    await expect.poll(async () => (await maskAt(page, seriesId, ANTERIOR))[3]).toBe(0);
+    await expect(accept).toBeVisible();
+    await expect.poll(own, { timeout: 20_000 }).toEqual([]);
+    // The brush down.
+    await organ.locator('[data-guide="labelmap-label-lung"]').click();
+
+    await accept.click();
     await expectSynced(page);
     await expect(show).toHaveAttribute("aria-pressed", "false");
     // The reader's own mask: the proposal's own file, the lung label, nothing uploaded.
@@ -669,8 +723,18 @@ test("an Enhanced CT: MPR with crosshairs, a labelmap painted on it, after a rel
       await page.mouse.down();
       await page.mouse.up();
     };
+    /** The number the sagittal view's counter shows. */
+    const sagittalSlice = async () =>
+      Number(
+        /\d+/.exec(
+          await page
+            .locator('[data-guide="volume-sagittal"] [data-guide="volume-position"]')
+            .innerText(),
+        )?.[0],
+      );
     const first = await sagittalX();
     await paintAt(first);
+    const firstSlice = await sagittalSlice();
     // A few sagittal slices on: the wheel stays the viewer's while the brush is armed.
     const [wx, wy] = await hook.clientPoint("sagittal", [first, 0, 0]);
     await page.mouse.move(wx, wy);
@@ -678,11 +742,15 @@ test("an Enhanced CT: MPR with crosshairs, a labelmap painted on it, after a rel
     await expect.poll(async () => Math.abs((await sagittalX()) - first)).toBeGreaterThan(6);
     const second = await sagittalX();
     await paintAt(second);
+    const [from, to] = [firstSlice, await sagittalSlice()].sort((a, b) => a - b);
     // The slice next to the first stroke, between the two (4 mm sagittal slices).
     const between: Point3 = [first + Math.sign(second - first) * 4, 0, 0];
     expect((await maskAt(page, seriesId, between))[3]).toBe(0);
     await page.keyboard.press("i");
-    await expect(page.getByText(/^Filled \d+ slices? \(\d+–\d+\)\.$/)).toBeVisible();
+    // It names the slices by the counter's numbers.
+    await expect(page.getByText(/^Filled \d+ slices? \(\d+–\d+\)\.$/)).toHaveText(
+      new RegExp(`\\(${from}–${to}\\)\\.$`),
+    );
     await expect.poll(async () => (await maskAt(page, seriesId, between))[2]).toBeGreaterThan(200);
     // One undo step takes it back; nothing is left to fill between strokes on adjacent slices.
     await page.keyboard.press("Control+z");

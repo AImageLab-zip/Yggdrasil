@@ -267,14 +267,38 @@ test("smart segment through a video: one object on every frame, kept on each ann
       await expect.poll(() => maskAlpha([40, 30])).toBe(0);
       await showFrame(0);
       await expect.poll(() => maskAlpha([40, 30])).toBe(0);
+      // Not as empty masks: no frame counts, and the annotations are gone.
+      await expect(organs.locator('[data-guide="labelmap-frame-count"]')).toHaveText(
+        "no frame has a mask yet",
+      );
+      await expect(organs.locator('[data-guide="labelmap-frame-next"]')).toHaveCount(0);
+      await expect.poll(masks, { timeout: 30_000 }).toEqual([]);
       await page.keyboard.press("ControlOrMeta+Shift+z");
       await expect.poll(() => maskAlpha([40, 30])).toBeGreaterThan(50);
+      await expect(organs.locator('[data-guide="labelmap-frame-count"]')).toHaveText(
+        "3 frames with a mask",
+      );
       await expectSynced(page);
+      await expect.poll(async () => (await masks()).length, { timeout: 30_000 }).toBe(3);
       await expectNoViolations(page);
     });
 
-    await test.step("leaving annotation mode ends the session", async () => {
+    await test.step("leaving with a result not accepted asks; Keep takes it on every frame", async () => {
+      const [x, y] = await hook.clientPointOfImage([10, 34]);
+      await page.mouse.click(x, y);
+      await expect(result).toHaveAttribute("data-result", "preview", { timeout: 30_000 });
+      const before = (await masks()).map((row) => row.revision);
       await page.locator('[data-guide="view-mode"]').click();
+      const question = page.getByRole("alertdialog", { name: "Keep the smart segment result?" });
+      await expect(question).toBeVisible();
+      await question.getByRole("button", { name: "Keep" }).click();
+      await expect(page.locator('[data-guide="smart-segment-panel"]')).toHaveCount(0);
+      await expect
+        .poll(async () => (await masks()).map((row) => row.revision), { timeout: 30_000 })
+        .not.toEqual(before);
+    });
+
+    await test.step("leaving annotation mode ended the session", async () => {
       await expect
         .poll(async () => (await jobs()).map((job) => `${job.session}:${job.status}`), {
           timeout: 30_000,

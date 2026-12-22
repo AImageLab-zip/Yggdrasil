@@ -42,6 +42,7 @@ import {
   GROW_REACH,
   GROW_TOLERANCE,
   type LabelmapTask,
+  proposalGroup,
   type WorkspaceLabelmaps,
 } from "./labelmaps.ts";
 import { FieldRow, PanelNote, PanelSection, Segmented } from "./PanelSection.tsx";
@@ -282,7 +283,8 @@ export interface LabelmapTaskFieldProps {
   frames?: readonly { readonly frame: number; readonly key: string }[];
   /**
    * With `frame`: a processor proposal's job's masks on the video's frames (a propagation), each
-   * with the reader's slot of its frame, and whether that slot has no mask yet (Accept fills it).
+   * with the reader's slot of its frame, and whether that slot's mask holds nothing (Accept fills
+   * it).
    */
   jobFrames?: (proposal: OpenedAnnotation) => readonly JobFrame[];
   /** Names the task in its first section's heading (outside the switcher, which names it). */
@@ -294,11 +296,9 @@ export interface JobFrame {
   readonly frame: number;
   readonly key: string;
   readonly proposal: OpenedAnnotation;
-  /** The slot has no mask yet and the reader may write it: Accept gives it this mask. */
+  /** The slot's mask holds nothing and the reader may write it: Accept gives it this mask. */
   readonly free: boolean;
 }
-
-const NONE: ReadonlySet<string> = new Set();
 
 export function LabelmapTaskField({
   projectId,
@@ -346,9 +346,12 @@ export function LabelmapTaskField({
   const millimetres = labelmaps.millimetres(target);
   // On a volume, the labels painted follow the slice of the current view (`SliceScope.tsx`).
   const sliceScope = useSliceScope(target);
+  // What the reader painted: not the copy of a proposal their first stroke would go on.
+  const hasMask = labelmaps.holds(slotKey);
   const mask =
-    labelmaps.layer.labelmaps.find(({ key }) => key === slotKey)?.labelmap ??
-    store.labelmap(slotKey) ??
+    (hasMask &&
+      (labelmaps.layer.labelmaps.find(({ key }) => key === slotKey)?.labelmap ??
+        store.labelmap(slotKey))) ||
     null;
   const onSlice = useMaskSlice(onSeries ? mask : null, onSeries ? sliceScope.slice : null);
   // An image's mask: its labels' areas follow the strokes, not the copy saved after them.
@@ -361,16 +364,12 @@ export function LabelmapTaskField({
     else if (frame === null && canWrite) place = intl.formatMessage(messages.offFrame);
   } else if (geometry === undefined) place = intl.formatMessage(messages.openVolume);
   else if (geometry === null) place = intl.formatMessage(messages.notVolume);
-  const hasMask = state?.value !== undefined || working !== undefined;
   // A video's: the reader's mask of the nearest earlier frame, to copy onto this one.
   const previous =
     framed && frame !== null && writable
       ? frames.filter((item) => item.frame < frame).at(-1)
       : undefined;
   const [copying, setCopying] = useState(false);
-  // The classes the reader unticked, by proposal group (a job's masks, or one proposal).
-  const [unticked, setUnticked] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-  const groupOf = (proposal: OpenedAnnotation) => proposal.row.provenance.job ?? proposal.row.id;
   /**
    * A processor proposal's masks: its job's on every frame of a video, else the proposal
    * alone on this slot.
@@ -378,8 +377,7 @@ export function LabelmapTaskField({
   const masksOf = (proposal: OpenedAnnotation): readonly JobFrame[] => {
     const all = framed && jobFrames ? jobFrames(proposal) : [];
     if (all.length > 0) return all;
-    const free = writable && state?.value === undefined && !working?.dirty && !working?.saving;
-    return [{ frame: frame ?? 0, key: slotKey, proposal, free }];
+    return [{ frame: frame ?? 0, key: slotKey, proposal, free: writable && !hasMask }];
   };
   /** The task's labels the masks hold, in the task's order. */
   const classesOf = (items: readonly JobFrame[]) => {
@@ -458,7 +456,7 @@ export function LabelmapTaskField({
               className="size-control [&_svg]:size-4"
               data-guide="labelmap-proposal-show"
             />
-            {writable && state?.value === undefined && !working?.dirty && (
+            {writable && !hasMask && (
               <IconButton
                 variant="primary"
                 icon={CopyCheck}
@@ -479,7 +477,7 @@ export function LabelmapTaskField({
       // A processor's: its masks on every frame (a video), shown or hidden and accepted at once.
       const items = masksOf(proposal);
       const free = canPaint ? items.filter((item) => item.free) : [];
-      const off = unticked.get(groupOf(proposal)) ?? NONE;
+      const off = labelmaps.unticked(proposalGroup(proposal));
       const keep = new Set(
         classesOf(items)
           .map(({ id }) => id)
@@ -523,8 +521,8 @@ export function LabelmapTaskField({
       const items = processor ? masksOf(proposal) : [];
       // Before Accept: the classes to keep, all ticked at first.
       const choosing = canPaint && items.some((item) => item.free);
-      const group = groupOf(proposal);
-      const off = unticked.get(group) ?? NONE;
+      const group = proposalGroup(proposal);
+      const off = labelmaps.unticked(group);
       return (
         <>
           {choosing ? (
@@ -538,14 +536,7 @@ export function LabelmapTaskField({
                   <Checkbox
                     className="text-xs"
                     isSelected={!off.has(label.id)}
-                    onChange={(selected) =>
-                      setUnticked((previous) => {
-                        const next = new Set(previous.get(group) ?? NONE);
-                        if (selected) next.delete(label.id);
-                        else next.add(label.id);
-                        return new Map(previous).set(group, next);
-                      })
-                    }
+                    onChange={(selected) => labelmaps.setTicked(group, label.id, selected)}
                     data-label={label.id}
                   >
                     <span

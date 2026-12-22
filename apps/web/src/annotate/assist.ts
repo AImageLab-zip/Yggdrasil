@@ -46,6 +46,7 @@ import {
   Labelmap,
   type Shape,
   type ShownLabelmap,
+  sliceNumber,
 } from "@yggdrasil/viewer-shell";
 import {
   createContext,
@@ -152,6 +153,8 @@ export interface WorkspaceAssist {
   readonly prompting: boolean;
   /** The latest result on the slice prompted. */
   readonly proposal: AssistProposal | null;
+  /** The number the viewer gives that slice (null: a video's frame, or no volume). */
+  readonly sliceShown: number | null;
   /**
    * Where that result stands: shown, waiting for Enter (`preview`), nothing found (`empty`),
    * accepted and waiting for the mask to open (`opening`), or not accepted because the reader
@@ -1422,6 +1425,8 @@ export function useAiAssist({
     pending: volumeSession ? busy : pendingId !== null || queued.current !== null,
     prompting: volumeSession ? marks.length > 0 || answered : prompt !== null,
     proposal: shown,
+    sliceShown:
+      shown && geometry && !frameSession ? sliceNumber(geometry, shown.axis, shown.slice) : null,
     result: shown === null ? null : empty ? "empty" : (held ?? "preview"),
     error,
     volume: volumeSession,

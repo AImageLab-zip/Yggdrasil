@@ -4,6 +4,8 @@
  * told), and what a whole run came to (its outcome in the list, its summary at the end). Only
  * what the document holds: nothing is estimated or made up.
  */
+import type { VolumeGeometry } from "@yggdrasil/specs";
+import { sliceNumber } from "@yggdrasil/viewer-shell";
 import { defineMessage, type IntlShape } from "react-intl";
 import type { ReplayDocument, ReplayStep } from "./document.ts";
 
@@ -73,17 +75,26 @@ export function toolWords(tool: string): string {
 
 /**
  * What step `step` does, in a few words ("Adds to liver with a scribble", "Looks at slice 45"),
- * without what the agent said or the tool answered: those are the step's text (`stepText`).
+ * without what the agent said or the tool answered: those are the step's text (`stepText`). A
+ * slice has the number the viewer gives it on `geometry`, once the volume is laid out.
  */
-export function stepAction(intl: IntlShape, doc: ReplayDocument, step: ReplayStep): string {
+export function stepAction(
+  intl: IntlShape,
+  doc: ReplayDocument,
+  step: ReplayStep,
+  geometry?: VolumeGeometry,
+): string {
   const name = objectName(doc, step);
   switch (step.kind) {
     case "say":
       return intl.formatMessage(messages.say);
     case "view": {
-      // The agent's a0 is a volume's slice (k) or a video's frame, numbered from 1 as viewers do.
-      const at = Math.round(step.center[0]) + 1;
-      if (doc.grid.kind === "video") return intl.formatMessage(messages.viewFrame, { frame: at });
+      // The agent's a0 is a volume's slice (k) or a video's frame, from 0.
+      const a0 = Math.round(step.center[0]);
+      if (doc.grid.kind === "video") {
+        return intl.formatMessage(messages.viewFrame, { frame: a0 + 1 });
+      }
+      const at = geometry ? sliceNumber(geometry, 2, a0) : a0 + 1;
       return step.axes !== null && step.axes.length === 1 && step.axes[0] === 0
         ? intl.formatMessage(messages.viewSlice, { slice: at })
         : intl.formatMessage(messages.viewPlanes, { slice: at });

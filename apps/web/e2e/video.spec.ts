@@ -1024,7 +1024,7 @@ test("a propagation's masks start the reader's on every frame at once", async ({
   const organs = page.locator('[data-guide="task-organs"]');
   const accept = organs.locator('[data-guide="labelmap-proposal-accept"]');
 
-  await test.step("the reader paints frame 21 first", async () => {
+  await test.step("the reader paints frame 21 first, on the job's mask of it", async () => {
     await viewerHook(page, series).setIndex(20);
     await expectFrame(page, 20);
     await expect(organs.locator('[data-guide="labelmap-frame"]')).toHaveText("Mask of frame 21");
@@ -1032,6 +1032,7 @@ test("a propagation's masks start the reader's on every frame at once", async ({
     await organs.locator('[data-guide="labelmap-label-gallbladder"]').click();
     await dab(page, [50, 20]);
     await expect.poll(() => maskAlpha(page, [50, 20])).toBeGreaterThan(50);
+    await expect.poll(() => maskAlpha(page, [32, 8])).toBeGreaterThan(50);
     // The brush down.
     await organs.locator('[data-guide="labelmap-label-gallbladder"]').click();
     await expectSynced(page);
@@ -1064,8 +1065,7 @@ test("a propagation's masks start the reader's on every frame at once", async ({
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await expect.poll(() => maskAlpha(page, [32, 8])).toBeGreaterThan(50);
     await expectSynced(page);
-    // On the server: frames 1 and 11 made from the job's masks of those frames; frame 21 the
-    // reader's own.
+    // On the server: each made from the job's mask of its frame.
     await expect
       .poll(
         async () => {
@@ -1086,7 +1086,7 @@ test("a propagation's masks start the reader's on every frame at once", async ({
       .toEqual([
         [0, [0]],
         [10, [10]],
-        [20, []],
+        [20, [20]],
       ]);
     await expectNoViolations(page);
   });
@@ -1098,15 +1098,11 @@ test("a propagation's masks start the reader's on every frame at once", async ({
     await viewerHook(page, series).setIndex(20);
     await expectFrame(page, 20);
     await expect.poll(() => maskAlpha(page, [50, 20])).toBeGreaterThan(50);
-    // The job's mask of frame 21 is a proposal still, hidden with the job's others: the
-    // reader's mask has none of it. Shown, it is drawn; hidden again, it goes.
+    // The job's mask of frame 21 is a proposal still, hidden with the job's others: what is
+    // drawn there is the reader's copy of it.
     const show = organs.locator('[data-guide="proposal"] [data-guide="labelmap-proposal-show"]');
     await expect(show).toHaveAttribute("aria-pressed", "false");
-    await expect.poll(() => maskAlpha(page, [32, 8])).toBe(0);
-    await show.click();
     await expect.poll(() => maskAlpha(page, [32, 8])).toBeGreaterThan(50);
-    await show.click();
-    await expect.poll(() => maskAlpha(page, [32, 8])).toBe(0);
   });
 
   await test.step("an address with a frame opens the video on it", async () => {

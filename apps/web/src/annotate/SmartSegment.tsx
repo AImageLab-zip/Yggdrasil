@@ -283,7 +283,9 @@ export function SmartSegment({
                       })
                     : proposal.voxels !== undefined
                       ? intl.formatMessage(volumePreviewMessage, { voxels: proposal.voxels })
-                      : intl.formatMessage(previewMessage, { slice: proposal.slice })}
+                      : intl.formatMessage(previewMessage, {
+                          slice: assist.sliceShown ?? proposal.slice + 1,
+                        })}
           </p>
         )}
         {(assist.canUndo || assist.prompting || (proposal && result === "preview")) && (

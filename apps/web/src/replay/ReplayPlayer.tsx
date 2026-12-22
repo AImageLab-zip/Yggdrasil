@@ -7,6 +7,7 @@
  * what to watch next. The run's steps, to read and jump to, are in the work column
  * (`ReplayRun.tsx`).
  */
+import type { VolumeGeometry } from "@yggdrasil/specs";
 import { cn, Tooltip } from "@yggdrasil/ui";
 import { FollowViewContext, ShellContext, ToolAction } from "@yggdrasil/viewer-shell";
 import { Clock, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
@@ -228,10 +229,12 @@ function StepTrack({
   doc,
   clock,
   stepObjects,
+  geometry,
 }: {
   doc: ReplayDocument;
   clock: ReplayClock;
   stepObjects: readonly (number | null)[];
+  geometry: VolumeGeometry | undefined;
 }) {
   const intl = useIntl();
   const { time, times, step, total } = useSyncExternalStore(clock.subscribe, clock.getSnapshot);
@@ -325,7 +328,7 @@ function StepTrack({
           ? intl.formatMessage(valueText, {
               step: current + 1,
               count,
-              action: stepAction(intl, doc, shown),
+              action: stepAction(intl, doc, shown, geometry),
             })
           : undefined
       }
@@ -385,12 +388,15 @@ export function ReplayControls({
   doc,
   clock,
   stepObjects,
+  geometry,
   onClose,
 }: {
   doc: ReplayDocument;
   clock: ReplayClock;
   /** The object instance each step acts on (`replayFrames`): the steps' and commits' colours. */
   stepObjects: readonly (number | null)[];
+  /** The volume, for its slices' numbers. */
+  geometry?: VolumeGeometry | undefined;
   onClose: () => void;
 }) {
   const intl = useIntl();
@@ -428,7 +434,7 @@ export function ReplayControls({
           isDisabled={time >= total}
         />
       </div>
-      <StepTrack doc={doc} clock={clock} stepObjects={stepObjects} />
+      <StepTrack doc={doc} clock={clock} stepObjects={stepObjects} geometry={geometry} />
       <span
         className="shrink-0 px-1 font-mono text-xs whitespace-nowrap text-fg-muted tabular-nums"
         data-guide="replay-clock"
@@ -509,7 +515,8 @@ function NowLine({ replay }: { replay: Ready }) {
   const lastPiece = useMemo(() => subtitleChunks(words, chars).at(-1) ?? "", [words, chars]);
   const shownWords = subtitle ? subtitle.text : lastPiece;
   const doing = doingAt(doc.steps, step);
-  const action = doing === null ? null : stepAction(intl, doc, doc.steps[doing] as ReplayStep);
+  const action =
+    doing === null ? null : stepAction(intl, doc, doc.steps[doing] as ReplayStep, replay.geometry);
   return (
     <div className="flex min-w-0 flex-col px-1" data-guide="replay-now">
       <p className="flex min-h-4 min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
@@ -626,7 +633,7 @@ function EndLine({ replay, next }: { replay: Ready; next: NextRun | null }) {
  */
 function Announcer({ replay }: { replay: Ready }) {
   const intl = useIntl();
-  const { doc, clock } = replay;
+  const { doc, clock, geometry } = replay;
   const { step, playing, ended } = useReplayStep(clock);
   const [said, setSaid] = useState("");
   const told = useRef<number | null>(null);
@@ -661,9 +668,9 @@ function Announcer({ replay }: { replay: Ready }) {
       setSaid(shown.text.slice(0, 600));
     } else if (!playing) {
       const text = stepText(shown)?.split("\n")[0]?.slice(0, 200);
-      setSaid([stepAction(intl, doc, shown), text].filter(Boolean).join(": "));
+      setSaid([stepAction(intl, doc, shown, geometry), text].filter(Boolean).join(": "));
     }
-  }, [doc, intl, step, playing, ended]);
+  }, [doc, intl, step, playing, ended, geometry]);
   return (
     <div aria-live="polite" className="sr-only" data-guide="replay-announcer">
       {said}
@@ -845,6 +852,7 @@ function ReadyPlayer({
         doc={replay.doc}
         clock={replay.clock}
         stepObjects={replay.stepObjects}
+        geometry={replay.geometry}
         onClose={onClose}
       />
       <Announcer replay={replay} />

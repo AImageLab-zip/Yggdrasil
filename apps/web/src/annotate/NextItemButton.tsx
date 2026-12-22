@@ -15,6 +15,7 @@ import { errorMessage } from "../errors.ts";
 import { type NextItem, nextItem } from "./api.ts";
 import { NEXT_KEY } from "./keys.ts";
 import { nextStep, type QueuePlace } from "./queue.ts";
+import { useLeaveTask } from "./SmartSegmentLeave.tsx";
 import type { AnnotationSession } from "./session.ts";
 
 const messages = defineMessages({
@@ -111,7 +112,9 @@ export function NextItemButton({
     const timer = setTimeout(() => setSkipped(null), SKIPPED_MS);
     return () => clearTimeout(timer);
   }, [skipped]);
-  const next = async () => {
+  const leaveTask = useLeaveTask();
+  const next = () => leaveTask(() => void open());
+  const open = async () => {
     setSkipped(missing > 0 && current !== undefined ? { id: current, count: missing } : null);
     setQueue({ busy: true, empty: false });
     try {
@@ -140,7 +143,7 @@ export function NextItemButton({
     keys: NEXT_KEY,
     label: intl.formatMessage(messages.next),
     group: intl.formatMessage(messages.group),
-    run: () => void next(),
+    run: next,
   });
   return (
     <>
@@ -213,7 +216,7 @@ export function NextItemButton({
         hidden={hidden}
         // Once the queue is empty, pressing again only checks for new work.
         variant={primary && !queue.empty ? "primary" : "secondary"}
-        onPress={() => void next()}
+        onPress={next}
         isDisabled={queue.busy}
         aria-keyshortcuts={NEXT_KEY.toUpperCase()}
         className={primary ? "shrink-0" : "h-8 shrink-0 px-3"}

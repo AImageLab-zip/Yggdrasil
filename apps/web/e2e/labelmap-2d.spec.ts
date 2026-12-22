@@ -331,10 +331,13 @@ test("2D labelmaps: a processor's mask and the reader's on a PNG, segments, opac
     await page.reload();
     await unlockHere(page);
     await viewerState(page);
-    // A reload opens the first task not done; the mask's is. The processor's proposal shows
-    // again after the reload: hidden here, to see the reader's own mask alone.
+    // A reload opens the first task not done; the mask's is. The proposal was there when the
+    // reader made their own mask: that one alone shows.
     await showTask(page, "Lesion mask");
-    await hideProposal(first);
+    await expect(first.locator('[data-guide="labelmap-proposal-show"]')).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await expect(field.locator('[data-guide="labelmap-painted"] [data-painted]')).toHaveAttribute(
       "data-label",
       "scar",

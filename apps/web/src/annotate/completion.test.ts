@@ -3,7 +3,14 @@ import { segmentationTypes } from "@yggdrasil/annotation-segmentation";
 import { PluginRegistry } from "@yggdrasil/plugin-api";
 import type { Task } from "@yggdrasil/specs";
 import { describe, expect, it } from "vitest";
-import { maskComplete, masksComplete, neededLabels, shapesDone } from "./completion.ts";
+import {
+  answersMask,
+  holdsMask,
+  maskComplete,
+  masksComplete,
+  neededLabels,
+  shapesDone,
+} from "./completion.ts";
 import { labelmapTasks } from "./labelmaps.ts";
 import { shapeTasks } from "./shapes.ts";
 
@@ -110,5 +117,16 @@ describe("a geometry task's completeness", () => {
     const entry = shapeTask(labels.slice(0, 1));
     expect(shapesDone(entry, [])).toBe(false);
     expect(shapesDone(entry, [shape("core")])).toBe(true);
+  });
+});
+
+describe("answersMask", () => {
+  it("counts an empty mask only where no label is needed", () => {
+    expect(holdsMask(maskTask(), body())).toBe(false);
+    expect(holdsMask(maskTask(), body(["core", 0]))).toBe(false);
+    expect(holdsMask(maskTask(), body(["core", 3]))).toBe(true);
+    expect(answersMask(maskTask(), body())).toBe(false);
+    expect(answersMask(maskTask({ requiredLabels: [] }), body())).toBe(true);
+    expect(answersMask(maskTask({ requiredLabels: [] }), undefined)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import type { VolumeGeometry } from "@yggdrasil/specs";
 import { describe, expect, it, vi } from "vitest";
-import { maskSlice, sliceCounts, type ViewSlice, ViewSlices } from "../src/slices.ts";
+import { maskSlice, sliceCounts, sliceNumber, type ViewSlice, ViewSlices } from "../src/slices.ts";
 
 const geometry: VolumeGeometry = {
   dimensions: [4, 3, 5],
@@ -97,5 +97,55 @@ describe("the current view", () => {
     vi.advanceTimersToNextFrame();
     expect(slices.getSnapshot()).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe("the number the viewer gives a slice", () => {
+  it("counts along the plane's normal, from the other end where the voxels run against it", () => {
+    // k runs to the head, i to the patient's left, j to their back.
+    expect([0, 1, 4].map((k) => sliceNumber(geometry, 2, k))).toEqual([5, 4, 1]);
+    expect([0, 3].map((i) => sliceNumber(geometry, 0, i))).toEqual([1, 4]);
+    expect([0, 2].map((j) => sliceNumber(geometry, 1, j))).toEqual([3, 1]);
+    // A volume stored from the head down is numbered as its voxels are.
+    const down: VolumeGeometry = {
+      ...geometry,
+      direction: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+      ],
+    };
+    expect([0, 4].map((k) => sliceNumber(down, 2, k))).toEqual([1, 5]);
+  });
+
+  it("takes the plane nearest the slices, whatever the axes' order", () => {
+    // Sagittal slices: k runs to the patient's right.
+    const sagittal: VolumeGeometry = {
+      ...geometry,
+      direction: [
+        [0, 1, 0],
+        [0, 0, 1],
+        [-1, 0, 0],
+      ],
+    };
+    expect([0, 4].map((k) => sliceNumber(sagittal, 2, k))).toEqual([5, 1]);
+    expect(sliceNumber({ ...geometry, dimensions: [1, 1, 1] }, 2, 0)).toBe(1);
+  });
+
+  it("counts the slices an oblique volume spans in the plane", () => {
+    const [c, s] = [Math.cos(Math.PI / 9), Math.sin(Math.PI / 9)];
+    const oblique: VolumeGeometry = {
+      dimensions: [10, 60, 20],
+      spacing: [1, 1, 3],
+      origin: [0, 0, 0],
+      direction: [
+        [1, 0, 0],
+        [0, c, s],
+        [0, -s, c],
+      ],
+    };
+    const numbers = [0, 10, 19].map((k) => sliceNumber(oblique, 2, k));
+    // 73.7 mm along the axial normal, 2.84 mm a slice: 27 slices.
+    expect(numbers).toEqual([24, 13, 4]);
   });
 });

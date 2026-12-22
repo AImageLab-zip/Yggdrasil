@@ -21,7 +21,7 @@ import { FieldRenderer } from "../fields/FieldRenderer.tsx";
 import type { AssetParent } from "../upload/sealing.ts";
 import { setAcceptNoticeRead, useAcceptNoticeRead } from "./acceptNotice.ts";
 import { itemStagesQuery, type OpenedAnnotation } from "./api.ts";
-import { maskComplete, masksComplete, shapesDone } from "./completion.ts";
+import { answersMask, maskComplete, masksComplete, shapesDone } from "./completion.ts";
 import { DictationPanel } from "./DictationPanel.tsx";
 import { useDismissedProposals } from "./dismissed.ts";
 import { LabelmapTaskField } from "./LabelmapTaskField.tsx";
@@ -399,6 +399,11 @@ export function AnnotateSection({
     ...section.tasks.flatMap((task) => slotsOfTask(task).map(([, state]) => state)),
     ...regionSlots.map(([, state]) => state),
   ];
+  /** Whether a mask of `task` is an answer (an empty one, only where that counts as one). */
+  const answersOf = (task: Task, value: unknown) => {
+    const mask = labelmaps.tasks.get(task.id);
+    return mask !== undefined && answersMask(mask, value);
+  };
   // A geometry task is answered once it has a shape: its first one stands for it.
   const values = Object.fromEntries(
     section.tasks.map((task) => [
@@ -406,7 +411,7 @@ export function AnnotateSection({
       isShape(task)
         ? (shapesOf(task)[0]?.[1].value as { body?: unknown } | undefined)?.body
         : isFramed(task)
-          ? framesOf(task).find(([, state]) => state.value !== undefined)?.[1].value
+          ? framesOf(task).find(([, state]) => answersOf(task, state.value))?.[1].value
           : slots.get(keyOf(section, task))?.value,
     ]),
   );
@@ -489,10 +494,10 @@ export function AnnotateSection({
       const task = field as Task;
       const form = !isShape(task) && !isFramed(task) && !labelmaps.tasks.has(task.id);
       if (form && problem) continue;
-      const mask = isFramed(task) ? undefined : labelmaps.tasks.get(task.id);
+      const mask = labelmaps.tasks.get(task.id);
       for (const [key, state] of slotsOfTask(task)) {
         if (state.value === undefined) continue;
-        if (mask && !maskComplete(mask, state.value)) continue;
+        if (mask && !(isFramed(task) ? answersMask : maskComplete)(mask, state.value)) continue;
         ready.add(key);
       }
     }
@@ -1025,22 +1030,14 @@ export function AnnotateSection({
                         const at = item.row.frame ?? 0;
                         const frameSlot = frameKey(task.id, section.target.id, at);
                         const state = slots.get(frameSlot);
-                        const held = labelmaps.store.state(frameSlot);
                         const free =
-                          state !== undefined &&
-                          state.value === undefined &&
-                          editable(state) &&
-                          !held?.dirty &&
-                          !held?.saving;
+                          state !== undefined && editable(state) && !labelmaps.holds(frameSlot);
                         return { frame: at, key: frameSlot, proposal: item, free };
                       }),
                     frame: section.frames?.get(task.id) ?? null,
-                    // Frames with a mask: saved, or strokes not saved yet.
+                    // Frames with a mask: saved, or strokes not saved yet (not one emptied).
                     frames: framesOf(task)
-                      .filter(
-                        ([frameSlot, state]) =>
-                          state.value !== undefined || labelmaps.store.state(frameSlot)?.dirty,
-                      )
+                      .filter(([frameSlot]) => labelmaps.answered(frameSlot))
                       .map(([frameSlot, state]) => ({
                         frame: state.info.frame ?? 0,
                         key: frameSlot,

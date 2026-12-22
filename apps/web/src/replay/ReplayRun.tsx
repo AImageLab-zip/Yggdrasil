@@ -4,6 +4,7 @@
  * to jump to (the step on screen marked, followed as the run plays). The agent's words read whole
  * here; over the player they pass one line at a time.
  */
+import type { VolumeGeometry } from "@yggdrasil/specs";
 import { cn } from "@yggdrasil/ui";
 import { ToolAction } from "@yggdrasil/viewer-shell";
 import {
@@ -109,6 +110,7 @@ const ICONS: Record<ReplayStep["kind"], LucideIcon> = {
  */
 const StepRow = memo(function StepRow({
   doc,
+  geometry,
   n,
   current,
   color,
@@ -116,6 +118,7 @@ const StepRow = memo(function StepRow({
   first,
 }: {
   doc: ReplayDocument;
+  geometry: VolumeGeometry | undefined;
   n: number;
   current: boolean;
   color: string | null;
@@ -172,7 +175,7 @@ const StepRow = memo(function StepRow({
                 current && "text-fg",
               )}
             >
-              {stepAction(intl, doc, step)}
+              {stepAction(intl, doc, step, geometry)}
               {step.kind === "commit" && step.confidence !== null && (
                 <ConfidencePips confidence={step.confidence} />
               )}
@@ -306,6 +309,7 @@ export function ReplayRun({
           <StepRow
             key={n}
             doc={doc}
+            geometry={replay.geometry}
             n={n}
             current={n === current}
             color={stepColor(stepObjects, n)}

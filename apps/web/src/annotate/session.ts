@@ -443,6 +443,16 @@ export class AnnotationSession {
   private auto = false;
   /** Slots whose answer is complete and valid now, as their section judged it (auto mode). */
   private readonly complete = new Set<string>();
+  /** The reader's annotations deleted here: lists read before that still hold them (`load`). */
+  private readonly gone = new Set<string>();
+  /**
+   * The region answers of masks that went (undone, cleared), by slot: they come back on the mask
+   * the reader brings back (undo, redo), whose annotation is a new one.
+   */
+  private readonly parted = new Map<
+    string,
+    readonly { readonly info: SlotInfo; readonly value: unknown }[]
+  >();
   /** Whether this browser keeps drafts; the labelmap store reports to it too. */
   readonly device = new DeviceDrafts();
 
@@ -568,6 +578,23 @@ export class AnnotationSession {
     }
   }
 
+  /** Keeps the region answers of slot `key`'s annotation, which goes (a shape's undo keeps its own). */
+  private part(key: string, state: SlotState): void {
+    if (state.info.shape !== undefined) return;
+    const regions = this.regionsOf(state.id);
+    if (regions.length > 0) this.parted.set(key, regions);
+  }
+
+  /** Slot `key` holds a value again: its annotation gets the region answers kept for it. */
+  private rejoin(key: string): void {
+    const regions = this.parted.get(key);
+    const state = this.slots.get(key);
+    // An annotation still being deleted: once it is, with the new one's ID.
+    if (!regions || !state || state.server || state.saving || state.value === undefined) return;
+    this.parted.delete(key);
+    this.adopt(state.id, regions);
+  }
+
   private update(key: string, change: Partial<SlotState>): SlotState | undefined {
     const state = this.slots.get(key);
     if (!state) return undefined;
@@ -589,7 +616,8 @@ export class AnnotationSession {
   ): void {
     for (const info of infos) {
       const key = keyOfSlot(info);
-      const server = mine.get(key) ?? null;
+      const listed = mine.get(key);
+      const server = listed && !this.gone.has(listed.id) ? listed : null;
       const existing = this.slots.get(key);
       if (existing) {
         this.refresh(key, existing, server);
@@ -712,7 +740,7 @@ export class AnnotationSession {
 
   /**
    * The reader changed a slot's value; `derivedFrom` names the annotations it was made from (a
-   * proposal the reader edits), kept for the slot's later revisions.
+   * proposal the reader edits), kept for the slot's later revisions (empty: none any more).
    */
   change(
     key: string,
@@ -759,7 +787,7 @@ export class AnnotationSession {
         value,
         dirty,
         recovered: false,
-        ...(derivedFrom && { derivedFrom }),
+        ...(derivedFrom && { derivedFrom: derivedFrom.length > 0 ? derivedFrom : undefined }),
       });
       changed.push({ key, dirty });
     }
@@ -771,6 +799,14 @@ export class AnnotationSession {
     for (const { key, dirty } of changed) {
       this.scheduleLocal(key);
       if (dirty) this.scheduleServer(key);
+      const state = this.slots.get(key);
+      if (!state) continue;
+      if (state.value !== undefined) this.rejoin(key);
+      else if (!state.server && !state.saving) {
+        // It never reached the server, nor did the region answers waiting for it.
+        this.part(key, state);
+        this.dropRegions(state.id);
+      }
     }
   }
 
@@ -916,7 +952,9 @@ export class AnnotationSession {
       if (!isPayload(value)) {
         if (state.server) {
           await this.backend.remove(state.server);
+          this.gone.add(state.server.id);
           // The server tombstoned the region answers on it.
+          this.part(key, state);
           this.dropRegions(state.server.id);
         }
         if (info.shape !== undefined) {
@@ -963,6 +1001,7 @@ export class AnnotationSession {
         error: undefined,
         stuck: undefined,
       });
+      this.rejoin(key);
       if (dirty) {
         this.scheduleLocal(key);
         this.scheduleServer(key);
@@ -1311,10 +1350,12 @@ export class AnnotationSession {
    * forgotten.
    */
   forget(ids: Iterable<string>): string[] {
-    const gone = new Set(ids);
+    const forgotten = new Set(ids);
+    // A deleted one may have come back.
+    for (const id of forgotten) this.gone.delete(id);
     const keys: string[] = [];
     for (const [key, state] of this.slots) {
-      if (!gone.has(state.id) || state.dirty || state.saving || state.conflict) continue;
+      if (!forgotten.has(state.id) || state.dirty || state.saving || state.conflict) continue;
       keys.push(key);
     }
     if (keys.length === 0) return keys;

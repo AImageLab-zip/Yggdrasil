@@ -37,6 +37,8 @@ export interface ReplayShown {
   readonly seek: VideoLayer["seek"];
   /** Why the masks cannot be shown on this series (its grid is another), if so. */
   readonly mismatch: boolean;
+  /** The series' volume, once laid out and if it is the replay's: its slices' numbers. */
+  readonly geometry?: VolumeGeometry | undefined;
 }
 
 export type ReplayState =
@@ -175,5 +177,6 @@ export function useReplay({
     follow,
     seek,
     mismatch,
+    geometry: volumeMasks?.labelmap.geometry,
   };
 }

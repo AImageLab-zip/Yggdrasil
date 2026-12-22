@@ -125,6 +125,7 @@ export {
   maskSlice,
   sameSlice,
   sliceCounts,
+  sliceNumber,
   useViewSlice,
   type ViewSlice,
   ViewSlices,

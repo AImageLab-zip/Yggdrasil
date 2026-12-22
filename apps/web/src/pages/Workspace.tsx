@@ -71,7 +71,7 @@ import {
   patientAnnotationsQuery,
   taskIdOf,
 } from "../annotate/api.ts";
-import { AssistContext, useAiAssist } from "../annotate/assist.ts";
+import { useAiAssist } from "../annotate/assist.ts";
 import { apiBackend, syncIo } from "../annotate/backend.ts";
 import { calibrationOf, storeCalibration } from "../annotate/calibration.ts";
 import { DictationContext, useDictationHost } from "../annotate/dictation.ts";
@@ -95,6 +95,7 @@ import { logFrame, logProcess, useProcessLog, word } from "../annotate/processLo
 import { placed, placeOf, type QueuePlaces, screenKey } from "../annotate/queue.ts";
 import { apiRecorderIo, SessionRecorder, useSessionRecorder } from "../annotate/recorder.ts";
 import { inReading, withRatings } from "../annotate/research.ts";
+import { AssistProvider, useSmartSegmentLeave } from "../annotate/SmartSegmentLeave.tsx";
 import { SyncIndicator, SyncLine, UnsavedBoard } from "../annotate/SyncIndicator.tsx";
 import { AnnotationSession } from "../annotate/session.ts";
 import {
@@ -1806,8 +1807,15 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     },
   });
   useSessionRecorder(recorder, annotating, flushAll);
+  // A smart segment result not accepted yet is asked about before the task on screen is left.
+  const leaving = useSmartSegmentLeave(assist);
+  const openItem = (id: string) => leaving.leave(() => void navigate({ search: { item: id } }));
   const setAnnotating = (on: boolean) => {
     if (on === annotating) return;
+    if (on) turnAnnotating(true);
+    else leaving.leave(() => turnAnnotating(false));
+  };
+  const turnAnnotating = (on: boolean) => {
     if (!on) {
       leaveItem();
       void recorder.finish(flushAll());
@@ -2030,7 +2038,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         selected={item}
         selectedEntry={studyEntry}
         onSelect={(id, entry) =>
-          void navigate({ search: { item: id, ...(entry !== undefined && { entry }) } })
+          leaving.leave(
+            () => void navigate({ search: { item: id, ...(entry !== undefined && { entry }) } }),
+          )
         }
         view={view}
         onViewChange={setView}
@@ -2096,7 +2106,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
           <VideoLayerContext.Provider value={videoLayer}>
             <LabelmapLayerContext.Provider value={labelmapLayer}>
               <AssistLayerContext.Provider value={assist.layer}>
-                <AssistContext.Provider value={assist}>
+                <AssistProvider assist={assist} leaving={leaving}>
                   <DictationContext.Provider value={dictation}>
                     <WorkspaceShell
                       header={
@@ -2219,7 +2229,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                               unsaved={unsaved}
                               mode={mode}
                               onModeChange={setPanelMode}
-                              onOpenItem={(id) => void navigate({ search: { item: id } })}
+                              onOpenItem={openItem}
                               seriesWithTasks={seriesWithTasks}
                               annotating={annotating}
                               leave={leaveHooks}
@@ -2250,7 +2260,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                         submits={submits}
                                         missing={missing}
                                         {...(item !== undefined && { current: item })}
-                                        onReturn={(id) => void navigate({ search: { item: id } })}
+                                        onReturn={openItem}
                                       />
                                     ),
                                     footerStatus: (
@@ -2349,7 +2359,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           opening={entering}
                           index={index.data}
                           item={item ?? lostItem ?? undefined}
-                          onOpenItem={(id) => void navigate({ search: { item: id } })}
+                          onOpenItem={openItem}
                           located={located}
                           entries={entries}
                           studyEntry={studyEntry}
@@ -2391,7 +2401,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       />
                     )}
                   </DictationContext.Provider>
-                </AssistContext.Provider>
+                </AssistProvider>
               </AssistLayerContext.Provider>
             </LabelmapLayerContext.Provider>
           </VideoLayerContext.Provider>

@@ -101,6 +101,7 @@ import { attachFile, downloadFile } from "./references.ts";
 import { isRegionField, regionParents, slotAnswers } from "./regions.ts";
 import { inReading, slotInReading } from "./research.ts";
 import { smartSegmentMessages } from "./SmartSegment.tsx";
+import { useLeaveTask } from "./SmartSegmentLeave.tsx";
 import type { UnsavedBoard } from "./SyncIndicator.tsx";
 import {
   type AnnotationSession,
@@ -610,14 +611,17 @@ export function TaskPanel({
     const frameless = (k: string) => k.replace(/#[^~]*/, "");
     return key.includes("#") && (page?.keys.some((k) => frameless(k) === frameless(key)) ?? true);
   };
+  const leaveTask = useLeaveTask();
   /** Another page: the tools of this one go down. */
   const turnTo = (id: string) => {
     const next = pages.find((candidate) => candidate.id === id);
     if (!next || next === page) return;
-    shapes.disarm();
-    labelmaps.disarm();
-    assistDisarm();
-    setPageKind(next.kind);
+    leaveTask(() => {
+      shapes.disarm();
+      labelmaps.disarm();
+      assistDisarm();
+      setPageKind(next.kind);
+    });
   };
   // Alt+↑ and Alt+↓: the previous and next task page.
   const pageIndex = page ? pages.indexOf(page) : -1;

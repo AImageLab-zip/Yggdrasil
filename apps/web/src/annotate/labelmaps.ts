@@ -61,6 +61,7 @@ import {
   type SegmentationTool,
   type ShownLabelmap,
   ShownValues,
+  sliceNumber,
   type UndoStack,
   type ValueRange,
 } from "@yggdrasil/viewer-shell";
@@ -74,13 +75,17 @@ import { projectKeysQuery } from "../projects/data.ts";
 import { uploadAssets } from "../upload/client.ts";
 import { sealAssetSource } from "../upload/sealing.ts";
 import {
+  authorUnverified,
   isGroundTruth,
   isImported,
   isStaleEpoch,
+  itemStagesQuery,
   type OpenedAnnotation,
   type Target,
 } from "./api.ts";
+import { answersMask, emptyAnswers, holdsMask } from "./completion.ts";
 import { isConsensus, readerColours, readerKey } from "./consensus.ts";
+import { useDismissedProposals } from "./dismissed.ts";
 import { lastLabel } from "./LabelChooser.tsx";
 import { type LabelColours, withColours } from "./labelColours.ts";
 import {
@@ -88,6 +93,7 @@ import {
   encodeLabelmapDraft,
   type LabelmapDraftHeader,
 } from "./labelmapDraft.ts";
+import { correctable, processorAnswers, processorProposals } from "./Proposals.tsx";
 import { annotatedFrame } from "./player.ts";
 import { logProcess, strokeExtent, strokeMs } from "./processLog.ts";
 import { useProposalsHidden } from "./proposalsHidden.ts";
@@ -98,6 +104,8 @@ import {
   frameKey,
   readingKey,
   type SlotState,
+  sameValue,
+  slotKey,
 } from "./session.ts";
 import { transientKind } from "./syncState.ts";
 import type { RepeatReading } from "./tasks.ts";
@@ -332,7 +340,11 @@ interface Working {
   error?: string;
   /** Failed saves in a row, for the back-off. */
   retries: number;
-  derivedFrom?: readonly string[];
+  derivedFrom?: readonly string[] | undefined;
+  /** While nothing of the reader's is on the copy: what their first write goes on top of. */
+  start?: Start | undefined;
+  /** No voxel is painted. */
+  empty: boolean;
   /** Changes made to the copy, and how many of them the device draft holds. */
   edits: number;
   drafted: number;
@@ -350,6 +362,47 @@ interface Working {
    */
   draftFile?: { readonly edits: number; readonly bytes: Uint8Array<ArrayBuffer> };
 }
+
+/** A mask shown for a slot that the reader's first write goes on top of. */
+export interface StartingMask {
+  readonly proposal: OpenedAnnotation;
+  /** The labels taken (the ones ticked for Accept); every one of the task's when absent. */
+  readonly labels?: ReadonlySet<string> | undefined;
+}
+
+/** What a copy the reader has not written on holds. */
+interface Start {
+  /** The mask it copies; an empty copy without. */
+  readonly from?: StartingMask | undefined;
+  /** The slot's answer until then (an empty mask, where that is one). */
+  readonly answer?: {
+    readonly value: unknown;
+    readonly derivedFrom?: readonly string[] | undefined;
+  };
+}
+
+/**
+ * What a working copy holds of the reader's: nothing yet (`start`: an empty mask, or a copy of the
+ * proposal shown), nothing any more (`empty`), or a mask.
+ */
+export type MaskStatus = "start" | "empty" | "mask";
+
+/** A working copy's state between two changes, which undo and redo go back to. */
+interface Mark {
+  readonly status: MaskStatus;
+  readonly start?: Start | undefined;
+  readonly derivedFrom?: readonly string[] | undefined;
+}
+
+/** A change of a mask as undo and redo apply it. */
+export interface MaskStep {
+  readonly undo: () => void;
+  readonly redo: () => void;
+}
+
+/** Tells one start from another: the mask copied and the labels taken. */
+const startKey = (from: StartingMask | undefined): string =>
+  from ? [from.proposal.row.id, ...(from.labels ? [...from.labels].sort() : ["*"])].join("|") : "";
 
 type Loaded = { readonly labelmap: Labelmap } | { readonly error: string };
 
@@ -405,6 +458,8 @@ export class LabelmapStore {
   /** The labelmap tasks of the manifest on screen; the page keeps it current. */
   tasks: ReadonlyMap<string, LabelmapTask> = new Map();
   private readonly timing: LabelmapTiming;
+  /** Undo and redo steps waiting for the mask they start from to be read, in order. */
+  private steps: (() => boolean)[] = [];
   /** Settles once the device drafts are read: until then no copy starts empty. */
   readonly ready: Promise<void>;
 
@@ -478,6 +533,7 @@ export class LabelmapStore {
         entry.loaded = loaded;
         if (!("error" in loaded)) this.rereads.delete(assetId);
         this.notify();
+        this.runSteps();
         // A download that failed for want of a network is read again later.
         if ("error" in loaded && loaded.error === "offline") this.readAgain(assetId, entry);
       });
@@ -614,15 +670,26 @@ export class LabelmapStore {
       return loaded;
     }
     this.failed.delete(key);
+    const copy = this.copyOf(loaded.labelmap, entry, body);
+    this.working.set(key, this.fresh(copy, seriesId, mask, state.derivedFrom));
+    return copy;
+  }
+
+  /** A copy of a read mask with its values mapped to the task's labels (those of `labels` only). */
+  private copyOf(
+    labelmap: Labelmap,
+    entry: LabelmapTask,
+    body: unknown,
+    labels?: ReadonlySet<string>,
+  ): Labelmap {
     const values = new Map(
       entry.type.labelmap
-        .segments(body)
+        .segments(body as never)
+        .filter(({ label }) => !labels || labels.has(label))
         .map(({ value, label }): [number, number] => [value, valueOfLabel(entry, label)])
         .filter(([, value]) => value > 0),
     );
-    const copy = loaded.labelmap.mapped(values, entry.labels.length);
-    this.working.set(key, this.fresh(copy, seriesId, mask, state.derivedFrom));
-    return copy;
+    return labelmap.mapped(values, entry.labels.length);
   }
 
   private fresh(
@@ -635,6 +702,7 @@ export class LabelmapStore {
       labelmap,
       seriesId,
       saved,
+      empty: labelmap.isEmpty(),
       dirty: false,
       saving: false,
       retries: 0,
@@ -695,20 +763,92 @@ export class LabelmapStore {
       console.error(error);
     } finally {
       this.restoring.delete(key);
-      if (generation === this.generation) this.notify();
+      if (generation === this.generation) {
+        this.notify();
+        this.runSteps();
+      }
     }
   }
 
-  /** An empty working copy for slot `key`, so the reader can paint a first stroke. */
-  create(key: string, seriesId: string, entry: LabelmapTask, geometry: VolumeGeometry): void {
-    if (this.working.has(key) || this.restoring.has(key)) return;
-    // A draft kept on the device comes first.
+  /**
+   * Readies slot `key`, whose mask holds nothing, for the reader's first write: a copy of `from`
+   * (the proposal shown: what they see is what is saved), else an empty one. Nothing is kept or
+   * saved before that write. False while the copy waits: for the mask copied, or for a draft kept
+   * on this device, which comes first. A mask that cannot be read is not shown either: empty.
+   */
+  create(
+    key: string,
+    seriesId: string,
+    entry: LabelmapTask,
+    geometry: VolumeGeometry,
+    from?: StartingMask,
+  ): boolean {
+    if (this.restoring.has(key)) return false;
     const state = this.session.get(key);
-    if (state && this.draftFor(state) !== undefined) return;
-    this.working.set(
-      key,
-      this.fresh(Labelmap.empty(geometry, entry.labels.length), seriesId, undefined),
+    const held = this.working.get(key);
+    if (!held && state && this.draftFor(state) !== undefined) return false;
+    if (held) {
+      if (held.dirty || held.saving || statusOf(held) === "mask") return true;
+      // A mask the reader emptied is as good as an empty start.
+      if (held.start ? startKey(held.start.from) === startKey(from) : !from) return true;
+    }
+    if (holdsMask(entry, state?.value)) return true;
+    const answered = state !== undefined && answersMask(entry, state.value);
+    // Its saved empty mask opens as any saved mask does.
+    if (!held && !from && answered) return true;
+    let labelmap: Labelmap;
+    if (from) {
+      const { body } = from.proposal;
+      const loaded = this.mask(entry.type.labelmap.mask(body as never), seriesId, geometry);
+      if (!loaded) {
+        // Nothing to paint on meanwhile: a stroke would miss what is on screen.
+        if (held) {
+          this.working.delete(key);
+          this.notify();
+        }
+        return false;
+      }
+      if ("error" in loaded) return this.create(key, seriesId, entry, geometry);
+      labelmap = this.copyOf(loaded.labelmap, entry, body, from.labels);
+    } else labelmap = Labelmap.empty(geometry, entry.labels.length);
+    const copy = this.fresh(
+      labelmap,
+      seriesId,
+      this.maskOf(state, state?.value),
+      // No label taken: nothing of it is in the copy.
+      from && !labelmap.isEmpty() ? [from.proposal.row.id] : undefined,
     );
+    copy.start = {
+      from,
+      ...(answered && { answer: { value: state.value, derivedFrom: state.derivedFrom } }),
+    };
+    this.working.set(key, copy);
+    this.notify();
+    return true;
+  }
+
+  /**
+   * What slot `key`'s working copy holds of the reader's, if one is held and stands for the slot
+   * (another tab or a proposal accepted may have given the slot another mask, not opened yet).
+   */
+  status(key: string): MaskStatus | undefined {
+    const held = this.working.get(key);
+    if (!held) return undefined;
+    const state = this.session.get(key);
+    const current = held.dirty || held.saving || this.maskOf(state, state?.value) === held.saved;
+    return current ? statusOf(held) : undefined;
+  }
+
+  /** The proposal slot `key`'s copy starts from, while the reader has not written on it. */
+  startOf(key: string): OpenedAnnotation | undefined {
+    return this.working.get(key)?.start?.from?.proposal;
+  }
+
+  /** Lets go of slot `key`'s copy if the reader wrote nothing on it (the tool was put down). */
+  release(key: string): void {
+    const held = this.working.get(key);
+    if (!held?.start || held.dirty || held.saving) return;
+    this.working.delete(key);
     this.notify();
   }
 
@@ -749,17 +889,110 @@ export class LabelmapStore {
     return false;
   }
 
-  /** The reader changed slot `key`'s mask (a stroke, an undo): keep it, then save it. */
-  edited(key: string): void {
+  /** The reader changed slot `key`'s mask (`diff`, or a whole one): keep it, then save it. */
+  edited(key: string, diff?: LabelmapDiff): void {
     const held = this.working.get(key);
     if (!held) return;
+    // Painted on a mask emptied before: nothing is left of what that one was made from.
+    if (statusOf(held) === "empty") held.derivedFrom = undefined;
+    held.start = undefined;
+    held.empty = !diff?.after.some((value) => value !== 0) && held.labelmap.isEmpty();
+    this.touched(key, held);
+  }
+
+  /**
+   * The reader changed slot `key`'s mask by `diff`, already applied: it is kept and saved, on top
+   * of what the copy started from. Returns the step that takes it back and does it again.
+   */
+  written(key: string, diff: LabelmapDiff): MaskStep {
+    const held = this.working.get(key);
+    if (!held) return { undo: () => {}, redo: () => {} };
+    const place = { seriesId: held.seriesId, geometry: held.labelmap.geometry };
+    const before = markOf(held);
+    this.edited(key, diff);
+    const after = markOf(held);
+    const step = (side: "before" | "after", at: Mark, to: Mark) => () => {
+      const run = () => this.step(key, place, diff, side, at, to);
+      if (this.steps.length > 0 || !run()) this.steps.push(run);
+    };
+    return { undo: step("before", after, before), redo: step("after", before, after) };
+  }
+
+  private runSteps(): void {
+    while (this.steps[0]?.()) this.steps.shift();
+  }
+
+  /**
+   * Applies one side of a change to slot `key`'s copy, which stands at `at` and goes to `to`. A
+   * copy that held nothing of the reader's may have been let go or started from another mask
+   * since: it is made again first. False while that waits for a mask to be read.
+   */
+  private step(
+    key: string,
+    { seriesId, geometry }: { readonly seriesId: string; readonly geometry: VolumeGeometry },
+    diff: LabelmapDiff,
+    side: "before" | "after",
+    at: Mark,
+    to: Mark,
+  ): boolean {
+    const state = this.session.get(key);
+    const entry = state && this.tasks.get(state.info.taskId);
+    if (!entry) return true;
+    const nothing = at.status !== "mask" && this.status(key) !== "mask";
+    if (nothing && !this.create(key, seriesId, entry, geometry, at.start?.from)) return false;
+    let held = this.working.get(key);
+    if (!held && nothing) {
+      // An empty answer not opened yet.
+      held = this.fresh(
+        Labelmap.empty(geometry, entry.labels.length),
+        seriesId,
+        this.maskOf(state, state.value),
+      );
+      this.working.set(key, held);
+    }
+    if (!held) return true;
+    applyDiff(held.labelmap, diff, side);
+    if (at.status !== "mask" && !nothing) {
+      // Another mask took its place meanwhile (a proposal used): the change alone.
+      this.edited(key);
+      return true;
+    }
+    // Where an empty mask is an answer, undoing down to one leaves it.
+    held.start = to.start && (to.start.from || !emptyAnswers(entry)) ? to.start : undefined;
+    held.derivedFrom = to.derivedFrom;
+    held.empty = held.labelmap.isEmpty();
+    this.touched(key, held);
+    return true;
+  }
+
+  /** Slot `key`'s copy changed: kept on the device, then saved, or its annotation goes at once. */
+  private touched(key: string, held: Working): void {
     held.dirty = true;
     held.edits++;
     if (!BLOCKED.has(held.error ?? "")) held.error = undefined;
     held.retries = 0;
+    if (this.vacant(key, held)) {
+      clearTimeout(this.draftTimers.get(key));
+      this.draftTimers.delete(key);
+      // An upload under way ends first (`write`).
+      if (!held.saving) void this.save(key);
+    } else {
+      this.scheduleDraft(key);
+      this.schedule(key, this.timing.saveMs);
+    }
     this.notify();
-    this.scheduleDraft(key);
-    this.schedule(key, this.timing.saveMs);
+  }
+
+  /**
+   * Whether slot `key`'s copy stands for no annotation: nothing of the reader's is on it (any
+   * more), and an empty mask is no answer to the task.
+   */
+  private vacant(key: string, held: Working): boolean {
+    const status = statusOf(held);
+    if (status !== "empty") return status === "start";
+    const state = this.session.get(key);
+    const entry = state && this.tasks.get(state.info.taskId);
+    return entry !== undefined && !emptyAnswers(entry);
   }
 
   /**
@@ -806,14 +1039,8 @@ export class LabelmapStore {
     });
     if ("error" in loaded) throw new Error(loaded.error);
     if (!held) this.masks.delete(mask);
-    const values = new Map(
-      entry.type.labelmap
-        .segments(body)
-        .map(({ value, label }): [number, number] => [value, valueOfLabel(entry, label)])
-        .filter(([, value]) => value > 0),
-    );
     const working = this.working.get(key);
-    const copy = loaded.labelmap.mapped(values, entry.labels.length);
+    const copy = this.copyOf(loaded.labelmap, entry, body);
     this.working.set(key, {
       ...this.fresh(copy, seriesId, working?.saved, [from.row.id]),
       dirty: true,
@@ -870,7 +1097,9 @@ export class LabelmapStore {
       // The copy is taken now, with the asset ID it is kept for.
       const edits = held.edits;
       const assetId = held.pending;
-      const written = writeLabelmap(held.labelmap);
+      // Undone while an upload is under way: what is kept is that nothing is left.
+      const { labelmap } = held;
+      const written = writeLabelmap(held.start ? Labelmap.empty(labelmap.geometry) : labelmap);
       held.draftId ??= state.id;
       const header: LabelmapDraftHeader = {
         task: state.info.taskId,
@@ -965,6 +1194,18 @@ export class LabelmapStore {
       this.notify();
       return;
     }
+    if (this.vacant(key, held)) {
+      // Nothing to upload: the annotation goes, or the answer before it comes back.
+      const { value, derivedFrom = [] } = held.start?.answer ?? { value: undefined };
+      held.dirty = false;
+      held.error = undefined;
+      held.saved = this.maskOf(state, value);
+      held.draftFile = undefined;
+      if (!sameValue(state.value, value)) this.session.change(key, value, { derivedFrom });
+      this.cleanUp(key, held);
+      this.notify();
+      return;
+    }
     const generation = this.generation;
     const edits = held.edits;
     const assetId = held.pending;
@@ -989,7 +1230,8 @@ export class LabelmapStore {
         const plaintext = kept?.edits === held.edits ? kept.bytes : await writeLabelmap(labelmap);
         return this.io.write(held.seriesId, assetId, plaintext);
       });
-      if (generation !== this.generation) return;
+      // Dropped or replaced meanwhile (a proposal accepted, a conflict settled): not this one.
+      if (generation !== this.generation || this.working.get(key) !== held) return;
       held.retries = 0;
       const now = this.session.get(key);
       if (!now || !editable(now)) {
@@ -1001,8 +1243,9 @@ export class LabelmapStore {
       }
       held.saved = stored;
       if (held.edits !== edits) held.dirty = true;
+      if (this.vacant(key, held)) return;
       this.session.change(key, entry.type.labelmap.body(stored, segments), {
-        derivedFrom: held.derivedFrom,
+        derivedFrom: held.derivedFrom ?? [],
       });
     } catch (error) {
       held.dirty = true;
@@ -1012,12 +1255,14 @@ export class LabelmapStore {
     } finally {
       held.saving = false;
       held.uploading = undefined;
-      if (generation === this.generation) {
+      if (generation === this.generation && this.working.get(key) === held) {
         this.notify();
         if (held.dirty && !BLOCKED.has(held.error ?? "")) {
           const delay = held.error
             ? Math.min(RETRY_MS * 2 ** (held.retries - 1), MAX_RETRY_MS)
-            : this.timing.saveMs;
+            : this.vacant(key, held)
+              ? 0
+              : this.timing.saveMs;
           this.schedule(key, delay);
         }
         this.cleanUp(key, held);
@@ -1065,12 +1310,20 @@ export class LabelmapStore {
     }
   }
 
-  /** Deletes slot `key`'s device draft once the server holds a revision naming its upload. */
+  /**
+   * Deletes slot `key`'s device draft once the server holds a revision naming its upload, or once
+   * nothing is left of the mask it keeps.
+   */
   private cleanUp(key: string, held: Working): void {
     if (!held.draftId || held.draftAsset === undefined) return;
     if (held.dirty || held.saving || held.drafting) return;
     const state = this.session.get(key);
-    if (!state?.server || this.maskOf(state, state.server.body) !== held.saved) return;
+    if (
+      !this.vacant(key, held) &&
+      (!state?.server || this.maskOf(state, state.server.body) !== held.saved)
+    ) {
+      return;
+    }
     const assetId = held.draftAsset;
     held.draftAsset = undefined;
     void this.io.deleteDraft(held.draftId, assetId).catch(() => {});
@@ -1112,9 +1365,20 @@ export class LabelmapStore {
     this.rereads.clear();
     this.failed.clear();
     this.drafts?.clear();
+    this.steps = [];
     this.notify();
   }
 }
+
+function statusOf(held: Working): MaskStatus {
+  return held.start ? "start" : held.empty ? "empty" : "mask";
+}
+
+const markOf = (held: Working): Mark => ({
+  status: statusOf(held),
+  start: held.start,
+  derivedFrom: held.derivedFrom,
+});
 
 /** The tool the reader armed: a labelmap task, one of its labels, and the brush settings. */
 export interface ArmedSegmentation {
@@ -1160,8 +1424,21 @@ interface ShownChoice {
 }
 
 /**
- * What slice interpolation filled: `slices` slices between painted slices `from` and `to`
- * (counted from 1, along the axis the label was last painted across).
+ * A value range in order: bounds given the other way round (typed or picked) are swapped, so the
+ * range never paints nothing.
+ */
+export function orderedRange({ lower, upper }: ValueRange): ValueRange {
+  return lower !== undefined && upper !== undefined && lower > upper
+    ? { lower: upper, upper: lower }
+    : { lower, upper };
+}
+
+/** What a proposal's classes are ticked under: its job's masks together, or the proposal alone. */
+export const proposalGroup = ({ row }: OpenedAnnotation): string => row.provenance.job ?? row.id;
+
+/**
+ * What slice interpolation filled: `slices` slices between painted slices `from` and `to`, as the
+ * viewer numbers them in the plane the label was last painted in, the lower first.
  */
 export interface Interpolated {
   readonly slices: number;
@@ -1253,6 +1530,16 @@ export interface WorkspaceLabelmaps {
   setVisible(key: string, visible: boolean): void;
   /** Why a shown annotation's mask cannot be read (an error code), if it cannot. */
   unreadable(annotationId: string): string | undefined;
+  /** Whether the reader's own mask of slot `key` holds anything, their latest strokes included. */
+  holds(key: string): boolean;
+  /** Whether that mask is an answer: it holds something, or is empty where that counts as one. */
+  answered(key: string): boolean;
+  /**
+   * The labels the reader unticked among a proposal's (`proposalGroup`): neither Accept nor
+   * painting on it takes them.
+   */
+  unticked(group: string): ReadonlySet<string>;
+  setTicked(group: string, labelId: string, ticked: boolean): void;
   /** Starts the reader's mask of slot `key` from annotation `from` (an edited proposal). */
   start(key: string, from: OpenedAnnotation): Promise<void>;
   /**
@@ -1282,8 +1569,8 @@ export interface WorkspaceLabelmaps {
    */
   interpolateFrames(key: string, from: string, label: string): Promise<PaintResult>;
   /**
-   * Accepts processor proposals as the reader's masks of slots with none yet (a video's frames,
-   * all at once): each takes its proposal's own mask file, kept to the labels `labelIds` (the
+   * Accepts processor proposals as the reader's masks of slots whose mask holds nothing (a
+   * video's frames, all at once): each takes its proposal's own mask file, kept to the labels `labelIds` (the
    * others read as background), so nothing is read, copied or uploaded, only the annotations
    * written, a few at a time in the background. One undoable change; returns how many slots
    * took a mask.
@@ -1349,6 +1636,15 @@ export interface LabelmapsOptions {
   readonly repeat?: RepeatReading;
 }
 
+const NO_LABELS: ReadonlySet<string> = new Set();
+
+/** A write that changed no voxel. */
+const NO_CHANGE: LabelmapDiff = {
+  indices: new Uint32Array(0),
+  before: new Uint8Array(0),
+  after: new Uint8Array(0),
+};
+
 const nameOf = (text: Name) => (typeof text === "string" ? text : "…");
 
 /** Where this device keeps the brush settings (a preference: no patient data). */
@@ -1388,7 +1684,7 @@ export function storedBrush(): BrushSettings {
       mode,
       size: within(value?.size, BRUSH_SIZES) ?? defaults.size,
       ranged: threshold || value?.ranged === true,
-      range: { ...(lower !== undefined && { lower }), ...(upper !== undefined && { upper }) },
+      range: orderedRange({ lower, upper }),
       tolerance: within(value?.tolerance, GROW_TOLERANCE) ?? defaults.tolerance,
       toleranceShare:
         within(value?.toleranceShare, GROW_TOLERANCE_SHARE) ?? defaults.toleranceShare,
@@ -1518,35 +1814,14 @@ export function useWorkspaceLabelmaps({
   const [opacity, setOpacityState] = useState(storedOpacity);
   useEffect(() => storeOpacity(opacity), [opacity]);
   // Masks the reader showed or hid. Otherwise processors' proposals show, as their shapes do,
-  // until the reader starts from one (in opinions mode, also then); others' masks do not.
+  // until the reader's own mask takes their place (in opinions mode, also then); others' do not.
   const [chosen, setChosen] = useState<ReadonlyMap<string, ShownChoice>>(new Map());
-  const taken = useMemo((): ReadonlySet<string> => {
-    const ids = new Set<string>();
-    for (const state of slots.values()) {
-      if (!tasks.has(state.info.taskId) || state.value === undefined) continue;
-      for (const id of state.derivedFrom ?? []) ids.add(id);
-    }
-    return ids;
-  }, [slots, tasks]);
-  // "Hide processor proposals" (`proposalsHidden.ts`) takes every processor's mask off the viewer.
+  // "Hide processor proposals" (`proposalsHidden.ts`) takes every processor's mask off the viewer;
+  // a dismissed one left the task panel, and the viewer with it.
   const proposalsOff = useProposalsHidden();
-  const shown = useMemo((): ReadonlySet<string> => {
-    const ids = new Set<string>();
-    for (const { row } of annotations ?? []) {
-      // A dataset's imported mask shows as a processor's proposal does (`ygg annotate`); ground
-      // truth (`isGroundTruth`) is no proposal, so "Hide processor proposals" leaves it.
-      const processor = row.provenance.actor.kind === "processor" || isImported(row);
-      if (processor && proposalsOff && !isGroundTruth(row)) continue;
-      const proposal =
-        processor && tasks.has(row.task.split("@")[0] ?? "") && (opinions || !taken.has(row.id));
-      const choice = chosen.get(row.id);
-      // Shown by hand, then started from: the reader's own mask takes its place, so it is no
-      // longer drawn over it, unless the reader shows it again (Undo brings it back).
-      const replaced = choice?.on && !choice.taken && taken.has(row.id) && !opinions;
-      if (choice && !replaced ? choice.on : proposal) ids.add(row.id);
-    }
-    return ids;
-  }, [annotations, tasks, taken, chosen, opinions, proposalsOff]);
+  const dismissed = useDismissedProposals(projectId, canWrite).ids;
+  // The labels unticked among the proposals', by proposal group (`proposalGroup`).
+  const [unticked, setUnticked] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   // Labels drawn otherwise than fully, by `taskId|labelId`.
   const [displays, setDisplays] = useState<ReadonlyMap<string, LabelDisplay>>(new Map());
@@ -1626,6 +1901,163 @@ export function useWorkspaceLabelmaps({
     () => (listener: () => void) => media?.subscribe(listener) ?? (() => {}),
     [media],
   );
+  /** Whether the reader paints slot `target`'s mask now: the open series, or the panel's image. */
+  const paintedOn = (target: Target) =>
+    (target.kind === "series" && target.id === seriesId) ||
+    (target.kind === "asset" && target.id === onImage);
+  // The armed task's slot on the open series or the panel's image.
+  const armed = (painting && tool && tasks.get(tool.taskId)) || undefined;
+  // A video's frames' masks: the brush paints the one of the annotated frame on screen.
+  const frameRate = armed?.framed ? armed.task.frameRate : undefined;
+  const armedFrame = useSyncExternalStore(subscribeMedia, () =>
+    armed?.framed && media ? annotatedFrame(media.position(), frameRate) : null,
+  );
+  const armedKey = armed
+    ? [...ownSlots].find(
+        ([, { entry, state }]) =>
+          entry.task.id === armed.task.id &&
+          paintedOn(state.info.target) &&
+          (armed.framed ? state.info.frame === armedFrame : state.info.frame === undefined),
+      )?.[0]
+    : undefined;
+  const armedState = armedKey ? ownSlots.get(armedKey)?.state : undefined;
+  const armedOn = armedState ? geometryOf(armedState.info.target) : undefined;
+
+  /** Whether the reader's own mask holds anything: the working copy's strokes, else what is saved. */
+  const holdsOf = (key: string, state: SlotState, entry: LabelmapTask): boolean => {
+    const status = store.status(key);
+    return status ? status === "mask" : holdsMask(entry, state.value);
+  };
+  /** Whether the reader's own mask is an answer (an empty one, where that counts as one). */
+  const answeredOf = (key: string, state: SlotState, entry: LabelmapTask): boolean => {
+    const status = store.status(key);
+    if (status === "mask") return true;
+    return status === "empty" ? emptyAnswers(entry) : answersMask(entry, state.value);
+  };
+  /** The key of the reader's own slot where an annotation's mask lies. */
+  const ownKeyOf = ({ task, target, frame }: OpenedAnnotation["row"]): string => {
+    const taskId = task.split("@")[0] ?? "";
+    const again = repeat?.target === target.id && repeat.tasks.includes(taskId);
+    return readingKey(
+      typeof frame === "number" ? frameKey(taskId, target.id, frame) : slotKey(taskId, target.id),
+      again ? 2 : 1,
+    );
+  };
+  // Proposals left aside when the reader wrote on another one shown with them.
+  const passedOver = useRef(new Set<string>());
+  // The masks the reader's own takes the place of: what it was made from, and what was there when
+  // they started. One written since then shows.
+  const taken = useMemo((): ReadonlySet<string> => {
+    const ids = new Set<string>();
+    for (const { row } of annotations ?? []) {
+      const entry = tasks.get(row.task.split("@")[0] ?? "");
+      const key = ownKeyOf(row);
+      const state = entry && slots.get(key);
+      if (!state || state.id === row.id) continue;
+      // Emptied by hand, the mask does not bring back what it was made from: the reader would
+      // take it for theirs, not cleared. Undone to before their first write, it does.
+      const emptied = store.status(key) === "empty" && state.value === undefined;
+      if (!emptied && !answeredOf(key, state, entry)) continue;
+      if (
+        state.derivedFrom?.includes(row.id) ||
+        // UUIDv7: the earlier ID is the earlier annotation.
+        row.id < state.id ||
+        passedOver.current.has(row.id)
+      ) {
+        ids.add(row.id);
+      }
+    }
+    return ids;
+  }, [annotations, slots, tasks, repeat, version]);
+  const offered = useMemo((): ReadonlySet<string> => {
+    const ids = new Set<string>();
+    for (const { row } of annotations ?? []) {
+      const choice = chosen.get(row.id);
+      // A dataset's imported mask shows as a processor's proposal does (`ygg annotate`); ground
+      // truth (`isGroundTruth`) is no proposal, so "Hide processor proposals" leaves it.
+      const processor = row.provenance.actor.kind === "processor" || isImported(row);
+      if (processor && proposalsOff && !isGroundTruth(row)) continue;
+      if (processor && !opinions && dismissed.has(row.id) && !choice?.on) continue;
+      const proposal =
+        processor && tasks.has(row.task.split("@")[0] ?? "") && (opinions || !taken.has(row.id));
+      // Shown by hand, then replaced by the reader's own mask: it is no longer drawn over it,
+      // unless the reader shows it again (Undo brings it back).
+      const replaced = choice?.on && !choice.taken && taken.has(row.id) && !opinions;
+      if (choice && !replaced ? choice.on : proposal) ids.add(row.id);
+    }
+    return ids;
+  }, [annotations, tasks, taken, chosen, opinions, proposalsOff, dismissed]);
+  /**
+   * The masks a reader's own of slot `state` can start from: the ground truth of the item, the
+   * processors' proposals, then the readings to correct, in the task panel's order.
+   */
+  const startsOf = ({ info }: SlotState, entry: LabelmapTask): OpenedAnnotation[] => {
+    const { taskId, target, frame } = info;
+    const all = annotations ?? [];
+    const stage = queryClient
+      .getQueryData(itemStagesQuery(projectId, target.id).queryKey)
+      ?.find((item) => item.task === taskId && item.targetId === target.id);
+    return [
+      ...processorAnswers(all, taskId, target.id, frame).filter(({ row }) => isGroundTruth(row)),
+      ...processorProposals(all, taskId, target.id, frame),
+      ...correctable(all, entry.task, target.id, userId, frame, stage).filter(
+        (item) => !authorUnverified(item),
+      ),
+    ].filter(({ body }) => body !== undefined);
+  };
+  /**
+   * What the reader's first write on slot `state` goes on top of: the first of those masks that
+   * is shown, with the labels ticked for Accept; undefined: an empty mask.
+   */
+  const startFor = (state: SlotState, entry: LabelmapTask): StartingMask | undefined => {
+    const on = geometryOf(state.info.target);
+    if (!on || !seriesId) return undefined;
+    const proposal = startsOf(state, entry).find(({ row, body }) => {
+      if (!offered.has(row.id)) return false;
+      const loaded = store.mask(entry.type.labelmap.mask(body as never), seriesId, on);
+      return !(loaded && "error" in loaded);
+    });
+    if (!proposal) return undefined;
+    const off = unticked.get(proposalGroup(proposal));
+    if (!off?.size) return { proposal };
+    return {
+      proposal,
+      labels: new Set(entry.labels.flatMap(({ id }) => (off.has(id) ? [] : [id]))),
+    };
+  };
+  /** The proposals shown for a slot are left aside: the reader wrote its mask. */
+  const passOver = (key: string) => {
+    const state = session.get(key);
+    const entry = state && tasks.get(state.info.taskId);
+    if (!entry) return;
+    for (const { row } of startsOf(state, entry)) {
+      if (offered.has(row.id)) passedOver.current.add(row.id);
+    }
+  };
+  // Armed on a mask that holds nothing, the tool paints on a copy of the mask shown there (an
+  // empty one without): what the reader sees is what their first write saves (copy-on-edit).
+  useEffect(() => {
+    if (!armed || !armedKey || !armedState || !armedOn || !seriesId) return;
+    if (!editable(armedState) || holdsOf(armedKey, armedState, armed)) return;
+    store.create(armedKey, seriesId, armed, armedOn, startFor(armedState, armed));
+    // `version`: once the device drafts or the mask copied are read.
+  }, [armed, armedKey, armedState, armedOn, seriesId, store, version, offered, unticked]);
+  useEffect(
+    () => (armedKey === undefined ? undefined : () => store.release(armedKey)),
+    [armedKey, store],
+  );
+  // That copy is drawn in place of the mask it is of, and the others shown there go: only one is
+  // painted on.
+  const starting = armedKey !== undefined && store.status(armedKey) === "start";
+  const startId = starting ? store.startOf(armedKey)?.row.id : undefined;
+  const shown = useMemo((): ReadonlySet<string> => {
+    const entry = armedState && tasks.get(armedState.info.taskId);
+    if (startId === undefined || !entry) return offered;
+    const ids = new Set(offered);
+    for (const { row } of startsOf(armedState, entry)) if (row.id !== startId) ids.delete(row.id);
+    return ids;
+  }, [offered, startId, armedState, annotations, tasks]);
+
   // A video's frames' masks are read when their frame is on screen or about to be (or they hold
   // strokes, or a draft kept on the device): a long video has many, and only one frame is drawn at
   // a time. The next frames' masks are read ahead, so playback finds them ready (`ready`).
@@ -1692,6 +2124,8 @@ export function useWorkspaceLabelmaps({
       }
       const labelmap = store.workingFor(key, state, entry, on, seriesId);
       if (labelmap === null && state.value === undefined && !store.labelmap(key)) continue;
+      // Not written on: only the armed tool needs it.
+      if (store.status(key) === "start" && key !== armedKey) continue;
       if (labelmap === null && frame !== undefined) loading.add(frame);
       if (hidden.has(key)) continue;
       list.push({
@@ -1713,6 +2147,7 @@ export function useWorkspaceLabelmaps({
     const colours = readerColours(annotations ?? []);
     for (const { row, body, payload } of annotations ?? []) {
       if (!shown.has(row.id) || held.has(row.id) || row.deletedAt !== null) continue;
+      if (row.id === startId) continue;
       const on = geometryOf(row.target);
       if (!on || body === undefined) continue;
       const entry = tasks.get(row.task.split("@")[0] ?? "");
@@ -1754,6 +2189,8 @@ export function useWorkspaceLabelmaps({
     ownSlots,
     annotations,
     shown,
+    startId,
+    armedKey,
     hidden,
     tasks,
     geometry,
@@ -1790,62 +2227,6 @@ export function useWorkspaceLabelmaps({
     [],
   );
 
-  /** Whether the reader paints slot `target`'s mask now: the open series, or the panel's image. */
-  const paintedOn = (target: Target) =>
-    (target.kind === "series" && target.id === seriesId) ||
-    (target.kind === "asset" && target.id === onImage);
-  // The armed task's slot on the open series or the panel's image, and its working copy (an
-  // empty one to start).
-  const armed = tool && tasks.get(tool.taskId);
-  // A video's frames' masks: the brush paints the one of the annotated frame on screen.
-  const frameRate = armed?.framed ? armed.task.frameRate : undefined;
-  const armedFrame = useSyncExternalStore(subscribeMedia, () =>
-    armed?.framed && media ? annotatedFrame(media.position(), frameRate) : null,
-  );
-  const armedKey = armed
-    ? [...ownSlots].find(
-        ([, { entry, state }]) =>
-          entry.task.id === armed.task.id &&
-          paintedOn(state.info.target) &&
-          (armed.framed ? state.info.frame === armedFrame : state.info.frame === undefined),
-      )?.[0]
-    : undefined;
-  const armedState = armedKey ? ownSlots.get(armedKey)?.state : undefined;
-  const armedOn = armedState ? geometryOf(armedState.info.target) : undefined;
-  // Ground truth of the item (`isGroundTruth`: a dataset's imported mask, or a processor's its
-  // task accepts as it is) is its starting point: the reader's mask starts as a copy of it
-  // (`derivedFrom` naming it) when they start painting, instead of empty (copy-on-edit).
-  const referenceMask = useMemo(() => {
-    if (!armed || !armedState) return undefined;
-    const { target, frame } = armedState.info;
-    return (annotations ?? []).find(
-      ({ row, body }) =>
-        isGroundTruth(row) &&
-        row.deletedAt === null &&
-        body !== undefined &&
-        row.task.split("@")[0] === armed.task.id &&
-        row.target.id === target.id &&
-        (row.frame ?? undefined) === frame,
-    );
-  }, [armed, armedState, annotations]);
-  const copying = useRef(new Set<string>());
-  useEffect(() => {
-    if (!armed || !armedKey || !armedState || !armedOn || !seriesId) return;
-    if (armedState.value === undefined && editable(armedState)) {
-      if (referenceMask && !store.labelmap(armedKey)) {
-        if (copying.current.has(armedKey)) return;
-        copying.current.add(armedKey);
-        void store
-          .begin(armedKey, seriesId, armed, referenceMask, armedOn)
-          .catch(() => store.create(armedKey, seriesId, armed, armedOn))
-          .finally(() => copying.current.delete(armedKey));
-        return;
-      }
-      store.create(armedKey, seriesId, armed, armedOn);
-    }
-    // `version`: once the device drafts are read, a slot without one gets its empty copy.
-  }, [armed, armedKey, armedState, armedOn, seriesId, store, version, referenceMask]);
-
   const armedPaintOver = armed ? paintOverOf(armed.task.id).on : false;
   const segmentationTool = useMemo((): SegmentationTool | null => {
     if (!tool || !armed || !armedKey || !painting) return null;
@@ -1875,50 +2256,15 @@ export function useWorkspaceLabelmaps({
     if (!pickable) setPicking(null);
   }, [pickable]);
 
-  /** Records a change of slot `key`'s mask on the undo stack and saves it. */
-  const record = (key: string, label: string, diff: LabelmapDiff, mode: string) => {
-    store.edited(key);
-    const state = session.get(key);
-    const labelmap = store.labelmap(key);
-    if (state && labelmap) {
-      logProcess({
-        type: "stroke",
-        task: state.info.taskId,
-        annotation: state.id,
-        target: state.info.target,
-        ...(tool && tool.taskId === state.info.taskId && { label: tool.labelId }),
-        mode,
-        ...strokeExtent(diff, labelmap.geometry.dimensions),
-        ...(mode !== "interpolate" &&
-          mode !== "assist" &&
-          mode !== "copy" && { durationMs: Math.round(strokeMs() ?? 0) }),
-      });
-    }
-    undo.push({
-      label,
-      undo: () => {
-        const labelmap = store.labelmap(key);
-        if (!labelmap) return;
-        applyDiff(labelmap, diff, "before");
-        store.edited(key);
-      },
-      redo: () => {
-        const labelmap = store.labelmap(key);
-        if (!labelmap) return;
-        applyDiff(labelmap, diff, "after");
-        store.edited(key);
-      },
-    });
-  };
-
-  /** Records changes of several slots' masks as one step on the undo stack, and saves them. */
+  /** Records changes of slots' masks, already applied, as one undoable step, and saves them. */
   const recordAll = (
     changes: readonly { readonly key: string; readonly diff: LabelmapDiff }[],
     label: string,
     mode: string,
   ) => {
-    for (const { key, diff } of changes) {
-      store.edited(key);
+    const steps = changes.map(({ key, diff }) => {
+      if (store.status(key) === "start") passOver(key);
+      const step = store.written(key, diff);
       const state = session.get(key);
       const labelmap = store.labelmap(key);
       if (state && labelmap) {
@@ -1930,19 +2276,25 @@ export function useWorkspaceLabelmaps({
           ...(tool && tool.taskId === state.info.taskId && { label: tool.labelId }),
           mode,
           ...strokeExtent(diff, labelmap.geometry.dimensions),
+          ...(mode !== "interpolate" &&
+            mode !== "assist" &&
+            mode !== "copy" && { durationMs: Math.round(strokeMs() ?? 0) }),
         });
       }
-    }
-    const apply = (side: "before" | "after") => {
-      for (const { key, diff } of changes) {
-        const labelmap = store.labelmap(key);
-        if (!labelmap) continue;
-        applyDiff(labelmap, diff, side);
-        store.edited(key);
-      }
-    };
-    undo.push({ label, undo: () => apply("before"), redo: () => apply("after") });
+      return step;
+    });
+    undo.push({
+      label,
+      undo: () => {
+        for (const step of steps) step.undo();
+      },
+      redo: () => {
+        for (const step of steps) step.redo();
+      },
+    });
   };
+  const record = (key: string, label: string, diff: LabelmapDiff, mode: string) =>
+    recordAll([{ key, diff }], label, mode);
 
   /** Resolves once every slot of `keys` is in the session (false after `WAIT_MS`). */
   const slotsFor = (keys: readonly string[]) =>
@@ -1965,16 +2317,39 @@ export function useWorkspaceLabelmaps({
     });
 
   /**
-   * Slot `key`'s working copy: the one held, its saved mask once loaded, or an empty one to
-   * start. Null when it cannot be had (unreadable, still loading after `WAIT_MS`).
+   * The copy a write on slot `key` goes on: the reader's mask, or what it starts from (`startFor`)
+   * while it holds nothing. Null while it loads; an error when it cannot be read.
+   */
+  const copyFor = (
+    key: string,
+    state: SlotState,
+    entry: LabelmapTask,
+    on: VolumeGeometry,
+    series: string,
+  ) => {
+    if (!holdsOf(key, state, entry)) {
+      if (!store.create(key, series, entry, on, startFor(state, entry))) return null;
+    }
+    return store.workingFor(key, state, entry, on, series);
+  };
+
+  /**
+   * An edit's change. One that changes no voxel of a copy of a proposal still makes it the
+   * reader's: they accepted what is there already.
+   */
+  const changeOf = (key: string, edit: LabelmapEdit): LabelmapDiff | null =>
+    edit.finish() ?? (store.startOf(key) ? NO_CHANGE : null);
+
+  /**
+   * Slot `key`'s working copy (`copyFor`), waited for. Null when it cannot be had (unreadable,
+   * still loading after `WAIT_MS`).
    */
   const workingOf = (key: string, entry: LabelmapTask, on: VolumeGeometry, series: string) =>
     new Promise<Labelmap | null>((resolve) => {
       const check = () => {
         const state = session.get(key);
         if (!state) return false;
-        if (!store.labelmap(key) && state.value === undefined) store.create(key, series, entry, on);
-        const now = store.labelmap(key) ?? store.workingFor(key, state, entry, on, series);
+        const now = copyFor(key, state, entry, on, series);
         if (now === null) return false;
         resolve(now instanceof Labelmap ? now : null);
         return true;
@@ -2031,7 +2406,7 @@ export function useWorkspaceLabelmaps({
       setBrushState((previous) => ({
         ...previous,
         ranged: true,
-        range: { ...previous.range, [bound]: rounded },
+        range: orderedRange({ ...previous.range, [bound]: rounded }),
       }));
       setPicking(null);
     },
@@ -2051,7 +2426,18 @@ export function useWorkspaceLabelmaps({
   const setShown = (annotationIds: readonly string[], on: boolean) =>
     setChosen((previous) => {
       const next = new Map(previous);
-      for (const id of annotationIds) next.set(id, { on, taken: taken.has(id) });
+      const choose = (id: string, show: boolean) =>
+        next.set(id, { on: show, taken: taken.has(id) });
+      for (const id of annotationIds) choose(id, on);
+      if (on && starting) {
+        // The tool paints on one of them: showing another for the same mask takes its place.
+        const chosenRows = (annotations ?? []).filter(({ row }) => annotationIds.includes(row.id));
+        const keys = new Set(chosenRows.map(({ row }) => ownKeyOf(row)));
+        for (const { row } of annotations ?? []) {
+          if (!keys.has(armedKey) || annotationIds.includes(row.id)) continue;
+          if (keys.has(ownKeyOf(row)) && offered.has(row.id)) choose(row.id, false);
+        }
+      }
       return next;
     });
 
@@ -2094,7 +2480,11 @@ export function useWorkspaceLabelmaps({
       }
     },
     disarm: () => setTool(null),
-    setBrush: (change) => setBrushState((previous) => ({ ...previous, ...change })),
+    setBrush: (change) =>
+      setBrushState((previous) => {
+        const next = { ...previous, ...change };
+        return { ...next, range: orderedRange(next.range) };
+      }),
     paintOver: paintOverOf,
     setPaintOver: (taskId, on) => {
       if (configuredPaintOver(tasks.get(taskId)?.task).locked) return;
@@ -2130,12 +2520,8 @@ export function useWorkspaceLabelmaps({
       // Along the slices the label was last painted across: sagittal strokes are interpolated
       // between sagittal slices; else the series' own slices.
       const { value } = segmentationTool;
-      const done = interpolateSlices(
-        labelmap,
-        value,
-        labelmap.axisOf(value),
-        segmentationTool.paintOver === true,
-      );
+      const axis = labelmap.axisOf(value);
+      const done = interpolateSlices(labelmap, value, axis, segmentationTool.paintOver === true);
       if (!done) return null;
       record(
         segmentationTool.key,
@@ -2143,7 +2529,10 @@ export function useWorkspaceLabelmaps({
         done.diff,
         "interpolate",
       );
-      return { slices: done.filled, from: done.from + 1, to: done.to + 1 };
+      const [from = 0, to = 0] = [done.from, done.to]
+        .map((index) => sliceNumber(labelmap.geometry, axis, index))
+        .sort((a, b) => a - b);
+      return { slices: done.filled, from, to };
     },
     shown,
     visible: (key) => !hidden.has(key),
@@ -2159,11 +2548,30 @@ export function useWorkspaceLabelmaps({
     },
     toggle: (annotationId) => setShown([annotationId], !shown.has(annotationId)),
     setShown,
+    holds: (key) => {
+      const state = slots.get(key);
+      const entry = state && tasks.get(state.info.taskId);
+      return state !== undefined && entry !== undefined && holdsOf(key, state, entry);
+    },
+    answered: (key) => {
+      const state = slots.get(key);
+      const entry = state && tasks.get(state.info.taskId);
+      return state !== undefined && entry !== undefined && answeredOf(key, state, entry);
+    },
+    unticked: (group) => unticked.get(group) ?? NO_LABELS,
+    setTicked: (group, labelId, ticked) =>
+      setUnticked((previous) => {
+        const next = new Set(previous.get(group));
+        if (ticked) next.delete(labelId);
+        else next.add(labelId);
+        return new Map(previous).set(group, next);
+      }),
     start: async (key, from) => {
       const state = session.get(key);
       const entry = state && tasks.get(state.info.taskId);
       const on = state && geometryOf(state.info.target);
       if (!state || !entry || !on || !seriesId || !paintedOn(state.info.target)) return;
+      passOver(key);
       await store.start(key, seriesId, entry, from, on);
     },
     millimetres: (target) => target.kind !== "asset" || spacings.get(target.id) === true,
@@ -2217,14 +2625,16 @@ export function useWorkspaceLabelmaps({
       return "painted";
     },
     accept: (items, labelIds) => {
-      const changes: { key: string; value: unknown; derivedFrom: readonly string[] }[] = [];
+      type Change = { key: string; value: unknown; derivedFrom: readonly string[] };
+      const changes: Change[] = [];
+      /** What the slots held: nothing, or an empty mask that is an answer. */
+      const before: Change[] = [];
       for (const { key, proposal } of items) {
         const state = session.get(key);
         const entry = state && tasks.get(state.info.taskId);
         const body = proposal.body as never;
-        if (!state || !entry || !editable(state) || state.value !== undefined) continue;
+        if (!state || !entry || !editable(state) || holdsOf(key, state, entry)) continue;
         if (!paintedOn(state.info.target) || proposal.body === undefined) continue;
-        if (store.state(key)?.dirty) continue;
         // The proposal's own mask file, kept to the chosen labels the task has: the others'
         // voxels read as background. Nothing is read, copied or uploaded.
         const segments = entry.type.labelmap
@@ -2236,9 +2646,17 @@ export function useWorkspaceLabelmaps({
           value: entry.type.labelmap.body(entry.type.labelmap.mask(body), segments),
           derivedFrom: [proposal.row.id],
         });
+        before.push({
+          key,
+          value: answersMask(entry, state.value) ? state.value : undefined,
+          derivedFrom: state.derivedFrom ?? [],
+        });
+        passOver(key);
       }
       if (changes.length === 0) return 0;
       const apply = () => {
+        // The empty copies go: the masks accepted are opened in their place.
+        for (const { key } of changes) store.discard(key);
         session.changeMany(changes);
         for (const { key } of changes) setVisible(key, true);
       };
@@ -2248,7 +2666,7 @@ export function useWorkspaceLabelmaps({
         undo: () => {
           // The copies made from those masks go with them, so nothing of them stays drawn.
           for (const { key } of changes) store.discard(key);
-          session.changeMany(changes.map(({ key }) => ({ key, value: undefined })));
+          session.changeMany(before);
         },
         redo: apply,
       });
@@ -2297,7 +2715,7 @@ export function useWorkspaceLabelmaps({
         for (let index = 0; index < mask.length; index++) {
           if (mask[index]) edit.set(index, value);
         }
-        const diff = edit.finish();
+        const diff = changeOf(key, edit);
         if (!diff) continue;
         labelmap.changed();
         changes.push({ key, diff });
@@ -2333,7 +2751,8 @@ export function useWorkspaceLabelmaps({
         });
       });
       if (!copied) return "locked";
-      if (!store.labelmap(key) && state.value === undefined) store.create(key, seriesId, entry, on);
+      // It replaces the whole mask: nothing of a proposal shown stays under it.
+      if (!holdsOf(key, state, entry) && !store.create(key, seriesId, entry, on)) return "loading";
       const working = store.labelmap(key) ?? store.workingFor(key, state, entry, on, seriesId);
       if (!(working instanceof Labelmap)) return working === null ? "loading" : "locked";
       if (working.voxels.length !== copied.voxels.length) return "locked";
@@ -2354,7 +2773,7 @@ export function useWorkspaceLabelmaps({
       const on = state && geometryOf(state.info.target);
       if (!state || !entry || !painting || !seriesId) return "locked";
       if (!editable(state)) return "locked";
-      if (!store.labelmap(key) && state.value === undefined) return "unchanged";
+      if (!holdsOf(key, state, entry)) return "unchanged";
       if (!on) return "loading";
       const working = store.labelmap(key) ?? store.workingFor(key, state, entry, on, seriesId);
       if (working === null) return "loading";
@@ -2386,11 +2805,9 @@ export function useWorkspaceLabelmaps({
       const on = geometryOf(state.info.target);
       if (!editable(state)) return "locked";
       if (!on) return "loading";
-      // A mask not answered yet starts empty; a saved one must be loaded first.
-      if (!store.labelmap(key) && state.value === undefined) store.create(key, seriesId, entry, on);
-      // A saved mask not opened yet starts loading here (AI assist applies its result once it
-      // is: the caller tries again).
-      const working = store.labelmap(key) ?? store.workingFor(key, state, entry, on, seriesId);
+      // A saved mask not opened yet, or the proposal it starts from, starts loading here (AI
+      // assist applies its result once it is: the caller tries again).
+      const working = copyFor(key, state, entry, on, seriesId);
       if (working !== null && !(working instanceof Labelmap)) return "locked";
       const labelmap = working ?? undefined;
       if (!labelmap) return "loading";
@@ -2398,7 +2815,7 @@ export function useWorkspaceLabelmaps({
       // AI results keep to the task's overlap rule, as the reader's strokes do.
       const edit = new LabelmapEdit(labelmap, ruleFor(taskId, value));
       for (const index of indices) edit.set(index, value);
-      const diff = edit.finish();
+      const diff = changeOf(key, edit);
       if (!diff) return "unchanged";
       labelmap.changed();
       record(key, label, diff, "assist");

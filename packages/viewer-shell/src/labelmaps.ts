@@ -70,6 +70,13 @@ export class Labelmap {
     for (const listener of this.listeners) listener();
   }
 
+  /** Whether every voxel is background. */
+  isEmpty(): boolean {
+    const { voxels } = this;
+    for (let n = 0; n < voxels.length; n++) if (voxels[n] !== 0) return false;
+    return true;
+  }
+
   /** The non-zero values present, ascending. */
   values(): number[] {
     return [...this.counts().keys()];
