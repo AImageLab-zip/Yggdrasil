@@ -206,7 +206,7 @@
   }
 }
 
-/* The square lattice: the ground of empty states and of the landing site, never behind text. */
+/* The square lattice: the ground of the app's empty states, never behind text or on the landing site. */
 @utility lattice {
   background-image:
     linear-gradient(to right, var(--ygg-line) 1px, transparent 1px),

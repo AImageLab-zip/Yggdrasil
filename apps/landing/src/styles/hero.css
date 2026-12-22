@@ -4,7 +4,9 @@
  * edges; the only pixel accent is the line that brings in the next scan. From 48rem the text column starts at the
  * page container's edge (the same gutter as every section and the header) and takes about two
  * fifths of the window; the rendering takes the rest, up to the window's right edge, and each scan
- * is framed to fill it, so no empty black opens between them.
+ * is framed to fill it, so no empty black opens between them. On windows of
+ * 1600 px and more, where the page's margin is far from the window's edge, the rendering ends at the
+ * container's right margin like everything below it: a square framing with each scan's subject whole (`public/hero3d/square/`), its rim melting into the black.
  */
 @layer components {
   .hero {
@@ -19,15 +21,9 @@
     background: var(--stage-fg);
     color: #000;
   }
-  /* The rendering's share of the window from 48rem. Past the page container's width the text column
-   * stops growing, so wide windows give it a little more, and the headline keeps its size. */
+  /* The rendering's share of the window from 48rem. */
   .hero {
     --hero-render: 55vw;
-  }
-  @media (width >= 100rem) {
-    .hero {
-      --hero-render: 52vw;
-    }
   }
   .hero-in {
     position: relative;
@@ -369,6 +365,60 @@
         min-block-size: 2.7em;
         align-content: end;
       }
+    }
+  }
+
+  /* A large screen: the stage keeps the page's two margins. The same query picks
+   * the framing in `data/hero.ts`. */
+  @media (width >= 100rem) {
+    .hero {
+      --hero-gutter: max(var(--page-pad), calc((100% - var(--page-max)) / 2 + var(--page-pad)));
+      --hero-stage: clamp(34rem, calc(100svh - var(--header-h) - 2rem), 54rem);
+      --hero-side: min(42rem, var(--hero-stage));
+    }
+    .hero-in {
+      grid-template-columns: 35.5rem minmax(0, 1fr);
+      min-block-size: var(--hero-stage);
+      padding-inline-end: var(--hero-gutter);
+    }
+    /* The size the column gave it up to here, now that the column no longer grows. */
+    .hero-title {
+      max-inline-size: 7.2em;
+      font-size: 4.75rem;
+    }
+    .hero-render {
+      inset-inline: auto var(--hero-gutter);
+      inline-size: var(--hero-side);
+    }
+    .hero-picture {
+      margin-block: auto;
+      block-size: var(--hero-side);
+    }
+    .hero-picture,
+    .hero-picture:dir(rtl) {
+      mask-image: none;
+    }
+    /* Each scan's rim melts into the black. The subject is inside it; only what runs on past the
+     * frame (ribs, the pelvis, the vessels beyond the labelled ones) reaches it. */
+    .hero-picture :is(img, video) {
+      mask-image:
+        linear-gradient(to right, transparent, #000 6%, #000 94%, transparent),
+        linear-gradient(to bottom, transparent, #000 6%, #000 var(--rim-end, 94%), transparent);
+      mask-composite: intersect;
+    }
+    .hero-picture [data-scan="abdomen"] {
+      --rim-end: 82%;
+    }
+    .hero-picture [data-scan="arteries"] {
+      mask-image: radial-gradient(closest-side, #000 76%, transparent);
+    }
+    /* While it is wiped in, the scan under it must not show through that rim. */
+    .hero-scan[data-wiping] {
+      background: #000;
+    }
+    .hero-pause {
+      inset-inline-end: 0;
+      inset-block-end: 1.75rem;
     }
   }
 }

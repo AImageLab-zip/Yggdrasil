@@ -2,13 +2,18 @@
 out of the slice in 3D, and its reference labels fill in, structure by structure.
 
     python -I scenes.py prep <scene> <work dir>      # surfaces and volumes, cached
-    python -I scenes.py run <scene> <work dir> [--sheet 0,2,5]
+    python -I scenes.py run <scene> <work dir> [--square] [--sheet 0,2,5]
     python -I scenes.py index <out dir>              # scenes.json: lengths, titles, captions
 
 <scene>: maxillo, brain, spine, arteries or abdomen. `run` writes into <work dir>/<scene>/ the
 frames (f-000.png ...), the first and last as stills, and track.json (the pointer per frame); with
 --sheet, the frames at the given seconds on one contact sheet instead. `render_scenes.sh` runs
 everything and encodes it.
+
+Two framings of the same scene: 6:5, which narrower windows show up to their edge, and with
+--square (into <work dir>/<scene>-square/) 1:1, for windows wider than the page, where the picture
+ends at the page's margin: there the camera keeps its angles, and steps back or in until the
+scene's subject (`SUBJECT`) is whole in the frame.
 
 What is real: the scans and every label. All labels are the datasets' own reference labels, used as
 published; none was made for this page. What is staged: who draws which label (the automatic step,
@@ -39,6 +44,7 @@ from stage3d import (
     Spec,
     Stage,
     at_vertices,
+    fitted,
     occlusion,
     rgb,
     spread,
@@ -48,6 +54,8 @@ from stage3d import (
 FPS = 24
 SIZE = (1200, 1000)
 STILL = (1440, 1200)
+SQUARE = (1080, 1080)
+SQUARE_STILL = (1280, 1280)
 SSAA = 2
 TF3 = Path(os.environ.get("YGG_TF3", "/terra/datasets/ToothFairy3"))
 DATA = Path(os.environ.get("YGG_HERO_DATA", "/terra/lborghi-hero"))
@@ -101,6 +109,19 @@ CAPTIONS = {
         ("Automatic segmentation: organs.", "Segmentazione automatica: organi."),
         ("An agent follows the vessels.", "Un agente segue i vasi."),
         ("A reader clicks: the pancreas.", "Un lettore clicca: il pancreas."),
+    ),
+}
+# What the square framing keeps whole, by the parts' names: while the slice shows, then in 3D; and
+# the share of the frame it fills.
+SUBJECT = {
+    "maxillo": (("bone",), ("glass", "tooth"), 0.93),
+    "brain": (("",), ("",), 0.93),
+    "spine": (("v",), ("v",), 0.93),
+    "arteries": (("brain",), ("ica", "mca", "aca", "pca", "ba"), 0.8),
+    "abdomen": (
+        ("liver", "spleen", "kidney", "stomach"),
+        ("liver", "spleen", "kidney", "stomach", "duodenum"),
+        0.93,
     ),
 }
 IN_3D = ("The same scan, in 3D.", "La stessa scansione, in 3D.")
@@ -930,9 +951,31 @@ def prep(name: str, work: Path) -> None:
     print(name, {p.name: len(p.mesh.points) for p in spec.parts})
 
 
-def sheet(name: str, work: Path, times: list[float], scale: float) -> None:
-    size = (round(SIZE[0] * scale), round(SIZE[1] * scale))
-    stage = Stage(load(name, work), size, SSAA)
+def frame(name: str, work: Path, square: bool) -> Spec:
+    """The scene; for the square framing, its camera refitted to the subject at every key."""
+    spec = load(name, work)
+    if square:
+        flat, solid, fill = SUBJECT[name]
+        spec.camera = [
+            fitted(
+                key,
+                np.concatenate(
+                    [
+                        p.mesh.points
+                        for p in spec.parts
+                        if p.name.startswith(flat if key[0] <= FAR[0] else solid)
+                    ]
+                ),
+                fill,
+            )
+            for key in spec.camera
+        ]
+    return spec
+
+
+def sheet(name: str, work: Path, times: list[float], scale: float, square: bool) -> None:
+    size = tuple(round(x * scale) for x in (SQUARE if square else SIZE))
+    stage = Stage(frame(name, work, square), size, SSAA)
     cols = 4
     rows = -(-len(times) // cols)
     out = Image.new("RGB", (cols * (size[0] + 6), rows * (size[1] + 6)), (70, 70, 70))
@@ -946,11 +989,11 @@ def sheet(name: str, work: Path, times: list[float], scale: float) -> None:
     out.save(work / f"sheet-{name}.png")
 
 
-def run(name: str, work: Path) -> None:
-    out = work / name
+def run(name: str, work: Path, square: bool) -> None:
+    out = work / (f"{name}-square" if square else name)
     out.mkdir(parents=True, exist_ok=True)
-    spec = load(name, work)
-    stage = Stage(spec, SIZE, SSAA)
+    spec = frame(name, work, square)
+    stage = Stage(spec, SQUARE if square else SIZE, SSAA)
     frames = round(spec.end * FPS)
     track = []
     for f in range(frames):
@@ -960,7 +1003,7 @@ def run(name: str, work: Path) -> None:
         json.dumps({"fps": FPS, "frames": frames, "pointer": track}, separators=(",", ":"))
     )
     del stage
-    still = Stage(spec, STILL, SSAA)
+    still = Stage(spec, SQUARE_STILL if square else STILL, SSAA)
     still.render(0).save(out / f"first-{name}.png")
     still.render(spec.end).save(out / f"final-{name}.png")
 
@@ -998,15 +1041,16 @@ def main() -> None:
         "--sheet", help="seconds, comma separated: a contact sheet instead of the frames"
     )
     ap.add_argument("--scale", type=float, default=0.4)
+    ap.add_argument("--square", action="store_true", help="the 1:1 framing, the subject whole")
     o = ap.parse_args()
     if o.what == "index":
         index(Path(o.args[0]))
     elif o.what == "prep":
         prep(o.args[0], Path(o.args[1]))
     elif o.sheet:
-        sheet(o.args[0], Path(o.args[1]), [float(t) for t in o.sheet.split(",")], o.scale)
+        sheet(o.args[0], Path(o.args[1]), [float(t) for t in o.sheet.split(",")], o.scale, o.square)
     else:
-        run(o.args[0], Path(o.args[1]))
+        run(o.args[0], Path(o.args[1]), o.square)
 
 
 if __name__ == "__main__":

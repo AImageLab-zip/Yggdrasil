@@ -75,7 +75,12 @@ CAMERA
 Perspective, 20 degrees. Keys per scene in scenes.py, interpolated monotonically. The dental and brain
 scenes open on the patient's left side, the face toward the page's text, and turn at most 90 degrees.
 
+Two framings. 6:5 for windows up to the page's width, cropped by the page to its place. Square
+(square/, `--square`), for wider ones: the same angles, times and labels, the distance and the focus
+recomputed at every key so that the scene's subject (SUBJECT in scenes.py) is whole in the frame.
+
 ENCODING
+Square: frames 1080 x 1080, stills 1280 x 1280 and 800 x 800; the rest as follows.
 Frames 1200 x 1000 (rendered at 2400 x 2000, Lanczos), 24 fps. RGB to BT.709 limited range, tagged
 bt709. WebM: AV1 10-bit (SVT-AV1, preset 3, CRF 52, tune 0). MP4: H.264 High, CRF 32, preset veryslow,
 tune animation, +faststart. No audio. Stills (poster: the dental scene's first frame; final-<scene>:
@@ -83,44 +88,84 @@ each end state): 1440 x 1200 and 800 x 667, AVIF quality 70 / 68, WebP 85. track
 frame [[x, y] in 0..1 of the frame from the top-left, or null; "agent", "reader" or null; whether a
 click shows].
 
-FILES (bytes; 8983663 in all; a visitor's browser gets one video format and one still format)
-final-abdomen-800.avif                       35378
-final-abdomen-800.webp                       40780
-final-abdomen.avif                           76148
-final-abdomen.webp                           88006
-final-arteries-800.avif                      26136
-final-arteries-800.webp                      29710
-final-arteries.avif                          58051
-final-arteries.webp                          63644
-final-brain-800.avif                         34282
-final-brain-800.webp                         41398
-final-brain.avif                             71012
-final-brain.webp                             85618
-final-maxillo-800.avif                       26268
-final-maxillo-800.webp                       32778
-final-maxillo.avif                           57179
-final-maxillo.webp                           71598
-final-spine-800.avif                         23232
-final-spine-800.webp                         28052
-final-spine.avif                             49019
-final-spine.webp                             58120
-poster-800.avif                              17603
-poster-800.webp                              18712
-poster.avif                                  31403
-poster.webp                                  37160
-scenes.json                                   4819
-track-abdomen.json                            8508
-track-arteries.json                           8498
-track-brain.json                              8500
-track-maxillo.json                            8429
-track-spine.json                              8518
-turn-abdomen.mp4                           1145073
-turn-abdomen.webm                           742466
-turn-arteries.mp4                           927401
-turn-arteries.webm                          634136
-turn-brain.mp4                              878896
-turn-brain.webm                             662828
-turn-maxillo.mp4                            847599
-turn-maxillo.webm                           583246
-turn-spine.mp4                              822372
-turn-spine.webm                             591087
+FILES (bytes; 17813118 in all; a visitor's browser gets one framing, one video format and one still
+format)
+final-abdomen-800.avif                        35378
+final-abdomen-800.webp                        40780
+final-abdomen.avif                            76148
+final-abdomen.webp                            88006
+final-arteries-800.avif                       26136
+final-arteries-800.webp                       29710
+final-arteries.avif                           58051
+final-arteries.webp                           63644
+final-brain-800.avif                          34282
+final-brain-800.webp                          41398
+final-brain.avif                              71012
+final-brain.webp                              85618
+final-maxillo-800.avif                        26268
+final-maxillo-800.webp                        32778
+final-maxillo.avif                            57179
+final-maxillo.webp                            71598
+final-spine-800.avif                          23232
+final-spine-800.webp                          28052
+final-spine.avif                              49019
+final-spine.webp                              58120
+poster-800.avif                               17603
+poster-800.webp                               18712
+poster.avif                                   31403
+poster.webp                                   37160
+scenes.json                                    4819
+track-abdomen.json                             8508
+track-arteries.json                            8498
+track-brain.json                               8500
+track-maxillo.json                             8429
+track-spine.json                               8518
+turn-abdomen.mp4                            1145073
+turn-abdomen.webm                            742466
+turn-arteries.mp4                            927401
+turn-arteries.webm                           634136
+turn-brain.mp4                               878896
+turn-brain.webm                              662828
+turn-maxillo.mp4                             847599
+turn-maxillo.webm                            583246
+turn-spine.mp4                               822372
+turn-spine.webm                              591087
+square/final-abdomen-800.avif                 39508
+square/final-abdomen-800.webp                 45918
+square/final-abdomen.avif                     73573
+square/final-abdomen.webp                     84760
+square/final-arteries-800.avif                33047
+square/final-arteries-800.webp                37570
+square/final-arteries.avif                    62284
+square/final-arteries.webp                    68910
+square/final-brain-800.avif                   36558
+square/final-brain-800.webp                   44326
+square/final-brain.avif                       65622
+square/final-brain.webp                       78380
+square/final-maxillo-800.avif                 28642
+square/final-maxillo-800.webp                 35942
+square/final-maxillo.avif                     53720
+square/final-maxillo.webp                     64976
+square/final-spine-800.avif                   23582
+square/final-spine-800.webp                   29118
+square/final-spine.avif                       45326
+square/final-spine.webp                       52840
+square/poster-800.avif                        19834
+square/poster-800.webp                        20300
+square/poster.avif                            32397
+square/poster.webp                            35340
+square/track-abdomen.json                      8496
+square/track-arteries.json                     8508
+square/track-brain.json                        8501
+square/track-maxillo.json                      8427
+square/track-spine.json                        8503
+square/turn-abdomen.mp4                     1103880
+square/turn-abdomen.webm                     745188
+square/turn-arteries.mp4                    1005584
+square/turn-arteries.webm                    681000
+square/turn-brain.mp4                        819593
+square/turn-brain.webm                       624190
+square/turn-maxillo.mp4                      894048
+square/turn-maxillo.webm                     624733
+square/turn-spine.mp4                        636006
+square/turn-spine.webm                       540325

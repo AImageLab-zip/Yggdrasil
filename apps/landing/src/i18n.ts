@@ -115,18 +115,21 @@ const en = {
     },
     privacy: {
       title: "Private by design",
-      lines: [
-        "Files are de-identified in your browser, before anything is uploaded.",
-        "Each project chooses its encryption. With end-to-end encryption the server stores only ciphertext, and only the project's people can read its images and annotations.",
-        "The encryption format is published with test vectors, so anyone can check it.",
-      ],
+      // An invented patient's header fields.
+      fields: ["Maria Rossi", "2 April 1961", "City General Hospital", "MRN 0042-7781"],
+      browser: { who: "Your browser", does: "replaces names with a code." },
+      server: { who: "The server", does: "holds a file it cannot read." },
+      project: { who: "The project's people", does: "open it again." },
+      every: "In every project",
+      chosen: "When the project chooses end-to-end encryption",
+      alt: {
+        browser:
+          "A CT slice with an invented patient's name, birth date, hospital and record number struck out and the pseudonym CHE-014 in their place.",
+        server: "The same file as the server stores it: grey noise, no image and no name.",
+        project:
+          "The same CT slice, readable again, under the pseudonym CHE-014, with the liver, a tumour and the portal vein outlined.",
+      },
       link: "How it works",
-    },
-    paper: {
-      title: "Is an AI agent a medical reader?",
-      lede: "We registered eight unmodified AI agents as readers next to four expert annotators: the same scans, the same interactive model, the same guidelines.",
-      watch: "See what was tested and replay the runs",
-      read: "Read the paper on arXiv",
     },
     open: {
       title: "Open source. Run your own.",
@@ -212,6 +215,7 @@ const en = {
     runningLede:
       "Each ability, then the models behind it: who made them and the licence their own documentation states.",
     models: "Models",
+    study: "See what was tested and replay the runs",
     contents: "Abilities on this page",
     byo: {
       title: "Bring your own model",
@@ -266,6 +270,7 @@ const en = {
     committed: "Committed",
     numbersTitle: "What the paper found",
     citeTitle: "Cite",
+    read: "Read the paper on arXiv",
     findingsTitle: "Also in the paper",
     fullPaper: "The paper has the full method and its limitations:",
     howTitle: "How this was made",
@@ -460,18 +465,21 @@ const it: Dictionary = {
     },
     privacy: {
       title: "Privato per progettazione",
-      lines: [
-        "I file vengono de-identificati nel tuo browser, prima di qualsiasi caricamento.",
-        "Ogni progetto sceglie la propria cifratura. Con la cifratura end-to-end il server conserva solo dati cifrati, e solo le persone del progetto possono leggerne immagini e annotazioni.",
-        "Il formato di cifratura è pubblicato con vettori di test, quindi chiunque può verificarlo.",
-      ],
+      fields: ["Maria Rossi", "2 aprile 1961", "Ospedale Civile", "MRN 0042-7781"],
+      browser: { who: "Il tuo browser", does: "sostituisce i nomi con un codice." },
+      server: { who: "Il server", does: "conserva un file che non può leggere." },
+      project: { who: "Le persone del progetto", does: "lo riaprono." },
+      every: "In ogni progetto",
+      chosen: "Quando il progetto sceglie la cifratura end-to-end",
+      alt: {
+        browser:
+          "Una sezione TC con nome, data di nascita, ospedale e numero di cartella di un paziente inventato barrati e lo pseudonimo CHE-014 al loro posto.",
+        server:
+          "Lo stesso file come lo conserva il server: rumore grigio, nessuna immagine e nessun nome.",
+        project:
+          "La stessa sezione TC, di nuovo leggibile, con lo pseudonimo CHE-014 e il fegato, un tumore e la vena porta contornati.",
+      },
       link: "Come funziona",
-    },
-    paper: {
-      title: "Un agente di IA è un lettore medico?",
-      lede: "Abbiamo registrato otto agenti di IA non modificati come lettori accanto a quattro annotatori esperti: le stesse scansioni, lo stesso modello interattivo, le stesse linee guida.",
-      watch: "Guarda cosa è stato testato e rivedi le esecuzioni",
-      read: "Leggi l'articolo su arXiv",
     },
     open: {
       title: "Open source. Gestiscine uno tuo.",
@@ -557,6 +565,7 @@ const it: Dictionary = {
     runningLede:
       "Ogni capacità, poi i modelli che la rendono possibile: chi li ha realizzati e la licenza indicata dalla loro documentazione.",
     models: "Modelli",
+    study: "Guarda cosa è stato testato e rivedi le esecuzioni",
     contents: "Le capacità in questa pagina",
     byo: {
       title: "Porta il tuo modello",
@@ -611,6 +620,7 @@ const it: Dictionary = {
     committed: "Confermato",
     numbersTitle: "Cosa ha trovato l'articolo",
     citeTitle: "Cita",
+    read: "Leggi l'articolo su arXiv",
     findingsTitle: "Inoltre, nell'articolo",
     fullPaper: "L'articolo riporta il metodo completo e i suoi limiti:",
     howTitle: "Come è stato fatto",

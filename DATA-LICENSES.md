@@ -36,7 +36,7 @@ de-identified by its authors.
 
 | Files | Made from | Changes |
 |---|---|---|
-| `apps/landing/public/hero3d/*-maxillo*`, `apps/landing/public/hero3d/poster*`, `apps/landing/public/og.png` | ToothFairy3 | Slices windowed, and 3D renderings with VTK of the scan and of the dataset's reference labels as smoothed surfaces, encoded as images and video. Non-commercial, share-alike. Scripts for this and the next four: `apps/landing/scripts/render3d/` (details in its `origin.txt`). |
+| `apps/landing/public/hero3d/*-maxillo*`, `apps/landing/public/hero3d/poster*`, `apps/landing/public/og.png` | ToothFairy3 | Slices windowed, and 3D renderings with VTK of the scan and of the dataset's reference labels as smoothed surfaces, encoded as images and video. Non-commercial, share-alike. Scripts for this and the next four: `apps/landing/scripts/render3d/` (details in its `origin.txt`). Here and in the next four, the same files in `hero3d/square/` too. |
 | `apps/landing/public/hero3d/*-brain*` | Mindboggle-101 | Same as above. The cortex labels are manual; the subcortical and ventricle labels are automatic (FreeSurfer), as published. |
 | `apps/landing/public/hero3d/*-spine*` | VerSe 2020 | Same as above. Shared under CC BY-SA 4.0. |
 | `apps/landing/public/hero3d/*-arteries*` | TopCoW 2024 | Same as above. Open use with the source; commercial use requires permission of the data owner. |
@@ -52,6 +52,7 @@ de-identified by its authors.
 | `apps/landing/public/replays/dental/**` | ToothFairy3 | Same as above. Non-commercial, share-alike. |
 | `apps/landing/public/replays/video/**` | CholecSeg8k | Selected frames resized to WebP; the agents' prompts and masks as JSON. Non-commercial, share-alike. |
 | `apps/landing/public/capabilities/click*.webp` | CholecSeg8k | One frame, cropped and resized, with a prompt point and a mask. Non-commercial, share-alike. |
+| `apps/landing/public/privacy/**` | HCC-TACE-Seg | One slice of the replays, cropped to the body without the scanner's table; an AI agent's masks on it as outlines; the slice's pixels encrypted, as grey noise. The patient named beside it is invented. Script: `apps/landing/scripts/privacy/build.py`. |
 | `apps/landing/public/capabilities/scribble*.webp` | HCC-TACE-Seg | One slice, cropped and resized, with a scribble and a mask; one 3D render. |
 | `apps/landing/public/capabilities/auto*.webp` | ToothFairy3 | One slice, cropped and resized, with masks. Non-commercial, share-alike. |
 | `apps/landing/public/capabilities/agent*.webp` | FedBCa | One slice, cropped and resized, with a mask. |

@@ -55,5 +55,6 @@ Off-screen through EGL on the GPU (no display needed). ffmpeg encodes the videos
 ```bash
 WORK_DIR=/tmp/hero ./render_scenes.sh         # every scene -> apps/landing/public/hero3d/ (reuses WORK_DIR)
 WORK_DIR=/tmp/hero ./render_scenes.sh spine   # one scene
+FRAMING=square WORK_DIR=/tmp/hero ./render_scenes.sh   # only the square framing (public/hero3d/square/)
 $PYTHON -I scenes.py run spine /tmp/hero --sheet 0,2.3,3,5,8,11   # a contact sheet, after `prep`
 ```

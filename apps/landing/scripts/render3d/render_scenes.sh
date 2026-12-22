@@ -6,7 +6,10 @@
 #   final-<scene>.{avif,webp}, -800.*     each scene's end state, 1440 x 1200
 #   track-<scene>.json                    the pointer per frame: where, whose, and whether it clicks
 #   scenes.json                           the scenes: lengths, titles, tabs, captions (read at build time)
+#   square/                               the same files framed 1:1 (videos 1080, stills 1280), the
+#                                         subject whole, for windows wider than the page
 # One render at a time, each under a 6 GB memory cap. Usage: ./render_scenes.sh [scene ...]
+# FRAMING=wide or FRAMING=square makes only that framing.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="${OUT_DIR:-$here/../../public/hero3d}"
@@ -19,27 +22,40 @@ cap() { systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 "$@"; }
 vf="scale=out_color_matrix=bt709:out_range=tv"
 colour=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
 
+# One framing of a scene: its frames (and stills) in $1, encoded into $2.
+encode() {
+  local frames="$1/f-%03d.png" to="$2" scene="$3"
+  mkdir -p "$to"
+  cap ffmpeg -y -loglevel error -framerate "$FPS" -i "$frames" -vf "$vf,format=yuv420p10le" \
+    -c:v libsvtav1 -preset 3 -crf "${AV1_CRF:-52}" -g 300 -svtav1-params tune=0 -an "${colour[@]}" \
+    "$to/turn-$scene.webm"
+  cap ffmpeg -y -loglevel error -framerate "$FPS" -i "$frames" -vf "$vf,format=yuv420p" \
+    -c:v libx264 -crf "${H264_CRF:-32}" -preset veryslow -tune animation -profile:v high -g 300 -an \
+    -movflags +faststart "${colour[@]}" "$to/turn-$scene.mp4"
+  "$py" -I -B "$here/encode_stills.py" "$1/final-$scene.png" "$to"
+  cp "$1/track.json" "$to/track-$scene.json"
+  if [ "$scene" = maxillo ]; then
+    cp "$1/first-$scene.png" "$1/poster.png"
+    "$py" -I -B "$here/encode_stills.py" "$1/poster.png" "$to"
+  fi
+}
+
 scenes=("$@")
 [ $# -gt 0 ] || scenes=(maxillo brain spine arteries abdomen)
 for scene in "${scenes[@]}"; do
   # Prepared surfaces and rendered frames already in WORK_DIR are reused.
   [ -f "$work/$scene.pkl" ] || cap "$py" -I -B "$here/scenes.py" prep "$scene" "$work"
-  [ -f "$work/$scene/final-$scene.png" ] || cap "$py" -I -B "$here/scenes.py" run "$scene" "$work"
-  frames="$work/$scene/f-%03d.png"
-  cap ffmpeg -y -loglevel error -framerate "$FPS" -i "$frames" -vf "$vf,format=yuv420p10le" \
-    -c:v libsvtav1 -preset 3 -crf "${AV1_CRF:-52}" -g 300 -svtav1-params tune=0 -an "${colour[@]}" \
-    "$out/turn-$scene.webm"
-  cap ffmpeg -y -loglevel error -framerate "$FPS" -i "$frames" -vf "$vf,format=yuv420p" \
-    -c:v libx264 -crf "${H264_CRF:-32}" -preset veryslow -tune animation -profile:v high -g 300 -an \
-    -movflags +faststart "${colour[@]}" "$out/turn-$scene.mp4"
-  "$py" -I -B "$here/encode_stills.py" "$work/$scene/final-$scene.png" "$out"
-  cp "$work/$scene/track.json" "$out/track-$scene.json"
-  if [ "$scene" = maxillo ]; then
-    cp "$work/$scene/first-$scene.png" "$work/poster.png"
-    "$py" -I -B "$here/encode_stills.py" "$work/poster.png" "$out"
+  if [ "${FRAMING:-all}" != square ]; then
+    [ -f "$work/$scene/final-$scene.png" ] || cap "$py" -I -B "$here/scenes.py" run "$scene" "$work"
+    encode "$work/$scene" "$out" "$scene"
+  fi
+  if [ "${FRAMING:-all}" != wide ]; then
+    [ -f "$work/$scene-square/final-$scene.png" ] ||
+      cap "$py" -I -B "$here/scenes.py" run "$scene" "$work" --square
+    encode "$work/$scene-square" "$out/square" "$scene"
   fi
 done
 "$py" -I -B "$here/scenes.py" index "$out"
 # The JSON as the repository's formatter writes it (biome checks it).
-(cd "$here/../../../.." && pnpm exec biome format --write "$out"/*.json)
+(cd "$here/../../../.." && pnpm exec biome format --write "$out"/*.json "$out"/square/*.json)
 ls -l "$out"

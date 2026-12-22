@@ -361,6 +361,42 @@ class Spec:
     end: float
 
 
+ANGLE = 20.0  # the camera's vertical field of view, degrees
+
+
+def view(az: float, el: float) -> np.ndarray:
+    """The unit vector from the focus to a camera at this azimuth and elevation (degrees)."""
+    a, e = math.radians(az), math.radians(el)
+    return np.array([math.cos(a) * math.cos(e), -math.sin(a) * math.cos(e), math.sin(e)])
+
+
+def fitted(key: tuple, points: np.ndarray, fill: float) -> tuple:
+    """A camera key with the same angles, its height and focus set so that `points` are centred in a
+    square frame and fill this share of it."""
+    t, az, el, roll, height, *focus = key
+    d = view(az, el)
+    right = np.cross([0.0, 0.0, 1.0], d)
+    right /= np.linalg.norm(right)
+    up = np.cross(d, right)
+    r = math.radians(roll)  # vtkCamera.Roll turns the camera about its line of sight
+    right, up = (
+        right * math.cos(r) + up * math.sin(r),
+        up * math.cos(r) - right * math.sin(r),
+    )
+    focus = np.array(focus, float)
+    tan = math.tan(math.radians(ANGLE / 2))
+    for _ in range(12):
+        dist = height / 2 / tan
+        rel = points - focus
+        deep = dist - rel @ d
+        # In heights of the frame at the focus, as the perspective shows them.
+        xy = np.stack([rel @ right, rel @ up], 1) * (dist / deep)[:, None]
+        lo, hi = xy.min(0), xy.max(0)
+        focus = focus + right * (lo[0] + hi[0]) / 2 + up * (lo[1] + hi[1]) / 2
+        height = float((hi - lo).max()) / fill
+    return (t, az, el, roll, height, *focus)
+
+
 class Stage:
     def __init__(self, spec: Spec, size: tuple[int, int], ssaa: int):
         self.s, self.size, self.ssaa = spec, size, ssaa
@@ -540,13 +576,11 @@ class Stage:
 
     def camera(self, t: float) -> None:
         az, el, roll, height, fx, fy, fz = self.keys(min(t, self.last))
-        a, e = math.radians(az), math.radians(el)
-        d = np.array([math.cos(a) * math.cos(e), -math.sin(a) * math.cos(e), math.sin(e)])
-        angle = 20.0
-        dist = (height / 2) / math.tan(math.radians(angle / 2))
+        d = view(az, el)
+        dist = (height / 2) / math.tan(math.radians(ANGLE / 2))
         focal = np.array([fx, fy, fz])
         cam = self.ren.GetActiveCamera()
-        cam.SetViewAngle(angle)
+        cam.SetViewAngle(ANGLE)
         cam.SetFocalPoint(*focal)
         cam.SetPosition(*(focal + dist * d))
         cam.SetViewUp(0, 0, 1)

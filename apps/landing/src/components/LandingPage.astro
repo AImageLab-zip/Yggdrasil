@@ -4,19 +4,20 @@
  * slice to 3D, their labels arriving automatically, from an agent and from a reader's click.
  * Then: the open models, one playing at a time (`ModelsStage.astro`); the application itself, a
  * recorded loop of its workspace; every modality the plugins read, each with its own sample (the
- * forms plugin, with no images, a few drawn form fields); privacy in three lines; the paper's three numbers; and the open source. Rendered once per language
+ * forms plugin, with no images, a few drawn form fields); privacy by design as one picture (`PrivacyPicture.astro`); and the open
+ * source. Rendered once per language
  * (`src/pages/index.astro`, `src/pages/it/index.astro`).
  */
 import { siteUrl, sourceUrl } from "../config.ts";
-import { heroSizes } from "../data/hero.ts";
+import { heroPosters, heroSrcset } from "../data/hero.ts";
 import { modalities } from "../data/modalities.ts";
-import { ARXIV_ID, headline, PAPER_URL, paper } from "../data/paper.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 import Landing from "../layouts/Landing.astro";
 import ClipBar from "./ClipBar.astro";
 import ClipScreen from "./ClipScreen.astro";
 import HeroStage from "./HeroStage.astro";
 import ModelsStage from "./ModelsStage.astro";
+import PrivacyPicture from "./PrivacyPicture.astro";
 
 interface Props {
   lang: Lang;
@@ -53,15 +54,20 @@ const jsonLd = {
 ---
 
 <Landing lang={lang} title={h.meta.title} description={h.meta.description} jsonLd={jsonLd} home>
-  <link
-    slot="head"
-    rel="preload"
-    as="image"
-    type="image/avif"
-    imagesrcset="/hero3d/poster-800.avif 800w, /hero3d/poster.avif 1440w"
-    imagesizes={heroSizes}
-    fetchpriority="high"
-  />
+  {
+    heroPosters.map((poster) => (
+      <link
+        slot="head"
+        rel="preload"
+        as="image"
+        type="image/avif"
+        media={poster.media}
+        imagesrcset={heroSrcset(`${poster.base}poster`, "avif", poster.full)}
+        imagesizes={poster.sizes}
+        fetchpriority="high"
+      />
+    ))
+  }
   <HeroStage lang={lang} />
 
   <section class="band models-band" aria-labelledby="hub-title">
@@ -159,45 +165,13 @@ const jsonLd = {
     </div>
   </section>
 
-  <section class="band" aria-labelledby="privacy-title">
-    <div class="wrap split">
-      <h2 id="privacy-title" class="title">{h.privacy.title}</h2>
-      <div class="stack">
-        <ol class="ruled numbered">
-          {h.privacy.lines.map((line) => <li>{line}</li>)}
-        </ol>
+  <section class="band privacy-band" data-theme="dark" aria-labelledby="privacy-title">
+    <div class="wrap stack" style="--stack: 2rem">
+      <div class="section-head">
+        <h2 id="privacy-title" class="title">{h.privacy.title}</h2>
         <a href={path("/privacy-by-design/")} class="link go">{h.privacy.link}</a>
       </div>
-    </div>
-  </section>
-
-  <section class="band surface" aria-labelledby="paper-title">
-    <div class="wrap stack" style="--stack: 2rem">
-      <div class="stack">
-        <h2 id="paper-title" class="title">{h.paper.title}</h2>
-        <p class="lede">{h.paper.lede}</p>
-      </div>
-      <dl class="numbers">
-        {
-          headline.map((n) => (
-            <div>
-              <dt>
-                <span class="number">{n.value}</span>
-                <span class="number-label">{n.label[lang]}</span>
-              </dt>
-              <dd>{n.detail[lang]}</dd>
-            </div>
-          ))
-        }
-      </dl>
-      <p class="muted small">
-        {paper.authors.join(", ")}. <cite>{paper.title}</cite> {paper.year}.{" "}
-        <a href={PAPER_URL} rel="noopener" class="link">arXiv:{ARXIV_ID}</a>
-      </p>
-      <ul class="link-row">
-        <li><a href={PAPER_URL} rel="noopener" class="link go">{h.paper.read}</a></li>
-        <li><a href={path("/agent/")} class="link go">{h.paper.watch}</a></li>
-      </ul>
+      <PrivacyPicture lang={lang} />
     </div>
   </section>
 

@@ -11,6 +11,9 @@
  * clicks. The tabs (arrow keys, Home, End) select a scan, one button pauses and plays, and playback
  * stops while the stage is off the screen. With reduced motion nothing plays by itself and nothing
  * wipes: each scan is its final still with its last caption, until the visitor presses play.
+ *
+ * Windows of 1600 px and more get the scans in their own square framing (`data-wide`, the same query
+ * as the stylesheet's), from the `square/` folder; crossing that width restarts the current scan.
  */
 
 interface Caption {
@@ -32,7 +35,6 @@ interface Pointer {
   pointer: Frame[];
 }
 
-const ASPECT = 1200 / 1000;
 /** The wipe from one scan to the next (ms), and how long before the end it starts (s). */
 const WIPE = 950;
 const EARLY = 0.9;
@@ -65,7 +67,8 @@ function chunks(text: string): { text: string; at: number }[] {
 class Stage {
   private readonly runs: HeroRun[];
   private readonly strings: Record<string, string>;
-  private readonly base: string;
+  private readonly root3d: string;
+  private readonly wide: MediaQueryList;
   private readonly picture: HTMLElement;
   private readonly poster: HTMLImageElement;
   private readonly still: HTMLImageElement;
@@ -102,7 +105,8 @@ class Stage {
   constructor(private readonly root: HTMLElement) {
     this.runs = JSON.parse(root.dataset.scenes ?? "[]") as HeroRun[];
     this.strings = JSON.parse(root.dataset.strings ?? "{}") as Record<string, string>;
-    this.base = root.dataset.base ?? "/hero3d/";
+    this.root3d = root.dataset.base ?? "/hero3d/";
+    this.wide = matchMedia(root.dataset.wide ?? "not all");
     const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector) as T;
     this.picture = get("[data-picture]");
     this.poster = get<HTMLImageElement>("[data-poster]");
@@ -154,11 +158,26 @@ class Stage {
     reduceMotion.addEventListener("change", () => {
       if (reduceMotion.matches) this.pause();
     });
+    this.wide.addEventListener("change", () => this.reframe());
 
     this.showRun();
     this.reflect();
     if (reduceMotion.matches) this.showFinal();
     else this.play();
+  }
+
+  /** The folder of the framing this window shows. */
+  private get base(): string {
+    return this.wide.matches ? `${this.root3d}square/` : this.root3d;
+  }
+
+  /** The window crossed the page's width: the current scan again, in the other framing. */
+  private reframe(): void {
+    this.settle();
+    this.pointers.clear();
+    this.showRun();
+    if (this.playing) this.start(this.video);
+    else this.showFinal();
   }
 
   private get run(): HeroRun {
@@ -171,6 +190,13 @@ class Stage {
 
   private src(index: number): string {
     return `${this.base}turn-${this.runs[index]?.token}.${this.format}`;
+  }
+
+  /** Give `video` a scan, and its name, by which the stylesheet softens its rim. */
+  private load(video: HTMLVideoElement, index: number): void {
+    const src = this.src(index);
+    if (!video.src.endsWith(src)) video.src = src;
+    video.dataset.scan = this.runs[index]?.token;
   }
 
   private loadPointer(index: number): Promise<Pointer | undefined> {
@@ -244,10 +270,11 @@ class Stage {
     const at = (w: number, ext: string) =>
       `${this.base}final-${run.token}${w === 800 ? "-800" : ""}.${ext}`;
     const ext = (this.poster.currentSrc || this.poster.src).endsWith(".avif") ? "avif" : "webp";
-    this.still.sizes = this.poster.sizes;
-    this.still.srcset = `${at(800, ext)} 800w, ${at(1440, ext)} 1440w`;
+    this.still.sizes = this.wide.matches ? "42rem" : this.poster.sizes;
+    this.still.srcset = `${at(800, ext)} 800w, ${at(1440, ext)} ${this.wide.matches ? 1280 : 1440}w`;
     this.still.src = at(1440, ext);
     this.still.alt = run.alt;
+    this.still.dataset.scan = run.token;
     this.still.hidden = false;
     this.poster.hidden = true;
     this.settle();
@@ -276,8 +303,7 @@ class Stage {
 
   /** Play `video` and, once it has a frame, put it on the stage: over the last one, if any. */
   private start(video: HTMLVideoElement): void {
-    const src = this.src(this.current);
-    if (!video.src.endsWith(src)) video.src = src;
+    this.load(video, this.current);
     video.preload = "auto";
     if (video.ended) video.currentTime = 0;
     video
@@ -400,10 +426,8 @@ class Stage {
   private prefetch(): void {
     const index = (this.current + 1) % this.runs.length;
     const spare = this.videos[(this.shown + 1) % this.videos.length] as HTMLVideoElement;
-    if (!spare.src.endsWith(this.src(index))) {
-      spare.preload = "auto";
-      spare.src = this.src(index);
-    }
+    spare.preload = "auto";
+    this.load(spare, index);
     void this.loadPointer(index);
   }
 
@@ -468,8 +492,9 @@ class Stage {
     }
     this.cursor.dataset.click = String(click);
     // object-fit: cover, placed by object-position (percentages).
-    const scale = Math.max(box.width / ASPECT, box.height);
-    const w = scale * ASPECT;
+    const aspect = video.videoWidth / video.videoHeight || 1;
+    const scale = Math.max(box.width / aspect, box.height);
+    const w = scale * aspect;
     const h = scale;
     const [px, py] = getComputedStyle(video)
       .objectPosition.split(" ")

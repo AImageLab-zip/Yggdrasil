@@ -6,7 +6,8 @@
  * fill in, one structure after another: automatically, then one step by an agent, then one reader's
  * click (VTK renders, `scripts/render3d/scenes.py`; the files are in `public/hero3d/`, their origin
  * in `scripts/render3d/origin.txt`). The text column, aligned with the page's container, takes about
- * two fifths; the rendering the rest, up to the window's right edge.
+ * two fifths; the rendering the rest: up to the window's right edge while the page fills the window,
+ * and on wider windows up to the page's right margin, in a square framing of its own.
  *
  * It plays by itself (`scripts/hero.ts`), one short caption per beat, typed as it is said; the
  * pointer is tagged with whoever draws (the agent, or the reader). The next scan is wiped in behind
@@ -17,7 +18,7 @@
  */
 import "../styles/hero.css";
 import { requestUrl } from "../config.ts";
-import { heroScenes, heroSizes, heroText } from "../data/hero.ts";
+import { heroPosters, heroScenes, heroSrcset, heroText, heroWide } from "../data/hero.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 
 interface Props {
@@ -41,21 +42,23 @@ const data = scenes.map((scene) => ({
   alt: x.finalAlt[scene.token],
 }));
 const strings = { pause: x.pause, play: x.play, agent: x.who.agent, reader: x.who.reader };
-const sizes = heroSizes;
+const [wide, narrow] = heroPosters as [(typeof heroPosters)[0], (typeof heroPosters)[0]];
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 ---
 
 <section class="hero" data-theme="dark" aria-labelledby="hero-title">
-  <div class="hero-in" data-hero data-base={base} data-scenes={JSON.stringify(data)} data-strings={JSON.stringify(strings)}>
+  <div class="hero-in" data-hero data-base={base} data-wide={heroWide} data-scenes={JSON.stringify(data)} data-strings={JSON.stringify(strings)}>
     <div class="hero-render" id="hero-render" role="tabpanel" aria-labelledby="hero-tab-0" data-panel>
       <div class="hero-picture" data-picture>
         <picture>
-          <source type="image/avif" srcset={`${base}poster-800.avif 800w, ${base}poster.avif 1440w`} sizes={sizes} />
+          <source type="image/avif" media={wide.media} srcset={heroSrcset(`${wide.base}poster`, "avif", wide.full)} sizes={wide.sizes} />
+          <source type="image/webp" media={wide.media} srcset={heroSrcset(`${wide.base}poster`, "webp", wide.full)} sizes={wide.sizes} />
+          <source type="image/avif" srcset={heroSrcset(`${narrow.base}poster`, "avif", narrow.full)} sizes={narrow.sizes} />
           <img
             data-poster
             src={`${base}poster.webp`}
-            srcset={`${base}poster-800.webp 800w, ${base}poster.webp 1440w`}
-            sizes={sizes}
+            srcset={heroSrcset(`${narrow.base}poster`, "webp", narrow.full)}
+            sizes={narrow.sizes}
             width="1440"
             height="1200"
             alt={x.posterAlt}

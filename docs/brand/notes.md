@@ -51,6 +51,6 @@ Each hue has one job; if a colour does a second one, it is wrong. Annotation lab
 ## Shape and accent
 
 - Square corners everywhere (0 px); the radio button is the only round control. Flat surfaces, 1 px lines, one shadow for floating overlays only.
-- The cell is the recurring form: the eight-cell loader, the cell-cut progress and meter tracks, the square lattice behind empty states and the landing ground, square status marks in badges.
+- The cell is the recurring form: the eight-cell loader, the cell-cut progress and meter tracks, the square lattice behind the app's empty states (never on the website), square status marks in badges.
 - The pixel and voxel style is an accent people notice, never the core: the voxel rendering on the landing stage, the cell tracks and loader, the pixel counter. Everything else is plain grotesk type on flat, square surfaces.
 - Voice: short, literal, technical. "Upload 3 series", not "Let's get your data in!".

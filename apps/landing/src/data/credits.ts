@@ -147,8 +147,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_4,
     cases: "HCC_054",
     where: {
-      en: "Home page: the nnInteractive clip. Models and agent pages: the liver pictures and replays.",
-      it: "Pagina iniziale: la clip di nnInteractive. Pagine dei modelli e dell'agente: le immagini e le riproduzioni del fegato.",
+      en: "Home page: the nnInteractive clip and the privacy picture (its patient is invented, its outlines are an AI agent's from the study). Models and agent pages: the liver pictures and replays.",
+      it: "Pagina iniziale: la clip di nnInteractive e l'immagine sulla privacy (il paziente è inventato, i contorni sono di un agente di IA, dallo studio). Pagine dei modelli e dell'agente: le immagini e le riproduzioni del fegato.",
     },
   },
   {
