@@ -38,7 +38,7 @@ TREE = (
 )
 TOP, BOTTOM = 18, 1981  # the drawing's extent on that sheet
 MARGIN = 0.5  # around the tree, on the view box
-THICKER = 3.4  # the favicon's line around the tree, on the view box
+THICKER = 0.8  # the favicon's line around the tree; more closes the gap in the trunk
 
 
 def num(x):

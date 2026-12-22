@@ -9,7 +9,7 @@ The world tree, from the owner's own drawing: a trunk in two halves that part in
 One drawing, one filled path on a 64 x 64 view box:
 
 - `logo.svg`: the mark, as the landing site and the app draw it.
-- `favicon.svg`: the same tree with thicker lines, for the browser tab of both sites, where the branches would blur.
+- `favicon.svg`: the same tree with slightly thicker lines, for the browser tab of both sites, where the branches would fade. Any thicker and the gap in the trunk fills in.
 - `logo.png`: the same, 1000 px wide, in the light theme's green.
 - `apple-touch-icon.png`: the home-screen icon of both sites, 180 px, the mark on white.
 
