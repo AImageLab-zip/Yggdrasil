@@ -1,4 +1,4 @@
-"""Draw the Yggdrasil mark: an eye whose iris holds the world tree.
+"""Draw the Yggdrasil mark: an eye with the world tree cut out of its iris.
 
 One drawing at every size. Writes logo.svg (also the favicon), logo.png (1000 px wide),
 apple-touch-icon.png and lockup.svg next to this file, and puts the same path into
@@ -27,9 +27,28 @@ LIGHT, DARK = "#00775b", "#36c9a1"  # signal-600 in each theme (packages/ui/src/
 EYE = "M4,32 C24,21 35,4 56,4 C77,4 88,21 108,32 C88,43 77,60 56,60 C35,60 24,43 4,32 Z"
 CX, CY = 56, 32
 
-# The trees, as centre lines around the iris's centre. `pairs` are drawn twice, the second time
+# The owner's tree (22 December 2026), left half, traced from his drawing on a 2000 x 2000 sheet;
+# the right half mirrors it. Its tips lie within TREE_REACH of TREE_CENTRE.
+TREE = (
+    "M782 1827 C658 1872 622 1950 571 1976 C555 1984 534 1984 521 1971 C493 1945 524 1898 536 "
+    "1871 C477 1871 415 1880 357 1890 C319 1897 279 1914 240 1913 C224 1913 205 1908 197 1892 "
+    "C153 1803 430 1779 475 1772 C525 1765 577 1757 625 1737 C691 1709 750 1644 772 1576 C780 "
+    "1551 782 1525 784 1499 C789 1413 798 1133 772 1062 C750 1001 698 945 642 912 C605 890 560 "
+    "876 518 866 C428 846 150 830 88 783 C68 767 64 736 79 714 C86 703 99 697 112 695 C174 688 "
+    "314 752 392 737 C361 663 207 481 193 414 C188 387 210 361 238 363 C289 367 448 647 559 730 "
+    "C596 757 640 774 681 794 C714 810 751 834 787 838 C791 788 772 709 751 663 C705 566 466 208 "
+    "450 151 C446 137 449 118 459 108 C512 56 619 246 645 279 C673 237 763 40 776 28 C789 17 806 "
+    "16 821 21 C832 24 844 31 850 42 C851 43 852 45 852 47 C870 101 726 326 730 387 C730 393 733 "
+    "399 735 404 C771 506 852 589 879 696 C929 893 911 1451 909 1682 C908 1737 914 1893 895 1937 "
+    "C884 1961 859 1980 832 1977 C817 1976 804 1968 796 1955 C775 1917 794 1866 782 1827 Z "
+)
+TREE_CENTRE, TREE_REACH = (1000, 1020), 1188
+
+# Earlier trees, as centre lines around the iris's centre. `pairs` are drawn twice, the second time
 # mirrored; every line runs on through the trunk, which is as thick as the lines are many.
 VARIANTS = {
+    # A solid iris with the owner's tree cut out of it.
+    "tree": dict(lid=6, disc=23, reach=21.3),
     # A solid iris with the tree cut out of it: five boughs, three roots, their tips all at the same
     # distance from the iris's rim.
     "crown": dict(
@@ -65,7 +84,7 @@ VARIANTS = {
         single=["M0,17 L0,-5"],
     ),
 }
-MARK = "bound"  # the owner's choice, 21 December 2026
+MARK = "tree"  # the owner's choice, 22 December 2026
 
 
 def inkscape(*args):
@@ -149,12 +168,32 @@ def shift(d, dx, dy):
     return re.sub(r" ?([A-Z]) ?", r"\1", " ".join(out))
 
 
+def placed_tree(reach):
+    """The owner's tree, both halves, its tips `reach` from the iris's centre."""
+    k = reach / TREE_REACH
+
+    def half(side):
+        pairs = re.sub(
+            r"(-?\d+) (-?\d+)",
+            lambda m: (
+                f"{num(CX + side * k * (int(m[1]) - TREE_CENTRE[0]))} "
+                f"{num(CY + k * (int(m[2]) - TREE_CENTRE[1]))}"
+            ),
+            TREE,
+        )
+        return re.sub(r" ?([MCZ]) ?", r"\1", pairs)
+
+    return half(1) + half(-1)
+
+
 def drawing(v):
     eye = f'<path fill="none" stroke-width="{v["lid"]}" d="{EYE}"/>'
     if r := v.get("disc"):
         # The union draws lids and tree, the disc is appended, and even-odd filling turns the tree
         # into a hole in it.
         disc = f"M{CX - r},{CY}A{r},{r} 0 1 0 {CX + r},{CY}A{r},{r} 0 1 0 {CX - r},{CY}Z"
+        if reach := v.get("reach"):
+            return shift(outline(eye) + disc + placed_tree(reach), 6, 1)
         return shift(outline(eye + tree(v)) + disc, 6, 1)
     r, width = v["ring"]
     iris = f'<circle cx="{CX}" cy="{CY}" r="{r}" fill="none" stroke-width="{width}"/>'
