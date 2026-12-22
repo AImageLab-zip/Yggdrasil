@@ -31,6 +31,7 @@ const messages = defineMessages({
     defaultMessage:
       "No processor is answering: it may be off. Use Region grow (L), or ask whoever runs it.",
   },
+  busy: { id: "smartSegment.status.busy", defaultMessage: "Waiting your turn…" },
   loading: { id: "smartSegment.status.loading", defaultMessage: "Opening the series…" },
   ready: { id: "smartSegment.status.ready", defaultMessage: "Ready" },
   prompts: { id: "smartSegment.prompts", defaultMessage: "Prompts" },
@@ -48,10 +49,15 @@ const messages = defineMessages({
     defaultMessage: "Mask locked (accepted or in conflict).",
   },
 });
+const busyMessage = defineMessage<{ ahead: number }>({
+  id: "smartSegment.busy",
+  defaultMessage:
+    "The processor is busy with another reader. {ahead, plural, =0 {You are next.} one {# reader is before you.} other {# readers are before you.}} Use Region grow (L) meanwhile.",
+});
 const endedMessage = defineMessage<{ key: string; reason: string }>({
   id: "smartSegment.status.ended",
   defaultMessage:
-    "Ended ({key, select, idle {idle} cancelled {cancelled} signedOut {signed out} processorLeft {processor left} leaseLost {processor stopped} notAuthentic {verification failed} other {{reason}}}). Prompt to restart.",
+    "Ended ({key, select, idle {idle} cancelled {cancelled} signedOut {signed out} processorLeft {processor left} leaseLost {processor stopped} notAuthentic {verification failed} yielded {another reader was waiting} other {{reason}}}). Prompt to restart.",
 });
 const latencyMessage = defineMessage<{ ms: number }>({
   id: "smartSegment.latency",
@@ -97,10 +103,20 @@ export interface SmartSegmentProps {
   /** A polygon task picks the label of its outline here; a labelmap task with its brush. */
   kind: "labelmap" | "polygon";
   canWrite: boolean;
+  /** The task is the one the panel shows: its processor gets the series ready. */
+  shown: boolean;
   text: (name: Name) => string;
 }
 
-export function SmartSegment({ task, target, labels, kind, canWrite, text }: SmartSegmentProps) {
+export function SmartSegment({
+  task,
+  target,
+  labels,
+  kind,
+  canWrite,
+  shown,
+  text,
+}: SmartSegmentProps) {
   const intl = useIntl();
   const assist = useAssist();
   const processors = assist?.processorsFor(task.id) ?? [];
@@ -110,7 +126,12 @@ export function SmartSegment({ task, target, labels, kind, canWrite, text }: Sma
   const placed =
     target.kind === "series" ||
     (target.kind === "asset" && kind === "labelmap" && assist?.framesFor(task.id) === true);
-  if (!assist || !canWrite || !placed || !assist.offers(task.id)) return null;
+  const usable = canWrite && placed && assist?.offers(task.id) === true;
+  const show = assist?.show;
+  useEffect(() => {
+    if (shown && usable) return show?.(task.id);
+  }, [shown, usable, show, task.id]);
+  if (!assist || !usable) return null;
   const on = assist.on?.taskId === task.id ? assist.on : null;
   if (!on) return null;
   const { status, proposal, result } = assist;
@@ -122,6 +143,7 @@ export function SmartSegment({ task, target, labels, kind, canWrite, text }: Sma
   if (status) {
     if (status.kind === "starting") line = intl.formatMessage(messages.starting);
     else if (status.kind === "waiting") line = intl.formatMessage(messages.waiting);
+    else if (status.kind === "busy") line = intl.formatMessage(messages.busy);
     else if (status.kind === "loading") line = intl.formatMessage(messages.loading);
     else if (status.kind === "ended")
       line = intl.formatMessage(endedMessage, {
@@ -132,6 +154,19 @@ export function SmartSegment({ task, target, labels, kind, canWrite, text }: Sma
     else line = intl.formatMessage(messages.ready);
   }
 
+  const standing = line && (
+    <span
+      role="status"
+      className={status?.kind === "ready" && !assist.pending ? "text-ok-fg" : "text-fg-muted"}
+      data-guide="smart-segment-status"
+      data-status={status?.kind}
+    >
+      {line}
+    </span>
+  );
+  // Why a session ended is a sentence: on a line of its own, under the processor's name.
+  const ended = status?.kind === "ended";
+
   const content = (
     <div className="flex flex-col gap-2 px-3" data-guide="smart-segment">
       <div className="flex flex-col gap-2" data-guide="smart-segment-panel">
@@ -139,18 +174,7 @@ export function SmartSegment({ task, target, labels, kind, canWrite, text }: Sma
           <WandSparkles aria-hidden className="size-4 shrink-0 text-fg-muted" />
           <span className="min-w-0 wrap-anywhere font-medium">{chosen?.descriptor.name}</span>
           <span className="ms-auto flex shrink-0 items-center gap-2 text-xs">
-            {line && (
-              <span
-                role="status"
-                className={
-                  status?.kind === "ready" && !assist.pending ? "text-ok-fg" : "text-fg-muted"
-                }
-                data-guide="smart-segment-status"
-                data-status={status?.kind}
-              >
-                {line}
-              </span>
-            )}
+            {!ended && standing}
             {assist.latency !== null && (
               <span className="font-mono text-fg-muted" data-guide="smart-segment-latency">
                 {intl.formatMessage(latencyMessage, { ms: assist.latency })}
@@ -158,10 +182,16 @@ export function SmartSegment({ task, target, labels, kind, canWrite, text }: Sma
             )}
           </span>
         </div>
+        {ended && <p className="text-xs">{standing}</p>}
         {(waitedLong || silent) && status?.kind === "waiting" && (
           <p role="status" className="text-xs text-warn-fg" data-guide="smart-segment-no-processor">
             {chosen && silent && `${contactText(intl, chosen.processor)}. `}
             <FormattedMessage {...messages.noProcessor} />
+          </p>
+        )}
+        {status?.kind === "busy" && (
+          <p role="status" className="text-xs text-fg" data-guide="smart-segment-busy">
+            {intl.formatMessage(busyMessage, { ahead: status.ahead })}
           </p>
         )}
         {(processors.length > 1 || (kind === "polygon" && labels.length > 1)) && (

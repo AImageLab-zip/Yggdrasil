@@ -5,7 +5,7 @@
  * the 64 × 48 MP4 of 30 frames at 10 frames per second (`packages/deid/tests/video/frames.mp4`).
  *
  * The video's per-frame mask task (asset level, one frame per second annotated: frames 1, 11
- * and 21) is bound to the processor. Opening the video in annotation mode opens a session; S arms
+ * and 21) is bound to the processor. On screen in annotation mode, it opens a session; S arms
  * the tool; a box on frame 1 shows the object on every frame (frame 21 too); a right click takes
  * part of it away and Backspace takes that back; Escape starts over; Enter keeps the object in
  * the reader's mask of each annotated frame (three masks, made at once), as one undo step.

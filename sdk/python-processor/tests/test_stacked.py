@@ -98,9 +98,9 @@ def job(
         entities={"s": series},
         assets=assets,
         annotations=[
-            labelmap("a1", "teeth", "accepted", "m1", segments),
-            labelmap("a2", "other", "accepted", "m2", segments),
-            labelmap("a3", "teeth", "submitted", "m3", segments),
+            labelmap("a1", "teeth", "submitted", "m1", segments),
+            labelmap("a2", "other", "submitted", "m2", segments),
+            labelmap("a3", "teeth", "proposal", "m3", segments),
         ],
         work_dir=tmp_path,
         cancelled=threading.Event(),
@@ -114,11 +114,29 @@ def test_inputs_by_id_read_the_bound_task(tmp_path: Path) -> None:
     assert [a.id for a in bound.inputs("segmentation")] == ["a1"]
     assert [a.id for a in bound.inputs("segmentation", {"kind": "series", "id": "s"})] == ["a1"]
     assert bound.inputs("segmentation", {"kind": "series", "id": "elsewhere"}) == []
-    # Unbound: every task of the input's type, in its statuses (accepted by default).
+    # Unbound: every task of the input's type, in its statuses (submitted by default).
     unbound = job(tmp_path, {1: 3}, bound={})
     assert [a.id for a in unbound.inputs("segmentation")] == ["a1", "a2"]
     with pytest.raises(KeyError):
         bound.inputs("nope")
+
+
+@pytest.mark.parametrize(
+    ("status", "found"),
+    [
+        (["accepted"], ["a1"]),
+        (["submitted"], ["a1"]),
+        (["accepted", "proposal"], ["a1", "a3"]),
+        (["rejected"], []),
+    ],
+)
+def test_accepted_means_submitted(tmp_path: Path, status: list[str], found: list[str]) -> None:
+    """As the server reads a descriptor's statuses (`ygg_api.processors.inputs.statuses`)."""
+    current = job(tmp_path, {1: 3})
+    [needed] = DESCRIPTOR["inputs"]["annotations"]
+    inputs = {**DESCRIPTOR["inputs"], "annotations": [{**needed, "status": status}]}
+    current.descriptor = {**DESCRIPTOR, "inputs": inputs}
+    assert [a.id for a in current.inputs("segmentation")] == found
 
 
 def test_an_input_labelmap_opens_on_its_series(tmp_path: Path) -> None:

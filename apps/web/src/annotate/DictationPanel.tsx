@@ -35,6 +35,10 @@ const messages = defineMessages({
     id: "dictation.status.waiting",
     defaultMessage: "Waiting for the processor…",
   },
+  busy: {
+    id: "dictation.status.busy",
+    defaultMessage: "Processor busy with another reader. Waiting your turn…",
+  },
   loading: { id: "dictation.status.loading", defaultMessage: "Starting processor…" },
   listening: { id: "dictation.status.listening", defaultMessage: "Listening" },
   stopped: { id: "dictation.status.stopped", defaultMessage: "Stopped" },
@@ -205,6 +209,7 @@ function DictationBar({
   let line: string | null = null;
   if (starting && status?.kind === "starting") line = intl.formatMessage(messages.starting);
   else if (starting && status?.kind === "waiting") line = intl.formatMessage(messages.waiting);
+  else if (starting && status?.kind === "busy") line = intl.formatMessage(messages.busy);
   else if (starting && status?.kind === "loading") line = intl.formatMessage(messages.loading);
   else if (finishing) line = intl.formatMessage(messages.finishing);
   const problem =

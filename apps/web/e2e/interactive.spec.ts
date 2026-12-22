@@ -2,7 +2,7 @@
  * Interactive processors: smart segment with the SDK's region-grow test processor
  * (`sdk/python-processor/examples/region-grow`, `ygg-processor serve`) against the suite's API.
  *
- * Opening the series in annotation mode opens a session (the processor loads the series). S arms
+ * The task on screen opens a session (the processor loads the series). S arms
  * the tool on the labelmap task; a drag around the orientation phantom's right marker on the axial
  * slice through its centre, and clicks there (a right click outside it), get a mask of that slice
  * back (sealed both ways under the session key; the server relays ciphertext), shown as a preview
@@ -14,6 +14,11 @@
  * results: a click on the marker grows the whole marker, shown on the slices next to the one
  * clicked too; Backspace takes the click back, a lasso adds what it encloses, Escape starts over,
  * and Enter keeps the object on every slice of the reader's mask.
+ *
+ * Two readers share one processor, which serves one session: no session while the question on
+ * screen has no use for the tool; the second reader is told they are next, not that the processor
+ * is off; the first one's session gives way once quiet for a minute, their object stays on screen,
+ * and their next click waits for its turn and adds to that object.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -22,7 +27,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { API_PORT } from "./env.ts";
-import { type E2eDescriptor, FreshProject } from "./fresh.ts";
+import { Account, type E2eDescriptor, FreshProject } from "./fresh.ts";
 import { expectSynced, showTask, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 import { axialThroughCentre, maskAt, openSeries, type Point3, uploadPhantom } from "./phantom.ts";
 import { enableViewerHooks, LOCAL_SERVICES_ARGS, volumeHook } from "./viewer.ts";
@@ -77,6 +82,28 @@ const MANIFEST = JSON.stringify({
   ],
 });
 
+/** The same, with a required question, which opens first and which no processor helps with. */
+const WITH_QUESTION = JSON.stringify({
+  ...JSON.parse(MANIFEST),
+  tasks: [
+    {
+      id: "quality",
+      name: "Quality",
+      type: "ygg.classification.single@1",
+      level: "series",
+      modality: "ct",
+      required: true,
+      config: {
+        options: [
+          { id: "good", name: "Good" },
+          { id: "poor", name: "Poor" },
+        ],
+      },
+    },
+    ...JSON.parse(MANIFEST).tasks,
+  ],
+});
+
 /** The right marker's centre on the axial slice z = 0 (`phantom.ts`). */
 const RIGHT: Point3 = [-35, 0, 0];
 
@@ -87,7 +114,13 @@ test.use({ launchOptions: { args: LOCAL_SERVICES_ARGS } });
  * (registered as the manifest's `grow`), and the series open in annotation mode, its axial plane
  * through the centre. `stop` ends the processor and attaches its log.
  */
-async function setUp(page: Page, testInfo: TestInfo, descriptor: string, handler: string) {
+async function setUp(
+  page: Page,
+  testInfo: TestInfo,
+  descriptor: string,
+  handler: string,
+  manifest = MANIFEST,
+) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -96,7 +129,7 @@ async function setUp(page: Page, testInfo: TestInfo, descriptor: string, handler
   });
   await page.addInitScript(enableViewerHooks);
 
-  const { project } = await FreshProject.createActive("assist", MANIFEST, ["Modena"]);
+  const { project } = await FreshProject.createActive("assist", manifest, ["Modena"]);
   const bytes = readFileSync(descriptor);
   await project.registerProcessor(
     "grow",
@@ -404,6 +437,96 @@ test("smart segment in 3D: one object across slices, undo, a lasso, Enter keeps 
         .toEqual(["true:succeeded"]);
     });
   } finally {
+    await stop();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("two readers, one processor: who waits is told so, and a quiet session gives way", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(420_000);
+  const { errors, project, seriesId, jobs, saved, stop } = await setUp(
+    page,
+    testInfo,
+    VOLUME_DESCRIPTOR_FILE,
+    "region_grow:handle_volume",
+    WITH_QUESTION,
+  );
+  const context = await browser.newContext();
+  const second = await context.newPage();
+  await second.addInitScript(enableViewerHooks);
+  const panelOf = (of: Page) => of.locator('[data-guide="task-organ"]');
+  const status = (of: Page) => panelOf(of).locator('[data-guide="smart-segment-status"]');
+  const result = (of: Page) => panelOf(of).locator('[data-guide="smart-segment-result"]');
+  const busy = (of: Page) => panelOf(of).locator('[data-guide="smart-segment-busy"]');
+  const click = async () => {
+    const [x, y] = await volumeHook(page, seriesId).clientPoint("axial", RIGHT);
+    await page.mouse.click(x, y);
+  };
+  try {
+    await test.step("a question opens no session; the mask task does", async () => {
+      await expect(page.locator('[data-guide="task-quality"]')).toBeVisible();
+      await page.waitForTimeout(3_000);
+      expect(await jobs()).toEqual([]);
+      await showTask(page, "Organ");
+      await expect.poll(async () => (await jobs()).length, { timeout: 30_000 }).toBe(1);
+      await page.keyboard.press("s");
+      await expect(status(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+      await click();
+      await expect(result(page)).toHaveAttribute("data-result", "preview", { timeout: 30_000 });
+    });
+    const object = (await result(page).textContent()) ?? "";
+
+    await test.step("the second reader reads that they are next", async () => {
+      const reader = await Account.create(`assist-${Date.now()}@example.org`);
+      await project.admit(reader, "admin");
+      await signInWithOtp(second, reader.email);
+      await unlockWithDeviceKey(second, reader.device);
+      await openSeries(second, project, true);
+      await showTask(second, "Organ");
+      await second.keyboard.press("s");
+      await expect(status(second)).toHaveAttribute("data-status", "busy", { timeout: 30_000 });
+      await expect(busy(second)).toHaveText(
+        "The processor is busy with another reader. You are next. Use Region grow (L) meanwhile.",
+      );
+      await expect(
+        panelOf(second).locator('[data-guide="smart-segment-no-processor"]'),
+      ).toHaveCount(0);
+      await second.screenshot({ path: testInfo.outputPath("busy.png") });
+      await expectNoViolations(second);
+    });
+
+    await test.step("the quiet session gives way; its object stays on screen", async () => {
+      await expect(status(second)).toHaveAttribute("data-status", "ready", { timeout: 120_000 });
+      await expect(status(page)).toHaveText(
+        "Ended (another reader was waiting). Prompt to restart.",
+      );
+      await expect(result(page)).toHaveText(object);
+      // The sentence keeps inside the panel.
+      expect(
+        await panelOf(page)
+          .locator('[data-guide="smart-segment-panel"]')
+          .evaluate((panel) => panel.scrollWidth - panel.clientWidth),
+      ).toBe(0);
+      await page.screenshot({ path: testInfo.outputPath("yielded.png") });
+    });
+
+    await test.step("the next click waits its turn, then goes on from that object", async () => {
+      await click();
+      await expect(status(page)).toHaveAttribute("data-status", "busy", { timeout: 30_000 });
+      await expect(result(page)).toHaveText(object);
+      await second.close();
+      await expect(status(page)).toHaveText("Ready", { timeout: 60_000 });
+      await expect(result(page)).toHaveText(object);
+      await page.keyboard.press("Enter");
+      await expect(result(page)).toHaveCount(0);
+      await expectSynced(page);
+      await expect.poll(async () => (await saved(seriesId, "organ")).length).toBe(1);
+    });
+  } finally {
+    await context.close();
     await stop();
   }
   expect(errors).toEqual([]);

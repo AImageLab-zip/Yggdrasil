@@ -892,6 +892,7 @@ export function AnnotateSection({
                     labels={entry.labels}
                     kind="polygon"
                     canWrite={canWrite}
+                    shown={!hide(key)}
                     text={(name) => (typeof name === "string" ? name : "…")}
                   />
                 )}
@@ -1035,6 +1036,7 @@ export function AnnotateSection({
                   labels={mask.labels}
                   kind="labelmap"
                   canWrite={canWrite}
+                  shown={!hide(key)}
                   text={(name) => (typeof name === "string" ? name : "…")}
                 />
                 {regionBlock(regionOfTask(task))}

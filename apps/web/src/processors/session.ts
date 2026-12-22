@@ -107,6 +107,8 @@ export type SessionStatus =
   | { readonly kind: "starting" }
   /** The job is queued: no processor took it yet. */
   | { readonly kind: "waiting" }
+  /** Queued while the processor serves other sessions, `ahead` more waiting before this one. */
+  | { readonly kind: "busy"; readonly ahead: number }
   /** The processor connected and opens the inputs. */
   | { readonly kind: "loading" }
   | { readonly kind: "ready" }
@@ -189,13 +191,15 @@ export class InteractiveSession {
   }
 
   private onEvent(text: string): void {
-    let event: { event?: unknown; reason?: unknown };
+    let event: { event?: unknown; reason?: unknown; ahead?: unknown };
     try {
       event = JSON.parse(text) as typeof event;
     } catch {
       return;
     }
     if (event.event === "waiting") this.setStatus({ kind: "waiting" });
+    else if (event.event === "busy")
+      this.setStatus({ kind: "busy", ahead: typeof event.ahead === "number" ? event.ahead : 0 });
     else if (event.event === "connected" && this.status.kind !== "ready") {
       this.setStatus({ kind: "loading" });
     } else if (event.event === "ended") {

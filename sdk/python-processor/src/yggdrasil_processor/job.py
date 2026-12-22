@@ -417,12 +417,17 @@ class Job:
         """The annotations of input ``input`` (an ``id`` of the descriptor's
         ``inputs.annotations``): of its type and statuses, of the task the manifest binds it to
         (every task of its type when unbound), on ``target`` when given. This is how a stacked
-        processor reads, say, the accepted segmentation another processor wrote."""
+        processor reads, say, the submitted segmentation of another processor's task."""
         required = self.descriptor.get("inputs", {}).get("annotations", [])
         requirement = next((r for r in required if r.get("id") == input), None)
         if requirement is None:
             raise KeyError(f"input {input!r} is not in the descriptor")
-        statuses = requirement.get("status", ["accepted"])
+        # `accepted` (the default) counts submitted annotations since they are corrected rather
+        # than reviewed, as the server reads it.
+        statuses = {
+            "submitted" if status == "accepted" else status
+            for status in requirement.get("status", ["accepted"])
+        }
         task = self.input_tasks.get(input)
         on = None if target is None else _target(target)
         return [

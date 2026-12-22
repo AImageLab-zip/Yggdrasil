@@ -5,6 +5,7 @@ The sockets are driven in-process through the ASGI WebSocket protocol (``Socket`
 runs over PostgreSQL's ``LISTEN``/``NOTIFY``, as between the API's worker processes.
 """
 
+import asyncio
 import json
 import os
 import uuid
@@ -33,9 +34,11 @@ from test_processors import (  # noqa: F401
 from test_projects import problem_type
 
 from ygg_api import contracts
+from ygg_api.app import create_app
 from ygg_api.processors import sessions
 from ygg_api.processors.expiry import cancel_idle_sessions
 from ygg_api.processors.models import Job
+from ygg_api.settings import Settings
 
 INTERACTIVE: dict[str, Any] = {
     **THRESHOLD,
@@ -281,6 +284,126 @@ async def test_idle_sessions_end(
             assert await client.event() == {"event": "connected"}
             assert await client.event() == {"event": "ended", "reason": "idle"}
             assert await processor.event() == {"event": "ended", "reason": "idle"}
+
+
+async def test_a_processor_that_connects_first_waits_for_the_member(
+    app: FastAPI, settings: Settings, interactive: tuple[Bench, Proc]
+) -> None:
+    """The processor connects and says `ready` before the member's socket exists, in another API
+    process (another relay, reached over PostgreSQL): the member still gets it, and in order."""
+    bed, proc = interactive
+    job_id, _ = await session_job(bed, proc)
+    lease = await claim_session(proc)
+    other = create_app(settings)
+    async with (
+        other.router.lifespan_context(other),
+        processor_socket(app, proc, job_id, lease["lease"]) as processor,
+    ):
+        await processor.send(b"ready")
+        await processor.send(b"more")
+        await asyncio.sleep(1)
+        async with member_socket(other, bed, job_id) as client:
+            assert await client.event() == {"event": "connected"}
+            assert await client.frame() == b"ready"
+            assert await client.frame() == b"more"
+            await client.send(b"prompt")
+            assert await processor.frame() == b"prompt"
+
+
+async def test_ready_waits_until_the_member_listens(
+    app: FastAPI, interactive: tuple[Bench, Proc], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The member's row is claimed but its mailbox is not open yet when `ready` comes."""
+    bed, proc = interactive
+    job_id, _ = await session_job(bed, proc)
+    lease = await claim_session(proc)
+    hub = app.state.sessions
+    opened, claimed, slow = hub.open, asyncio.Event(), asyncio.Event()
+
+    async def held(job: uuid.UUID, side: sessions.Side) -> Any:
+        if side == "member":
+            claimed.set()
+            await slow.wait()
+        return await opened(job, side)
+
+    monkeypatch.setattr(hub, "open", held)
+    async with member_socket(app, bed, job_id) as client:
+        await asyncio.wait_for(claimed.wait(), 5)
+        async with processor_socket(app, proc, job_id, lease["lease"]) as processor:
+            await processor.send(b"ready")
+            await asyncio.sleep(1)
+            slow.set()
+            assert await client.event() == {"event": "connected"}
+            assert await client.frame() == b"ready"
+
+
+async def test_a_member_who_never_comes_frees_the_processor(
+    app: FastAPI, interactive: tuple[Bench, Proc], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bed, proc = interactive
+    monkeypatch.setattr(sessions, "MEMBER_SECONDS", 0.5)
+    job_id, _ = await session_job(bed, proc)
+    lease = await claim_session(proc)
+    assert (await proc.beat(lease, "running")).status_code == 200
+    async with processor_socket(app, proc, job_id, lease["lease"]) as processor:
+        await processor.send(b"ready")
+        assert await processor.event() == {"event": "ended", "reason": "member-left"}
+    done = await proc.post(f"/jobs/{job_id}:complete", {"lease": lease["lease"]})
+    assert done.status_code == 200
+    async with member_socket(app, bed, job_id) as late:
+        assert (await late.closing())["code"] == 4409
+
+
+async def test_a_quiet_session_gives_way_to_one_that_waits(
+    app: FastAPI, interactive: tuple[Bench, Proc], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While the processor serves one session, those that wait are told how many are before them;
+    the one served ends once it is quiet, but not while the processor owes it an answer."""
+    bed, proc = interactive
+    monkeypatch.setattr(sessions, "GIVE_WAY_SECONDS", 1.0)
+    first, _ = await session_job(bed, proc)
+    lease = await claim_session(proc)
+    assert (await proc.beat(lease, "running")).status_code == 200
+    async with (
+        member_socket(app, bed, first) as client,
+        processor_socket(app, proc, first, lease["lease"]) as processor,
+    ):
+        assert (await client.event())["event"] in ("waiting", "connected")
+        await processor.send(b"ready")
+        while await client.receive() != b"ready":
+            pass
+        # Nobody waits: a quiet session stays.
+        await asyncio.sleep(1.5)
+        await client.send(b"prompt")
+        assert await processor.frame() == b"prompt"
+        second, _ = await session_job(bed, proc)
+        third, _ = await session_job(bed, proc)
+        async with (
+            member_socket(app, bed, second) as next_one,
+            member_socket(app, bed, third) as last,
+        ):
+            assert await next_one.event() == {"event": "waiting"}
+            assert await next_one.event() == {"event": "busy", "ahead": 0}
+            assert await last.event() == {"event": "waiting"}
+            assert await last.event() == {"event": "busy", "ahead": 1}
+            # The answer is still to come: the session stays, however long it takes.
+            await asyncio.sleep(1.5)
+            assert await job_status(bed, first) == "running"
+            assert client.from_app.empty()
+            await processor.send(b"mask")
+            assert await client.frame() == b"mask"
+            assert await client.event() == {"event": "ended", "reason": "yielded"}
+            assert await processor.event() == {"event": "ended", "reason": "yielded"}
+            # An older SDK too completes the job on `ended`, and claims the next session.
+            done = await proc.post(f"/jobs/{first}:complete", {"lease": lease["lease"]})
+            assert done.json()["status"] == "succeeded"
+            taken = await claim_session(proc)
+            assert taken["job"] == second
+            async with processor_socket(app, proc, second, taken["lease"]):
+                while await next_one.event() != {"event": "connected"}:
+                    pass
+                while await last.event() != {"event": "busy", "ahead": 0}:
+                    pass
 
 
 async def test_sessions_never_requeue(interactive: tuple[Bench, Proc]) -> None:

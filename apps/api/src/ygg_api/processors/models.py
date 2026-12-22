@@ -230,7 +230,8 @@ class Job(IdMixin, TimestampMixin, Base):
     session_processor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the processor's socket connected (sessions only): once."""
     session_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """When the member's socket last recorded itself (every few seconds while connected): a
+    """When the member's socket last recorded itself: first once it listens for the processor's
+    frames (which wait for it), then every few seconds while connected. A
     queued session whose member has been away for the idle time is cancelled, and the processor's
     socket ends a session whose member's socket stopped recording itself."""
     session_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

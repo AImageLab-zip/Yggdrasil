@@ -1,10 +1,10 @@
-"""Segmentation burden: classifies a series by the volume its accepted segmentation covers.
+"""Segmentation burden: classifies a series by the volume its submitted segmentation covers.
 
 The example of **stacked processors** (contracts 1.34.0): its descriptor's input
 ``segmentation`` reads a labelmap that is already there, which the manifest binds to a task,
 typically the one another processor's output writes (a tooth segmenter's, the threshold
 example's). With the ``on-upload`` trigger it waits until each series has that segmentation
-accepted, then runs once on it. It writes one ``ygg.classification.single@1`` answer per series
+submitted, then runs once on it. It writes one ``ygg.classification.single@1`` answer per series
 to the ``burden`` output: ``none`` (nothing segmented), ``small`` or ``large`` (at least
 ``largeMl`` millilitres), option IDs the bound task must define.
 
@@ -28,7 +28,7 @@ def process(job: Job) -> None:
     targets = job.targets_as("series")
     for done, series in enumerate(targets, start=1):
         job.check()
-        # The bound task's accepted segmentations of this series: usually exactly one.
+        # The bound task's submitted segmentations of this series: usually exactly one.
         total = 0.0
         found = job.inputs("segmentation", series)
         for annotation in found:

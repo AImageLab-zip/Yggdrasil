@@ -2,8 +2,9 @@
  * Smart segment (spec §12): a segmentation tool backed by an interactive processor (SAM, for
  * example), next to paint, threshold, erase and grow on labelmap tasks and next to the drawing
  * tools on polygon tasks bound to the processor's outputs. A session (a job of that processor on
- * the open series: its keys granted, its statement signed) opens when the item opens in
- * annotation mode, so the processor loads the series while the reader looks at it. With the tool
+ * the open series: its keys granted, its statement signed) opens once a task that can use the tool
+ * is on screen in annotation mode, so the processor loads the series while the reader looks at it
+ * and nobody holds a processor they have no use for. With the tool
  * armed (S), a click on a slice is a point inside the object, a right click (or Alt-click) a point
  * outside it, and a drag a box around it when the processor takes boxes; every prompt on the same
  * slice refines the result. The result is a preview: Enter accepts it into the current label as
@@ -27,7 +28,10 @@
  * undoable change. The reader's copy is a byte per pixel of every frame.
  *
  * The session ends when the reader leaves the series, annotation mode or the workspace, locks or
- * signs out, and on the server's side after the idle time; arming the tool again opens another.
+ * signs out, and on the server's side after the idle time, or after a minute's quiet when another
+ * reader waits for the processor (`yielded`); arming the tool or the next prompt opens another. A
+ * processor that holds an object loses it with the session: the reader's copy stays on screen, and
+ * the new session gets the same prompts again before the next one.
  * Its prompts and masks are sealed in the crypto worker (`processors/session.ts`); a mask lives
  * only in page memory until it is accepted.
  */
@@ -43,7 +47,15 @@ import {
   type Shape,
   type ShownLabelmap,
 } from "@yggdrasil/viewer-shell";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { defineMessage, useIntl } from "react-intl";
 import { beforeLock } from "../crypto/keys.ts";
 import { descriptorCheckQuery, type Processor, processorsQuery } from "../processors/api.ts";
@@ -123,9 +135,14 @@ export interface WorkspaceAssist {
    * the manifest binds one to it (the tool is there, and using it says visitors cannot).
    */
   offers(taskId: string): boolean;
+  /**
+   * Says that task `taskId`, which can use the tool, is on screen, until the function returned is
+   * called: the session opens then, before the tool is armed.
+   */
+  show(taskId: string): () => void;
   /** The task the tool is armed for. */
   readonly on: AssistTask | null;
-  /** The session's state (opened with the item, before the tool is armed). */
+  /** The session's state (it opens before the tool is armed). */
   readonly status: SessionStatus | null;
   /** How long the last result took, in milliseconds. */
   readonly latency: number | null;
@@ -203,6 +220,9 @@ export interface AssistOptions {
   /** The open video's player: its frames, for processors with frame results. */
   readonly media?: MediaServices;
 }
+
+/** How long a task stays on screen before its processor's session opens: not in passing. */
+const WARM_MS = 500;
 
 /** Whether a descriptor's sessions follow one object through a video (frame results). */
 export const answersFrames = (descriptor: ProcessorDescriptor): boolean =>
@@ -570,19 +590,16 @@ export function useAiAssist({
     withheld.data,
     labelmaps.tasks,
   ]);
-  // The processor a session opens with when the item opens: the first bound to a task of the
-  // series (series-level, of its modality entry).
-  const warmProcessor = useMemo(() => {
-    if (!series) return undefined;
-    for (const task of manifest?.tasks ?? []) {
-      if (task.modality !== series.modality) continue;
-      // Series-level tasks, and a video's per-frame mask tasks (asset level).
-      if (task.level !== "series" && !labelmaps.tasks.get(task.id)?.framed) continue;
-      const first = byTask.get(task.id)?.[0];
-      if (first) return first;
-    }
-    return undefined;
-  }, [byTask, manifest, series?.modality, labelmaps.tasks]);
+  // The processor a session opens with ahead of the tool: the first of the task on screen.
+  const [onScreen, setOnScreen] = useState<string | null>(null);
+  const show = useCallback((taskId: string) => {
+    setOnScreen(taskId);
+    return () => setOnScreen((current) => (current === taskId ? null : current));
+  }, []);
+  const warmProcessor = onScreen === null ? undefined : byTask.get(onScreen)?.[0];
+  const warmRef = useRef(warmProcessor);
+  warmRef.current = warmProcessor;
+  const warmId = warmProcessor?.processor.id;
 
   const [on, setOn] = useState<AssistTask | null>(null);
   // The task armed, for messages handled outside a render (the process log).
@@ -622,6 +639,15 @@ export function useAiAssist({
   const outbox = useRef<SessionMessage[]>([]);
   const inflight = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Volume results: the prompts the object is made of, for a session that starts over. */
+  const history = useRef<SessionMessage[]>([]);
+  /**
+   * Volume results: the object a new session makes again from `history`, whose last message is
+   * `until`; the reader's copy stays as it was until that one is answered.
+   */
+  const rebuild = useRef<{ object: Uint8Array<ArrayBuffer> | null; readonly until: number } | null>(
+    null,
+  );
   /** Volume results: the latest `reset`; answers to earlier messages no longer change the copy. */
   const floor = useRef(0);
   /** The object's extents: the series' dimensions, or a video's width, height and frames. */
@@ -630,12 +656,16 @@ export function useAiAssist({
   const sentAt = useRef(new Map<number, number>());
   /** The latest prompt, sent once the session is ready. */
   const queued = useRef<AssistPrompt | null>(null);
-  /** The series a session was opened for with the item (not again until it changes). */
+  /** The latest prompt, until it is answered. */
+  const unanswered = useRef<AssistPrompt | null>(null);
+  /** The series a session was opened for ahead of the tool (not again until it changes). */
   const warmed = useRef<string | null>(null);
 
   /** Volume results: forgets the reader's copy of the object and the marks placed. */
   const clearObject = () => {
     object.current?.fill(0);
+    history.current = [];
+    rebuild.current = null;
     setObjectVersion((n) => n + 1);
     setAnswered(false);
     setLastAdd(null);
@@ -650,9 +680,11 @@ export function useAiAssist({
     setHeld(null);
     sentAt.current.clear();
     queued.current = null;
+    unanswered.current = null;
     // The processor starts over too, unless the session is gone.
     const current = session.current;
     if (current?.volume && current.session.status.kind !== "ended" && (marks.length || answered)) {
+      outbox.current = [];
       floor.current = post({ type: "reset" });
     }
     clearObject();
@@ -684,11 +716,14 @@ export function useAiAssist({
     inflight.current = id;
     sentAt.current.set(id, performance.now());
     setBusy(true);
-    logProcess({
-      type: "assist",
-      ...(onRef.current && { task: onRef.current.taskId }),
-      action: "request",
-    });
+    // The process log has what the reader asked, not what a new session is told again.
+    if (!rebuild.current || id > rebuild.current.until) {
+      logProcess({
+        type: "assist",
+        ...(onRef.current && { task: onRef.current.taskId }),
+        action: "request",
+      });
+    }
     void current.session.send(next).then((sent) => {
       if (sent || inflight.current !== id) return;
       inflight.current = null;
@@ -710,6 +745,19 @@ export function useAiAssist({
     return id;
   };
 
+  /**
+   * Volume results: message `id` is answered. Whether the reader's copy is the processor's object
+   * now: not while a new session makes it again; the last prompt sent again swaps it in.
+   */
+  const settled = (id: number): boolean => {
+    const again = rebuild.current;
+    if (!again) return true;
+    if (id < again.until) return false;
+    object.current = again.object;
+    rebuild.current = null;
+    return true;
+  };
+
   /** Volume results: a `volume` answer, written into the reader's copy of the object. */
   const onVolume = (id: number, header: Readonly<Record<string, unknown>>, body: Uint8Array) => {
     if (id !== inflight.current) return;
@@ -719,15 +767,19 @@ export function useAiAssist({
       try {
         if (!dimensions) throw new Error("no geometry");
         const [I, J, K] = dimensions;
-        if (!object.current || object.current.length !== I * J * K) {
-          object.current = new Uint8Array(I * J * K);
+        const again = rebuild.current;
+        let into = again ? again.object : object.current;
+        if (!into || into.length !== I * J * K) {
+          into = new Uint8Array(I * J * K);
+          if (again) again.object = into;
+          else object.current = into;
         }
         const count = [0, 1, 2].reduce(
           (product, a) => product * (Number(max[a]) - Number(min[a]) + 1),
           1,
         );
         writeRegion(
-          object.current,
+          into,
           dimensions,
           min.map(Number),
           max.map(Number),
@@ -743,13 +795,15 @@ export function useAiAssist({
     sentAt.current.delete(id);
     const took = started === undefined ? undefined : Math.round(performance.now() - started);
     if (took !== undefined) setLatency(took);
-    logProcess({
-      type: "assist",
-      ...(onRef.current && { task: onRef.current.taskId }),
-      action: "result",
-      ...(took !== undefined && { durationMs: took }),
-    });
-    if (id > floor.current) {
+    if (!rebuild.current || id > rebuild.current.until) {
+      logProcess({
+        type: "assist",
+        ...(onRef.current && { task: onRef.current.taskId }),
+        action: "result",
+        ...(took !== undefined && { durationMs: took }),
+      });
+    }
+    if (id > floor.current && settled(id)) {
       setAnswered(true);
       setObjectVersion((n) => n + 1);
       setHeld(null);
@@ -767,6 +821,7 @@ export function useAiAssist({
       } else if (header.type === "error" && id !== null && id === inflight.current) {
         inflight.current = null;
         setError(typeof header.message === "string" ? header.message : "error");
+        if (rebuild.current && settled(id)) setObjectVersion((n) => n + 1);
         pumpRef.current();
       }
       return;
@@ -801,6 +856,7 @@ export function useAiAssist({
         ...(took !== undefined && { durationMs: took }),
       });
       setPendingId(null);
+      unanswered.current = null;
       setError(null);
       setHeld(null);
       setProposal({
@@ -815,6 +871,7 @@ export function useAiAssist({
     } else if (header.type === "error") {
       if (id !== null && id !== nextId.current - 1) return;
       setPendingId(null);
+      unanswered.current = null;
       setError(typeof header.message === "string" ? header.message : "error");
     }
   };
@@ -823,6 +880,7 @@ export function useAiAssist({
   const send = (next: AssistPrompt) => {
     const current = session.current;
     if (!current) return;
+    unanswered.current = next;
     if (current.session.status.kind !== "ready") {
       queued.current = next;
       return;
@@ -860,6 +918,8 @@ export function useAiAssist({
   sendRef.current = send;
 
   const open = (choice: AssistProcessor) => {
+    // The same processor makes the object again from its prompts.
+    const again = session.current?.processorId === choice.processor.id ? history.current : [];
     close();
     if (!series) return;
     const opened = new InteractiveSession(
@@ -876,9 +936,21 @@ export function useAiAssist({
           if (next.kind === "ready" && waiting) sendRef.current(waiting);
           if (next.kind === "ready") pumpRef.current();
           if (next.kind === "ended") {
+            const asked = inflight.current !== null || outbox.current.length > 0;
+            const lost = unanswered.current;
             inflight.current = null;
             outbox.current = [];
             setBusy(false);
+            // Only an undo or a reset was lost: nothing is left of the object.
+            if (volume && asked && history.current.length === 0) clearObject();
+            // It gave way just as the reader used it: they wait their turn with that prompt.
+            if (
+              next.reason === "yielded" &&
+              (volume ? asked && history.current.length > 0 : lost)
+            ) {
+              openRef.current(choice);
+              if (!volume && lost) sendRef.current(lost);
+            }
           }
         },
         message: (message) => {
@@ -902,12 +974,16 @@ export function useAiAssist({
       strokes,
     };
     nextId.current = 1;
-    // A new session holds no object: the reader's copy starts over with it.
     inflight.current = null;
     outbox.current = [];
     floor.current = 0;
     setBusy(false);
-    clearObject();
+    // A new session holds no object: it is told the prompts again, or the copy starts over too.
+    rebuild.current = null;
+    if (again.length > 0) {
+      for (const { header, body } of again) post(header, body);
+      rebuild.current = { object: null, until: nextId.current - 1 };
+    } else clearObject();
     setStroke((current) =>
       current && session.current?.strokes.includes(current) ? current : null,
     );
@@ -939,13 +1015,17 @@ export function useAiAssist({
       }),
     [],
   );
-  // Opening the item opens a session, so the processor has the series loaded by the first prompt.
+  // A task that can use the tool opens a session, so the processor has the series loaded by the
+  // first prompt.
   useEffect(() => {
-    if (!canRun || !seriesId || !warmProcessor || session.current) return;
-    if (warmed.current === seriesId) return;
-    warmed.current = seriesId;
-    openRef.current(warmProcessor);
-  }, [canRun, seriesId, warmProcessor]);
+    if (!canRun || !seriesId || !warmId) return;
+    const timer = setTimeout(() => {
+      if (session.current || warmed.current === seriesId || !warmRef.current) return;
+      warmed.current = seriesId;
+      openRef.current(warmRef.current);
+    }, WARM_MS);
+    return () => clearTimeout(timer);
+  }, [canRun, seriesId, warmId]);
 
   // The brush or a drawing tool puts the tool down.
   const toolArmed = labelmaps.tool !== null || shapes.tool !== null;
@@ -1199,6 +1279,16 @@ export function useAiAssist({
     setOn(null);
     resetPrompt();
   };
+  /** Opens another session if the last one ended; false when the processor is gone. */
+  const reopened = (): boolean => {
+    const current = session.current;
+    if (current && current.session.status.kind !== "ended") return true;
+    const choice =
+      on && (byTask.get(on.taskId) ?? []).find((p) => p.processor.id === on.processorId);
+    if (!choice) return false;
+    open(choice);
+    return true;
+  };
   /** Sends `next`, opening another session first when the last one ended. */
   const prompted = (next: AssistPrompt, same: boolean) => {
     if (!on) return;
@@ -1208,13 +1298,7 @@ export function useAiAssist({
       setHeld(null);
     }
     setPrompt(next);
-    const current = session.current;
-    if (!current || current.session.status.kind === "ended") {
-      const choice = (byTask.get(on.taskId) ?? []).find((p) => p.processor.id === on.processorId);
-      if (!choice) return;
-      open(choice);
-    }
-    send(next);
+    if (reopened()) send(next);
   };
   /**
    * Volume results: adds one interaction on slice `slice` across `axis` (what it shows on that
@@ -1229,19 +1313,15 @@ export function useAiAssist({
   ) => {
     // Frame results: the frame stands for the slice (`[x, y, frame]` across axis 2).
     const place = session.current?.frames ? { frame: slice } : { axis, slice };
-    if (!on) return;
-    const current = session.current;
-    if (!current || current.session.status.kind === "ended") {
-      const choice = (byTask.get(on.taskId) ?? []).find((p) => p.processor.id === on.processorId);
-      if (!choice) return;
-      open(choice);
-    }
+    if (!on || !reopened()) return;
     setMarks((placed) => [...placed, mark]);
     setLastAdd({ axis, slice });
     setCanUndo(true);
     setError(null);
     setHeld(null);
-    post({ type: "add", ...place, ...fields }, body);
+    const header = { type: "add", ...place, ...fields };
+    history.current.push({ header, body: body ?? new Uint8Array() });
+    post(header, body);
   };
 
   const lastBox = [...marks].reverse().find((mark) => mark.box)?.box ?? null;
@@ -1333,6 +1413,7 @@ export function useAiAssist({
 
   return {
     layer,
+    show,
     processorsFor: (taskId) => byTask.get(taskId) ?? [],
     offers: (taskId) => byTask.has(taskId) || visitorTasks.has(taskId),
     on,
@@ -1354,10 +1435,15 @@ export function useAiAssist({
     canUndo: volumeSession && canUndo,
     undo: () => {
       if (!volumeSession || !canUndo) return false;
-      post({ type: "undo" });
+      const ended = session.current?.session.status.kind === "ended";
+      history.current.pop();
       setMarks((placed) => placed.slice(0, -1));
       setCanUndo(false);
       setHeld(null);
+      // A session that ended: another makes the object again without that prompt.
+      if (!ended) post({ type: "undo" });
+      else if (history.current.length === 0) clearObject();
+      else reopened();
       return true;
     },
     arm: (taskId, labelId, processorId) => {
