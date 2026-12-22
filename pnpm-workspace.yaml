@@ -15,7 +15,7 @@ allowBuilds:
 # Transitive dependencies with advisories (dependency audit), moved to patched releases.
 # None is reached by the app's own code paths: dcmjs declares adm-zip but its builds never import
 # it, fflate serves vtk.js's zip and XML readers, and the DICOM image loader's build does not
-# import uuid.
+# import uuid. parse5 reads HTML only when the landing site is built and in jsdom's tests.
 overrides:
   adm-zip@<0.6.1: 0.6.1
   fflate@<0.7.5: 0.7.5
@@ -26,6 +26,7 @@ overrides:
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
   seroval@<1.6.11: 1.7.7
   semver@>=7.0.0 <7.8.6: 7.8.6
+  parse5@>=7.0.0 <8.1.1: 8.1.1
 
 auditConfig:
   ignoreGhsas:

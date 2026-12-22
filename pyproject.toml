@@ -98,3 +98,12 @@ yggdrasil-processor = { workspace = true }
 # The worker writes uncompressed DICOM, so it goes; JPEG-LS compressed series are then not
 # converted to NIfTI (their layouts list them as skipped).
 override-dependencies = ["pyjpegls; sys_platform == 'never'"]
+
+# Reviewed exceptions of the dependency audit (`uv audit`, .github/workflows/security.yml).
+[tool.uv.audit]
+ignore-until-fixed = [
+    # Pillow: ImageMath divides INT32_MIN by -1 and crashes the process. Nothing here, nor any
+    # installed package, uses ImageMath. No release fixes it yet (owner's decision, 22 December
+    # 2026); the audit fails again once one does.
+    "GHSA-rr9w-vmjp-9cg9",
+]
