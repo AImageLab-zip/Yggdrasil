@@ -1,5 +1,10 @@
 # Changelog of `@yggdrasil/plugin-api`
 
+## 1.17.0 (22 December 2026)
+
+- **Which field the number keys act on.** `InputProps.takesKeys`: true on the one field the host's digits act on now, so a control shows its options' keys there only. The built-in single and multiple choice, yes/no and ordinal scale types show them while it is true or the focus is inside them, short scales and yes/no included. Optional on both sides: controls built against 1.16 ignore it, and hosts before 1.17 pass none.
+- **Testing:** `renderInput` takes `takesKeys`.
+
 ## 1.16.0 (20 December 2026)
 
 - **Real sample images in the wizard's preview.** `PreviewAsset.bytes` may return a promise of the bytes, so a plugin ships its samples as files and loads them only when the preview shows them; `fetchSample(url)` reads one from the app's origin (`new URL("../samples/x", import.meta.url)`). `PreviewSeries.credit` (`PreviewCredit`: title, author, page, licence and its link, adapted) says where a sample comes from, and the preview credits it under the viewer; series without one are shown as synthetic. The built-in modality plugins now show real, public, de-identified images (their `samples/SOURCES.md`).

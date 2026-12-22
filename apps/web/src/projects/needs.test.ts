@@ -19,6 +19,8 @@ const row = (reader: string, target: string, extra: Partial<Row> = {}): Row => (
   studyId: "s",
   seriesId: target,
   modified: "2026-11-01T00:00:00Z",
+  updatedAt: "2026-11-01T00:00:00Z",
+  published: false,
   frame: null,
   status: "submitted",
   provenance: { actor: { kind: "user", id: reader } } as Row["provenance"],
@@ -73,6 +75,7 @@ describe("pendingConsensus", () => {
       row("b", "t1", { correction: true }),
       row("c", "t1", { reference: true }),
       row("d", "t1", { reading: 2 }),
+      row("f", "t1", { dataset: "public" }),
       row("e", "t1", { deletedAt: "2026-11-02T00:00:00Z" }),
     ];
     expect(pendingConsensus(rows, 2)).toEqual({ count: 0, items: new Map() });
@@ -111,6 +114,21 @@ describe("pendingConsensus", () => {
     );
     expect(state([a, b, row("c", "t"), consensus([a.id, b.id])])).toBe("outdated");
     expect(state([a, consensus([a.id, b.id])])).toBe("outdated");
+    // An adjudicator's pick names one opinion of them all, and holds until one is added.
+    const pick = {
+      ...consensus([a.id]),
+      consensus: "adjudicator" as Row["consensus"],
+      provenance: {
+        actor: { kind: "user", id: "x" },
+        method: "manual",
+        derivedFrom: [a.id],
+      } as Row["provenance"],
+    };
+    expect(state([a, b, pick])).toBeUndefined();
+    const after = "2026-11-03T00:00:00Z";
+    expect(state([a, b, row("c", "t", { modified: after, updatedAt: after }), pick])).toBe(
+      "outdated",
+    );
     // The item a target lies in: an image's series.
     const image = row("a", "img", { target: { id: "img", kind: "asset" }, seriesId: "s1" });
     const other = row("b", "img", { target: { id: "img", kind: "asset" }, seriesId: "s1" });

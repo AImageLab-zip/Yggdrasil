@@ -18,12 +18,15 @@ from typing import Any
 
 import httpx2
 import pytest
+from conftest import SignIn
 from fastapi import FastAPI
 from signing import b64
 from sqlalchemy import update
-from test_annotations import TASKS, Lab, lab, manifest_text  # noqa: F401
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from test_annotations import TASKS, Lab, lab, manifest_text, member  # noqa: F401
 from test_data import data  # noqa: F401
 from test_manifests import publication
+from test_members import Member
 from test_processors import (  # noqa: F401
     FOREGROUND,
     THRESHOLD,
@@ -38,7 +41,7 @@ from test_projects import problem_type
 from test_video_masks import FRAMES, VIDEO
 
 from ygg_api.auth.sessions import get_app_settings
-from ygg_api.processors.models import InputKind, JobInput
+from ygg_api.processors.models import InputKind, Job, JobInput, JobTrigger
 from ygg_api.projects.models import Project
 from ygg_api.settings import Settings
 from ygg_api.storage import Storage
@@ -271,10 +274,14 @@ async def claimed(
     series: str,
     inputs: list[str],
     run_tag: str | None = None,
+    runner: Member | None = None,
 ) -> Run:
-    """A job on ``series`` (reading ``inputs``), claimed and running; of run ``run_tag``."""
-    body = bench.job(proc, [series], inputs)
-    created = await bench.create({**body, "runTag": run_tag} if run_tag else body)
+    """A job on ``series`` (reading ``inputs``), claimed and running; of run ``run_tag``, started
+    by the ring's admin unless ``runner``."""
+    body = bench.job(proc, [series], inputs, signer=runner)
+    created = await bench.create(
+        {**body, "runTag": run_tag} if run_tag else body, runner.http if runner else None
+    )
     assert created.status_code == 201, created.text
     lease = await proc.claim()
     assert lease is not None
@@ -779,6 +786,51 @@ async def test_jobs_of_other_runs_keep_their_proposals(bench: Bench) -> None:  #
     assert back.json()["offered"] is None
     forbidden = await bench.lab.annotator.http.get(runs_url)
     assert forbidden.status_code == 403
+
+
+async def test_members_see_the_runs_they_started(
+    bench: Bench,  # noqa: F811
+    sign_in: SignIn,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    proc = await bench.register()
+    series, assets = await bench.series_with_assets(1)
+    target = series_target(series)
+    runner = await member(bench.lab.data, sign_in, flags={"canRunProcessors": True})
+
+    async def run_once(tag: str, by: Member | None = None) -> tuple[str, str]:
+        run = await claimed(
+            bench, proc, series, [series, *assets], hashlib.sha256(tag.encode()).hexdigest(), by
+        )
+        asset_id = await run.upload(target)
+        result = run.result(target, [asset_id])
+        posted = await run.results(result)
+        assert posted.status_code == 200, posted.text
+        await run.finish()
+        return str(result["id"]), run.job
+
+    async def seen(http: httpx2.AsyncClient) -> set[str]:
+        listed = await http.get(f"{bench.url}/annotations", params={"targetId": series})
+        return {item["id"] for item in listed.json()["items"]}
+
+    offered, _ = await run_once("default")
+    others, _ = await run_once("other")
+    mine, job = await run_once("mine", runner)
+    # The offered run, and one's own; to everyone else one's own is another run.
+    assert await seen(runner.http) == {offered, mine}
+    assert await seen(bench.lab.annotator.http) == {offered}
+    assert await seen(bench.admin) == {offered, others, mine}
+    assert (await runner.http.get(f"{bench.url}/annotations/{mine}")).status_code == 200
+    assert (await runner.http.get(f"{bench.url}/annotations/{others}")).status_code == 404
+    # A job their browser started on an upload is the project's, not theirs.
+    async with sessionmaker() as db:
+        await db.execute(
+            update(Job)
+            .where(Job.id == uuid.UUID(job))
+            .values(trigger=JobTrigger.ON_UPLOAD, trigger_target_id=uuid.UUID(series))
+        )
+        await db.commit()
+    assert await seen(runner.http) == {offered}
 
 
 async def test_members_dismiss_proposals(bench: Bench) -> None:  # noqa: F811

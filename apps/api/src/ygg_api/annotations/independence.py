@@ -34,9 +34,11 @@ from ygg_api.annotations import correction, published, research, split, tasks
 from ygg_api.annotations.models import (
     FIRST_READING,
     Annotation,
+    AnnotationRevision,
     AnnotationStatus,
     ProposalOffer,
 )
+from ygg_api.processors.models import Job, JobTrigger
 from ygg_api.projects.authz import Permission, ProjectAccess
 
 
@@ -129,8 +131,21 @@ def offered_run(project_id: uuid.UUID, processor: Any) -> Any:
     return func.coalesce(chosen, first)
 
 
-def _other_runs(project_id: uuid.UUID) -> ColumnElement[bool]:
-    """True for a processor's proposal of another run than the one annotators are offered.
+def _started_by(user_id: uuid.UUID) -> ColumnElement[bool]:
+    """A processor's annotation written by a job ``user_id`` started themselves (not one their
+    browser started for the project on an upload)."""
+    return exists().where(
+        AnnotationRevision.annotation_id == Annotation.id,
+        AnnotationRevision.revision == 1,
+        AnnotationRevision.job_id == Job.id,
+        Job.created_by == user_id,
+        Job.trigger == JobTrigger.MANUAL,
+    )
+
+
+def _other_runs(project_id: uuid.UUID, user_id: uuid.UUID) -> ColumnElement[bool]:
+    """True for a processor's proposal of another run than the one annotators are offered, unless
+    ``user_id`` started that run themselves: they asked for its result.
 
     A processor run with several sets of parameters (an agent with several models) leaves a
     proposal of each on a target; annotators are offered one run's only (`offered_run`), so
@@ -140,6 +155,7 @@ def _other_runs(project_id: uuid.UUID) -> ColumnElement[bool]:
         Annotation.author_processor.is_not(None),
         Annotation.status == AnnotationStatus.PROPOSAL,
         Annotation.run != offered_run(project_id, Annotation.author_processor),
+        ~_started_by(user_id),
     )
 
 
@@ -153,7 +169,8 @@ async def visible_to(
     no processor's annotation of the task until they have submitted their own (`research`).
 
     Of one processor's proposals, annotators are offered those of one run (jobs with the same
-    run tag): the one an admin chose, else the processor's first in the project (`offered_run`).
+    run tag): the one an admin chose, else the processor's first in the project (`offered_run`);
+    besides, those of the jobs they started themselves (`_started_by`).
 
     Nobody but admins sees another reader's drafts (`own_or_submitted`).
 
@@ -181,7 +198,7 @@ async def visible_to(
         own_or_submitted(user_id),
         Annotation.reference.is_(False),
         or_(Annotation.reading == FIRST_READING, Annotation.author_user_id == user_id),
-        not_(_other_runs(project.id)),
+        not_(_other_runs(project.id, user_id)),
     ]
     for task in every_task:
         if research.random_assist(task) is not None:

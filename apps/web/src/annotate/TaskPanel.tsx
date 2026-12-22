@@ -808,18 +808,26 @@ export function TaskPanel({
   const keyTasks = sections.flatMap((section) => [
     ...section.tasks
       .filter((task) => types.get(task.id)?.numberKeys)
-      .map((task) => ({ key: keyOf(section, task), task })),
-    // The shown region tasks too (the selected shape's).
+      .map((task) => ({ key: keyOf(section, task), task, page: keyOf(section, task) })),
+    // The shown region tasks too (the selected shape's), on their shape's page.
     ...(section.regions ?? []).flatMap((region) =>
       regionTasksFor(region.parent.taskId)
         .filter((task) => types.get(task.id)?.numberKeys)
-        .map((task) => ({ key: slotKey(task.id, region.parent.id), task })),
+        .flatMap((task) => {
+          const parent = section.tasks.find(({ id }) => id === region.parent.taskId);
+          return parent
+            ? [{ key: slotKey(task.id, region.parent.id), task, page: keyOf(section, parent) }]
+            : [];
+        }),
     ),
   ]);
-  const usable = keyTasks.filter(({ key }) => {
+  const usable = keyTasks.filter(({ key, page }) => {
     const state = slots.get(key);
-    return state !== undefined && editable(state) && (!shows || shows(key));
+    return state !== undefined && editable(state) && (!shows || shows(page));
   });
+  // On a drawn task's page the digits are its labels', until the reader uses a question on one of
+  // its shapes.
+  const usedRegion = usable.some(({ key, page }) => key === focused && key !== page);
   const active =
     usable.find(({ key }) => key === focused) ??
     usable.find(({ key }) => slots.get(key)?.value === undefined) ??
@@ -840,12 +848,13 @@ export function TaskPanel({
         series: section.target.kind === "series",
       })),
   );
-  const activeShape = drawing
-    ? (shapeTargets.find(({ task }) => task.id === shapes.tool?.taskId) ??
-      shapeTargets.find(({ task }) => task.id === smartTask) ??
-      shapeTargets.find(({ key }) => key === focused && onPage(key)) ??
-      shapeTargets.find(({ key }) => page?.taskId !== undefined && page.keys.includes(key)))
-    : undefined;
+  const activeShape =
+    drawing && !usedRegion
+      ? (shapeTargets.find(({ task }) => task.id === shapes.tool?.taskId) ??
+        shapeTargets.find(({ task }) => task.id === smartTask) ??
+        shapeTargets.find(({ key }) => key === focused && onPage(key)) ??
+        shapeTargets.find(({ key }) => page?.taskId !== undefined && page.keys.includes(key)))
+      : undefined;
   // Digits pick the labels of a labelmap task while its brush (or smart segment) is armed or its
   // field has focus.
   const maskTargets = sections.flatMap((section) =>
@@ -858,7 +867,7 @@ export function TaskPanel({
       })),
   );
   const activeMask =
-    drawing && !activeShape
+    drawing && !activeShape && !usedRegion
       ? (maskTargets.find(({ task }) => task.id === labelmaps.tool?.taskId) ??
         maskTargets.find(({ task }) => task.id === smartTask) ??
         maskTargets.find(({ key }) => key === focused && onPage(key)) ??

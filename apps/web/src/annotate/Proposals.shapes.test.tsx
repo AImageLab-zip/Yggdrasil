@@ -18,6 +18,20 @@ vi.mock("../api/client.ts", async (original) => {
   return { ...actual, api: { GET: reply, PUT: reply, DELETE: reply } };
 });
 
+// The jobs' parameters, as their runs were started: one does not open.
+const PARAMETERS: Record<string, string> = { "job-1": "{}", "job-2": '{"level":3}' };
+vi.mock("../processors/api.ts", async (original) => ({
+  ...(await original<typeof import("../processors/api.ts")>()),
+  jobIdParametersQuery: (_: string, job: string) => ({
+    queryKey: ["parameters", job],
+    queryFn: async () => {
+      const text = PARAMETERS[job];
+      if (text === undefined) throw new Error("authentication-failed");
+      return { text, bound: true, mismatched: 0 };
+    },
+  }),
+}));
+
 afterEach(cleanup);
 
 const task = {
@@ -47,6 +61,12 @@ function shape(id: string, label: string, actor: { kind: string; id: string }): 
     provenance: { actor: { ...actor, version: "1.0.0" }, method: "automatic" },
   } as unknown as Annotation;
   return { row, body: { label }, payload: { body: { label } } } as unknown as OpenedAnnotation;
+}
+
+/** `item`, written by `job`. */
+function by(job: string, item: OpenedAnnotation): OpenedAnnotation {
+  const provenance = { ...item.row.provenance, job, parametersHash: "0123456789abcdef" };
+  return { ...item, row: { ...item.row, provenance } as Annotation };
 }
 
 const importer = { kind: "processor", id: "importer" };
@@ -86,6 +106,34 @@ function renderRows(
 }
 
 describe("shape proposals as rows", () => {
+  it("keeps a processor's runs apart, each named by its parameters", async () => {
+    const { onAdoptAll } = renderRows([
+      by("job-3", shape("e", "11", importer)),
+      by("job-2", shape("c", "11", importer)),
+      by("job-2", shape("d", "16", importer)),
+      by("job-1", shape("a", "11", importer)),
+    ]);
+    await screen.findByText("level: 3");
+    await screen.findByText("Default parameters");
+    // Parameters that do not open: the hash the results state.
+    await screen.findByText("01234567");
+    const groups = [...document.querySelectorAll('[data-guide="proposal-group"]')];
+    expect(groups.map((group) => group.querySelectorAll("li").length)).toEqual([1, 2, 1]);
+    // One run's shapes are taken at once, not every run's.
+    const all = screen.getByRole("button", { name: /^Use all from .* · level: 3 \(2\)$/ });
+    await userEvent.click(all);
+    expect(onAdoptAll.mock.calls[0]?.[0].map(({ row }: OpenedAnnotation) => row.id)).toEqual([
+      "c",
+      "d",
+    ]);
+  });
+
+  it("does not name the only run", async () => {
+    renderRows([by("job-1", shape("a", "11", importer)), by("job-1", shape("c", "16", importer))]);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(document.querySelector('[data-guide="proposal-run"]')).toBeNull();
+  });
+
   it("lists one row per shape with its label, under its author with Use all", async () => {
     const sources = [
       shape("a", "11", importer),

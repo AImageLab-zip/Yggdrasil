@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { classificationTypes } from "@yggdrasil/annotation-classification";
+import { geometryTypes } from "@yggdrasil/annotation-geometry";
 import { valueTypes } from "@yggdrasil/annotation-values";
 import { uuidv7 } from "@yggdrasil/crypto";
 import { PluginRegistry } from "@yggdrasil/plugin-api";
@@ -13,24 +14,28 @@ import { IntlProvider } from "react-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FieldContext } from "../fields/check.ts";
 import { messages } from "../i18n/index.ts";
-import { AnnotateSection } from "./AnnotateSection.tsx";
+import { AnnotateSection, type TaskStatus } from "./AnnotateSection.tsx";
 import type { OpenedAnnotation } from "./api.ts";
 import { LabelmapStore, type WorkspaceLabelmaps } from "./labelmaps.ts";
 import { LeaveHooks } from "./leave.ts";
+import { regionParents } from "./regions.ts";
 import {
   AnnotationSession,
   type Backend,
   type LocalDraft,
   type ServerAnnotation,
+  type SlotInfo,
+  shapeKey,
   slotKey,
 } from "./session.ts";
-import type { WorkspaceShapes } from "./shapes.ts";
+import { shapeTasks, type WorkspaceShapes } from "./shapes.ts";
 import { type Section, slotsOf } from "./tasks.ts";
 
 afterEach(cleanup);
 
 const registry = new PluginRegistry();
-for (const type of [...classificationTypes, ...valueTypes]) registry.registerAnnotationType(type);
+for (const type of [...classificationTypes, ...geometryTypes, ...valueTypes])
+  registry.registerAnnotationType(type);
 
 const tasks: Task[] = [
   {
@@ -208,6 +213,11 @@ function renderSection(
     submission?: "auto" | "explicit";
     /** Another section of the same series (its tasks also the show-if context). */
     section?: Section;
+    /** Where each task stands, as the section reports it to the panel. */
+    onTasks?: (tasks: readonly TaskStatus[]) => void;
+    /** Geometry tasks, and the region tasks on their shapes. */
+    shapeTasks?: WorkspaceShapes["tasks"];
+    regionTasks?: readonly Task[];
   } = {},
 ) {
   const shown = extra.section ?? section;
@@ -218,7 +228,7 @@ function renderSection(
       () => session.getSnapshot(),
     );
     const context: FieldContext = {
-      items: shown.tasks,
+      items: [...shown.tasks, ...(extra.regionTasks ?? [])],
       path: { series: seriesId },
       answer: (id, target) => {
         const value = slots.get(slotKey(id, target.id))?.value as { choice?: string } | undefined;
@@ -244,7 +254,10 @@ function renderSection(
         }
         onSubmitted={() => {}}
         taskName={(task) => String(task.name)}
-        shapes={noShapes}
+        shapes={{ ...noShapes, tasks: extra.shapeTasks ?? noShapes.tasks }}
+        parents={regionParents(slots)}
+        {...(extra.regionTasks && { regionTasks: () => extra.regionTasks ?? [] })}
+        {...(extra.onTasks && { onTasks: extra.onTasks })}
         labelmaps={noLabelmaps(session)}
         annotations={extra.annotations ?? []}
         toolKeys={new Map()}
@@ -313,6 +326,102 @@ describe("AnnotateSection", () => {
     await user.click(screen.getByRole("radio", { name: /Normal/ }));
     await waitFor(() => expect(api.revise).toHaveBeenCalledTimes(1));
     expect(api.revise.mock.calls[0]?.[3]).toBe("submitted");
+    session.dispose();
+  });
+
+  it("reports an answer with too many choices as one to fix, not as done", async () => {
+    const session = new AnnotationSession(backend());
+    const signs = {
+      id: "signs",
+      name: "Signs",
+      type: "ygg.classification.multi@1",
+      level: "series",
+      modality: "ct",
+      config: {
+        options: ["a", "b", "c"].map((id) => ({ id, name: `Sign ${id}` })),
+        maxSelected: 2,
+      },
+    } as Task;
+    const shown: Section = { ...section, tasks: [signs] };
+    session.load(
+      slotsOf({ manifestVersion: 1, modalities: [], tasks: [signs] } as never, [shown]),
+      new Map(),
+      [],
+    );
+    const onTasks = vi.fn();
+    renderSection(session, { section: shown, onTasks });
+    const stands = () => {
+      const [task] = onTasks.mock.lastCall?.[0] ?? [];
+      return { done: task?.done, invalid: task?.invalid };
+    };
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("checkbox", { name: /Sign a/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Sign b/ }));
+    expect(stands()).toEqual({ done: true, invalid: false });
+    await user.click(screen.getByRole("checkbox", { name: /Sign c/ }));
+    expect(stands()).toEqual({ done: false, invalid: true });
+    session.dispose();
+  });
+
+  it("reports shapes as done once the required questions on each are answered", async () => {
+    const extent = {
+      id: "extent",
+      name: "Extent",
+      type: "ygg.geometry.box@1",
+      level: "series",
+      modality: "ct",
+      config: { labels: [{ id: "lesion", name: "Lesion", color: "#E5484D" }] },
+    } as Task;
+    const kind = { ...tasks[0], id: "kind", name: "Kind", level: "region", regionOf: "extent" };
+    const shown: Section = { ...section, tasks: [extent] };
+    const target = { kind: "series" as const, id: seriesId };
+    const [first, second] = [uuidv7(), uuidv7()];
+    const box = (id: string): SlotInfo => ({
+      taskId: "extent",
+      taskRef: "extent@1",
+      type: extent.type,
+      target,
+      shape: id,
+    });
+    const answer = (id: string): SlotInfo => ({
+      taskId: "kind",
+      taskRef: "kind@1",
+      type: kind.type as string,
+      target: { kind: "annotation", id },
+    });
+    const saved = (id: string, body: object): ServerAnnotation => ({
+      id,
+      revision: 1,
+      status: "draft",
+      body,
+      updatedAt: "2026-12-22T10:00:00Z",
+    });
+    const session = new AnnotationSession(backend());
+    session.load(
+      [box(first), box(second), answer(first), answer(second)],
+      new Map([
+        [shapeKey("extent", seriesId, first), saved(first, { body: { label: "lesion" } })],
+        [shapeKey("extent", seriesId, second), saved(second, { body: { label: "lesion" } })],
+        [slotKey("kind", first), saved(uuidv7(), { choice: "normal" })],
+      ]),
+      [],
+    );
+    const onTasks = vi.fn();
+    renderSection(session, {
+      section: shown,
+      onTasks,
+      shapeTasks: shapeTasks(
+        { manifestVersion: 1, modalities: [], tasks: [extent] } as never,
+        registry,
+      ),
+      regionTasks: [kind as Task],
+    });
+    expect(onTasks.mock.lastCall?.[0][0]).toMatchObject({ done: false, invalid: false });
+    act(() => session.change(slotKey("kind", second), { choice: "lesion" }));
+    expect(onTasks.mock.lastCall?.[0][0]).toMatchObject({ done: true, invalid: false });
+    // An option the question does not have.
+    act(() => session.change(slotKey("kind", second), { choice: "gone" }));
+    expect(onTasks.mock.lastCall?.[0][0]).toMatchObject({ done: false, invalid: true });
     session.dispose();
   });
 

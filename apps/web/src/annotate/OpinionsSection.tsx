@@ -13,7 +13,7 @@ import { Badge, cn, EmptyState, ToggleButton } from "@yggdrasil/ui";
 import type { ReactNode } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
-import { useProposerName } from "../processors/names.tsx";
+import { useProposerName, useRunNames } from "../processors/names.tsx";
 import { AuthorBadge, AuthorProblem, PublishedBadge } from "./Authorship.tsx";
 import { isImported, type OpenedAnnotation, taskIdOf } from "./api.ts";
 import { ConsensusCard, OpinionPick } from "./ConsensusCard.tsx";
@@ -168,9 +168,17 @@ export function OpinionsSection({
   const cardsShown = consensusTasks.some((task) => cardFrames(task).length > 0);
 
   const proposer = useProposerName();
+  const runOf = useRunNames(
+    projectId,
+    items.map(({ item }) => item),
+  );
   const author = (item: OpenedAnnotation): string => {
     const actor = item.row.provenance.actor;
-    if (actor.kind === "processor" || isImported(item.row)) return proposer(item);
+    if (actor.kind === "processor" || isImported(item.row)) {
+      // A processor with several runs here: which one.
+      const run = runOf(item);
+      return run === undefined ? proposer(item) : `${proposer(item)} · ${run}`;
+    }
     if (actor.id === userId) return intl.formatMessage(messages.you);
     return (
       names.get(actor.id) ?? intl.formatMessage(readerLabel, { n: readers.get(actor.id) ?? 0 })

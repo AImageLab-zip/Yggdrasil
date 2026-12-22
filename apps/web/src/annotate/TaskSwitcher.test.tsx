@@ -8,7 +8,7 @@ import { type TaskPage, TaskSwitcher } from "./TaskSwitcher.tsx";
 
 afterEach(cleanup);
 
-const page = (id: string, done: boolean, required = false): TaskPage => ({
+const page = (id: string, done: boolean, required = false, invalid = false): TaskPage => ({
   id,
   kind: id,
   keys: [id],
@@ -16,6 +16,7 @@ const page = (id: string, done: boolean, required = false): TaskPage => ({
   name: `Task ${id}`,
   required,
   done,
+  invalid,
 });
 const PAGES = [page("a", true), page("b", false, true), page("c", false)];
 
@@ -47,6 +48,16 @@ describe("the work column's header", () => {
     const switcher = document.querySelector('[data-guide="task-switcher"]') as HTMLElement;
     expect(within(switcher).getByRole("button").textContent).toContain("2 / 3");
     expect(within(switcher).getByRole("button").textContent).toContain("Task b");
+  });
+
+  it("marks a task with an answer to fix by shape and in words, in the cells and the list", async () => {
+    const pages = [page("a", true), page("b", false, false, true), page("c", false)];
+    renderSwitcher(pages[0], pages);
+    expect(cells().map((cell) => cell.querySelector("svg") !== null)).toEqual([false, true, false]);
+    expect(screen.getByRole("img", { name: "1 of 3 tasks done, 1 to fix" })).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: /Task 1 of 3/ }));
+    expect(screen.getByRole("option", { name: /^Task b/ }).textContent).toContain("To fix");
+    expect(screen.getByRole("option", { name: /^Task c/ }).textContent).not.toContain("To fix");
   });
 
   it("moves to the previous and the next task", async () => {

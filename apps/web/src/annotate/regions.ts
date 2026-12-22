@@ -6,7 +6,12 @@
  */
 import type { AnswerLookup, ConditionValue, PluginRegistry } from "@yggdrasil/plugin-api";
 import type { Manifest, Task } from "@yggdrasil/specs";
-import { type FieldContext, type ResolvedField, resolveFields } from "../fields/check.ts";
+import {
+  type FieldContext,
+  isInvalid,
+  type ResolvedField,
+  resolveFields,
+} from "../fields/check.ts";
 import { type SlotState, slotKey } from "./session.ts";
 import type { RegionParent } from "./tasks.ts";
 
@@ -110,11 +115,13 @@ export function regionFields(
 export interface MissingRegion {
   readonly parent: RegionParent;
   readonly task: Task;
+  /** It is answered, but not validly (required or not); else it is required and unanswered. */
+  readonly invalid: boolean;
 }
 
 /**
- * The required region tasks, shown and unanswered, of each of `parents`; `tasksOf` gives the
- * region tasks (rendered as fields) of a geometry or labelmap task.
+ * The region tasks, shown, of each of `parents` that are required and unanswered or answered
+ * invalidly; `tasksOf` gives the region tasks (rendered as fields) of a geometry or labelmap task.
  */
 export function missingRegions(
   tasksOf: (taskId: string) => readonly Task[],
@@ -126,8 +133,10 @@ export function missingRegions(
   return parents.flatMap((parent) => {
     const tasks = tasksOf(parent.taskId);
     if (tasks.length === 0) return [];
-    return regionFields(tasks, slots, parent, registry, context)
-      .filter(({ visible, problem }) => visible && problem?.code === "required")
-      .map(({ field }) => ({ parent, task: field as Task }));
+    return regionFields(tasks, slots, parent, registry, context).flatMap(({ field, problem }) =>
+      problem && problem.code !== "config"
+        ? [{ parent, task: field as Task, invalid: isInvalid(problem) }]
+        : [],
+    );
   });
 }

@@ -59,6 +59,8 @@ export interface FieldRendererProps {
    * dictating…" where a free-text answer can be dictated.
    */
   placeholders?: Readonly<Record<string, string>>;
+  /** The field the host's number keys act on now (plugin API 1.17.0: `InputProps.takesKeys`). */
+  takesKeys?: string;
   registry: PluginRegistry;
   /** Show-if over a wider set of items (a task panel); by default the fields themselves. */
   context?: FieldContext;
@@ -97,6 +99,7 @@ export function FieldRenderer({
   onItemFocus,
   proposed,
   placeholders,
+  takesKeys,
   registry,
   context,
   decrypt,
@@ -160,6 +163,7 @@ export function FieldRenderer({
               onChange={(value) => onChange(field.id, value)}
               {...(onItemFocus && { onItemFocus: (item) => onItemFocus(field.id, item) })}
               {...(proposed?.[field.id]?.length && { proposed: proposed[field.id] })}
+              {...(takesKeys === field.id && { takesKeys: true })}
               {...(placeholders?.[field.id] !== undefined && {
                 placeholder: placeholders[field.id],
               })}

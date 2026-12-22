@@ -1,13 +1,14 @@
 /**
  * The work column's header (spec §12), the same in view and annotation mode: the open item's
- * tasks as cells, one per task (filled when done, outlined when not, the current one ringed).
+ * tasks as cells, one per task (filled when done, outlined when not, an alert when an answer on it
+ * has to be fixed, the current one ringed).
  * Annotation mode shows one task at a time, each drawn task (shapes, masks) on its own and a
  * section's form questions together, picked here. The footer shows how many are done and moves to
  * the next task, then, after the last, to the next item.
  */
 import { Button, cn } from "@yggdrasil/ui";
 import { ToolAction } from "@yggdrasil/viewer-shell";
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   ListBox,
@@ -34,6 +35,7 @@ const messages = defineMessages({
   done: { id: "tasks.page.done", defaultMessage: "Tasks done" },
   required: { id: "tasks.page.required", defaultMessage: "required" },
   doneOne: { id: "tasks.page.doneOne", defaultMessage: "done" },
+  toFix: { id: "tasks.page.toFix", defaultMessage: "To fix" },
 });
 const doneCount = defineMessage<{ done: number; total: number }>({
   id: "tasks.page.doneCount",
@@ -55,6 +57,10 @@ const doneTasks = defineMessage<{ done: number; total: number }>({
   id: "tasks.page.doneTasks",
   defaultMessage: "{done} of {total, plural, one {# task} other {# tasks}} done",
 });
+const doneToFix = defineMessage<{ done: number; total: number; invalid: number }>({
+  id: "tasks.page.doneToFix",
+  defaultMessage: "{done} of {total, plural, one {# task} other {# tasks}} done, {invalid} to fix",
+});
 const countOf = defineMessage<{ done: number; total: number }>({
   id: "tasks.page.count",
   defaultMessage: "{done} / {total}",
@@ -75,6 +81,8 @@ export interface TaskPage {
   readonly name: string;
   readonly required: boolean;
   readonly done: boolean;
+  /** An answer on it is invalid, required or not: it is not done until the reader fixes it. */
+  readonly invalid: boolean;
 }
 
 /** A section of the open item, in panel order, with what it reported (`AnnotateSection`). */
@@ -86,7 +94,8 @@ export interface ReportedSection {
 
 /**
  * The switcher's pages, in panel order: each drawn task alone, then each section's questions
- * together. A page is done when its required tasks are, or, with none required, any one is.
+ * together. A page is done when its required tasks are, or, with none required, any one is, and
+ * none of its answers is invalid.
  */
 export function taskPages(
   sections: readonly ReportedSection[],
@@ -105,12 +114,14 @@ export function taskPages(
         taskId: task.task.id,
         name: name(task),
         required: task.required,
-        done: task.done,
+        done: task.done && !task.invalid,
+        invalid: task.invalid,
       });
     }
     const form = tasks.filter(({ drawing }) => !drawing);
     if (form.length === 0) continue;
     const required = form.filter((task) => task.required);
+    const invalid = form.some((task) => task.invalid);
     pages.push({
       id: `questions|${section.key}`,
       kind: `questions|${section.level}`,
@@ -118,7 +129,9 @@ export function taskPages(
       name: questions(asked.length > 1 ? section.level : null),
       required: required.length > 0,
       done:
-        required.length > 0 ? required.every(({ done }) => done) : form.some(({ done }) => done),
+        !invalid &&
+        (required.length > 0 ? required.every(({ done }) => done) : form.some(({ done }) => done)),
+      invalid,
     });
   }
   return pages;
@@ -134,8 +147,31 @@ export function useQuestionsName(): (level: SectionLevel | null, levelName: stri
 }
 
 /**
- * The tasks as cells, one each in the panel's order: filled when done, outlined when not, the
- * current one ringed. A picture of the count; its sentence is its name for assistive technology.
+ * Where a page stands, as one cell: filled when done, outlined when not, an alert, another shape
+ * in the same place, when an answer on it has to be fixed.
+ */
+function PageCell({ page, current = false }: { page: TaskPage; current?: boolean }) {
+  return (
+    <i
+      aria-hidden
+      className={cn(
+        "flex size-2.5 shrink-0 items-center justify-center",
+        !page.invalid && "border",
+        !page.invalid && (page.done ? "border-fg bg-fg" : "border-line-strong"),
+        current && "outline-1 outline-offset-2 outline-fg",
+      )}
+      data-guide="task-cell"
+      data-done={page.done || undefined}
+      data-invalid={page.invalid || undefined}
+      data-current={current || undefined}
+    >
+      {page.invalid && <CircleAlert strokeWidth={2.5} className="size-3 shrink-0 text-error-fg" />}
+    </i>
+  );
+}
+
+/**
+ * The tasks as cells, one each in the panel's order (`PageCell`), the current one ringed. A picture of the count; its sentence is its name for assistive technology.
  */
 function TaskCells({
   pages,
@@ -146,24 +182,21 @@ function TaskCells({
 }) {
   const intl = useIntl();
   const done = pages.filter((page) => page.done).length;
+  const invalid = pages.filter((page) => page.invalid).length;
+  const values = { done, total: pages.length };
   return (
     <div
       role="img"
-      aria-label={intl.formatMessage(doneTasks, { done, total: pages.length })}
+      aria-label={
+        invalid > 0
+          ? intl.formatMessage(doneToFix, { ...values, invalid })
+          : intl.formatMessage(doneTasks, values)
+      }
       className="flex flex-wrap gap-1 px-2.5 pb-2.5"
       data-guide="task-steps"
     >
       {pages.map((page) => (
-        <i
-          key={page.id}
-          className={cn(
-            "size-2.5 border",
-            page.done ? "border-fg bg-fg" : "border-line-strong bg-transparent",
-            page === current && "outline-1 outline-offset-2 outline-fg",
-          )}
-          data-done={page.done || undefined}
-          data-current={page === current || undefined}
-        />
+        <PageCell key={page.id} page={page} current={page === current} />
       ))}
     </div>
   );
@@ -279,13 +312,12 @@ export function TaskSwitcher({
                           <span className="sr-only">{intl.formatMessage(messages.required)}</span>
                         </span>
                       )}
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-2.5 shrink-0 border",
-                          page.done ? "border-fg bg-fg" : "border-line-strong",
-                        )}
-                      />
+                      {page.invalid && (
+                        <span className="shrink-0 text-xs text-error-fg">
+                          {intl.formatMessage(messages.toFix)}
+                        </span>
+                      )}
+                      <PageCell page={page} />
                       {page.done && (
                         <span className="sr-only">{intl.formatMessage(messages.doneOne)}</span>
                       )}

@@ -16,7 +16,7 @@ import type { Name, Task, Text, ValueTextBody } from "@yggdrasil/specs";
 import { Button, cn } from "@yggdrasil/ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { type FieldContext, resolveFields } from "../fields/check.ts";
+import { type FieldContext, isInvalid, resolveFields } from "../fields/check.ts";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
 import type { AssetParent } from "../upload/sealing.ts";
 import { setAcceptNoticeRead, useAcceptNoticeRead } from "./acceptNotice.ts";
@@ -263,8 +263,13 @@ export interface TaskStatus {
   /** Drawn on the image (shapes, masks), rather than answered in a form. */
   readonly drawing: boolean;
   readonly required: boolean;
-  /** Answered: a valid value, a shape, a mask. */
+  /**
+   * Answered: a valid value; a shape or a mask, with the required region tasks on each of them
+   * answered too.
+   */
   readonly done: boolean;
+  /** An answer of it, or on one of its shapes or masks, is invalid: the reader has to fix it. */
+  readonly invalid: boolean;
 }
 
 export function AnnotateSection({
@@ -526,33 +531,40 @@ export function AnnotateSection({
     });
   }, [promoteKey]);
   // The switcher's view of the section: its visible tasks, drawn or answered, and which are done
-  // (a geometry task once each label has a shape, masks once they hold each label needed).
+  // (a geometry task once each label has a shape, masks once they hold each label needed, and
+  // both once nothing is missing on them: their region tasks).
   const statuses = answerable.map(({ field, problem, required }): TaskStatus => {
     const task = field as Task;
     const shape = shapes.tasks.get(task.id);
     const mask = labelmaps.tasks.get(task.id);
     const valuesOf = (own: readonly (readonly [string, SlotState])[]) =>
       own.map(([, state]) => state.value);
+    const regions = missing.filter(({ parent }) => parent.taskId === task.id);
+    const answered = shape
+      ? shapesDone(shape, [
+          ...valuesOf(shapesOf(task)),
+          // The ground truth the reader accepts as it is by submitting counts as answered.
+          ...accepting
+            .filter(({ row }) => row.task.split("@")[0] === task.id)
+            .map(({ payload }) => payload),
+        ])
+      : mask
+        ? masksComplete(mask, valuesOf(slotsOfTask(task)))
+        : values[task.id] !== undefined && !problem;
     return {
       key: keyOf(section, task),
       task,
       drawing: shape !== undefined || mask !== undefined,
       required,
-      done: shape
-        ? shapesDone(shape, [
-            ...valuesOf(shapesOf(task)),
-            // The ground truth the reader accepts as it is by submitting counts as answered.
-            ...accepting
-              .filter(({ row }) => row.task.split("@")[0] === task.id)
-              .map(({ payload }) => payload),
-          ])
-        : mask
-          ? masksComplete(mask, valuesOf(slotsOfTask(task)))
-          : values[task.id] !== undefined && !problem,
+      done: answered && regions.length === 0,
+      invalid: isInvalid(problem) || regions.some(({ invalid }) => invalid),
     };
   });
   const statusKey = statuses
-    .map(({ key, done, required }) => `${key}:${done ? 1 : 0}${required ? 1 : 0}`)
+    .map(
+      ({ key, done, required, invalid }) =>
+        `${key}:${done ? 1 : 0}${required ? 1 : 0}${invalid ? 1 : 0}`,
+    )
     .join("|");
   const report = useRef(onTasks);
   report.current = onTasks;
@@ -670,6 +682,8 @@ export function AnnotateSection({
     const state = slots.get(key);
     const writable = canWrite && !!state && editable(state);
     const hasKeys = registry.annotationType(task.type)?.numberKeys !== undefined;
+    // The question the digits answer: it shows its keys, on a tint.
+    const takesKeys = hasKeys && writable && active === key;
     /** The question, with what a dictation shows in it (`shown`, read-only while `busy`). */
     const field = (shown: unknown, busy: boolean, placeholder: string | undefined) => (
       <FieldRenderer
@@ -681,6 +695,7 @@ export function AnnotateSection({
         proposed={{
           [task.id]: proposedAnswers(processorAnswers(annotations, task.id, targetId)),
         }}
+        {...(takesKeys && { takesKeys: task.id })}
         registry={registry}
         context={context}
         showMissing={showMissing}
@@ -704,7 +719,10 @@ export function AnnotateSection({
               )
             : shows
               ? // A question of the page: padded, ruled off from the next.
-                "relative flex flex-col gap-2 border-b border-line px-3 py-3"
+                cn(
+                  "relative flex flex-col gap-2 border-b border-line px-3 py-3",
+                  takesKeys && "bg-subtle",
+                )
               : taskCard(active === key)
         }
         data-guide={`task-${task.id}`}

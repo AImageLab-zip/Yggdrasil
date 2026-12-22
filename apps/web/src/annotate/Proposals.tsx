@@ -35,7 +35,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
-import { useProposerName } from "../processors/names.tsx";
+import { useProposerName, useRunNames } from "../processors/names.tsx";
 import { AuthorBadge, PublishedBadge } from "./Authorship.tsx";
 import {
   authorUnverified,
@@ -185,7 +185,9 @@ export function processorAnswers(
 /**
  * What waits for a reader's decision: processors' proposals of a task on one target (with
  * `frame`, of that video frame). Ground truth (`isGroundTruth`: imported, or a processor's output
- * its task accepts as it is) is never among them: it shows as answers made for everyone.
+ * its task accepts as it is) is never among them: it shows as answers made for everyone. A
+ * processor's runs (each job here is another set of parameters: a run's later job replaces its
+ * earlier one's proposals) come latest first, so the one a reader just started heads the list.
  */
 export function processorProposals(
   annotations: readonly OpenedAnnotation[],
@@ -193,8 +195,15 @@ export function processorProposals(
   targetId: string,
   frame?: number,
 ): OpenedAnnotation[] {
-  return processorAnswers(annotations, taskId, targetId, frame).filter(
+  const found = processorAnswers(annotations, taskId, targetId, frame).filter(
     ({ row }) => !isGroundTruth(row),
+  );
+  const processors = [...new Set(found.map(({ row }) => row.provenance.actor.id))];
+  const place = ({ row }: OpenedAnnotation) => processors.indexOf(row.provenance.actor.id);
+  // UUIDv7: the later ID is the later job. The sort is stable within a job.
+  const job = ({ row }: OpenedAnnotation) => row.provenance.job ?? "";
+  return found.sort(
+    (a, b) => place(a) - place(b) || (job(a) < job(b) ? 1 : job(a) > job(b) ? -1 : 0),
   );
 }
 
@@ -299,11 +308,12 @@ export function othersWork(
   );
 }
 
-/** Who wrote a source: a processor's or a member's ID, kind included. */
+/** Who wrote a source: a processor's run (its job) or a member, kind included. */
 function authorOf(item: OpenedAnnotation): string {
   // A dataset's imported annotations are the dataset's, whoever imported them.
   if (isImported(item.row)) return `dataset:${item.row.dataset}`;
-  return `${item.row.provenance.actor.kind}:${item.row.provenance.actor.id}`;
+  const { actor, job } = item.row.provenance;
+  return actor.kind === "processor" ? `processor:${actor.id}:${job ?? ""}` : `user:${actor.id}`;
 }
 
 /**
@@ -344,6 +354,7 @@ export function Proposals({
 }: ProposalsProps) {
   const intl = useIntl();
   const proposer = useProposerName();
+  const runOf = useRunNames(projectId, correcting ? [] : all);
   const dismissed = useDismissedProposals(projectId);
   const [showDismissed, setShowDismissed] = useState(false);
   const othersShown = useOthersShown();
@@ -386,6 +397,20 @@ export function Proposals({
     correcting
       ? intl.formatMessage(readerLabel, { n: authors.indexOf(authorOf(item)) + 1 })
       : proposer(item);
+  const sourceName = (item: OpenedAnnotation) =>
+    [authorName(item), runOf(item)].filter(Boolean).join(" · ");
+  /** Which run of a processor with several here, under its name. */
+  const runLine = (item: OpenedAnnotation) => {
+    const run = runOf(item);
+    return run === undefined ? null : (
+      <span
+        className="block wrap-break-word text-xs font-normal text-fg-muted"
+        data-guide="proposal-run"
+      >
+        {run}
+      </span>
+    );
+  };
   const adoptable =
     onAdoptAll && withBodies && canWrite ? adoptableByAuthor(proposals, { correcting, taken }) : [];
   const useAllOf = (items: OpenedAnnotation[]) =>
@@ -395,7 +420,7 @@ export function Proposals({
         variant="primary"
         icon={ListChecks}
         label={intl.formatMessage(adoptAllMessage, {
-          author: authorName(items[0] as OpenedAnnotation),
+          author: sourceName(items[0] as OpenedAnnotation),
           count: items.length,
         })}
         onPress={() => onAdoptAll(items)}
@@ -595,12 +620,11 @@ export function Proposals({
                   ) : (
                     <Cpu aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   )}
-                  <span
-                    className="min-w-0 flex-1 wrap-break-word font-medium"
-                    title={author}
-                    data-guide="proposal-author"
-                  >
-                    {author}
+                  <span className="min-w-0 flex-1 wrap-break-word">
+                    <span className="font-medium" title={author} data-guide="proposal-author">
+                      {author}
+                    </span>
+                    {runLine(first)}
                   </span>
                   {correcting && <AuthorBadge item={first} />}
                   {group && useAllOf(group)}
@@ -692,12 +716,11 @@ export function Proposals({
                   ) : (
                     <Cpu aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   )}
-                  <span
-                    className="min-w-0 flex-1 wrap-break-word font-medium"
-                    title={author}
-                    data-guide="proposal-author"
-                  >
-                    {author}
+                  <span className="min-w-0 flex-1 wrap-break-word">
+                    <span className="font-medium" title={author} data-guide="proposal-author">
+                      {author}
+                    </span>
+                    {runLine(item)}
                   </span>
                   {correcting && <AuthorBadge item={item} />}
                   <PublishedBadge item={item} />
@@ -773,8 +796,9 @@ export function Proposals({
               data-proposal={id}
             >
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 wrap-break-word" data-guide="proposal-author">
-                  {authorName(item)}
+                <span className="min-w-0 flex-1 wrap-break-word">
+                  <span data-guide="proposal-author">{authorName(item)}</span>
+                  {runLine(item)}
                 </span>
                 {correcting && <AuthorBadge item={item} />}
                 <PublishedBadge item={item} />

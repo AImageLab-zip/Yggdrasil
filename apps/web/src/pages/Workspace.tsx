@@ -92,6 +92,7 @@ import {
   memorySyncIo,
 } from "../annotate/practice.ts";
 import { logFrame, logProcess, useProcessLog, word } from "../annotate/processLog.ts";
+import { placed, placeOf, type QueuePlaces, screenKey } from "../annotate/queue.ts";
 import { apiRecorderIo, SessionRecorder, useSessionRecorder } from "../annotate/recorder.ts";
 import { inReading, withRatings } from "../annotate/research.ts";
 import { SyncIndicator, SyncLine, UnsavedBoard } from "../annotate/SyncIndicator.tsx";
@@ -1072,13 +1073,21 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     readonly id: string;
     readonly states: readonly OpenedAnnotation[];
   } | null>(null);
-  // The queue item on screen, so "Next item" moves past it even when it is left unanswered.
-  const [queued, setQueued] = useState<{ after: string; target: string } | null>(null);
+  // Where the reader is in their queue ("Next item"), by the item it opened.
+  const [places, setPlaces] = useState<QueuePlaces>(() => new Map());
+  const screen = screenKey(item, asset, repeat?.target);
   const onScreen = asset ?? item;
-  const shownTargets = useMemo(
-    () => [item, asset].filter((id): id is string => id !== undefined),
-    [item, asset],
-  );
+  /** Whether a queue item is answered on this screen: its target is on the open item's path. */
+  const isOnScreen = (next: NextItem) => {
+    if (open.repeat) return next.reading === 2 && next.target.id === repeat?.target;
+    if (next.reading === 2) return false;
+    const { patient, study, series } = open;
+    // A series of one image shows it whether or not the address names it.
+    const image = next.seriesId === series?.id && series?.assetCount === 1;
+    return next.target.kind === "asset"
+      ? next.target.id === open.assetId || image
+      : [patient?.id, study?.id, series?.id].includes(next.target.id);
+  };
 
   // Shapes: the reader's drawings on the open series, shared by the viewers and the task panel.
   const [undo] = useState(() => new UndoStack());
@@ -1853,7 +1862,6 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }, [selectPending, onScreen, pendingShapes, selectedShape, annotations.data]);
 
   const openQueued = (next: NextItem, onEntry = false) => {
-    setQueued({ after: next.after, target: next.target.id });
     const regionTask = next.tasks.some(
       (ref) => manifest?.tasks.find((task) => task.id === ref.split("@")[0])?.level === "region",
     );
@@ -1871,6 +1879,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       next.reading === 2
         ? { repeat: { target: next.target.id, tasks: next.tasks.map((ref) => taskIdOf(ref)) } }
         : {};
+    setPlaces((before) =>
+      placed(before, screenKey(id, next.assetId ?? undefined, reading.repeat?.target), next),
+    );
     void navigate({
       search: {
         item: id,
@@ -1881,6 +1892,18 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       },
       ...(onEntry && { replace: true }),
     });
+  };
+
+  /** Both "Next item" buttons' queue (the top bar's, the task panel's). */
+  const queue = {
+    place: placeOf(places, screen),
+    screen,
+    isOnScreen,
+    settle: async () => {
+      await labelmaps.store.flush();
+      await session.flush();
+    },
+    onOpen: openQueued,
   };
 
   // Opening the workspace with no item in its address: a reader who may annotate goes straight
@@ -2114,11 +2137,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                 <NextItemButton
                                   projectId={project.id}
                                   session={session}
-                                  queueAfter={
-                                    queued && queued.target === onScreen ? queued.after : undefined
-                                  }
-                                  onOpen={openQueued}
-                                  shown={shownTargets}
+                                  {...queue}
                                 />
                               )
                             ) : null
@@ -2224,14 +2243,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                       <NextItemButton
                                         projectId={project.id}
                                         session={session}
-                                        queueAfter={
-                                          queued && queued.target === onScreen
-                                            ? queued.after
-                                            : undefined
-                                        }
+                                        {...queue}
                                         leave={leaveItem}
-                                        onOpen={openQueued}
-                                        shown={shownTargets}
                                         primary
                                         hidden={hidden}
                                         submits={submits}

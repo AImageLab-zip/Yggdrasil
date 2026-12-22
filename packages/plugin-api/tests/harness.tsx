@@ -36,6 +36,8 @@ export function renderInput<Body, Config>(
     proposed?: readonly Body[];
     /** The host's hint for the empty field (1.14.0). */
     placeholder?: string;
+    /** Whether the host's number keys act on the field (1.17.0). */
+    takesKeys?: boolean;
     intl?: TestIntl;
   } = {},
 ) {
@@ -60,6 +62,7 @@ export function renderInput<Body, Config>(
         text={testText}
         {...(options.onItemFocus && { onItemFocus: options.onItemFocus })}
         {...(options.proposed && { proposed: options.proposed })}
+        {...(options.takesKeys !== undefined && { takesKeys: options.takesKeys })}
         {...(options.placeholder !== undefined && { placeholder: options.placeholder })}
       />
     );

@@ -607,6 +607,12 @@ export interface InputProps<Body, Config> {
    * prefer it; hosts before 1.14.0 pass none.
    */
   readonly placeholder?: string;
+  /**
+   * The host's number keys act on this field now (1.17.0): of several fields that take digits
+   * (`numberKeys`), one at a time. A control that shows its options' keys shows them while this is
+   * true or the focus is inside it, when it answers the digits itself; at no other time.
+   */
+  readonly takesKeys?: boolean;
 }
 
 /** Props of a type's `display` (1.8.0): an answer, read only. */

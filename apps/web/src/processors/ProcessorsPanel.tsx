@@ -40,9 +40,9 @@ import { DescriptorDetails, DetailsDisclosure } from "./CatalogDetails.tsx";
 import { ContactBadge } from "./Contact.tsx";
 import { offeredProcessorsQuery } from "./catalog.ts";
 import { entryProblems, requiredInputs } from "./descriptor.ts";
-import { registeredName, useRegisteredNames, useVerifiedDescriptors } from "./names.tsx";
+import { registeredName, runName, useRegisteredNames, useVerifiedDescriptors } from "./names.tsx";
 import { AccessBadge, TriggerBadge } from "./ProcessorBadges.tsx";
-import { changedParameters, parseParameters, shortHash } from "./proposalRuns.ts";
+import { shortHash } from "./proposalRuns.ts";
 import {
   entryProblemText,
   RegisterDialog,
@@ -140,11 +140,8 @@ const runMessages = defineMessages({
   label: { id: "processors.runs.label", defaultMessage: "Proposals offered to readers" },
   help: {
     id: "processors.runs.help",
-    defaultMessage: "Readers see this run only; admins, statistics and releases see all.",
-  },
-  defaultParameters: {
-    id: "processors.runs.defaultParameters",
-    defaultMessage: "Default parameters",
+    defaultMessage:
+      "Readers see this run and those they started; admins, statistics and releases see all.",
   },
 });
 const runMessage = defineMessage<{ parameters: string; proposals: number }>({
@@ -323,13 +320,8 @@ export function ProposalRuns({
   const current = runs.offered ?? runs.default;
   const items = runs.runs.map((run, i) => {
     const text = opened[i]?.data?.text;
-    const parameters = text === undefined ? null : parseParameters(text);
-    const changed = parameters && changedParameters(schema, parameters);
-    const name = !changed
-      ? shortHash(run.run) || "–"
-      : changed.length > 0
-        ? changed.join(" · ")
-        : intl.formatMessage(runMessages.defaultParameters);
+    const name =
+      (text === undefined ? undefined : runName(intl, schema, text)) ?? (shortHash(run.run) || "–");
     const values = { parameters: name, proposals: run.proposals };
     return {
       id: keyOf(run.run),

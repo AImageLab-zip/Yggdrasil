@@ -13,13 +13,14 @@ afterEach(cleanup);
 const status = (
   key: string,
   drawing: boolean,
-  { required = false, done = false } = {},
+  { required = false, done = false, invalid = false } = {},
 ): TaskStatus => ({
   key,
   task: { id: key.split("|")[0] ?? key, name: key } as Task,
   drawing,
   required,
   done,
+  invalid,
 });
 
 const name = ({ task }: TaskStatus) => String(task.name);
@@ -72,6 +73,30 @@ describe("the task switcher's pages", () => {
   });
 });
 
+describe("an invalid answer", () => {
+  it("keeps its page from counting as done, even when the answer is optional", () => {
+    const pages = taskPages(
+      [
+        {
+          key: "series-s1",
+          level: "series",
+          tasks: [
+            status("outline|s1", true, { done: true, invalid: true }),
+            status("grade|s1", false, { required: true, done: true }),
+            status("signs|s1", false, { invalid: true }),
+          ],
+        },
+      ],
+      name,
+      questions,
+    );
+    expect(pages.map(({ done, invalid }) => [done, invalid])).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+  });
+});
+
 describe("the task switcher's list", () => {
   const page = (id: string, done: boolean): TaskPage => ({
     id,
@@ -80,6 +105,7 @@ describe("the task switcher's list", () => {
     name: id,
     required: false,
     done,
+    invalid: false,
   });
 
   it("marks done pages, the selected one included", async () => {

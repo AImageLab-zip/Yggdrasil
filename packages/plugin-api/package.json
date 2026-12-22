@@ -1,6 +1,6 @@
 {
   "name": "@yggdrasil/plugin-api",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "The Yggdrasil 4 plugin API: modality plugins and annotation types (web), and the host contract of the installation's plugin catalog.",
   "private": true,
   "license": "AGPL-3.0-only",

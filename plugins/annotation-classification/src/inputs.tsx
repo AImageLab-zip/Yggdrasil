@@ -13,7 +13,6 @@ import {
   Checkbox,
   CheckboxGroup,
   IconButton,
-  Kbd,
   Radio,
   RadioGroup,
   ToggleButton,
@@ -23,7 +22,7 @@ import { Cpu, Eraser } from "lucide-react";
 import type { Selection } from "react-aria-components";
 import { defineMessage, defineMessages, type IntlShape, useIntl } from "react-intl";
 import { booleanKeys, multiBody, multiKeys, ordinalKeys, singleKeys } from "./keys.ts";
-import { NumberKeys, numberKey } from "./NumberKeys.tsx";
+import { KeyBadge, NumberKeys } from "./NumberKeys.tsx";
 
 /** Yes and no, also the categories of the yes/no type's agreement. */
 export const messages = defineMessages({
@@ -85,7 +84,7 @@ function Proposed({ shown }: { shown: boolean }) {
   );
 }
 
-/** An option's name with its number key, which screen readers skip (the cheat sheet lists it). */
+/** An option's name with its number key. */
 function OptionText({
   name,
   index,
@@ -95,16 +94,11 @@ function OptionText({
   index: number;
   proposed?: boolean;
 }) {
-  const key = numberKey(index);
   return (
     <>
       <span className="flex-1">{name}</span>
       <Proposed shown={proposed} />
-      {key && (
-        <Kbd aria-hidden className="ms-2">
-          {key}
-        </Kbd>
-      )}
+      <KeyBadge index={index} className="ms-2" />
     </>
   );
 }
@@ -138,7 +132,12 @@ export function SingleChoiceInput(
   const { config, value, onChange, disabled, text, proposed = [] } = props;
   const pick = (index: number) => onChange(singleKeys.pick(config, value, index));
   return (
-    <NumberKeys count={singleKeys.count(config)} onPick={pick} disabled={disabled}>
+    <NumberKeys
+      count={singleKeys.count(config)}
+      onPick={pick}
+      disabled={disabled}
+      active={props.takesKeys}
+    >
       <RadioGroup
         {...fieldProps(props)}
         {...validation(props)}
@@ -171,7 +170,12 @@ export function MultipleChoiceInput(
   const change = (ids: readonly string[]) => onChange(multiBody(config, ids));
   const toggle = (index: number) => onChange(multiKeys.pick(config, value, index));
   return (
-    <NumberKeys count={multiKeys.count(config)} onPick={toggle} disabled={disabled}>
+    <NumberKeys
+      count={multiKeys.count(config)}
+      onPick={toggle}
+      disabled={disabled}
+      active={props.takesKeys}
+    >
       <CheckboxGroup
         {...fieldProps(props)}
         {...validation(props)}
@@ -215,6 +219,7 @@ export function YesNoInput(
       count={booleanKeys.count({})}
       onPick={(index) => onChange(booleanKeys.pick({}, value, index))}
       disabled={disabled}
+      active={props.takesKeys}
     >
       <ToggleButtonGroup
         {...fieldProps(props)}
@@ -226,23 +231,28 @@ export function YesNoInput(
         }}
       >
         <ToggleButton id="yes" className="min-w-16">
-          {intl.formatMessage(messages.yes)}
+          <span>{intl.formatMessage(messages.yes)}</span>
           <Proposed shown={proposed.some((body) => body.value)} />
+          <KeyBadge index={0} className="h-4 min-w-4 px-0.5" />
         </ToggleButton>
         <ToggleButton id="no" className="min-w-16">
-          {intl.formatMessage(messages.no)}
+          <span>{intl.formatMessage(messages.no)}</span>
           <Proposed shown={proposed.some((body) => !body.value)} />
+          <KeyBadge index={1} className="h-4 min-w-4 px-0.5" />
         </ToggleButton>
       </ToggleButtonGroup>
     </NumberKeys>
   );
 }
 
-/** Up to this many levels, a scale is one row of equal buttons; past it, a list (never a ragged wrap). */
+/**
+ * Up to this many levels, a scale is one row of buttons that fills the width, each as wide as its
+ * name needs; past it, a list (never a ragged wrap).
+ */
 const ROW_LEVELS = 3;
 
 /**
- * Ordinal scale, from the lowest level to the highest: a row of equal toggle buttons for a short
+ * Ordinal scale, from the lowest level to the highest: a row of toggle buttons for a short
  * scale, a list with number keys for a longer one, so the order always reads as a scale. A
  * required answer cannot be pressed off.
  */
@@ -254,7 +264,12 @@ export function OrdinalScaleInput(
   const pick = (index: number) => onChange(ordinalKeys.pick(config, value, index));
   if (config.scale.length > ROW_LEVELS) {
     return (
-      <NumberKeys count={ordinalKeys.count(config)} onPick={pick} disabled={disabled}>
+      <NumberKeys
+        count={ordinalKeys.count(config)}
+        onPick={pick}
+        disabled={disabled}
+        active={props.takesKeys}
+      >
         <RadioGroup
           {...fieldProps(props)}
           {...validation(props)}
@@ -272,7 +287,12 @@ export function OrdinalScaleInput(
     );
   }
   return (
-    <NumberKeys count={ordinalKeys.count(config)} onPick={pick} disabled={disabled}>
+    <NumberKeys
+      count={ordinalKeys.count(config)}
+      onPick={pick}
+      disabled={disabled}
+      active={props.takesKeys}
+    >
       <ToggleButtonGroup
         {...fieldProps(props)}
         selectionMode="single"
@@ -283,10 +303,11 @@ export function OrdinalScaleInput(
           onChange(level === undefined ? undefined : { level });
         }}
       >
-        {config.scale.map((level) => (
-          <ToggleButton key={level.id} id={level.id} className="min-w-0 flex-1 basis-0">
-            {text(level.name)}
+        {config.scale.map((level, index) => (
+          <ToggleButton key={level.id} id={level.id} className="min-w-0 flex-auto">
+            <span className="min-w-0 wrap-break-word">{text(level.name)}</span>
             <Proposed shown={isProposed(level.id)} />
+            <KeyBadge index={index} className="h-4 min-w-4 px-0.5" />
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
