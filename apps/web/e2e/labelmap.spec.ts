@@ -462,8 +462,15 @@ test("labelmaps: paint, save, reload, and a processor proposal", async ({ page }
     await expect(
       item.locator('[data-guide="labelmap-proposal-classes"] [data-label="lung"] input'),
     ).toBeChecked();
+    // Hidden and shown again by hand first: accepted, it still gives way to the reader's copy.
+    const show = item.locator('[data-guide="labelmap-proposal-show"]');
+    await show.click();
+    await expect(show).toHaveAttribute("aria-pressed", "false");
+    await show.click();
+    await expect(show).toHaveAttribute("aria-pressed", "true");
     await item.locator('[data-guide="labelmap-proposal-accept"]').click();
     await expectSynced(page);
+    await expect(show).toHaveAttribute("aria-pressed", "false");
     // The reader's own mask: the proposal's own file, the lung label, nothing uploaded.
     const annotations = await project.annotations(seriesId);
     const [copy] = annotations.filter(

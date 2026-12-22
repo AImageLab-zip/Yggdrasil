@@ -16,7 +16,7 @@
  */
 import { useAnnotationServices } from "@yggdrasil/plugin-api";
 import type { Name, Task } from "@yggdrasil/specs";
-import { Button, Checkbox, IconButton, Slider, ToggleButton, Tooltip } from "@yggdrasil/ui";
+import { Button, Checkbox, cn, IconButton, Slider, ToggleButton, Tooltip } from "@yggdrasil/ui";
 import {
   growTolerance,
   type RangeBound,
@@ -914,7 +914,7 @@ export function LabelmapTaskField({
           }}
           data-guide="labelmap-display"
         >
-          <div className="flex items-center gap-1 pe-1.5">
+          <div className={cn("flex items-center gap-1", hasMask ? "pe-1.5" : "pe-3")}>
             <Slider
               layout="row"
               label={intl.formatMessage(messages.opacityShort)}

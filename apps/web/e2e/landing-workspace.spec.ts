@@ -314,8 +314,6 @@ test("the landing page's workspace loop", async ({ page }, testInfo) => {
     // Out of the picture by now: the brush, at the size for this tooth.
     const brush = page.locator('[data-guide="palette-brush-brush"]');
     if ((await brush.getAttribute("aria-pressed")) !== "true") await brush.click();
-    // The proposal was shown by hand, so it stays drawn over the accepted copy: put it away.
-    if ((await show.getAttribute("aria-pressed")) === "true") await show.click();
     await page.getByRole("slider", { name: "Diameter" }).fill(String(found.brush));
     await page.mouse.move(...tape.at);
     await scrollTo(found.slice);

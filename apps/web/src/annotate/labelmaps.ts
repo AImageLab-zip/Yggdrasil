@@ -1153,6 +1153,12 @@ export interface LabelDisplay {
 
 export const LABEL_DISPLAY: LabelDisplay = { visible: true, opacity: 1 };
 
+/** Whether the reader showed or hid a mask by hand, and if theirs was already started from it. */
+interface ShownChoice {
+  readonly on: boolean;
+  readonly taken: boolean;
+}
+
 /**
  * What slice interpolation filled: `slices` slices between painted slices `from` and `to`
  * (counted from 1, along the axis the label was last painted across).
@@ -1513,7 +1519,7 @@ export function useWorkspaceLabelmaps({
   useEffect(() => storeOpacity(opacity), [opacity]);
   // Masks the reader showed or hid. Otherwise processors' proposals show, as their shapes do,
   // until the reader starts from one (in opinions mode, also then); others' masks do not.
-  const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [chosen, setChosen] = useState<ReadonlyMap<string, ShownChoice>>(new Map());
   const taken = useMemo((): ReadonlySet<string> => {
     const ids = new Set<string>();
     for (const state of slots.values()) {
@@ -1533,7 +1539,11 @@ export function useWorkspaceLabelmaps({
       if (processor && proposalsOff && !isGroundTruth(row)) continue;
       const proposal =
         processor && tasks.has(row.task.split("@")[0] ?? "") && (opinions || !taken.has(row.id));
-      if (chosen.get(row.id) ?? proposal) ids.add(row.id);
+      const choice = chosen.get(row.id);
+      // Shown by hand, then started from: the reader's own mask takes its place, so it is no
+      // longer drawn over it, unless the reader shows it again (Undo brings it back).
+      const replaced = choice?.on && !choice.taken && taken.has(row.id) && !opinions;
+      if (choice && !replaced ? choice.on : proposal) ids.add(row.id);
     }
     return ids;
   }, [annotations, tasks, taken, chosen, opinions, proposalsOff]);
@@ -2038,6 +2048,13 @@ export function useWorkspaceLabelmaps({
       return next;
     });
 
+  const setShown = (annotationIds: readonly string[], on: boolean) =>
+    setChosen((previous) => {
+      const next = new Map(previous);
+      for (const id of annotationIds) next.set(id, { on, taken: taken.has(id) });
+      return next;
+    });
+
   return {
     layer,
     ready,
@@ -2140,14 +2157,8 @@ export function useWorkspaceLabelmaps({
       const loaded = store.mask(entry.type.labelmap.mask(opened.body as never), seriesId, on);
       return loaded && "error" in loaded ? loaded.error : undefined;
     },
-    toggle: (annotationId) =>
-      setChosen((previous) => new Map(previous).set(annotationId, !shown.has(annotationId))),
-    setShown: (annotationIds, on) =>
-      setChosen((previous) => {
-        const next = new Map(previous);
-        for (const id of annotationIds) next.set(id, on);
-        return next;
-      }),
+    toggle: (annotationId) => setShown([annotationId], !shown.has(annotationId)),
+    setShown,
     start: async (key, from) => {
       const state = session.get(key);
       const entry = state && tasks.get(state.info.taskId);

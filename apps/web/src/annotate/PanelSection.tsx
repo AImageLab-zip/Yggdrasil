@@ -97,7 +97,8 @@ export function PanelSection({
               />
               {heading}
               {!open && disclosure.summary !== undefined && (
-                <span className="ms-auto shrink-0 ps-2 font-mono font-normal tracking-normal normal-case tabular-nums">
+                // Ends where the rows' values do, 12 px from the panel's edge.
+                <span className="ms-auto shrink-0 ps-2 pe-0.5 font-mono font-normal tracking-normal normal-case tabular-nums">
                   {disclosure.summary}
                 </span>
               )}
