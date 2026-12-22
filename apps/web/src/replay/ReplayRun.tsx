@@ -5,7 +5,7 @@
  * here; over the player they pass one line at a time.
  */
 import type { VolumeGeometry } from "@yggdrasil/specs";
-import { cn } from "@yggdrasil/ui";
+import { activeRowClasses, cn } from "@yggdrasil/ui";
 import { ToolAction } from "@yggdrasil/viewer-shell";
 import {
   Ban,
@@ -29,6 +29,7 @@ import {
   ToggleButtonGroup as RACToggleButtonGroup,
 } from "react-aria-components";
 import { defineMessage, defineMessages, type IntlShape, useIntl } from "react-intl";
+import { SEGMENT_CLASSES } from "../annotate/PanelSection.tsx";
 import { KEY_KINDS, runOutcome, stepAction, stepText } from "./describe.ts";
 import type { ReplayDocument, ReplayStep } from "./document.ts";
 import {
@@ -145,7 +146,7 @@ const StepRow = memo(function StepRow({
         onClick={() => clock.goTo(n)}
         className={cn(
           "grid w-full grid-cols-[2.75rem_1rem_minmax(0,1fr)] items-start gap-x-1.5 px-3 py-1.5 text-start text-dense outline-none hover:bg-subtle focus-visible:focus-ring focus-visible:-outline-offset-2",
-          current && "bg-ink-200 hover:bg-ink-200",
+          current && activeRowClasses,
         )}
         data-guide="replay-step"
         data-kind={step.kind}
@@ -294,11 +295,7 @@ export function ReplayRun({
           data-guide="replay-step-filter"
         >
           {(["all", "key"] as const).map((id) => (
-            <RACToggleButton
-              key={id}
-              id={id}
-              className="inline-flex h-6 items-center px-2 text-xs font-medium text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-fg data-selected:text-surface"
-            >
+            <RACToggleButton key={id} id={id} className={SEGMENT_CLASSES}>
               {intl.formatMessage(id === "all" ? messages.all : messages.key)}
             </RACToggleButton>
           ))}

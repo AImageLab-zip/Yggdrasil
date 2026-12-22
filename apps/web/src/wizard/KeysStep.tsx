@@ -166,7 +166,7 @@ function ProtectionCard({
   return (
     <Radio
       value={value}
-      className="flex flex-col gap-1 rounded-panel border-2 border-line bg-surface p-3 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong data-selected:border-signal-600 data-selected:bg-signal-50"
+      className="flex flex-col gap-1 rounded-panel border-2 border-line bg-surface p-3 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong data-selected:border-signal-600 data-selected:bg-selected"
     >
       <span className="text-sm font-semibold">
         <FormattedMessage {...title} />

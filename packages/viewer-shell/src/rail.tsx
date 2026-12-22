@@ -4,7 +4,7 @@
  * View | Annotate switch. The page names the side bar's items (`WorkspaceShellProps.rail`) and
  * renders each panel's content with `RailPanel`, from wherever that content lives.
  */
-import { cn, Tooltip } from "@yggdrasil/ui";
+import { cn, selectedCellClasses, Tooltip } from "@yggdrasil/ui";
 import { Eye, type LucideIcon, PenLine, X } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect, useState } from "react";
 import { ToggleButton as RACToggleButton, ToggleButtonGroup } from "react-aria-components";
@@ -201,8 +201,10 @@ export function ModeSwitch() {
   const viewKeys = useShortcutKeys("shell.exit-annotate");
   const closedId = useId();
   if (!mode) return null;
-  const segment =
-    "inline-flex h-6.5 items-center gap-1.5 rounded-control px-2.5 text-dense font-medium whitespace-nowrap text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-fg data-selected:text-surface [&_svg]:size-[0.9375rem]";
+  const segment = cn(
+    "inline-flex h-6.5 items-center gap-1.5 rounded-control border border-transparent px-2.5 text-dense font-medium whitespace-nowrap text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:text-fg [&_svg]:size-[0.9375rem]",
+    selectedCellClasses,
+  );
   return (
     <ToggleButtonGroup
       aria-label={intl.formatMessage(messages.mode)}

@@ -71,7 +71,7 @@ export function Select<T extends object>({
 export interface SelectItemProps<T> extends ListBoxItemProps<T>, GuideProps {
   /**
    * Leaves out the tick on the selected item, for items that show marks of their own (a done
-   * tick): the selected item is set in medium weight instead.
+   * tick): the selected item is set in medium weight and the accent instead.
    */
   hideCheck?: boolean;
 }
@@ -91,7 +91,7 @@ export function SelectItem<T extends object>({
         className,
         cn(
           "flex min-h-control items-center gap-2 rounded-control px-control-x py-1 text-sm text-fg outline-none data-focused:bg-subtle data-disabled:opacity-50",
-          hideCheck && "data-selected:font-medium",
+          hideCheck && "data-selected:font-medium data-selected:text-selected-fg",
         ),
       )}
     >

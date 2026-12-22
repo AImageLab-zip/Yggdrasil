@@ -111,16 +111,47 @@ test("text sizes are on the type scale (DESIGN.md, Typography)", () => {
 });
 
 test("the accent never fills a button, nav item or count (DESIGN.md, the Ink Action Rule)", () => {
-  // Progress fill is the accent by rule: the progress bar and the meter's accent. (The replay's track
-  // marks the run so far by dimming the steps to come, not with a fill.) The current page's start
-  // bar in the rail (`before:`) is a mark of where you are, not a fill.
+  // Solid accent is for progress and for small marks only: the tick box, the radio's dot, a slider's
+  // fill and thumb, a playhead. A start bar (`before:`) is a mark of where you are, not a fill.
   const exempt = [
     "packages/ui/src/components/ProgressBar.tsx",
     "packages/ui/src/components/Meter.tsx",
+    "packages/ui/src/components/Checkbox.tsx",
+    "packages/ui/src/components/RadioGroup.tsx",
+    "packages/ui/src/components/Slider.tsx",
+    "packages/cornerstone/src/PhaseTimeline.tsx",
+    "packages/cornerstone/src/SignalViewer.tsx",
+    "packages/cornerstone/src/VideoBar.tsx",
+    "apps/web/src/replay/ReplayPlayer.tsx",
+    "apps/web/src/wizard/guided/Answers.tsx",
   ];
   expect(
     strays(/(?<![\w-]|before:)bg-signal-[5-9]00(?![\w/])/).filter(
       (place) => !exempt.includes(place.split(":")[0] ?? ""),
     ),
+  ).toEqual([]);
+});
+
+test("what is selected or current is the accent, never an ink cell (DESIGN.md, the One Accent Rule)", () => {
+  // The states with their own classes, then an ink fill given to a state in code: solid ink is the
+  // primary action, a count, a tooltip, a done task's cell and a few drawn marks.
+  expect(
+    strays(
+      /(?:data-\[?selected\]?|data-indeterminate|aria-\[current=\w+\]):(?:[\w-]+:)*(?:bg|border|outline)-(?:fg|ink-\d+|subtle|white)(?![\w-])/,
+    ),
+  ).toEqual([]);
+  const ink = [
+    "packages/ui/src/components/Badge.tsx",
+    "packages/ui/src/components/Button.tsx",
+    "packages/ui/src/components/DateField.tsx",
+    "packages/ui/src/components/Spinner.tsx",
+    "packages/ui/src/components/Tooltip.tsx",
+    "packages/viewer-shell/src/panels.tsx",
+    "apps/web/src/admin/charts.tsx",
+    "apps/web/src/annotate/TaskSwitcher.tsx",
+    "apps/web/src/replay/ReplayPlayer.tsx",
+  ];
+  expect(
+    strays(/(?<![\w-])bg-fg(?![\w-])/).filter((place) => !ink.includes(place.split(":")[0] ?? "")),
   ).toEqual([]);
 });

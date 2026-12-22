@@ -5,7 +5,7 @@
  * stops from its row.
  */
 import { useQueries } from "@tanstack/react-query";
-import { cn } from "@yggdrasil/ui";
+import { activeCellClasses, activeRowClasses, cn } from "@yggdrasil/ui";
 import { Play, Square } from "lucide-react";
 import { useMemo } from "react";
 import { Button as RACButton } from "react-aria-components";
@@ -57,7 +57,7 @@ function Row({
       aria-current={shown || undefined}
       className={cn(
         "grid w-full grid-cols-[minmax(0,1fr)_1.75rem] gap-x-2 px-3 py-2.5 text-start outline-none data-focus-visible:focus-ring data-focus-visible:-outline-offset-2 data-hovered:bg-subtle",
-        shown && "bg-ink-200 data-hovered:bg-ink-200",
+        shown && activeRowClasses,
       )}
     >
       <span className="flex min-w-0 flex-col gap-0.5">
@@ -100,7 +100,7 @@ function Row({
         aria-hidden
         className={cn(
           "grid size-7 place-items-center self-center border",
-          shown ? "border-fg bg-fg text-surface" : "border-line-strong text-fg",
+          shown ? activeCellClasses : "border-line-strong text-fg",
         )}
       >
         <Icon className="size-3.5" />

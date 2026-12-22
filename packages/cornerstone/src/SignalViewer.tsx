@@ -935,7 +935,7 @@ export default function SignalViewer({ target, assets, read }: ViewerProps) {
             data-guide="signal-position-slider"
           >
             <SliderTrack className="relative h-5 w-full before:absolute before:top-1/2 before:h-0.5 before:w-full before:-translate-y-1/2 before:bg-subtle">
-              <SliderThumb className="top-1/2 size-4 border border-line bg-fg outline-none focus-visible:focus-ring" />
+              <SliderThumb className="top-1/2 size-4 border-2 border-signal-600 bg-surface outline-none data-dragging:bg-signal-600 focus-visible:focus-ring" />
             </SliderTrack>
           </Slider>
           <span className="shrink-0 font-mono" data-guide="signal-time">

@@ -372,7 +372,7 @@ export function VideoBar({
               ))}
             </div>
           )}
-          <SliderThumb className="top-1/2 size-3.5 border-2 border-black bg-white outline-none data-focus-visible:focus-ring" />
+          <SliderThumb className="top-1/2 size-3.5 border-2 border-signal-600 bg-surface outline-none data-dragging:bg-signal-600 data-focus-visible:focus-ring" />
         </SliderTrack>
       </Slider>
       <div className="flex flex-wrap items-center gap-1">
@@ -441,7 +441,7 @@ export function VideoBar({
         ))}
         <ToggleButton
           aria-label={intl.formatMessage(messages.loop)}
-          className={`${button} data-selected:bg-white/25`}
+          className={`${button} border border-transparent data-selected:border-signal-600 data-selected:bg-selected data-selected:text-selected-fg data-selected:hover:bg-selected`}
           isSelected={loop}
           onChange={(on) => playback.setLoop(on)}
           data-guide="video-loop"

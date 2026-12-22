@@ -538,7 +538,8 @@ export function PhaseTimeline({
                     })}
                   <span
                     aria-hidden
-                    className={`pointer-events-none absolute inset-y-0 w-0.5 ${overlay ? "bg-white" : "bg-fg"}`}
+                    // The dark edge keeps it apart from a green label's intervals.
+                    className="pointer-events-none absolute inset-y-0 w-0.5 bg-signal-600 outline-1 outline-surface"
                     style={{ insetInlineStart: `${x(time)}%` }}
                     data-guide="timeline-position"
                   />

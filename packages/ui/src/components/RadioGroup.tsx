@@ -57,9 +57,9 @@ export function Radio({ className, children, ...props }: RadioProps) {
         <>
           <span
             aria-hidden
-            className="flex size-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface group-data-focus-visible:focus-ring group-data-invalid:border-error group-data-selected:border-fg"
+            className="flex size-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface group-data-focus-visible:focus-ring group-data-invalid:border-error group-data-selected:border-signal-600"
           >
-            <span className="size-2 rounded-full bg-fg opacity-0 group-data-selected:opacity-100" />
+            <span className="size-2 rounded-full bg-signal-600 opacity-0 group-data-selected:opacity-100" />
           </span>
           {typeof children === "function" ? children(renderProps) : children}
         </>

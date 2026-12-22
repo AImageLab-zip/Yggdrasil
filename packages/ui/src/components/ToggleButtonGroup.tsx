@@ -9,6 +9,7 @@ import { cn, type GuideProps, withClassName } from "../cn.ts";
 import { buttonClasses } from "./Button.tsx";
 import { FieldLabel } from "./FieldLabel.tsx";
 import { descriptionClasses, errorClasses, fieldClasses } from "./fields.ts";
+import { selectedCellClasses } from "./selection.ts";
 
 export interface ToggleButtonGroupProps
   extends Omit<RACToggleButtonGroupProps, "children" | "className">,
@@ -77,7 +78,8 @@ export function ToggleButton({ className, ...props }: ToggleButtonProps) {
         className,
         cn(
           buttonClasses("secondary"),
-          "rounded-none font-normal -ms-px first:ms-0 first:rounded-s-control last:rounded-e-control data-focus-visible:z-10 data-selected:z-[1] data-selected:border-fg data-selected:bg-fg data-selected:text-surface data-selected:data-hovered:bg-ink-700",
+          "rounded-none font-normal -ms-px first:ms-0 first:rounded-s-control last:rounded-e-control data-focus-visible:z-10 data-selected:z-[1]",
+          selectedCellClasses,
         ),
       )}
     />

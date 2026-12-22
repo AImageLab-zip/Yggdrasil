@@ -10,7 +10,8 @@ import {
   TreeItemContent,
   Virtualizer,
 } from "react-aria-components";
-import { type GuideProps, withClassName } from "../cn.ts";
+import { cn, type GuideProps, withClassName } from "../cn.ts";
+import { selectedRowClasses } from "./selection.ts";
 
 export interface TreeProps<T> extends RACTreeProps<T>, GuideProps {}
 
@@ -60,7 +61,10 @@ export function TreeItem<T extends object>({
       {...props}
       className={withClassName(
         className,
-        "group flex min-h-8 cursor-pointer items-center rounded-control text-fg outline-none data-hovered:bg-subtle data-selected:bg-signal-50 data-selected:text-signal-900 data-focus-visible:focus-ring data-disabled:opacity-50",
+        cn(
+          "group flex min-h-8 cursor-pointer items-center rounded-control text-fg outline-none data-hovered:bg-subtle data-focus-visible:focus-ring data-disabled:opacity-50",
+          selectedRowClasses,
+        ),
       )}
     >
       <TreeItemContent>

@@ -4,7 +4,7 @@
  * tool for small bright structures such as lung nodules. A view state only: nothing is stored.
  */
 import { Menu, MenuItem, MenuSection, MenuTrigger } from "@yggdrasil/ui";
-import { TOOL_ACTIVE_CLASSES, ToolAction } from "@yggdrasil/viewer-shell";
+import { ToolAction } from "@yggdrasil/viewer-shell";
 import { Layers } from "lucide-react";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
 
@@ -54,7 +54,7 @@ export function slabOf(key: string): Slab | null {
 
 /**
  * The slab of the Image popover: a row that says what is shown ("One slice", "MIP 10 mm") and
- * opens the choices, an inverse cell while a projection shows.
+ * opens the choices, a selected tool while a projection shows.
  */
 export function SlabButton({
   slab,
@@ -78,7 +78,7 @@ export function SlabButton({
         label={label}
         value={shown}
         opens
-        {...(slab && { className: TOOL_ACTIVE_CLASSES })}
+        active={slab !== null}
         data-guide="volume-slab"
       />
       <Menu

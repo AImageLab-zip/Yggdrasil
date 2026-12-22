@@ -12,7 +12,17 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Badge, Button, buttonClasses, cn, PageHeader, Select, SelectItem } from "@yggdrasil/ui";
+import {
+  activeCellClasses,
+  activeRowClasses,
+  Badge,
+  Button,
+  buttonClasses,
+  cn,
+  PageHeader,
+  Select,
+  SelectItem,
+} from "@yggdrasil/ui";
 import { ArrowLeft, ArrowRight, Check, MessagesSquare, Pencil, Send, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import {
@@ -216,7 +226,8 @@ function StepLink({
       aria-current={step === current ? "step" : undefined}
       className={cn(
         "flex min-h-8 items-center gap-2 rounded-control px-2.5 text-sm text-fg-muted outline-none hover:bg-subtle hover:text-fg focus-visible:focus-ring",
-        step === current && "bg-signal-50 font-semibold text-signal-700 hover:bg-signal-50",
+        step === current &&
+          cn(activeRowClasses, "font-semibold text-selected-fg hover:text-selected-fg"),
         className,
       )}
       data-guide={`wizard-step-${step}`}
@@ -270,7 +281,7 @@ function GroupNav({ wizard, current }: { wizard: WizardState; current: StepId })
                     passed
                       ? "border-ok/40 bg-ok/15 text-ok-fg"
                       : open
-                        ? "border-fg bg-fg text-surface"
+                        ? activeCellClasses
                         : "border-line-strong bg-surface text-fg-muted",
                   )}
                 >

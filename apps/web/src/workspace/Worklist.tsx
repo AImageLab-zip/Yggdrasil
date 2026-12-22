@@ -546,7 +546,7 @@ export function Worklist({
               label={intl.formatMessage(filtersMessage, { count: activeFilters })}
               aria-expanded={filtersOpen}
               aria-controls={filtersId}
-              className={filtersOpen ? "bg-ink-200 text-fg" : undefined}
+              active={filtersOpen}
               onPress={() => update({ filtersOpen: !filtersOpen })}
               data-guide="worklist-filters-toggle"
             />

@@ -5,7 +5,7 @@
  * stroke (its labels, the armed tool's settings) is a plain section; the rest is a section that
  * opens in place from its heading and remembers its state (`disclosure`).
  */
-import { cn } from "@yggdrasil/ui";
+import { cn, selectedCellClasses } from "@yggdrasil/ui";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
@@ -178,8 +178,7 @@ export function PanelNote({
 /** The classes of a small segmented choice (`Segmented`), for groups built elsewhere. */
 export const SEGMENTED_CLASSES =
   "flex shrink-0 gap-0.5 border border-line-strong/50 bg-ink-950/50 p-0.5";
-export const SEGMENT_CLASSES =
-  "inline-flex h-5.5 items-center gap-1 px-2 text-xs whitespace-nowrap text-fg-muted outline-none data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:text-fg data-selected:bg-ink-200 data-selected:text-fg [&_svg]:size-3.5";
+export const SEGMENT_CLASSES = `inline-flex h-5.5 items-center gap-1 border border-transparent px-2 text-xs whitespace-nowrap text-fg-muted outline-none data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:text-fg [&_svg]:size-3.5 ${selectedCellClasses}`;
 
 /** A small segmented choice of a few words (a tool's mode, a list's scope). */
 export function Segmented<K extends string>({

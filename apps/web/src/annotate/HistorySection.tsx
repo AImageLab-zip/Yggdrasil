@@ -8,7 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import type { Task } from "@yggdrasil/specs";
-import { Badge, Button, cn, Dialog, Modal } from "@yggdrasil/ui";
+import { activeRowClasses, Badge, Button, cn, Dialog, Modal } from "@yggdrasil/ui";
 import { ToolAction, useShell } from "@yggdrasil/viewer-shell";
 import { Eye, EyeOff, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -191,7 +191,7 @@ export function HistorySection({
               key={entry.id}
               className={cn(
                 "flex flex-col border-b border-line py-1.5 ps-3 pe-1.5",
-                shown && "bg-signal-600/10",
+                shown && activeRowClasses,
               )}
               data-guide="history-session"
             >
@@ -214,7 +214,7 @@ export function HistorySection({
                 </span>
                 {entry.endedAt === null &&
                   (idle(entry) ? (
-                    <Badge tone="signal" data-guide="history-idle">
+                    <Badge data-guide="history-idle">
                       <span title={intl.formatMessage(messages.idleHint)}>
                         <FormattedMessage {...messages.idle} />
                       </span>
@@ -225,7 +225,7 @@ export function HistorySection({
                     </Badge>
                   ))}
                 {entry.discardedAt !== null && (
-                  <Badge tone="signal" data-guide="history-discarded">
+                  <Badge data-guide="history-discarded">
                     <FormattedMessage {...messages.discarded} />
                   </Badge>
                 )}
@@ -249,7 +249,8 @@ export function HistorySection({
                       icon={shown ? EyeOff : Eye}
                       label={intl.formatMessage(shown ? messages.hidePreview : messages.preview)}
                       placement="start"
-                      className={cn(ROW_ACTION, shown && "text-signal-600")}
+                      className={ROW_ACTION}
+                      active={shown}
                       isDisabled={busy}
                       onPress={() => (shown ? onPreview(null, []) : preview.mutate(entry))}
                       data-guide="history-preview"

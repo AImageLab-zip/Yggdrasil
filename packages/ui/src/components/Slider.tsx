@@ -30,7 +30,7 @@ export interface SliderProps<T extends number | number[]>
 }
 
 const thumbClasses =
-  "top-1/2 size-3.5 border-2 border-fg bg-surface outline-none data-dragging:bg-fg data-focus-visible:focus-ring data-disabled:border-ink-400";
+  "top-1/2 size-3.5 border-2 border-signal-600 bg-surface outline-none data-dragging:bg-signal-600 data-focus-visible:focus-ring data-disabled:border-ink-400";
 
 /**
  * A value, or a range of two, picked along a track (spec §17: window/level, brush size). Arrow
@@ -65,7 +65,7 @@ export function Slider<T extends number | number[]>({
               />
               <SliderFill
                 style={({ defaultStyle }) => ({ ...defaultStyle, height: undefined })}
-                className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-fg"
+                className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-signal-600 data-disabled:bg-ink-400"
               />
               {state.values.map((_, index) => (
                 <SliderThumb
@@ -114,7 +114,7 @@ export function Slider<T extends number | number[]>({
               // React Aria sizes the fill to the whole track (`height: 100%`): drop that so the
               // fill is as thin as the track it covers.
               style={({ defaultStyle }) => ({ ...defaultStyle, height: undefined })}
-              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-fg"
+              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-signal-600 data-disabled:bg-ink-400"
             />
             {state.values.map((_, index) => (
               <SliderThumb

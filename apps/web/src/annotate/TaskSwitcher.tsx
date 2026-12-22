@@ -6,7 +6,7 @@
  * section's form questions together, picked here. The footer shows how many are done and moves to
  * the next task, then, after the last, to the next item.
  */
-import { Button, cn } from "@yggdrasil/ui";
+import { Button, cn, selectedRowClasses } from "@yggdrasil/ui";
 import { ToolAction } from "@yggdrasil/viewer-shell";
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
@@ -158,7 +158,7 @@ function PageCell({ page, current = false }: { page: TaskPage; current?: boolean
         "flex size-2.5 shrink-0 items-center justify-center",
         !page.invalid && "border",
         !page.invalid && (page.done ? "border-fg bg-fg" : "border-line-strong"),
-        current && "outline-1 outline-offset-2 outline-fg",
+        current && "outline-1 outline-offset-2 outline-signal-600",
       )}
       data-guide="task-cell"
       data-done={page.done || undefined}
@@ -279,7 +279,7 @@ export function TaskSwitcher({
               data-guide="task-switcher"
             >
               <RACButton className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control border border-line-strong/50 bg-ink-950/50 px-2 py-1 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong">
-                <span className="shrink-0 font-pixel text-sm whitespace-nowrap text-fg-muted tabular-nums">
+                <span className="shrink-0 font-pixel text-sm whitespace-nowrap text-signal-600 tabular-nums">
                   {intl.formatMessage(countOf, { done: n, total: pages.length })}
                 </span>
                 <span
@@ -298,7 +298,10 @@ export function TaskSwitcher({
                       key={page.id}
                       id={page.id}
                       textValue={page.name}
-                      className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 py-1 text-dense text-fg outline-none data-focused:bg-subtle data-selected:bg-ink-200"
+                      className={cn(
+                        "flex min-h-8.5 items-center gap-2.5 rounded-control px-2 py-1 text-dense text-fg outline-none data-focused:bg-subtle",
+                        selectedRowClasses,
+                      )}
                       data-guide="task-page"
                     >
                       <span

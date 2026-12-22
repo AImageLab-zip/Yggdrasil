@@ -749,7 +749,7 @@ export function WorkspaceShell({
                 aria-controls={worklistId}
                 isDisabled={needsItem}
                 onPress={toggleWorklist}
-                {...(worklistShown && { className: "bg-ink-200 text-fg" })}
+                active={worklistShown}
                 data-guide="toggle-worklist"
               />
             )}

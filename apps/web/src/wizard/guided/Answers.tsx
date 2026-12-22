@@ -154,14 +154,14 @@ function CheckTile({ option, disabled }: { option: QuestionOption; disabled: boo
       // `relative`: React Aria's visually hidden input stays inside the tile, not the page.
       className={cn(
         tileClasses,
-        "group relative cursor-default data-disabled:cursor-not-allowed data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:border-fg data-hovered:bg-subtle data-selected:border-fg data-selected:bg-subtle",
+        "group relative cursor-default data-disabled:cursor-not-allowed data-disabled:opacity-50 data-focus-visible:focus-ring data-hovered:border-fg data-hovered:bg-subtle data-selected:border-signal-600 data-selected:bg-selected",
       )}
       data-guide="guided-option"
       data-option={option.id}
     >
       <span
         aria-hidden
-        className="mt-0.5 flex size-4 shrink-0 items-center justify-center border border-line-strong bg-surface text-surface group-data-selected:border-fg group-data-selected:bg-fg [&_svg]:size-3"
+        className="mt-0.5 flex size-4 shrink-0 items-center justify-center border border-line-strong bg-surface text-surface group-data-selected:border-signal-600 group-data-selected:bg-signal-600 [&_svg]:size-3"
       >
         <Check strokeWidth={3} className="hidden group-data-selected:block" />
       </span>

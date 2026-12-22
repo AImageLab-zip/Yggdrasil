@@ -1,13 +1,23 @@
 /**
  * A tool of the workspace's toolbar (spec §12): an icon, with its name and key in a tooltip on
  * hover and keyboard focus, as image software shows its tools. In a tool popover (Layout, Image,
- * Overlays) it is a row: its icon, its name and its key cap. Selected, it is an inverse ink cell:
- * colour on the reading room's screen belongs to the annotation labels. A tool that cannot be used
- * on what is on screen is disabled, faded, and keeps its place, so the toolbar looks the same in
- * every project. The key is the shortcut registry's when the button names its
- * shortcut (`shortcut`), so it never says another key than the one that works.
+ * Overlays) it is a row: its icon, its name and its key cap. Selected, it takes the accent's looks
+ * (`selection.ts` of `@yggdrasil/ui`): a cell with a thin line and its icon in green, or a row with
+ * a start bar. A tool that cannot be used on what is on screen is disabled, faded, and keeps its
+ * place, so the toolbar looks the same in every project. The key is the shortcut registry's when
+ * the button names its shortcut (`shortcut`), so it never says another key than the one that works.
  */
-import { cn, Kbd, Popover, PopoverTrigger, ToggleButton, Tooltip } from "@yggdrasil/ui";
+import {
+  activeCellClasses,
+  activeRowClasses,
+  cn,
+  Kbd,
+  Popover,
+  PopoverTrigger,
+  selectedRowClasses,
+  ToggleButton,
+  Tooltip,
+} from "@yggdrasil/ui";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import {
   type ComponentProps,
@@ -43,16 +53,18 @@ const TOOL_BASE =
  */
 const ICON_CLASSES =
   "size-8 px-0 [[data-tool-bar]_&]:size-[max(var(--ygg-control-height),2.25rem)] [[data-tool-bar]_&]:[&_svg]:size-5";
+/** A selected row: the tint and the start bar, its name in ink and its icon green. */
+const SELECTED_ROW_CLASSES = cn(
+  selectedRowClasses,
+  "data-selected:border-transparent data-selected:text-fg data-selected:data-hovered:border-transparent data-selected:data-hovered:text-fg data-selected:[&>svg]:text-selected-fg",
+);
+const ACTIVE_ROW_CLASSES = cn(
+  activeRowClasses,
+  "text-fg data-hovered:text-fg [&>svg]:text-selected-fg",
+);
 /** A row: the icon, the name, then the key at the end. */
 const ROW_CLASSES =
   "h-auto min-h-8 w-full justify-start gap-1.5 px-1.5 py-1 text-start text-dense font-normal whitespace-normal";
-
-/** A selected tool: an inverse ink cell. */
-const SELECTED_CLASSES =
-  "data-selected:border-fg data-selected:bg-fg data-selected:text-surface data-selected:data-hovered:border-ink-700 data-selected:data-hovered:bg-ink-700 data-selected:data-hovered:text-surface";
-/** The same cell for an action that shows a state (a slab on, a popover whose setting is on). */
-export const TOOL_ACTIVE_CLASSES =
-  "border-fg bg-fg text-surface data-hovered:border-ink-700 data-hovered:bg-ink-700 data-hovered:text-surface";
 
 /**
  * A set of tools one chooses among (a `ToggleButtonGroup`): a row in a bar, a column in a tool
@@ -201,8 +213,7 @@ export function ToolButton({
         {...(shown && { "aria-keyshortcuts": shown })}
         className={cn(
           TOOL_BASE,
-          display.named ? ROW_CLASSES : ICON_CLASSES,
-          SELECTED_CLASSES,
+          display.named ? cn(ROW_CLASSES, SELECTED_ROW_CLASSES) : ICON_CLASSES,
           typeof className === "string" ? className : undefined,
         )}
       >
@@ -228,6 +239,8 @@ export interface ToolActionProps extends Omit<RACButtonProps, "children" | "aria
   placement?: "bottom" | "start" | "end";
   /** A dot in its corner: something waits there (the page's tour, not taken yet). */
   dot?: boolean;
+  /** Something of it is on or open (a slab, its panel): it looks as a selected tool does. */
+  active?: boolean;
   /** It opens a popover or a menu: a row says so with a chevron. */
   opens?: boolean;
   "data-guide"?: string;
@@ -249,6 +262,7 @@ export function ToolAction({
   isDisabled = false,
   onPress,
   dot = false,
+  active = false,
   opens = false,
   ...props
 }: ToolActionProps) {
@@ -275,6 +289,7 @@ export function ToolAction({
           display.named ? ROW_CLASSES : ICON_CLASSES,
           "inline-flex shrink-0 items-center border outline-none data-focus-visible:focus-ring data-pressed:bg-ink-300 aria-disabled:opacity-35 aria-disabled:data-hovered:bg-transparent aria-disabled:data-pressed:bg-transparent",
           !display.named && "justify-center",
+          active && (display.named ? ACTIVE_ROW_CLASSES : activeCellClasses),
           dot && "relative",
           typeof className === "string" ? className : undefined,
         )}
@@ -302,7 +317,7 @@ export interface ToolPopoverProps {
   label: string;
   /** What it is set to now, after its name in a row and in its tooltip. */
   value?: string;
-  /** Something in it is on (a slab, hidden overlays): the entry shows as an inverse cell. */
+  /** Something in it is on (a slab, hidden overlays): the entry shows as a selected tool. */
   active?: boolean;
   "data-guide"?: string;
   children: ReactNode;
@@ -327,7 +342,7 @@ export function ToolPopover({
         label={label}
         {...(value !== undefined && { value })}
         opens
-        {...(active && { className: TOOL_ACTIVE_CLASSES })}
+        active={active}
         {...(guide !== undefined && { "data-guide": guide })}
       />
       <Popover

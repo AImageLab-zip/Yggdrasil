@@ -33,7 +33,7 @@
   --ygg-ink-950: #000000;
 
   /*
-   * Signal: the accent, ash green. What is selected, current or a link. signal-600 is the colour in
+   * Signal: the accent, ash green. What is selected, active, current or a link. signal-600 is the colour in
    * each theme: 4.5:1 as text on every surface, and under white (light) or ink (dark) text.
    */
   --ygg-signal-50: light-dark(#e9fcf4, #061913);
@@ -46,6 +46,14 @@
   --ygg-signal-700: light-dark(#006149, #76dfbc);
   --ygg-signal-800: light-dark(#004b38, #a6eed4);
   --ygg-signal-900: light-dark(#003427, #d8f9ec);
+
+  /*
+   * The ground and the text of what is selected, active or current, over any surface. The tint is
+   * weak enough for muted text on it (4.5:1); its line is signal-600.
+   */
+  --ygg-selected: color-mix(in srgb, var(--ygg-signal-600) 12%, transparent);
+  --ygg-selected-hover: color-mix(in srgb, var(--ygg-signal-600) 20%, transparent);
+  --ygg-selected-fg: light-dark(#006149, #36c9a1);
 
   /* Semantic surfaces and text. */
   --ygg-surface: light-dark(#ffffff, #15171b);

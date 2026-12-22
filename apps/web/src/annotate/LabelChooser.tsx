@@ -5,7 +5,7 @@
  * of a list; of a longer one, those recent ones. The label used last stays the task's current one
  * from item to item.
  */
-import { ComboBox, cn, Kbd, SelectItem } from "@yggdrasil/ui";
+import { ComboBox, cn, Kbd, SelectItem, selectedRowClasses } from "@yggdrasil/ui";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import {
   ToggleButton as RACToggleButton,
@@ -208,7 +208,10 @@ export function LabelList<L extends ChooserLabel>({
                 key={item.id}
                 id={item.id}
                 style={room}
-                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 py-1 ps-3 text-start text-dense text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ink-200 data-selected:before:bg-fg"
+                className={cn(
+                  "flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 py-1 ps-3 text-start text-dense text-fg outline-none data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle",
+                  selectedRowClasses,
+                )}
                 data-guide={`${guide}-label-${item.id}`}
                 data-label={item.id}
                 // A label something is painted or drawn of (what it measures shows).

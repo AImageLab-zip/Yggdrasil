@@ -7,6 +7,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  activeCellClasses,
   Button,
   buttonClasses,
   Checkbox,
@@ -375,7 +376,7 @@ function Next({ done = 0 }: { done?: number }) {
             ) : (
               <span
                 aria-hidden
-                className={`grid size-6 shrink-0 place-items-center border text-xs font-semibold ${index === done && done > 0 ? "border-fg bg-fg text-surface" : "border-line-strong text-fg-muted"}`}
+                className={`grid size-6 shrink-0 place-items-center border text-xs font-semibold ${index === done && done > 0 ? activeCellClasses : "border-line-strong text-fg-muted"}`}
               >
                 {index + 1}
               </span>

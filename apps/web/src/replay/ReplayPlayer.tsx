@@ -8,7 +8,7 @@
  * (`ReplayRun.tsx`).
  */
 import type { VolumeGeometry } from "@yggdrasil/specs";
-import { cn, Tooltip } from "@yggdrasil/ui";
+import { cn, selectedCellClasses, Tooltip } from "@yggdrasil/ui";
 import { FollowViewContext, ShellContext, ToolAction } from "@yggdrasil/viewer-shell";
 import { Clock, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
 import {
@@ -372,7 +372,7 @@ function StepTrack({
       />
       <span
         aria-hidden
-        className="absolute top-1/2 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-fg rtl:translate-x-1/2"
+        className="absolute top-1/2 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-signal-600 outline-1 outline-canvas rtl:translate-x-1/2"
         style={{ insetInlineStart: percent(at) }}
         data-guide="replay-playhead"
       />
@@ -380,8 +380,7 @@ function StepTrack({
   );
 }
 
-const quietButton =
-  "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-control font-mono text-xs tabular-nums text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:bg-subtle data-hovered:text-fg data-selected:bg-fg data-selected:text-surface";
+const quietButton = `inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-control border border-transparent font-mono text-xs tabular-nums text-fg-muted outline-none data-focus-visible:focus-ring data-hovered:bg-subtle data-hovered:text-fg ${selectedCellClasses}`;
 
 /** The player's controls over a replay's clock. */
 export function ReplayControls({

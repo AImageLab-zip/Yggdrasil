@@ -39,6 +39,10 @@
   --color-signal-800: var(--ygg-signal-800);
   --color-signal-900: var(--ygg-signal-900);
 
+  --color-selected: var(--ygg-selected);
+  --color-selected-hover: var(--ygg-selected-hover);
+  --color-selected-fg: var(--ygg-selected-fg);
+
   --color-ink-50: var(--ygg-ink-50);
   --color-ink-100: var(--ygg-ink-100);
   --color-ink-200: var(--ygg-ink-200);

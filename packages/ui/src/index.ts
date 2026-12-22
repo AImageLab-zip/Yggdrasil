@@ -93,6 +93,12 @@ export {
 } from "./components/Spinner.tsx";
 export { Stat, type StatProps } from "./components/Stat.tsx";
 export {
+  activeCellClasses,
+  activeRowClasses,
+  selectedCellClasses,
+  selectedRowClasses,
+} from "./components/selection.ts";
+export {
   Cell,
   type CellProps,
   Column,

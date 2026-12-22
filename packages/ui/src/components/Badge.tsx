@@ -1,7 +1,7 @@
 import type { HTMLAttributes } from "react";
 import { cn, type GuideProps } from "../cn.ts";
 
-export type BadgeTone = "neutral" | "signal" | "ok" | "warn" | "error" | "info" | "model";
+export type BadgeTone = "neutral" | "ok" | "warn" | "error" | "info" | "model";
 
 /**
  * The tinted tones mix their colour into the surface rather than over whatever lies behind: a
@@ -9,7 +9,6 @@ export type BadgeTone = "neutral" | "signal" | "ok" | "warn" | "error" | "info" 
  */
 const tones: Record<BadgeTone, string> = {
   neutral: "border-line bg-subtle text-fg-muted",
-  signal: "border-signal-200 bg-signal-50 text-signal-700",
   ok: "border-ok/40 bg-[color-mix(in_oklab,var(--color-ok)_10%,var(--color-surface))] text-ok-fg",
   warn: "border-warn/40 bg-[color-mix(in_oklab,var(--color-warn)_10%,var(--color-surface))] text-warn-fg",
   error:

@@ -516,7 +516,7 @@ function VolumeControls({
                 key={index}
                 id={index}
                 textValue={name}
-                className="flex h-8 items-center rounded-control px-2 text-sm text-fg outline-none data-focused:bg-subtle data-selected:font-semibold"
+                className="flex h-8 items-center rounded-control px-2 text-sm text-fg outline-none data-focused:bg-subtle data-selected:font-semibold data-selected:text-selected-fg"
                 data-guide="volume-option"
               >
                 {name}

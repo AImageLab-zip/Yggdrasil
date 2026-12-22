@@ -20,6 +20,7 @@ colors:
   signal-200: "#aeecd5"
   signal-600: "#00775b"
   signal-700: "#006149"
+  selected: "rgb(0 119 91 / 0.12)"
   focus-amber: "#ffb224"
   focus-ring-light: "#b86e00"
   focus-core: "#0b0c0f"
@@ -161,8 +162,8 @@ components:
     rounded: "{rounded.control}"
     size: "2.25rem"
   tool-button-selected:
-    backgroundColor: "{colors.ink-900}"
-    textColor: "{colors.surface}"
+    backgroundColor: "{colors.selected}"
+    textColor: "{colors.signal-700}"
     rounded: "{rounded.control}"
     size: "2.25rem"
   kbd:
@@ -181,7 +182,7 @@ components:
 
 # Design System: Yggdrasil
 
-<!-- Documented from the shipped code on 2026-12-19 (packages/ui, packages/viewer-shell, packages/cornerstone/src/overlayDetail.tsx, apps/landing); the rest of the app brought onto it on 2026-12-20. Product truth (users, positioning, binding rules) lives in PRODUCT.md and is not repeated here. -->
+<!-- Documented from the shipped code on 2026-12-19 (packages/ui, packages/viewer-shell, packages/cornerstone/src/overlayDetail.tsx, apps/landing); the rest of the app brought onto it on 2026-12-20; the accent brought into the Workspace on 2026-12-22. Product truth (users, positioning, binding rules) lives in PRODUCT.md and is not repeated here. -->
 
 ## Overview
 
@@ -189,13 +190,13 @@ components:
 
 Yggdrasil looks like an instrument, not a brochure: sharp, clear and modern. Ink neutrals carry text, lines and the main action; a handful of flat colours each have exactly one job; corners are square everywhere (radio buttons are the one round exception). Surfaces are flat and separated by 1 px lines, and only floating overlays cast a shadow. States snap rather than glide.
 
-The image is the most important thing on any screen that shows one. The image well is true black in both themes, the Workspace is forced dark, and its chrome stays neutral because colour there belongs to the annotation labels. Text over an image is minimal and quiet; detail appears on hover, on focus or when a value changes.
+The image is the most important thing on any screen that shows one. The image well is true black in both themes, the Workspace is forced dark, and its chrome is neutral but for one accent: ash green marks what is selected, active or current, as thin lines, icons and faint tints. Every other saturated colour there belongs to the annotation labels, and nothing the app draws on the image is the accent. Text over an image is minimal and quiet; detail appears on hover, on focus or when a value changes.
 
 The pixel/voxel style is an accent people notice, never the core: the line of pixels on the landing stage's cutting plane, the cell-segmented progress and meter tracks, the eight-cell loader, and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.
 
 **Key Characteristics:**
 - Square corners (0 px) on every control and panel; radio buttons stay round.
-- Primary action is an ink fill: black in light, near-white in dark. Ash green, the accent, means selected, current or a link, never "press me".
+- Primary action is an ink fill: black in light, near-white in dark. Ash green, the accent, means selected, active, current or a link, never "press me".
 - Colour roles are strict: ash green selected and current, leaf green done, blue in progress, amber focus and tour, red error, violet made by a machine, label colours are data.
 - Flat surfaces with 1 px lines; a single overlay shadow for floating layers.
 - Host Grotesk for all text; Martian Mono set narrow for identifiers and measurements; a pixel cut only for tiny counters.
@@ -207,11 +208,11 @@ The pixel/voxel style is an accent people notice, never the core: the line of pi
 A cool ink neutral scale plus flat single-purpose hues, every one declared once with `light-dark()` (light value first, dark second); the frontmatter records the light value.
 
 ### Primary
-- **Ink** (#0c0e12 light, #f2f3f6 dark; `ink-900` / `fg`): text, lines' strongest step, and the primary action fill. The primary button, a selected toggle and an active Workspace tool are all ink cells with surface-coloured text.
+- **Ink** (#0c0e12 light, #f2f3f6 dark; `ink-900` / `fg`): text, lines' strongest step, and the primary action fill. The primary button is an ink cell with surface-coloured text, one per view; so is a count.
 - **Ink Hover** (#3d424d light, #b1b6c1 dark; `ink-700`): hover step of every ink fill.
 
 ### Secondary
-- **Ash Green** (#00775b light, #36c9a1 dark; `signal-600`): the accent. Selected, current, link, and the logo's eye. The selected tab's underline, the current page in navigation, progress fill, link underlines and arrows on the landing site. It holds 4.5:1 as text on every surface in both themes, and under white (light) or ink (dark) text. Tints `signal-50` (#e9fcf4) and `signal-200` (#aeecd5) mark selected rows and text selection. The token keeps its name, `signal`; the scale is the pre-redesign `ash` green, made a little more saturated.
+- **Ash Green** (#00775b light, #36c9a1 dark; `signal-600`): the accent. Selected, active, current, link, and the logo's eye. The armed tool, the chosen segment, the row in use, the tick box, the slider's fill, the selected tab's underline, the current page in navigation, progress fill, a playhead, link underlines and arrows on the landing site. It holds 4.5:1 as text on every surface in both themes, and under white (light) or ink (dark) text. What is selected sits on `selected`, the accent at 12% over whatever is behind it (`selected-hover`, 20%), with `selected-fg` (#006149 / #36c9a1) for its text and icon: weak enough that muted text on it keeps 4.5:1. `signal-200` tints the text selection. The token keeps its name, `signal`; the scale is the pre-redesign `ash` green, made a little more saturated.
 
 ### Tertiary (single-job hues)
 - **Done Green** (#3e9d4b / #62d970; `ok`, text step `ok-fg` #2c7837 / #7be085): finished, saved, passed. A leaf green, about 40° yellower than the ash accent, so a done badge never reads as a selection (`tokens.test.ts` keeps them apart).
@@ -233,11 +234,21 @@ A cool ink neutral scale plus flat single-purpose hues, every one declared once 
 Twelve hues (`label-1` #e5484d through `label-12` #7ce2fe), ordered for separation on grey-scale images and identical in both themes. Manifests store them as uppercase `#RRGGBB` (`packages/ui/src/palette.ts`); a label without its own colour takes the next unused one.
 
 ### Named Rules
-**The One Job Rule.** Each hue has one meaning. Ash green is selection, current place and links; leaf green is done; blue is in progress; amber is focus and the tour; red is error; violet is machine-made. If a colour is doing a second job, it is wrong.
+**The One Job Rule.** Each hue has one meaning. Ash green is selection, the active tool, the current place and links; leaf green is done; blue is in progress; amber is focus and the tour; red is error; violet is machine-made. If a colour is doing a second job, it is wrong.
 
 **The Ink Action Rule.** The primary action is an ink fill, never a green one. Test: no button, nav item or call to action is filled with `signal-600`.
 
-**The Labels Own the Colour Rule.** In the Workspace, chrome stays neutral and an active tool is an inverse ink cell, because every saturated colour on the reading-room screen must belong to an annotation label.
+**The One Accent Rule.** What is selected, active or current is the accent, the same way everywhere, the Workspace included. Four looks, no others (`packages/ui/src/components/selection.ts`):
+- **Cell** (a tool, a segment, a toggle, an open panel's icon, the current step): the tint, a 1 px `signal-600` line around it, icon and text in `selected-fg`.
+- **Row** (a label, a shape, a task, a worklist item, a session, a replay step, a tool in a popover): the tint and a 2 px start bar; the row's text and its label swatch keep their colours.
+- **Mark** (tick box, radio dot, slider fill, playhead, a menu's tick, the current task's ring): solid `signal-600`, because it is small.
+- **Line** (tabs): a 2 px underline.
+
+A tint alone is under 3:1, so each look has a line, a bar, a tick or a ring, and no state is told by colour alone. There is no large solid green: many states are on screen at once, for hours. The primary action stays the one ink cell.
+
+*Decided by the owner on 2026-12-22:* the accent is the same on every surface, so the application and the landing site read as one product. Until then the Workspace's chrome was neutral and an active tool an inverse ink cell, to keep all colour for the labels; the next rule keeps what that was for.
+
+**The Labels Own the Image Rule.** On the image, colour is data: the accent never appears there, not on crosshairs, handles, outlines, the active view's frame or a view's own controls; the video bar is chrome, so its playhead and pressed controls are the accent. Beside the image the accent is a line, a bar, a tint or an icon; a plain filled square is a label's swatch, so the tick box shows its tick and a slider's thumb is hollow. Green labels exist (#30A46C, #12A594); the accent on the dark ground is lighter than both. A done task is a filled ink cell and the current one a green ring around its cell, so leaf green, a task's state and the accent are never told apart by hue alone.
 
 ## Typography
 
@@ -303,18 +314,18 @@ Ink cells with no ornament. One cell high (`h-control`), 14 px medium text, 16 p
 - **Landing button:** the same ink cell at 40 px high, 16 px padding, 15 px text; `outline` variant is transparent with an ink border; on the dark stage the main action is the inverse cell (white fill, black text).
 
 ### Toggles and segmented choices
-`ToggleButtonGroup` joins buttons edge to edge; the selected one becomes an ink cell. Checkboxes are 16 px squares that fill with ink when checked; radios are 16 px circles with an ink dot.
+`ToggleButtonGroup` joins buttons edge to edge; the selected one is the accent's cell (the One Accent Rule), as are a pressed toggle and the Workspace's small segmented choices (View | Annotate, This slice | All). Checkboxes are 16 px squares that fill with `signal-600` when checked, with a surface-coloured tick; radios are 16 px circles with a `signal-600` line and dot. Sliders fill with `signal-600` up to a square thumb outlined in it; disabled, both turn grey.
 
 ### Inputs
 Text field, number, date, combo box and select share one anatomy: one cell high, surface fill, `line-strong` border, 14 px text, muted placeholder, 12 px medium label above, 12 px muted help or `error-fg` message below. Focus shows the amber ring; invalid turns the border `error`.
 
 ### Navigation
-Tabs are 14 px medium muted text; the selected tab turns `fg` with a 2 px `signal-600` underline. App navigation marks the current page with a `signal-50` tint and a 2 px square start bar. The rail's Workspace entry, which leaves the project's pages, is an ink-outlined cell, so the page's own primary action stays the only ink fill. Menus are flat lists in an overlay, items one cell high with a `subtle` focus background. A router link drawn as a button (`buttonClasses`) gets the same hover and focus ring from CSS.
+Tabs are 14 px medium muted text; the selected tab turns `fg` with a 2 px `signal-600` underline. App navigation marks the current page with the selected tint and a 2 px square start bar. The rail's Workspace entry, which leaves the project's pages, is an ink-outlined cell, so the page's own primary action stays the only ink fill. Menus are flat lists in an overlay, items one cell high with a `subtle` focus background; a checked item has a green tick. A router link drawn as a button (`buttonClasses`) gets the same hover and focus ring from CSS.
 
 ### Badges and status
-Badges are 20 px high, 12 px medium text, 1 px border, square, with a small square dot. Tones: neutral (`subtle` fill), signal, ok, warn, error, info, model; each status tone is a 10% tint of its hue over the surface with its `-fg` text. A badge that states an attribute rather than a state (a role, a permission, "Demo", "Superadmin") is neutral; info marks what is new or in progress (queued, running, pending). Counts beside a name (what needs you, unread requests, open feedback, active filters) are `Count`: a square inverse ink cell, outlined (`quiet`) when it asks for nothing yet. Toasts are 320 px surfaces with a 4 px status edge.
+Badges are 20 px high, 12 px medium text, 1 px border, square, with a small square dot. Tones: neutral (`subtle` fill), ok, warn, error, info, model; each status tone is a 10% tint of its hue over the surface with its `-fg` text. A badge that states an attribute rather than a state (a role, a permission, "Demo", "Superadmin") is neutral; info marks what is new or in progress (queued, running, pending). Counts beside a name (what needs you, unread requests, open feedback, active filters) are `Count`: a square inverse ink cell, outlined (`quiet`) when it asks for nothing yet. Toasts are 320 px surfaces with a 4 px status edge.
 
-Step markers (the request's next steps, the full editor's groups) are 24-28 px square cells: done is a green tint with a check, the current step an inverse ink cell, the rest outlined in `line-strong`. People's initials sit in a square outlined cell (dashed while invited).
+Step markers (the request's next steps, the full editor's groups) are 24-28 px square cells: done is a leaf-green tint with a check, the current step the accent's cell with its number, the rest outlined in `line-strong`. People's initials sit in a square outlined cell (dashed while invited).
 
 ### Overlays
 Popover, menu, dialog and sheet: surface, 1 px `line` border, 0 px radius, the overlay shadow. Tooltips are the inverse: ink fill, surface text, 12 px. Dialogs sit on a 60% black scrim with 16 px padding and a 16 px semibold title.
@@ -325,7 +336,7 @@ Progress and meter bars are 8 px high on the cell track; progress fills with `si
 Console charts draw one series in ink (`ink-600`, the bar under the readout in `fg`) with square marks; the weekly heat map ramps `ink-500` to `ink-900` from an empty `subtle` cell. The accent in a chart would be a second job.
 
 ### Workspace tools (signature)
-Icon-only tools in the toolbar above the image: 36 px square cells (40 px for a finger) with 20 px icons in muted ink; hover `ink-200`; the selected or active tool is an inverse ink cell. The name and key appear in a tooltip on hover and keyboard focus; a tool with more than one gesture says them there in a short note (the outline tool: "Click for corners, drag to trace."), so its icon stays one icon. A tool that cannot act on what is shown is faded to 35% and keeps its place, so the toolbar is the same in every project. In tool popovers the same tools become rows: icon, name, key cap.
+Icon-only tools in the toolbar above the image: 36 px square cells (40 px for a finger) with 20 px icons in muted ink; hover `ink-200`; the selected or active tool is the accent's cell: tint, 1 px green line, green icon. The name and key appear in a tooltip on hover and keyboard focus; a tool with more than one gesture says them there in a short note (the outline tool: "Click for corners, drag to trace."), so its icon stays one icon. A tool that cannot act on what is shown is faded to 35% and keeps its place, so the toolbar is the same in every project. In tool popovers the same tools become rows: icon, name, key cap.
 
 ### Image overlays (signature)
 Text over the image is kept quiet: orientation letters, the slice position in the pixel counter font at 65% white, and the plane's cell are always present; thickness, zoom, window, scale bar and plane name are hidden (opacity only, so nothing moves) until the pointer is over the view, the view has focus, or a value has just changed (shown for 1.5 s). A per-device "details" preference keeps them on.
@@ -343,9 +354,10 @@ The hero is a black stage with light text: the headline says what the platform i
 
 ### Do:
 - **Do** fill the primary action with ink (`fg`: #0c0e12 light, #f2f3f6 dark) and hover to `ink-700`.
-- **Do** use `signal-600` (#00775b / #36c9a1) only for selected, current and links, for progress fill and for the logo; draw chart series in ink.
+- **Do** use `signal-600` (#00775b / #36c9a1) for what is selected, active or current, for links, for progress fill and for the logo, and for nothing else; draw chart series in ink.
+- **Do** take the look of a selected state from `selection.ts`, in the Workspace and out of it.
 - **Do** keep every control and panel at 0 px radius; only radio buttons are round.
-- **Do** keep the image well true black (#000000) and the Workspace chrome neutral; show an active tool as an inverse ink cell.
+- **Do** keep the image well true black (#000000) and the Workspace chrome neutral but for the accent on what is selected, active or current.
 - **Do** use the amber focus ring (`focus-ring` outline, 1 px dark core) for every focusable element, and guide amber for the tour highlight.
 - **Do** mark machine-made work with model violet (#6d4df2 / #a18cff) and finished work with green.
 - **Do** keep label colours identical in both themes, taken in palette order.
@@ -355,9 +367,10 @@ The hero is a black stage with light text: the headline says what the platform i
 - **Do** check every new colour pair in `packages/ui/tests/tokens.test.ts`: 4.5:1 for text, 3:1 for borders, indicators and focus.
 
 ### Don't:
-- **Don't** fill a button, nav item or call to action with the accent green.
+- **Don't** fill a button, nav item or call to action with the accent green; solid accent is for progress and small marks.
+- **Don't** show a selected or active state as an ink cell: ink is the primary action.
 - **Don't** add a radius, a pill or a rounded dot to a control, badge or status mark.
-- **Don't** use colour for Workspace chrome; colour on the reading-room screen belongs to labels.
+- **Don't** draw the accent on the image, and don't give the Workspace's chrome any colour but the accent and the status hues.
 - **Don't** use the pixel font for anything but tiny counters, and don't make the pixel/voxel style the core of a surface.
 - **Don't** add decorative motion, easing flourishes or entrance animations in the app.
 - **Don't** put shadows on cards, panels, buttons or inputs.
@@ -370,9 +383,10 @@ The hero is a black stage with light text: the headline says what the platform i
 
 The 2026-12-19 grep found accent fills, 56 `rounded-full` and 7 other radii, 58 arbitrary font sizes, the pixel font as a display specimen, off-token motion and stale brand notes; all were fixed on 2026-12-20, and `apps/web/src/design.test.ts` now fails on a radius, an arbitrary text size or an accent fill outside the exceptions below. What is left, on purpose:
 
-- **Accent fills that are a role, not an action:** progress fill (`ProgressBar`, the meter's accent), the rail's current-page start bar, and selection tints (`ItemList`'s selected row, `HistorySection`'s shown entry).
+- **Accent fills that are a role, not an action:** progress fill (`ProgressBar`, the meter's accent), start bars, and the small marks of the One Accent Rule (tick box, radio dot, slider, playheads).
+- **The accent beside an image, older than the rule:** the frame of the active series in a comparison (`SideBySide.tsx`, `signal-400`) stays as it was; the hanging layout's frame is ink.
 - **Round:** the radio button and its dot only (`RadioGroup.tsx`).
 - **Sizes outside the scale, not text classes:** SVG text drawn in image or chart units (`ShapeOverlay` measurement labels, the dental odontogram's tooth numbers), which scale with their drawing. The landing site keeps its own 13 / 15 / 17 px steps (`apps/landing`, not touched by this pass).
 - **Motion that follows a value, not a state:** the loader's byte bar (200 ms), the image overlay details' fade (100 ms), the video bar's fade and the replay caption's dimming, the dictation level meter; everything else runs on `--ygg-snap`.
 - **Colour literals:** the unknown-label grey `#9a9a9a` drawn into labelmaps (a data colour the canvas needs as a hex); `#e6ebea` text over the black well of the dental plugin's photo viewer (an old-palette light grey; harmless on black, left for the plugin's next change).
-- **Signal badges:** only `HistorySection`'s idle and discarded marks in the Workspace, left as the Workspace's own decision.
+- **No accent badge:** `HistorySection`'s idle and discarded marks were its last use; they are attributes, so neutral, since the accent means selected in the Workspace too (2026-12-22).

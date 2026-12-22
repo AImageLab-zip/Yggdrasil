@@ -23,7 +23,7 @@ export function Checkbox({ className, children, ...props }: CheckboxProps) {
         <>
           <span
             aria-hidden
-            className="flex size-4 shrink-0 items-center justify-center rounded-control border border-line-strong bg-surface text-surface group-data-focus-visible:focus-ring group-data-invalid:border-error group-data-selected:border-fg group-data-selected:bg-fg group-data-indeterminate:border-fg group-data-indeterminate:bg-fg [&_svg]:size-3"
+            className="flex size-4 shrink-0 items-center justify-center rounded-control border border-line-strong bg-surface text-surface group-data-focus-visible:focus-ring group-data-invalid:border-error group-data-selected:border-signal-600 group-data-selected:bg-signal-600 group-data-indeterminate:border-signal-600 group-data-indeterminate:bg-signal-600 [&_svg]:size-3"
           >
             {isIndeterminate ? <Minus strokeWidth={3} /> : isSelected && <Check strokeWidth={3} />}
           </span>

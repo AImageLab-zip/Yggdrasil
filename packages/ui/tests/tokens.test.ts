@@ -37,6 +37,15 @@ function over(top: Rgb, alpha: number, bottom: Rgb): Rgb {
   return top.map((c, i) => c * alpha + (bottom[i] ?? 0) * (1 - alpha)) as Rgb;
 }
 
+/** How much of the accent a tint (`--ygg-selected`) lays over what lies behind it. */
+function alpha(name: string): number {
+  const share = /^color-mix\(in srgb, var\(--ygg-signal-600\) (\d+)%, transparent\)$/.exec(
+    declarations.get(name) ?? "",
+  );
+  if (!share) throw new Error(`--ygg-${name} is not a tint of the accent`);
+  return Number(share[1]) / 100;
+}
+
 function luminance(color: Rgb): number {
   const [r, g, b] = color.map((c) => {
     const s = c / 255;
@@ -83,6 +92,22 @@ describe.each(themes)("%s theme", (theme) => {
       const tint = over(c(status), 0.1, c("surface"));
       expect(contrast(c(`${status}-fg`), tint), status).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  test("the selected tint carries its text at 4.5:1 and its line at 3:1", () => {
+    for (const bg of surfaces) {
+      const tint = over(c("signal-600"), alpha("selected"), c(bg));
+      const hovered = over(c("signal-600"), alpha("selected-hover"), c(bg));
+      // A chosen row keeps its own text colours, the muted ones too.
+      for (const fg of ["fg", "fg-muted", "selected-fg", "error-fg", "model-fg"])
+        expect(contrast(c(fg), tint), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c("selected-fg"), hovered), `hovered on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      for (const ground of [tint, hovered, c(bg)])
+        expect(contrast(c("signal-600"), ground), `line on ${bg}`).toBeGreaterThanOrEqual(3);
+    }
+    // A slider's fill on its track, and the tick in a checked box.
+    expect(contrast(c("signal-600"), c("ink-300")), "fill on track").toBeGreaterThanOrEqual(3);
+    expect(contrast(c("surface"), c("signal-600")), "tick").toBeGreaterThanOrEqual(4.5);
   });
 
   test("control boundaries and indicators are at least 3:1", () => {

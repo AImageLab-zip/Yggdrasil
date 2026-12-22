@@ -144,7 +144,6 @@ export {
 } from "./slots.tsx";
 export {
   KeyCaps,
-  TOOL_ACTIVE_CLASSES,
   TOOL_SET_CLASSES,
   ToolAction,
   type ToolActionProps,

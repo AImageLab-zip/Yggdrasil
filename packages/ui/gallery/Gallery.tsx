@@ -541,7 +541,7 @@ function Showcase() {
 
       <Section title="Badge">
         <Badge>draft</Badge>
-        <Badge tone="signal">full access</Badge>
+        <Badge>full access</Badge>
         <Badge tone="ok">accepted</Badge>
         <Badge tone="warn">proposal</Badge>
         <Badge tone="error">rejected</Badge>

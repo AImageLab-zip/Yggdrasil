@@ -21,6 +21,7 @@ import {
   Select,
   SelectItem,
   Slider,
+  selectedRowClasses,
   ToggleButton,
 } from "@yggdrasil/ui";
 import { framedSelector, measurementText, ToolAction } from "@yggdrasil/viewer-shell";
@@ -281,7 +282,7 @@ export function ShapeTaskField({
         return (
           <li
             key={key}
-            className="relative flex flex-col before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-[selected]:bg-ink-200 data-[selected]:before:bg-fg"
+            className={cn("flex flex-col", selectedRowClasses)}
             data-guide="shape-item"
             data-annotation={state.id}
             data-selected={isSelected || undefined}
@@ -290,7 +291,10 @@ export function ShapeTaskField({
             <div className="flex min-h-[max(2.125rem,var(--ygg-control-height))] items-center gap-1 pe-1.5">
               <button
                 type="button"
-                className="flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-dense outline-none hover:bg-subtle focus-visible:focus-ring"
+                className={cn(
+                  "flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-dense outline-none focus-visible:focus-ring",
+                  !isSelected && "hover:bg-subtle",
+                )}
                 aria-pressed={isSelected}
                 aria-keyshortcuts={canWrite && editable(state) ? "Delete" : undefined}
                 onClick={() => (isSelected ? shapes.select(null) : focus(key))}

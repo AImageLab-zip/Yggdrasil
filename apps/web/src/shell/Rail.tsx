@@ -88,7 +88,7 @@ const accentClasses =
 
 /** The current page carries a start bar too: its background alone is under 3:1 (light and dark). */
 const itemClasses =
-  "flex h-9 items-center gap-2.5 rounded-control px-2.5 text-sm text-fg-muted outline-none transition-colors hover:bg-subtle hover:text-fg focus-visible:focus-ring aria-[current=page]:bg-signal-50 aria-[current=page]:font-semibold aria-[current=page]:text-signal-800 before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 aria-[current=page]:before:bg-signal-600 [&_svg]:size-4 [&_svg]:shrink-0";
+  "flex h-9 items-center gap-2.5 rounded-control px-2.5 text-sm text-fg-muted outline-none transition-colors hover:bg-subtle hover:text-fg focus-visible:focus-ring aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-selected-fg before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 aria-[current=page]:before:bg-signal-600 [&_svg]:size-4 [&_svg]:shrink-0";
 
 function Item({
   to,

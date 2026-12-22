@@ -410,7 +410,7 @@ describe("Badge, Kbd, ProgressBar, Logo, Lockup", () => {
   test("render accessibly", async () => {
     render(
       <>
-        {(["neutral", "signal", "ok", "warn", "error", "info"] as const).map((tone) => (
+        {(["neutral", "ok", "warn", "error", "info"] as const).map((tone) => (
           <Badge key={tone} tone={tone} data-guide={`badge-${tone}`}>
             {tone}
           </Badge>
@@ -423,7 +423,7 @@ describe("Badge, Kbd, ProgressBar, Logo, Lockup", () => {
         <Lockup data-guide="lockup" />
       </>,
     );
-    expect(document.querySelectorAll("[data-guide^='badge-']")).toHaveLength(6);
+    expect(document.querySelectorAll("[data-guide^='badge-']")).toHaveLength(5);
     expect(screen.getByText("F").tagName).toBe("KBD");
     const progress = screen.getByRole("progressbar", { name: "Upload" });
     expect(progress.getAttribute("aria-valuenow")).toBe("40");
