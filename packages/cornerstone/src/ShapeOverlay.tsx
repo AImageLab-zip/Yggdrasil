@@ -23,6 +23,10 @@
  * the view can read its image's pixels. A click there still places a vertex; Escape drops the
  * stroke. A trace of a new outline follows the hand: magnetic is for fixing an outline.
  *
+ * No outline is saved crossing itself (`crossings.ts`): the small loops of a hand trace go when it
+ * closes or redraws; one that crosses for real stays open, and an edit that would make it cross is
+ * not applied. The view says so in a note.
+ *
  * A shape in progress (a polygon's vertices, a box's first corner) is the workspace's too
  * (`ShapeLayer.sketches`), kept on the device like a finished one: it survives tool and
  * label changes, other items, reloads and the keys locking, and arming its task again continues
@@ -83,6 +87,7 @@ import {
 import { drawAxes, drawBidirectional, drawLine, drawLines, selectorCoords } from "./shapeKinds.ts";
 import {
   boxesAligned,
+  closedOutline,
   type DrawSpace,
   drawBox,
   drawPoint,
@@ -161,6 +166,15 @@ const messages = defineMessages({
   redrawCrossing: {
     id: "shapes.redrawCrossing",
     defaultMessage: "This stroke would make the outline cross itself: it was not used.",
+  },
+  editCrossing: {
+    id: "shapes.editCrossing",
+    defaultMessage: "This would make the outline cross itself: it was left as it was.",
+  },
+  outlineCrossing: {
+    id: "shapes.outlineCrossing",
+    defaultMessage:
+      "The outline crosses itself, so it stays open. Backspace takes the last part back.",
   },
 });
 
@@ -515,8 +529,16 @@ interface RedrawShown {
   readonly magnetic: boolean;
 }
 
-/** How long the note on a stroke that was not used stays. */
-const REDRAW_NOTICE_MS = 4000;
+/** Why an edit of a finished shape was not applied. */
+type EditRefusal = "redrawMissed" | "redrawCrossing" | "editCrossing";
+/** How long the note on it stays. */
+const EDIT_NOTICE_MS = 4000;
+
+/** Why the outline in progress did not close, and how many points it had. */
+interface CloseRefusal {
+  readonly reason: "holeInvalid" | "outlineCrossing";
+  readonly points: number;
+}
 
 /** A handle of the selected shape picked by a click: the next click on the image moves it. */
 interface Picked {
@@ -685,13 +707,14 @@ function Overlay({
   const [hover, setHover] = useState<Vec3 | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [holeRefused, setHoleRefused] = useState(false);
+  const [closeRefused, setCloseRefused] = useState<CloseRefusal | null>(null);
   /** A trace of the outline tool (world points), drawn until the button goes up. */
   const [trail, setTrail] = useState<readonly Vec3[] | null>(null);
   const trace = useRef<Trace | null>(null);
-  /** A redraw stroke over the selected polygon as drawn, and why the last one was not used. */
+  /** A redraw stroke over the selected polygon as drawn. */
   const [redraw, setRedraw] = useState<RedrawShown | null>(null);
-  const [redrawNotice, setRedrawNotice] = useState<"redrawMissed" | "redrawCrossing" | null>(null);
+  /** The last edit that was not applied: a new object each time, so its note starts over. */
+  const [editRefused, setEditRefused] = useState<{ readonly reason: EditRefusal } | null>(null);
   const redrawStroke = useRef<RedrawStroke | null>(null);
   const element = view.viewport.element;
 
@@ -927,9 +950,23 @@ function Overlay({
   };
   const kindOf = (shape: Shape): ShapeKind =>
     shape.kind ?? DEFAULT_KINDS[shape.selector.geometry?.type ?? "Point"];
-  /** Saves a shape's new selector, measured again. */
-  const changeShape = (shape: Shape, selector: Selector, how?: "nudge") =>
+  /**
+   * Saves a shape's new selector, measured again; without one (`ViewShape.moveHandle`,
+   * `withRing`, `removeVertex` found that its outline would cross itself), says why not.
+   */
+  const changeShape = (
+    shape: Shape,
+    selector: Selector | undefined,
+    refusal: EditRefusal = "editCrossing",
+    how?: "nudge",
+  ) => {
+    if (!selector) {
+      setEditRefused({ reason: refusal });
+      return;
+    }
+    setEditRefused(null);
     layer.change(shape.key, selector, measured(selector, kindOf(shape), shape.target), how);
+  };
 
   // The latest values for the native listeners and key handlers below.
   const current = useRef({
@@ -1054,7 +1091,7 @@ function Overlay({
       pending: null,
       frame: 0,
     };
-    setRedrawNotice(null);
+    setEditRefused(null);
     return true;
   };
 
@@ -1131,7 +1168,7 @@ function Overlay({
     const a = nearestOnRing(canvasRing, project(first));
     const b = nearestOnRing(canvasRing, project(last));
     if (!a || !b || b.distance > (stroke.touch ? REDRAW_TOUCH_SNAP_PX : REDRAW_SNAP_PX)) {
-      setRedrawNotice("redrawMissed");
+      setEditRefused({ reason: "redrawMissed" });
       return true;
     }
     const from = pointAt(ring, a);
@@ -1140,22 +1177,21 @@ function Overlay({
       [from, ...stroke.path.slice(1, -1), to],
       REDRAW_TOLERANCE * pixelSizes().world,
     ).slice(1, -1);
-    const selector = item.view.withRing(stroke.ring, replaceStretch(ring, a, b, inner));
-    if (!selector) {
-      setRedrawNotice("redrawCrossing");
-      return true;
-    }
-    change(item.shape, selector);
+    change(
+      item.shape,
+      item.view.withRing(stroke.ring, replaceStretch(ring, a, b, inner)),
+      "redrawCrossing",
+    );
     return true;
   };
   const redrawing = useRef({ startRedraw, extendRedraw, finishRedraw, dropRedraw });
   redrawing.current = { startRedraw, extendRedraw, finishRedraw, dropRedraw };
-  // The note on a stroke that was not used goes after a while.
+  // The note on an edit that was not applied goes after a while.
   useEffect(() => {
-    if (!redrawNotice) return;
-    const timer = setTimeout(() => setRedrawNotice(null), REDRAW_NOTICE_MS);
+    if (!editRefused) return;
+    const timer = setTimeout(() => setEditRefused(null), EDIT_NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [redrawNotice]);
+  }, [editRefused]);
 
   // A new calibration of the image on screen measures the reader's shapes on it again.
   const calibration = image ? layer.calibration?.(image.assetId, image.frame) : undefined;
@@ -1176,19 +1212,32 @@ function Overlay({
   useEffect(() => {
     if (picked && !pick) setPicked(null);
   }, [picked, pick]);
-  // The refusal of a hole goes once the hole in progress or the tool changes.
+  // Why an outline did not close goes once it, or the tool, changes. (A trace that closed it in
+  // vain joins it in the same step: `CloseRefusal.points` counts it already.)
   const sketchPoints = active ? active.points.length : 0;
-  const holeKey = layer.tool?.hole;
-  useEffect(() => setHoleRefused(false), [sketchPoints, holeKey]);
+  const toolKey = layer.tool ? `${layer.tool.taskId}|${layer.tool.labelId}|${layer.tool.hole}` : "";
+  useEffect(() => {
+    setCloseRefused((now) => (now?.points === sketchPoints ? now : null));
+  }, [sketchPoints]);
+  useEffect(() => setCloseRefused(null), [toolKey]);
 
-  /** Closes the outline `vertices` into a shape (or a hole); false when it cannot. */
-  const finishPolygon = (vertices: readonly Vec3[]): boolean => {
+  /**
+   * Closes the outline `vertices` into a shape (or a hole), without the small loops of a hand
+   * trace; false when it cannot, and the outline goes on with its `kept` points.
+   */
+  const finishPolygon = (vertices: readonly Vec3[], kept = vertices.length): boolean => {
     const { armed: now, layer: shapes } = current.current;
-    if (!now || vertices.length < 3) return false;
+    const plane = planeOf(view);
+    if (!now || !plane || vertices.length < 3) return false;
+    const ring = closedOutline(plane, vertices);
+    if (!ring) {
+      setCloseRefused({ reason: "outlineCrossing", points: kept });
+      return false;
+    }
     if (now.hole) {
-      const cut = now.hole.view.withHole(vertices);
+      const cut = now.hole.view.withHole(ring);
       if (!cut) {
-        setHoleRefused(true);
+        setCloseRefused({ reason: "holeInvalid", points: kept });
         return false;
       }
       setHover(null);
@@ -1196,7 +1245,7 @@ function Overlay({
       return true;
     }
     setHover(null);
-    const selector = drawPolygon(now.space, vertices);
+    const selector = drawPolygon(now.space, ring);
     const kind = shapes.tool?.kind ?? "polygon";
     shapes.add(now.target, selector, current.current.measured(selector, kind, now.target));
     return true;
@@ -1228,7 +1277,7 @@ function Overlay({
     const end = after.vertices.at(-1);
     if (after.vertices.length > 3 && near(end, first, closePx(event))) {
       // Its end lies on the first point, which closes the ring: the end itself is not kept.
-      if (finishPolygon(after.vertices.slice(0, -1))) return;
+      if (finishPolygon(after.vertices.slice(0, -1), after.vertices.length)) return;
     }
     shapes.sketch(now.target, "Polygon", after.vertices, after.traced);
   };
@@ -1255,8 +1304,7 @@ function Overlay({
     const { pick: now, editable: item, changeShape: change } = current.current;
     if (!now || !item) return false;
     setPicked(null);
-    const selector = moveTo(item.view, now.handle, world);
-    if (selector) change(item.shape, selector);
+    change(item.shape, moveTo(item.view, now.handle, world));
     return true;
   };
 
@@ -1285,7 +1333,7 @@ function Overlay({
           return true;
         }
       }
-      setHoleRefused(true);
+      setCloseRefused({ reason: "holeInvalid", points: 0 });
       return true;
     }
     const [x, y] = [width / 2, height / 2];
@@ -1379,13 +1427,18 @@ function Overlay({
       const at = current.current.canvasWorld;
       const selector = nudgeShape(item.view, target, sub(at(x + dx, y + dy), at(x, y)));
       // Nudges coalesce into one undo entry while they follow each other.
-      if (selector) change(item.shape, selector, "nudge");
+      change(item.shape, selector, "editCrossing", "nudge");
     },
     removePicked: () => {
       const { editable: item, pick: now, changeShape: change } = current.current;
       if (!item || !now || now.handle === "centre") return false;
-      // A box's corner cannot go, nor a vertex its ring needs: nothing is removed.
       const rest = item.view.removeVertex(now.handle);
+      // Refused, the vertex stays picked: Delete again must not remove the whole shape.
+      if (!rest && spare(item.view, now.handle)) {
+        change(item.shape, undefined);
+        return true;
+      }
+      // A box's corner cannot go, nor a vertex its ring needs: nothing is removed.
       setPicked(null);
       if (rest) change(item.shape, rest);
       return true;
@@ -1666,7 +1719,6 @@ function Overlay({
   }, [element, view]);
 
   // A tool disarmed or changed ends a drag and a pick; a shape in progress stays the workspace's.
-  const toolKey = layer.tool ? `${layer.tool.taskId}|${layer.tool.labelId}|${layer.tool.hole}` : "";
   useEffect(() => {
     setBoxDrag(null);
     setHover(null);
@@ -1734,12 +1786,12 @@ function Overlay({
   const dragEnd = () => {
     if (!drag) return;
     setDrag(null);
-    const selector = dragged(drag);
-    if (drag.moved && selector) {
+    if (drag.moved) {
       setPicked(null);
+      const selector = dragged(drag);
       const shape = visible.find((item) => item.shape.key === drag.key)?.shape;
       if (shape) changeShape(shape, selector);
-      else layer.change(drag.key, selector);
+      else if (selector) layer.change(drag.key, selector);
       return;
     }
     // A click on a handle (or on a selected point) picks it; on the picked one, drops it.
@@ -2045,6 +2097,7 @@ function Overlay({
                 <LabelOnShape
                   ring={(item.view.rings[0] ?? []).map(toCanvas)}
                   text={shape.caption}
+                  {...(handles && { clear: [cx, cy] as const })}
                 />
               )}
               {shape.pending && <PendingMark at={item.view.rings.flat().map(toCanvas)} />}
@@ -2132,34 +2185,41 @@ function Overlay({
         <g aria-hidden>{preview}</g>
       </svg>
       {drawing && !drawing.ok && (
-        <p
-          role="status"
-          className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
-          data-guide="shape-cannot-draw"
-        >
-          {intl.formatMessage(messages[drawing.reason])}
-        </p>
+        <Note guide="shape-cannot-draw">{intl.formatMessage(messages[drawing.reason])}</Note>
       )}
-      {redrawNotice && (
-        <p
-          role="status"
-          className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
-          data-guide="shape-redraw-notice"
-          data-reason={redrawNotice}
-        >
-          {intl.formatMessage(messages[redrawNotice])}
-        </p>
+      {editRefused && (
+        <Note guide="shape-edit-refused" reason={editRefused.reason}>
+          {intl.formatMessage(messages[editRefused.reason])}
+        </Note>
       )}
-      {armed?.hole && holeRefused && (
-        <p
-          role="status"
-          className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
-          data-guide="shape-hole-refused"
-        >
-          {intl.formatMessage(messages.holeInvalid)}
-        </p>
+      {armed && closeRefused && (
+        <Note guide="shape-close-refused" reason={closeRefused.reason}>
+          {intl.formatMessage(messages[closeRefused.reason])}
+        </Note>
       )}
     </>
+  );
+}
+
+/** A line over the image, at its top: why the reader cannot draw, or what was not used. */
+function Note({
+  guide,
+  reason,
+  children,
+}: {
+  guide: string;
+  reason?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
+      data-guide={guide}
+      data-reason={reason}
+    >
+      {children}
+    </p>
   );
 }
 
@@ -2266,6 +2326,9 @@ function Caption({ at, text }: { at: readonly [number, number][]; text: string }
   );
 }
 
+/** How far a handle reaches from its middle, with some air, in screen pixels. */
+const HANDLE_REACH = 9;
+
 /** The smallest and largest size of a label drawn on a shape, in screen pixels. */
 const LABEL_SIZE = { min: 9, max: 14 } as const;
 
@@ -2273,15 +2336,33 @@ const LABEL_SIZE = { min: 9, max: 14 } as const;
  * A shape's label at its centre (`labelPoint`: the centroid, else the bounding box's centre),
  * white with a dark halo so that it reads on photographs and grey images alike. Its size follows
  * the shape on screen within `LABEL_SIZE`, so zooming out leaves small shapes legible and zooming
- * in does not blow the text up; it takes no presses.
+ * in does not blow the text up; it takes no presses. The selected shape's move handle keeps its
+ * place (`clear`): the label goes below it, or, in a shape without that room, below the shape.
  */
-function LabelOnShape({ ring, text }: { ring: readonly [number, number][]; text: string }) {
+function LabelOnShape({
+  ring,
+  text,
+  clear,
+}: {
+  ring: readonly [number, number][];
+  text: string;
+  /** Where the shape's move handle is drawn, if it is. */
+  clear?: readonly [number, number];
+}) {
   if (ring.length === 0) return null;
-  const [x, y] = labelPoint(ring);
+  const [x, centre] = labelPoint(ring);
   const xs = ring.map((p) => p[0]);
   const ys = ring.map((p) => p[1]);
   const side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   const size = Math.min(LABEL_SIZE.max, Math.max(LABEL_SIZE.min, side * 0.4));
+  // How far apart the label's middle and a handle's must be, not to touch.
+  const apart = HANDLE_REACH + size * 0.6;
+  let y = centre;
+  if (clear && Math.abs(centre - clear[1]) < apart) {
+    const bottom = Math.max(...ys);
+    y = clear[1] + apart;
+    if (y + apart > bottom) y = bottom + apart;
+  }
   return (
     <text
       x={x}
@@ -2327,7 +2408,20 @@ function PendingMark({ at }: { at: readonly [number, number][] }) {
   );
 }
 
-/** The selector a drag in progress would save. */
+/** Whether a polygon's ring keeps enough vertices without vertex `index` (over every ring). */
+function spare({ geometry, rings }: ViewShape, index: number): boolean {
+  let start = 0;
+  const ring = rings.find((points) => {
+    start += points.length;
+    return index < start;
+  });
+  return geometry === "Polygon" && ring !== undefined && ring.length > 3;
+}
+
+/**
+ * The selector a drag in progress would save; undefined when it would make an outline cross
+ * itself.
+ */
 function dragged(drag: Drag): Selector | undefined {
   if (!drag.moved) return undefined;
   return drag.handle === undefined || drag.handle === "centre"

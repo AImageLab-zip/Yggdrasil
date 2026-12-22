@@ -253,6 +253,66 @@ describe("ShapeOverlay, the outline tool: corners and traces", () => {
     });
   });
 
+  it("closes a hand trace without the small loop it makes", () => {
+    const add = vi.fn();
+    const { element } = mount(layerWith({ tool: polygonTool, add }));
+    drag(element, [
+      [10, 10],
+      [110, 10],
+      [110, 60],
+      [116, 60],
+      [116, 54],
+      [104, 54],
+      [104, 110],
+      [10, 110],
+      [12, 12],
+    ]);
+    expect(add).toHaveBeenCalledTimes(1);
+    const selector = add.mock.lastCall?.[1] as Selector | undefined;
+    const geometry = selector?.geometry as { coordinates: number[][][] } | undefined;
+    const ring = geometry?.coordinates[0] ?? [];
+    expect(ring.some(([x = 0]) => x > 110.5)).toBe(false);
+    expect(ring).toContainEqual([110, 54, 0]);
+  });
+
+  it("keeps an outline that crosses itself open, and says so until it changes", () => {
+    const add = vi.fn();
+    const sketch = vi.fn();
+    const eight: [number, number, number][] = [
+      [0, 0, 0],
+      [100, 100, 0],
+      [100, 0, 0],
+      [0, 100, 0],
+    ];
+    const layer = (points: typeof eight) =>
+      layerWith({ tool: polygonTool, sketches: [kept(points)], add, sketch });
+    const drafts = new Drafts();
+    const element = document.createElement("div");
+    document.body.append(element);
+    const shown = (points: typeof eight) => (
+      <IntlProvider locale="en">
+        <ShapeLayerContext.Provider value={layer(points)}>
+          <ShapeOverlay view={view(element)} seriesId="s" assets={[]} drafts={drafts} />
+        </ShapeLayerContext.Provider>
+      </IntlProvider>
+    );
+    const { container, rerender } = render(shown(eight));
+    const note = () => container.querySelector('[data-guide="shape-close-refused"]');
+    expect(note()).toBeNull();
+    // Enter, then a click on the first point: neither closes it, and no point is lost.
+    act(() => drafts.active()?.finish());
+    click(element, 0, 0);
+    expect(add).not.toHaveBeenCalled();
+    expect(sketch).not.toHaveBeenCalled();
+    expect(note()?.getAttribute("role")).toBe("status");
+    expect(note()?.textContent).toContain("Backspace");
+    // Its last corner taken back, the note goes and the rest closes.
+    rerender(shown(eight.slice(0, 3)));
+    expect(note()).toBeNull();
+    act(() => drafts.active()?.finish());
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a short scribble open, and a wobble shorter than the threshold a corner", () => {
     const add = vi.fn();
     const sketch = vi.fn();
@@ -615,6 +675,83 @@ describe("ShapeOverlay, edits without dragging", () => {
     });
   });
 
+  it("leaves an outline as it was when a corner's move or removal would make it cross itself", () => {
+    const change = vi.fn();
+    const refused = (container: HTMLElement) =>
+      container.querySelector('[data-guide="shape-edit-refused"]')?.getAttribute("data-reason");
+    const dart: Selector = {
+      ...square,
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [0, 0, 0],
+            [100, 0, 0],
+            [100, 100, 0],
+            [50, 40, 0],
+            [40, 10, 0],
+            [0, 100, 0],
+            [0, 0, 0],
+          ],
+        ],
+      },
+    } as Selector;
+    const { container, drafts } = mountWith(
+      layerWith({ shapes: [shapeOf("d", dart)], selected: "d", change }),
+    );
+    const svg = container.querySelector('[data-guide="shape-overlay"]') as Element;
+    const corner = container.querySelector('[data-guide="shape-handle"]') as Element;
+    // Dragged over the opposite side.
+    act(() => corner.dispatchEvent(pointer("pointerdown", 0, 0)));
+    act(() => svg.dispatchEvent(pointer("pointermove", 60, 80)));
+    act(() => svg.dispatchEvent(pointer("pointerup", 60, 80)));
+    expect(change).not.toHaveBeenCalled();
+    expect(refused(container)).toBe("editCrossing");
+    expect(container.querySelector("[data-picked]")).toBeNull();
+    // A move that keeps it simple is applied, and the note goes.
+    act(() => corner.dispatchEvent(pointer("pointerdown", 0, 0)));
+    act(() => svg.dispatchEvent(pointer("pointermove", 10, 0)));
+    act(() => svg.dispatchEvent(pointer("pointerup", 10, 0)));
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(refused(container)).toBeUndefined();
+    // Without its first corner, the side between its neighbours would run over the notch.
+    act(() => drafts.editor()?.cycle(1));
+    act(() => {
+      expect(drafts.picker()?.removePicked()).toBe(true);
+    });
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(refused(container)).toBe("editCrossing");
+    // Still picked: Delete again does not remove the shape.
+    expect(drafts.picker()).toBeDefined();
+  });
+
+  it("writes the selected shape's name clear of its move handle, whatever its size", () => {
+    const boxOf = (size: number) =>
+      ({
+        ...box,
+        geometry: { type: "Box", min: [100, 100, 0], max: [100 + size, 100 + size, 0] },
+      }) as Selector;
+    for (const size of [8, 30, 60, 200]) {
+      const shape = { ...shapeOf("b", boxOf(size)), caption: "Lesion" };
+      const at = (selected: string | null) => {
+        const { container, unmount } = mountWith(layerWith({ shapes: [shape], selected }));
+        const label = container.querySelector('[data-guide="shape-label"]') as Element;
+        const y = Number(label.getAttribute("y"));
+        const height = Number(label.getAttribute("font-size"));
+        unmount();
+        return { top: y - height / 2, bottom: y + height / 2, middle: y };
+      };
+      const centre = 100 + size / 2;
+      // Not selected, no handle: at the centre.
+      expect(at(null).middle).toBe(centre);
+      // The handle reaches about 7 px from the centre, the corners' 5 from the bottom side.
+      const { top, bottom } = at("b");
+      expect(top, `${size} px`).toBeGreaterThan(centre + 7);
+      const side = 100 + size;
+      expect(bottom < side - 5 || top > side + 5, `${size} px`).toBe(true);
+    }
+  });
+
   it("cuts a hole with the hole tool, and refuses one outside the polygon", () => {
     const cut = vi.fn();
     const sketch = vi.fn();
@@ -647,7 +784,7 @@ describe("ShapeOverlay, edits without dragging", () => {
     );
     act(() => drafts.active()?.finish());
     expect(cut).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-guide="shape-hole-refused"]')).not.toBeNull();
+    expect(container.querySelector('[data-guide="shape-close-refused"]')).not.toBeNull();
     rerender(
       <IntlProvider locale="en">
         <ShapeLayerContext.Provider
@@ -810,7 +947,7 @@ describe("ShapeOverlay, redrawing a stretch of the selected polygon", () => {
       [20, 20],
     ]);
     expect(change).not.toHaveBeenCalled();
-    const notice = container.querySelector('[data-guide="shape-redraw-notice"]');
+    const notice = container.querySelector('[data-guide="shape-edit-refused"]');
     expect(notice?.getAttribute("role")).toBe("status");
     expect(notice?.getAttribute("data-reason")).toBe("redrawMissed");
   });
@@ -831,7 +968,7 @@ describe("ShapeOverlay, redrawing a stretch of the selected polygon", () => {
     ]);
     expect(change).not.toHaveBeenCalled();
     expect(
-      container.querySelector('[data-guide="shape-redraw-notice"]')?.getAttribute("data-reason"),
+      container.querySelector('[data-guide="shape-edit-refused"]')?.getAttribute("data-reason"),
     ).toBe("redrawCrossing");
   });
 

@@ -236,7 +236,7 @@ test("relabel a box, cut a hole in a polygon, move shapes by two clicks and by a
     await click(page, vertex);
   }
   await page.keyboard.press("Enter");
-  await expect(page.locator('[data-guide="shape-hole-refused"]').first()).toBeVisible();
+  await expect(page.locator('[data-guide="shape-close-refused"]').first()).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expectNoViolations(page);
@@ -407,4 +407,59 @@ test("the shape list follows the axial slice, and a row picked brings its shape 
   await expect(rows).toHaveCount(before + 1);
   await saved(page);
   await expectNoViolations(page);
+});
+
+test("an outline saved crossing itself is drawn like any other; a new one stays open", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  // A figure of eight, saved before outlines were checked: its two loops cancel out, no area.
+  const eight = [
+    [30, -60, 0],
+    [60, -30, 0],
+    [60, -60, 0],
+    [30, -30, 0],
+    [30, -60, 0],
+  ];
+  await project.annotate(
+    "outline@1",
+    "ygg.geometry.polygon@1",
+    { kind: "series", id: (await project.seriesList())[0]?.id ?? "" },
+    {
+      body: { label: "organ" },
+      selector: {
+        space: "patient-LPS",
+        frameOfReference: "series",
+        geometry: { type: "Polygon", coordinates: [eight] },
+      },
+    },
+  );
+  await open(page);
+  await expect
+    .poll(async () =>
+      (await shapesOf(page, "outline")).shapes.map(
+        ({ selector }) => (selector.geometry.coordinates as number[][][])[0],
+      ),
+    )
+    .toContainEqual(eight);
+
+  await showTask(page, "Outline");
+  const before = (await shapesOf(page, "outline")).shapes.length;
+  await page.locator('[data-guide="workspace-viewer"]').hover();
+  await page.keyboard.press("g");
+  for (const vertex of [
+    [-60, -60, 0],
+    [-30, -30, 0],
+    [-30, -60, 0],
+    [-60, -30, 0],
+  ] as Point3[]) {
+    await click(page, vertex);
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-guide="shape-close-refused"]')).toHaveAttribute(
+    "data-reason",
+    "outlineCrossing",
+  );
+  expect((await shapesOf(page, "outline")).shapes).toHaveLength(before);
+  await page.keyboard.press("Escape");
 });

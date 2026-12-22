@@ -143,7 +143,10 @@ export function LabelList<L extends ChooserLabel>({
         name(candidate).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
       )
     : labels;
-  // Each row keeps room at its end for its buttons (26 px each).
+  // The rows' own buttons are drawn over their ends, on the same grid lines, outside the group: a
+  // button may not hold buttons, and the group's arrow keys go from label to label only.
+  const rows = { gridRow: `1 / span ${Math.max(quick.length, 1)}` };
+  // Each row keeps room at its end for them (26 px each).
   const room = { paddingInlineEnd: `${actionCount > 0 ? actionCount * 1.625 + 0.375 : 0.75}rem` };
   return (
     <div className={cn("flex flex-col", className)}>
@@ -181,7 +184,7 @@ export function LabelList<L extends ChooserLabel>({
           )}
         </ComboBox>
       )}
-      <div className="relative">
+      <div className="grid grid-cols-1">
         <RACToggleButtonGroup
           aria-label={label}
           aria-describedby={errorMessage ? `${taskId}-labels-error` : undefined}
@@ -193,7 +196,8 @@ export function LabelList<L extends ChooserLabel>({
             const [key] = [...keys];
             arm(key === undefined ? null : String(key));
           }}
-          className="flex flex-col"
+          style={rows}
+          className="col-start-1 grid grid-rows-subgrid"
           data-guide={`${guide}-labels`}
         >
           {quick.map((item, index) => {
@@ -204,7 +208,7 @@ export function LabelList<L extends ChooserLabel>({
                 key={item.id}
                 id={item.id}
                 style={room}
-                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 ps-3 text-start text-dense text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ink-200 data-selected:before:bg-fg"
+                className="relative flex min-h-[max(2rem,var(--ygg-control-height))] w-full items-center gap-2.5 py-1 ps-3 text-start text-dense text-fg outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.5 data-disabled:opacity-60 data-focus-visible:focus-ring data-hovered:bg-subtle data-selected:bg-ink-200 data-selected:before:bg-fg"
                 data-guide={`${guide}-label-${item.id}`}
                 data-label={item.id}
                 // A label something is painted or drawn of (what it measures shows).
@@ -231,11 +235,14 @@ export function LabelList<L extends ChooserLabel>({
           })}
         </RACToggleButtonGroup>
         {actions && (
-          <div className="pointer-events-none absolute inset-y-0 end-0 flex flex-col">
+          <div
+            style={rows}
+            className="pointer-events-none relative col-start-1 grid grid-rows-subgrid justify-self-end"
+          >
             {quick.map((item) => (
               <div
                 key={item.id}
-                className="pointer-events-auto flex h-[max(2rem,var(--ygg-control-height))] items-center justify-end pe-1.5"
+                className="pointer-events-auto flex items-center justify-end self-center pe-1.5"
                 data-label={item.id}
               >
                 {actions(item)}

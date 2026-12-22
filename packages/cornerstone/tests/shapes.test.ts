@@ -328,6 +328,53 @@ describe("edits without dragging", () => {
     expect(bow.moveHandle(0, at([1, 0]))).toBeDefined();
   });
 
+  it("draws a figure of eight like any other outline, in its own plane only", () => {
+    // Its two loops turn opposite ways: its signed area is zero.
+    const lpsDraw = { space: "patient-LPS", frameOfReference: "series" } as const;
+    const eight = reload(
+      drawPolygon(lpsDraw, [
+        [0, 0, 3],
+        [10, 10, 3],
+        [10, 0, 3],
+        [0, 10, 3],
+      ]),
+    );
+    const axial = plane([0, 0, 3], [0, 0, -1], [1, 0, 0], [0, -1, 0]);
+    const drawn = viewShape(eight, axial, null);
+    expect(drawn?.rings[0]).toHaveLength(4);
+    // It crossed itself before the edit: it is not held to more than it was.
+    expect(drawn?.moveHandle(0, [1, 0, 3])).toBeDefined();
+    const sagittal = plane([5, 0, 0], [1, 0, 0], [0, -1, 0], [0, 0, 1], 20);
+    expect(viewShape(eight, sagittal, null)).toBeUndefined();
+    // Nearly zero: what is left of the area is rounding, not a direction.
+    const uneven = drawPolygon(lpsDraw, [
+      [0, 0, 3],
+      [10, 10, 3],
+      [10, 0, 3 + 1e-9],
+      [0, 10 + 1e-9, 3],
+    ]);
+    expect(viewShape(uneven, axial, null)).toBeDefined();
+  });
+
+  it("takes the small loops off a redrawn outline", () => {
+    const quad = shown(drawPolygon(draw, square(0, 0, 10).map(at)));
+    // The stroke down the right side turns once round itself at (10, 5).
+    const looped = quad.withRing?.(0, [
+      at([0, 0]),
+      at([10, 0]),
+      at([10, 5.4]),
+      at([10.4, 5.4]),
+      at([10.4, 5]),
+      at([9.8, 5]),
+      at([10, 10]),
+      at([0, 10]),
+    ]);
+    const [ring = []] =
+      (looped?.geometry as { coordinates: number[][][] } | undefined)?.coordinates ?? [];
+    expect(ring).toHaveLength(7);
+    expect(ring.some(([x = 0]) => x > 10.1)).toBe(false);
+  });
+
   it("replaces one ring of a polygon (a redrawn outline), refusing one that crosses", () => {
     const quad = shown(drawPolygon(draw, square(0, 0, 10).map(at)));
     const redrawn = quad.withRing?.(0, [
@@ -483,9 +530,24 @@ describe("edits without dragging", () => {
     expect(quad.removeVertex(4)).toBeUndefined();
     expect(shown(drawBox(draw, view, at([0, 0]), at([9, 9]))).removeVertex(0)).toBeUndefined();
     // A hole's vertex counts after the outer ring's; a triangular hole keeps its three.
-    const holed = shown(quad.withHole([at([2, 2]), at([6, 2]), at([4, 6])]) as Selector);
+    const holed = shown(quad.withHole([at([6, 2]), at([8, 2]), at([8, 4])]) as Selector);
     expect(holed.removeVertex(5)).toBeUndefined();
-    expect(holed.removeVertex(0)).toBeDefined();
+    expect(holed.removeVertex(3)).toBeDefined();
+    // Without its first corner the outline would run through the hole; without this one's deepest
+    // corner it would cross itself.
+    expect(holed.removeVertex(0)).toBeUndefined();
+    const notched = shown(
+      drawPolygon(draw, [
+        at([0, 0]),
+        at([10, 0]),
+        at([10, 10]),
+        at([5, 4]),
+        at([4, 1]),
+        at([0, 10]),
+      ]),
+    );
+    expect(notched.removeVertex(4)).toBeDefined();
+    expect(notched.removeVertex(0)).toBeUndefined();
   });
 });
 

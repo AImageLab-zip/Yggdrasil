@@ -12,21 +12,25 @@ import {
 } from "react-aria-components";
 import { type GuideProps, withClassName } from "../cn.ts";
 
-export interface TreeProps<T> extends RACTreeProps<T>, GuideProps {
-  /**
-   * Height of every row in pixels. Rows are virtualized: only those in view (and the focused one)
-   * are in the DOM, so a tree of any size stays cheap. Give the tree a bounded height.
-   */
-  rowHeight?: number;
-}
+export interface TreeProps<T> extends RACTreeProps<T>, GuideProps {}
+
+/** A row on one line, in pixels (`min-h-8` in `TreeItem`): the height of those not measured yet. */
+const ROW_HEIGHT = 32;
 
 /**
- * A hierarchy with keyboard navigation, expansion and selection (React Aria's tree), virtualized
- * with fixed-height rows.
+ * A hierarchy with keyboard navigation, expansion and selection (React Aria's tree). Rows are
+ * virtualized: only those in view (and the focused one) are in the DOM, so a tree of any size
+ * stays cheap. Give the tree a bounded height. A row is as tall as what it says: each is measured
+ * once drawn, and again when it changes (a mark that comes, a narrower panel), so a name on
+ * several lines moves the rows after it down.
  */
-export function Tree<T extends object>({ rowHeight = 32, className, ...props }: TreeProps<T>) {
+export function Tree<T extends object>({ className, ...props }: TreeProps<T>) {
   return (
-    <Virtualizer layout={ListLayout} layoutOptions={{ rowHeight }}>
+    <Virtualizer
+      layout={ListLayout}
+      layoutOptions={{ estimatedRowHeight: ROW_HEIGHT }}
+      shouldObserveItemSize
+    >
       <RACTree
         {...props}
         className={withClassName(
@@ -56,12 +60,12 @@ export function TreeItem<T extends object>({
       {...props}
       className={withClassName(
         className,
-        "group flex cursor-pointer items-center rounded-control text-fg outline-none data-hovered:bg-subtle data-selected:bg-signal-50 data-selected:text-signal-900 data-focus-visible:focus-ring data-disabled:opacity-50",
+        "group flex min-h-8 cursor-pointer items-center rounded-control text-fg outline-none data-hovered:bg-subtle data-selected:bg-signal-50 data-selected:text-signal-900 data-focus-visible:focus-ring data-disabled:opacity-50",
       )}
     >
       <TreeItemContent>
         {({ hasChildItems, isExpanded }) => (
-          <div className="flex min-w-0 flex-1 items-center gap-1 ps-[calc((var(--tree-item-level)_-_1)_*_1rem)] pe-1 [&_svg]:size-4 [&_svg]:shrink-0">
+          <div className="flex min-w-0 flex-1 items-center gap-1 py-1 ps-[calc((var(--tree-item-level)_-_1)_*_1rem)] pe-1 [&_svg]:size-4 [&_svg]:shrink-0">
             {hasChildItems ? (
               <Button
                 slot="chevron"

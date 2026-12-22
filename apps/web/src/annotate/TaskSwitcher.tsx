@@ -171,7 +171,8 @@ function PageCell({ page, current = false }: { page: TaskPage; current?: boolean
 }
 
 /**
- * The tasks as cells, one each in the panel's order (`PageCell`), the current one ringed. A picture of the count; its sentence is its name for assistive technology.
+ * The tasks as cells, one each in the panel's order (`PageCell`), the current one ringed. A picture
+ * of the count; its sentence is its name for assistive technology.
  */
 function TaskCells({
   pages,
@@ -192,7 +193,7 @@ function TaskCells({
           ? intl.formatMessage(doneToFix, { ...values, invalid })
           : intl.formatMessage(doneTasks, values)
       }
-      className="flex flex-wrap gap-1 px-2.5 pb-2.5"
+      className="flex flex-wrap gap-1.5 px-2.5 pb-2.5"
       data-guide="task-steps"
     >
       {pages.map((page) => (
@@ -254,7 +255,8 @@ export function TaskSwitcher({
   }
   return (
     <div className="shrink-0 border-b border-line">
-      <div className="flex h-11 items-center gap-1 ps-2.5 pe-1.5">
+      {/* One line is 44 px, as the toolbar beside it; a longer name makes it taller. */}
+      <div className="flex min-h-11 items-center gap-1 py-1.75 ps-2.5 pe-1.5">
         {pages.length < 2 ? (
           // One task: its name, and nothing to switch.
           <>
@@ -276,7 +278,7 @@ export function TaskSwitcher({
               className="min-w-0 flex-1"
               data-guide="task-switcher"
             >
-              <RACButton className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control border border-line-strong/50 bg-ink-950/50 px-2 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong">
+              <RACButton className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control border border-line-strong/50 bg-ink-950/50 px-2 py-1 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong">
                 <span className="shrink-0 font-pixel text-sm whitespace-nowrap text-fg-muted tabular-nums">
                   {intl.formatMessage(countOf, { done: n, total: pages.length })}
                 </span>
@@ -296,7 +298,7 @@ export function TaskSwitcher({
                       key={page.id}
                       id={page.id}
                       textValue={page.name}
-                      className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 text-dense text-fg outline-none data-focused:bg-subtle data-selected:bg-ink-200"
+                      className="flex min-h-8.5 items-center gap-2.5 rounded-control px-2 py-1 text-dense text-fg outline-none data-focused:bg-subtle data-selected:bg-ink-200"
                       data-guide="task-page"
                     >
                       <span

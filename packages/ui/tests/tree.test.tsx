@@ -16,6 +16,12 @@ import { expectNoAxeViolations } from "./axe.ts";
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+  // What a row measures: 32 pixels, or 52 where its name takes a second line.
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return (this.textContent ?? "").length > 40 ? 52 : 32;
+  });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -45,7 +51,6 @@ describe("Tree", () => {
         selectionMode="single"
         onSelectionChange={onSelectionChange}
         data-guide="worklist"
-        rowHeight={32}
       >
         {function renderNode(node: Node) {
           return (
@@ -74,6 +79,24 @@ describe("Tree", () => {
     const selected = onSelectionChange.mock.calls[0]?.[0] as Iterable<string> | undefined;
     expect([...(selected ?? [])]).toEqual(["s0"]);
     await expectNoAxeViolations();
+  });
+
+  test("a row with a name on two lines moves the next ones down", () => {
+    const names = ["P-0001", "Maximum-intensity projection, frontal, arterial phase", "P-0002"];
+    render(
+      <Tree aria-label="Worklist" items={names.map((name) => ({ id: name, name }))}>
+        {(node: Node) => <Item id={node.id} textValue={node.name} content={node.name} />}
+      </Tree>,
+    );
+    const places = screen.getAllByRole("row").map((row) => {
+      const { top, height } = (row.parentElement as HTMLElement).style;
+      return [Number.parseInt(top, 10), Number.parseInt(height, 10)];
+    });
+    expect(places).toEqual([
+      [0, 32],
+      [32, 52],
+      [84, 32],
+    ]);
   });
 
   test("the chevron button expands and collapses a row", async () => {
