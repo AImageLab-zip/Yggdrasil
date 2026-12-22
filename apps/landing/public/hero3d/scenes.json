@@ -1,0 +1,199 @@
+{
+  "scenes": [
+    {
+      "token": "maxillo",
+      "title": {
+        "en": "Maxillofacial CBCT",
+        "it": "CBCT maxillo-facciale"
+      },
+      "tab": {
+        "en": "CBCT",
+        "it": "CBCT"
+      },
+      "duration": 11.6,
+      "captions": [
+        {
+          "t": 0,
+          "en": "A dental cone-beam CT, one slice.",
+          "it": "Una CBCT dentale, una sezione."
+        },
+        {
+          "t": 1.3,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 4.3,
+          "en": "Automatic segmentation: 32 teeth.",
+          "it": "Segmentazione automatica: 32 denti."
+        },
+        {
+          "t": 7.1,
+          "en": "An agent traces the nerve canals.",
+          "it": "Un agente traccia i canali dei nervi."
+        },
+        {
+          "t": 9.0,
+          "en": "A reader clicks: the lower jaw.",
+          "it": "Un lettore clicca: la mandibola."
+        }
+      ]
+    },
+    {
+      "token": "brain",
+      "title": {
+        "en": "Brain MRI",
+        "it": "RM cerebrale"
+      },
+      "tab": {
+        "en": "Brain MRI",
+        "it": "RM cerebrale"
+      },
+      "duration": 11.6,
+      "captions": [
+        {
+          "t": 0,
+          "en": "A brain MRI, one slice.",
+          "it": "Una RM cerebrale, una sezione."
+        },
+        {
+          "t": 1.3,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 4.3,
+          "en": "Automatic segmentation: the cortex.",
+          "it": "Segmentazione automatica: la corteccia."
+        },
+        {
+          "t": 7.1,
+          "en": "An agent finds what lies inside.",
+          "it": "Un agente trova ciò che sta all'interno."
+        },
+        {
+          "t": 9.0,
+          "en": "A reader clicks: the hippocampus.",
+          "it": "Un lettore clicca: l'ippocampo."
+        }
+      ]
+    },
+    {
+      "token": "spine",
+      "title": {
+        "en": "Spine CT",
+        "it": "TC della colonna"
+      },
+      "tab": {
+        "en": "Spine CT",
+        "it": "TC colonna"
+      },
+      "duration": 11.6,
+      "captions": [
+        {
+          "t": 0,
+          "en": "A spine CT, one slice.",
+          "it": "Una TC della colonna, una sezione."
+        },
+        {
+          "t": 1.3,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 4.3,
+          "en": "Automatic segmentation: vertebrae.",
+          "it": "Segmentazione automatica: vertebre."
+        },
+        {
+          "t": 7.1,
+          "en": "An agent spots an extra one, T13.",
+          "it": "Un agente nota una vertebra in più, T13."
+        },
+        {
+          "t": 9.0,
+          "en": "A reader clicks: L5.",
+          "it": "Un lettore clicca: L5."
+        }
+      ]
+    },
+    {
+      "token": "arteries",
+      "title": {
+        "en": "Brain arteries, MR angiography",
+        "it": "Arterie cerebrali, angio-RM"
+      },
+      "tab": {
+        "en": "Angiography",
+        "it": "Angiografia"
+      },
+      "duration": 11.6,
+      "captions": [
+        {
+          "t": 0,
+          "en": "An MR angiography, one slice.",
+          "it": "Un'angio-RM, una sezione."
+        },
+        {
+          "t": 1.3,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 4.3,
+          "en": "Automatic segmentation: arteries.",
+          "it": "Segmentazione automatica: arterie."
+        },
+        {
+          "t": 7.1,
+          "en": "An agent adds the posterior ones.",
+          "it": "Un agente aggiunge le posteriori."
+        },
+        {
+          "t": 9.0,
+          "en": "A reader clicks: the basilar artery.",
+          "it": "Un lettore clicca: l'arteria basilare."
+        }
+      ]
+    },
+    {
+      "token": "abdomen",
+      "title": {
+        "en": "Abdominal CT",
+        "it": "TC dell'addome"
+      },
+      "tab": {
+        "en": "Abdomen CT",
+        "it": "TC addome"
+      },
+      "duration": 11.6,
+      "captions": [
+        {
+          "t": 0,
+          "en": "An abdominal CT, one slice.",
+          "it": "Una TC dell'addome, una sezione."
+        },
+        {
+          "t": 1.3,
+          "en": "The same scan, in 3D.",
+          "it": "La stessa scansione, in 3D."
+        },
+        {
+          "t": 4.3,
+          "en": "Automatic segmentation: organs.",
+          "it": "Segmentazione automatica: organi."
+        },
+        {
+          "t": 7.1,
+          "en": "An agent follows the vessels.",
+          "it": "Un agente segue i vasi."
+        },
+        {
+          "t": 9.0,
+          "en": "A reader clicks: the pancreas.",
+          "it": "Un lettore clicca: il pancreas."
+        }
+      ]
+    }
+  ]
+}

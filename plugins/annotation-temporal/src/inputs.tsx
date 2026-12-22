@@ -152,8 +152,8 @@ function Dot({ color }: { color: string | undefined }) {
   return (
     <span
       aria-hidden
-      className="inline-block size-3 shrink-0 rounded-full"
-      style={{ backgroundColor: color ?? "#888888" }}
+      className="inline-block size-3 shrink-0"
+      style={{ backgroundColor: color ?? "var(--ygg-ink-500)" }}
     />
   );
 }
@@ -262,7 +262,7 @@ export function IntervalInput(props: InputProps<TemporalIntervalBody, Labelled>)
               <li
                 // Intervals have no ID; their place in the sorted list names them.
                 key={`${interval.label}-${interval.start}-${interval.end}-${index}`}
-                className={`flex flex-col gap-1 rounded-control border p-2 ${index === openIndex ? "border-ash-600" : "border-border"}`}
+                className={`flex flex-col gap-1 rounded-control border p-2 ${index === openIndex ? "border-signal-600" : "border-border"}`}
                 data-guide="temporal-interval"
                 data-open={index === openIndex || undefined}
               >

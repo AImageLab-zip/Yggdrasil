@@ -29,7 +29,7 @@ export interface ColorPickerProps extends GuideProps {
 }
 
 const thumbClasses =
-  "size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.4)] data-focus-visible:size-5";
+  "size-4 border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.4)] data-focus-visible:size-5";
 
 /**
  * A colour (spec §17: a label's colour): the palette's swatches, a saturation and brightness area,
@@ -55,9 +55,9 @@ export function ColorPicker({
             <ColorSwatchPickerItem
               key={swatch}
               color={swatch}
-              className="rounded-full outline-none data-focus-visible:focus-ring data-selected:ring-2 data-selected:ring-fg"
+              className="outline-none data-focus-visible:focus-ring data-selected:ring-2 data-selected:ring-fg"
             >
-              <ColorSwatch className="size-5 rounded-full" />
+              <ColorSwatch className="size-5" />
             </ColorSwatchPickerItem>
           ))}
         </ColorSwatchPicker>
@@ -70,7 +70,7 @@ export function ColorPicker({
           <ColorThumb className={thumbClasses} />
         </ColorArea>
         <ColorSlider colorSpace="hsb" channel="hue">
-          <SliderTrack className="h-4 w-full rounded-full">
+          <SliderTrack className="h-4 w-full">
             <ColorThumb className={`top-1/2 ${thumbClasses}`} />
           </SliderTrack>
         </ColorSlider>

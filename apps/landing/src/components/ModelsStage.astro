@@ -1,0 +1,65 @@
+---
+/**
+ * The home page's open models: one screen that plays the selected model's kind of result on a real
+ * image, and the list to select from. It moves on by itself, model after model, and stays on one
+ * while the pointer or the focus is in it; the pause button stops everything (`scripts/clips.ts`).
+ * With reduced motion, or without script, it is a still. The clips and whose masks they show:
+ * `data/clips.ts`.
+ */
+import { modelClips, modelCount } from "../data/clips.ts";
+import { type Lang, localePath, t } from "../i18n.ts";
+import ClipBar from "./ClipBar.astro";
+import ClipScreen from "./ClipScreen.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const h = t(lang).home.hub;
+---
+
+<div class="models-stage" data-clips>
+  <div class="clip-frame">
+    <div class="clip-screens" id="models-screen" role="tabpanel" aria-labelledby="models-tab-0" data-panel>
+      {
+        modelClips.map((clip, k) => (
+          <ClipScreen
+            base={`/models/${clip.token}`}
+            alt={clip.alt[lang]}
+            width={1280}
+            height={800}
+            small={800}
+            sizes="(min-width: 84rem) 52rem, (min-width: 64rem) 65vw, 92vw"
+            hidden={k > 0}
+          />
+        ))
+      }
+    </div>
+    <ClipBar lang={lang} notes={modelClips.map((clip) => clip.source[lang])} />
+  </div>
+  <div class="models-side">
+    <div class="models-list" role="tablist" aria-orientation="vertical" aria-label={h.list}>
+      {
+        modelClips.map((clip, k) => (
+          <button
+            type="button"
+            role="tab"
+            class="models-tab"
+            id={`models-tab-${k}`}
+            data-tab
+            aria-selected={k === 0 ? "true" : "false"}
+            aria-controls="models-screen"
+            tabindex={k === 0 ? 0 : -1}
+          >
+            <span class="models-name">{clip.name[lang]}</span>
+            <span class="models-tag">{clip.tag[lang]}</span>
+            <span class="models-text">{clip.text[lang]}</span>
+            <span class="models-played" aria-hidden="true" />
+          </button>
+        ))
+      }
+    </div>
+    <a href={localePath(lang, "/models/")} class="link go">{h.more(modelCount)}</a>
+  </div>
+</div>

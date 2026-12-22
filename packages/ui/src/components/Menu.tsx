@@ -70,7 +70,10 @@ export function MenuItem<T extends object>({
       {(renderProps) => (
         <>
           {renderProps.selectionMode !== "none" && (
-            <Check aria-hidden className={renderProps.isSelected ? undefined : "invisible"} />
+            <Check
+              aria-hidden
+              className={renderProps.isSelected ? "text-signal-600" : "invisible"}
+            />
           )}
           {typeof children === "function" ? children(renderProps) : children}
         </>

@@ -28,7 +28,7 @@ const triggerMessages = defineMessages({
 const triggerLooks: Record<ManifestProcessor["trigger"], { tone: BadgeTone; icon: typeof Cpu }> = {
   manual: { tone: "neutral", icon: Hand },
   "on-upload": { tone: "info", icon: Upload },
-  interactive: { tone: "ash", icon: Sparkles },
+  interactive: { tone: "model", icon: Sparkles },
 };
 
 const fullMessage = defineMessage<{ name: string }>({

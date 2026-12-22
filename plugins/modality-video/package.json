@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@yggdrasil/deid": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

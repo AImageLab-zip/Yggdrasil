@@ -13,6 +13,7 @@ describe("audit actions", () => {
 
   it("filters a group by every named action under its prefixes", () => {
     expect(actionsOf("feedback")).toEqual(["feedback.close", "feedback.reopen"]);
+    expect(actionsOf("settings")).toEqual(["setting.apply", "setting.reset", "setting.undo"]);
     expect(actionsOf("projects")).toContain("project.archived");
     expect(actionsOf("projects")).not.toContain("project-request.approve");
     expect(actionsOf("requests")).toContain("project-request.approve");

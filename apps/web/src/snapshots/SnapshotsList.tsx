@@ -194,7 +194,7 @@ export function SnapshotsList({
                   </span>
                 </div>
                 <Verification project={project} row={row} />
-                <Badge tone="info">
+                <Badge>
                   {intl.formatMessage(row.consensus ? messages.consensus : messages.opinions)}
                 </Badge>
                 {row.sealed && (

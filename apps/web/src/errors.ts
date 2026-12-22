@@ -115,6 +115,22 @@ const messages = defineMessages({
     defaultMessage: "Browser check failed. Send the code again.",
   },
   slugTaken: { id: "errors.slugTaken", defaultMessage: "Another project uses this slug." },
+  notAllowedToCreate: {
+    id: "errors.notAllowedToCreate",
+    defaultMessage: "This account cannot create projects. Request one instead.",
+  },
+  projectLimitReached: {
+    id: "errors.projectLimitReached",
+    defaultMessage: "Project limit reached. Ask a superadmin for more.",
+  },
+  demoAccount: {
+    id: "errors.demoAccount",
+    defaultMessage: "Not possible for a demo account.",
+  },
+  superadminAccount: {
+    id: "errors.superadminAccount",
+    defaultMessage: "Superadmins create projects without a limit.",
+  },
   termsOutdated: {
     id: "errors.termsOutdated",
     defaultMessage: "Terms changed. Reload to read them.",
@@ -268,6 +284,14 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.proofInvalid);
       case "slug-taken":
         return intl.formatMessage(messages.slugTaken);
+      case "not-allowed-to-create":
+        return intl.formatMessage(messages.notAllowedToCreate);
+      case "project-limit-reached":
+        return intl.formatMessage(messages.projectLimitReached);
+      case "demo-account":
+        return intl.formatMessage(messages.demoAccount);
+      case "superadmin-account":
+        return intl.formatMessage(messages.superadminAccount);
       case "terms-outdated":
         return intl.formatMessage(messages.termsOutdated);
       case "keys-changed":

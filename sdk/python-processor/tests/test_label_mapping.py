@@ -59,7 +59,7 @@ def job(tmp_path: Path, **mappings: Any) -> Job:
         manifest=MANIFEST,
         entities={"s": series},
         assets={"m": Asset("m", "s", tmp_path / "m.nii.gz", None, data=mask({1: 3, 2: 2}))},
-        annotations=[labelmap("a1", "teeth", "accepted", "m", {1: "tooth", 2: "root"})],
+        annotations=[labelmap("a1", "teeth", "submitted", "m", {1: "tooth", 2: "root"})],
         work_dir=tmp_path,
         cancelled=threading.Event(),
         logger=lambda entry: None,

@@ -31,5 +31,14 @@
 	# and its version, are not for browsers.
 	@storage_meta path /minio/* /rustfs/* /health /health/*
 	respond @storage_meta 404
+	# A multipart part's URL signs no Content-Type (the object keeps the type its upload was
+	# created with), and Ceph RGW refuses a part PUT that sends an unsigned one (403). Clients
+	# deployed before this change (processor SDK, web, ygg CLI) send `application/octet-stream` on parts,
+	# so the header is dropped here; a single PUT signs it and keeps it.
+	@part_put {
+		method PUT
+		query uploadId=* partNumber=*
+	}
+	request_header @part_put -Content-Type
 	reverse_proxy {$YGG_S3_UPSTREAM}
 }

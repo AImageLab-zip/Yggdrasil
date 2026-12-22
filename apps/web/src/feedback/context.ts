@@ -1,8 +1,9 @@
 /**
- * What "Suggest a change" attaches to feedback (`POST /v1/feedback`), and the prefilled GitHub
+ * What the Feedback dialog attaches to feedback (`POST /v1/feedback`), and the prefilled GitHub
  * issue the console opens from it. Pure functions: the dialog gathers the facts, the tests check
- * what is kept. Never a query string (it can carry search text) and never page content: only
- * where the user was, the app's version, and their browser.
+ * what is kept. Only where the user was as a route pattern (`/projects/$projectId/workspace`:
+ * never the concrete path, whose IDs name patients or items, nor a query string, nor the page's
+ * title or content), the app's version, and their browser.
  */
 import type { Schemas } from "../api/client.ts";
 
@@ -14,9 +15,6 @@ export type FeedbackItem = Schemas["FeedbackOut"];
 export interface PageFacts {
   /** The route pattern (`/projects/$projectId/workspace`). */
   route: string;
-  /** The page's path; anything from `?` or `#` on is dropped. */
-  path: string;
-  title: string;
   version: string;
   commit: string;
   locale: string;
@@ -37,8 +35,9 @@ const clip = (text: string, length = 200) => text.slice(0, length);
 export function feedbackContext(facts: PageFacts): FeedbackContext {
   return {
     route: clip(withoutQuery(facts.route)),
-    path: clip(withoutQuery(facts.path), 500),
-    title: clip(facts.title),
+    // Never the concrete page or its title: a path's IDs name patients or items.
+    path: "",
+    title: "",
     version: clip(facts.version),
     commit: clip(facts.commit),
     locale: clip(facts.locale),
@@ -67,6 +66,8 @@ export interface IssueLabels {
   viewport: string;
   sentBy: string;
   sentAt: string;
+  /** The heading of a problem's "what was expected". */
+  expected: string;
 }
 
 /** A table cell: no pipe or line break may end it early. */
@@ -98,7 +99,9 @@ function quoted(text: string): string {
  */
 export function issueUrl(
   sourceUrl: string,
-  item: Pick<FeedbackItem, "kind" | "text" | "context" | "createdAt">,
+  item: Pick<FeedbackItem, "kind" | "text" | "context" | "createdAt"> & {
+    expected?: string | null | undefined;
+  },
   labels: IssueLabels,
   options: { withSender?: boolean; withEmail?: boolean } = {},
 ): string {
@@ -146,7 +149,12 @@ export function issueUrl(
       .filter(([, value]) => value)
       .map(([name, value]) => `| ${cell(name)} | ${cell(value)} |`),
   ].join("\n");
-  const body = `${oneLine ? "" : `${quoted(text)}\n\n`}### ${labels.heading}\n\n${table}\n`;
+  const expected = item.expected?.trim().slice(0, ISSUE_TEXT) ?? "";
+  const body = [
+    oneLine ? "" : `${quoted(text)}\n\n`,
+    expected ? `### ${labels.expected}\n\n${quoted(expected)}\n\n` : "",
+    `### ${labels.heading}\n\n${table}\n`,
+  ].join("");
   const query = new URLSearchParams({ title, body, labels: "feedback" });
   return `${sourceUrl.replace(/\/+$/, "")}/issues/new?${query.toString()}`;
 }

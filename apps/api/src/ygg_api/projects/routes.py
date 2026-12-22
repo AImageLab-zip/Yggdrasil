@@ -1,25 +1,28 @@
 """Project, site and project-audit routes.
 
 On-prem, a superadmin creates a project shell for its first admin (the request flow is
-``ygg_api.instance.requests``).
+``ygg_api.instance.requests``). An account a superadmin allowed to (``may_create_projects``)
+creates its own, up to its limit (``POST /v1/projects``).
 That admin is the project's creator, the signer of its genesis record and of its first key epoch.
 Memberships and keys are in ``members`` and ``epochs``.
 """
 
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Query, Response
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
+from ygg_api.auth import ratelimit
 from ygg_api.auth.models import AccountTier, User
-from ygg_api.auth.sessions import CurrentAuth, Superadmin
-from ygg_api.auth.users import Email, get_or_create_user
+from ygg_api.auth.sessions import AppSettings, CurrentAuth, Superadmin
+from ygg_api.auth.users import Email, get_or_create_user, projects_created
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.projects import epochs
@@ -51,6 +54,7 @@ GIB = 2**30
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")]
 Title = Annotated[str, Field(min_length=1, max_length=200)]
 Summary = Annotated[str, Field(max_length=2000)]
+Brief = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20_000)]
 SiteName = Annotated[str, Field(min_length=1, max_length=200)]
 
 
@@ -164,6 +168,10 @@ class ProjectOut(ApiModel):
     membership: MyMembership | None
     """Absent for a superadmin who is not a member. A demo account visiting a demo project has
     the role `visitor`, which reads only."""
+    brief: str | None = None
+    """For the project's admins: plaintext history of what was asked for (a request's own
+    project fields, or what a superadmin wrote creating it), to start the setup from; null when
+    there is none, and for everyone else."""
     join_requested_at: datetime | None = None
     """For a visitor: when it asked to join, if it did and no admin has answered yet."""
     status_change: StatusChange | None = None
@@ -198,6 +206,9 @@ class ProjectOut(ApiModel):
             created_at=project.created_at,
             updated_at=project.updated_at,
             membership=MyMembership.of(membership) if membership else None,
+            brief=(
+                project.brief if membership is not None and membership.role == Role.ADMIN else None
+            ),
             join_requested_at=join_requested_at,
         )
 
@@ -225,9 +236,15 @@ class CreateProject(ApiModel):
     admin_email: Email
     """The first admin, who keys the project. Created as an account if needed."""
     quotas: Quotas = Field(default_factory=Quotas)
+    brief: Brief | None = None
+    """What was asked for, as plain text, which the project's admins read to start the setup
+    (a request's approval copies the request's own project fields here). Never sent anywhere."""
 
 
 admin_router = APIRouter(prefix="/admin/projects", tags=["admin"])
+
+SELF_CREATED = "self"
+"""The note of a `project.create` event whose first admin created the project on their own."""
 
 
 async def create_shell(
@@ -237,11 +254,13 @@ async def create_shell(
     actor_id: uuid.UUID | None,
     request_locale: str | None = None,
     from_request: bool = False,
+    self_created: bool = False,
 ) -> Project:
     """Create a project shell with `adminEmail` as its first admin and queue their email (the
     first admin's text: set the project up; ``from_request``: their request was approved, in the
     request form's language ``request_locale``); the caller commits. ``actor_id`` is the
-    superadmin, or None for an operator's command."""
+    superadmin, or None for an operator's command. ``self_created``: the first admin creates it
+    on their own (``actor_id`` is theirs): no email, and the audit event's note says `self`."""
     admin = await get_or_create_user(db, body.admin_email)
     project = Project(
         id=uuid.uuid7(),
@@ -252,6 +271,8 @@ async def create_shell(
         quota_members=body.quotas.members,
         quota_processors=body.quotas.processors,
         creator_id=admin.id,
+        self_created=self_created,
+        brief=body.brief or None,
     )
     db.add(project)
     try:
@@ -266,17 +287,18 @@ async def create_shell(
             state=MembershipState.ACTIVE,
         )
     )
-    await jobs.defer(
-        db,
-        send_invitation_email,
-        to=admin.email,
-        project_title=project.title,
-        role=Role.ADMIN.value,
-        project_id=str(project.id),
-        user_id=str(admin.id),
-        locale=request_locale,
-        first_admin="request" if from_request else "created",
-    )
+    if not self_created:
+        await jobs.defer(
+            db,
+            send_invitation_email,
+            to=admin.email,
+            project_title=project.title,
+            role=Role.ADMIN.value,
+            project_id=str(project.id),
+            user_id=str(admin.id),
+            locale=request_locale,
+            first_admin="request" if from_request else "created",
+        )
     await audit.append(
         db,
         audit.AuditAction.PROJECT_CREATE,
@@ -284,6 +306,7 @@ async def create_shell(
         object_id=project.id,
         project_id=project.id,
         instance=True,
+        note=SELF_CREATED if self_created else None,
     )
     return project
 
@@ -300,6 +323,117 @@ async def create_project(body: CreateProject, auth: Superadmin, db: Session) -> 
 # --- Members: projects ------------------------------------------------------------------------
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+# --- An account creates its own project -------------------------------------------------------
+
+SLUG_MAX = 63
+PROJECTS_PER_DAY = 20
+"""Projects one account may create on its own per day, whatever its limit (a runaway client)."""
+DAY = 86_400
+
+_BIDI = dict.fromkeys(map(ord, "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+
+
+def _without_bidi(value: str) -> str:
+    stripped = value.translate(_BIDI).strip()
+    if not stripped:
+        raise ValueError("The text is empty without its direction controls.")
+    return stripped
+
+
+OwnTitle = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    AfterValidator(_without_bidi),
+]
+OwnSummary = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+def slugify(title: str) -> str:
+    """A slug from a title, as the console suggests one (``slugify`` in
+    ``apps/web/src/admin/data.ts``): lowercase ASCII letters and digits joined by single hyphens,
+    accents dropped; empty when nothing of the title is left."""
+    plain = "".join(
+        c for c in unicodedata.normalize("NFKD", title) if not unicodedata.combining(c)
+    ).lower()
+    joined = "".join(c if ("a" <= c <= "z" or "0" <= c <= "9") else "-" for c in plain)
+    while "--" in joined:
+        joined = joined.replace("--", "-")
+    return joined[:SLUG_MAX].strip("-")
+
+
+async def free_slug(db: AsyncSession, title: str) -> str:
+    """The title's slug, or, when another project has it, the first free ``<slug>-2``, ``-3``…
+    (``project`` for a title with no letter or digit in a-z, 0-9)."""
+    base = slugify(title) or "project"
+    taken = set(
+        await db.scalars(
+            select(Project.slug).where(
+                Project.slug.startswith(base[: SLUG_MAX - 4], autoescape=True)
+            )
+        )
+    )
+    if base not in taken:
+        return base
+    for n in range(2, 10_000):
+        suffix = f"-{n}"
+        candidate = base[: SLUG_MAX - len(suffix)].rstrip("-") + suffix
+        if candidate not in taken:
+            return candidate
+    return f"{base[: SLUG_MAX - 33]}-{uuid.uuid4().hex}"  # pragma: no cover
+
+
+class OwnProject(ApiModel):
+    title: OwnTitle
+    summary: OwnSummary = ""
+    """Public summary, which members see; it can be written later in the setup."""
+
+
+@router.post("", status_code=201)
+async def create_own_project(
+    body: OwnProject, auth: CurrentAuth, db: Session, settings: AppSettings
+) -> ProjectOut:
+    """Create a project shell with the caller as its first admin, for an account a superadmin
+    allowed to (403 `not-allowed-to-create`), while it has fewer than its limit of such projects
+    (409 `project-limit-reached`; superadmins have none). The slug comes from the title (a
+    number is added when another project has it) and the quotas are the installation's
+    defaults; the instance chain records `project.create` with the note `self`."""
+    user = await db.scalar(select(User).where(User.id == auth.user.id).with_for_update())
+    if user is None:  # pragma: no cover - the session's account exists
+        raise ProblemError(401, "unauthenticated", "Sign in again.")
+    if not user.is_superadmin and (not user.may_create_projects or user.tier is AccountTier.DEMO):
+        raise ProblemError(
+            403,
+            "not-allowed-to-create",
+            "This account may not create projects; request one, or ask a superadmin.",
+        )
+    await ratelimit.hit(
+        db, settings, "own-project", str(user.id), PROJECTS_PER_DAY, window_seconds=DAY
+    )
+    if not user.is_superadmin and await projects_created(db, user.id) >= user.project_limit:
+        await db.commit()  # The attempt counts.
+        raise ProblemError(
+            409,
+            "project-limit-reached",
+            f"This account may create {user.project_limit} projects and has created them all; "
+            "ask a superadmin for more.",
+        )
+    project = await create_shell(
+        db,
+        CreateProject(
+            slug=await free_slug(db, body.title),
+            title=body.title,
+            summary=body.summary,
+            admin_email=user.email,
+        ),
+        actor_id=user.id,
+        self_created=True,
+    )
+    await db.commit()
+    await db.refresh(project)
+    membership = await db.get(Membership, (project.id, user.id))
+    return ProjectOut.of(project, membership)
 
 
 @router.get("")

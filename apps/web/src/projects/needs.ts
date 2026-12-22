@@ -10,6 +10,7 @@
  */
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { consensusCurrent } from "../annotate/consensusCurrent.ts";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import type { Project } from "./data.ts";
 import { needsSetup } from "./home.ts";
@@ -83,11 +84,12 @@ const OPINION = new Set<AnnotationRow["status"]>(["submitted", "proposal"]);
 /**
  * Targets (per video frame) of one task waiting for a consensus, from the annotations list's
  * plaintext columns: at least `readers` readers' submitted annotations and no live consensus yet
- * (`waiting`), or a live consensus that no longer names the opinions as they are (`outdated`: an
- * opinion added, removed or revised since, as the consensus card's `upToDate` says). Returns the
- * waiting count and the first waiting target, as Home shows them, and every worklist item (the
- * target's series, else its study, else its patient) with its state, outdated winning.
- * Corrections, known answers and second readings of a repeat are no opinions.
+ * (`waiting`), or a live consensus that no longer holds for the opinions as they are (`outdated`,
+ * as the consensus card says: `consensusCurrent`). Returns the waiting count and the
+ * first waiting target, as Home shows them, and every worklist item (the target's series, else its
+ * study, else its patient) with its state, outdated winning.
+ * Corrections, known answers, second readings of a repeat and a dataset's imported answers are no
+ * opinions.
  */
 export function pendingConsensus(
   rows: readonly Pick<
@@ -101,8 +103,11 @@ export function pendingConsensus(
     | "correction"
     | "reference"
     | "reading"
+    | "dataset"
+    | "published"
     | "deletedAt"
     | "modified"
+    | "updatedAt"
     | "patientId"
     | "studyId"
     | "seriesId"
@@ -117,18 +122,19 @@ export function pendingConsensus(
     target: AnnotationRow["target"];
     item: string;
     readers: Set<string>;
-    opinions: { id: string; modified: string }[];
+    opinions: (typeof rows)[number][];
   };
   const entries = new Map<string, Entry>();
-  const recorded = new Map<string, { inputs: readonly string[]; modified: string }>();
+  const recorded = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     if (row.deletedAt) continue;
     const key = `${row.target.id}|${row.frame ?? ""}`;
     if (row.consensus) {
-      recorded.set(key, { inputs: row.provenance.derivedFrom ?? [], modified: row.modified });
+      recorded.set(key, row);
       continue;
     }
-    if (row.correction || row.reference || row.reading === 2 || !OPINION.has(row.status)) continue;
+    if (row.correction || row.reference || row.dataset || row.reading === 2) continue;
+    if (!OPINION.has(row.status)) continue;
     let entry = entries.get(key);
     if (!entry) {
       entry = {
@@ -139,7 +145,7 @@ export function pendingConsensus(
       };
       entries.set(key, entry);
     }
-    entry.opinions.push({ id: row.id, modified: row.modified });
+    entry.opinions.push(row);
     if (row.status !== "submitted") continue;
     const { actor } = row.provenance;
     entry.readers.add(`${actor.kind}:${actor.id}`);
@@ -150,13 +156,7 @@ export function pendingConsensus(
   for (const [key, entry] of entries) {
     const consensus = recorded.get(key);
     if (consensus) {
-      const inputs = new Set(consensus.inputs);
-      const upToDate =
-        inputs.size === entry.opinions.length &&
-        entry.opinions.every(
-          ({ id, modified }) => inputs.has(id) && modified <= consensus.modified,
-        );
-      if (!upToDate) items.set(entry.item, "outdated");
+      if (!consensusCurrent(consensus, entry.opinions)) items.set(entry.item, "outdated");
       continue;
     }
     if (entry.readers.size < readers) continue;

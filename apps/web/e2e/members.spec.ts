@@ -125,6 +125,8 @@ test("an open project's invitee gets the key from the server, no admin's app nee
 });
 
 test("a changed key waits for the admin to confirm the safety code", async ({ browser }) => {
+  // Two people, a reset and three accessibility scans: over a minute on a loaded CI runner.
+  test.slow();
   const project = await FreshProject.create("reset");
   const email = uniqueEmail("member");
   await project.invite(email, "annotator");

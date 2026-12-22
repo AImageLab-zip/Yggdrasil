@@ -16,6 +16,11 @@ hash covers the text's UTF-8 bytes (specs/ygg1 §13.3). The server checks, in or
 6. the record names this version and the SHA-256 of these bytes.
 
 Any refusal rolls back the whole transaction, the log append included.
+
+``POST …/manifests/check`` runs the checks of 1, 3 and 4, the first version's site, and the
+project's pipeline's, on a draft, writing nothing (contracts 1.72.0): what the web app cannot
+check itself (duplicate members, the pipeline's steps and registrations) before an admin
+publishes. Rule 6 is left to the publication, whose migration the client surveys first.
 """
 
 import hashlib
@@ -440,6 +445,34 @@ def rule_problems(
     return problems
 
 
+async def _pipeline_problems(
+    db: AsyncSession, project: Project, document: Json
+) -> list[InvalidParam]:
+    """What the project's pipeline needs of a schema-valid ``document`` (contracts 1.63.0)."""
+    # Imported here: the pipeline module reads manifests through ``tasks``.
+    from ygg_api.processors import pipeline
+
+    steps = await pipeline.steps(db, project)
+    bound = pipeline.manifest_problems(project, steps, document)
+    # What the steps name first; then what the processors write under their own label IDs.
+    return bound or await pipeline.manifest_registration_problems(db, project, steps, document)
+
+
+async def _previous(db: AsyncSession, project: Project) -> Json | None:
+    """The latest published version's document, if any."""
+    if not project.manifest_version:
+        return None
+    stored = await db.get_one(ManifestVersion, (project.id, project.manifest_version))
+    return json.loads(stored.document)
+
+
+async def _has_site(db: AsyncSession, project: Project) -> bool:
+    count = await db.scalar(
+        select(func.count()).select_from(Site).where(Site.project_id == project.id)
+    )
+    return bool(count)
+
+
 async def orphan_problems(
     db: AsyncSession, project: Project, previous: Json | None, document: Json
 ) -> list[InvalidParam]:
@@ -504,6 +537,17 @@ class PublishManifest(ApiModel):
     note: Annotated[str | None, Field(max_length=notices.MAX_NOTE)] = None
     """For version 2 or later: the admin's note to the members, quoted in the email that
     tells them of the new version (plaintext, in the email job only; not kept with the manifest)."""
+
+
+class CheckManifest(ApiModel):
+    manifest: Annotated[str, Field(min_length=2, max_length=MAX_MANIFEST_CHARS)]
+    """The draft as the exact JSON text the client would publish."""
+
+
+class ManifestCheck(ApiModel):
+    problems: list[InvalidParam]
+    """What publishing this text now would refuse, pointers rooted at `/manifest`; empty when
+    nothing (but a race, or annotations a migration must first archive) stands in the way."""
 
 
 class ManifestInfo(ApiModel):
@@ -587,6 +631,41 @@ async def get_manifest(
     return Manifest(**_info(row, signer).model_dump(), manifest=row.document.decode("utf-8"))
 
 
+SITE_REQUIRED = "Add at least one site before publishing the first manifest."
+
+
+@router.post("/check")
+async def check_manifest(
+    body: CheckManifest,
+    access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
+    db: Session,
+) -> ManifestCheck:
+    """The publication's checks on a draft, writing nothing: the JSON text (duplicate members
+    included), the schema, the rules beyond it against the latest version, the first version's
+    site, and what the project's pipeline needs. Not checked: the signed record and the log's
+    head (a race), and annotations that use what the draft removes (rule 6), which the client
+    surveys and migrates when it publishes."""
+    project = access.project
+    try:
+        _, document = parse(body.manifest)
+    except ProblemError as refused:
+        return ManifestCheck(problems=refused.errors or [])
+    if problems := schema_problems(document):
+        return ManifestCheck(problems=problems[:MAX_ERRORS])
+    problems = []
+    if not project.manifest_version and not await _has_site(db, project):
+        problems.append(InvalidParam(pointer=ROOT, detail=SITE_REQUIRED, code="site-required"))
+    previous = await _previous(db, project)
+    problems += rule_problems(
+        document,
+        latest_version=project.manifest_version or 0,
+        epoch=project.epoch,
+        previous=previous,
+    )
+    problems += await _pipeline_problems(db, project, document)
+    return ManifestCheck(problems=problems[:MAX_ERRORS])
+
+
 @router.post("", status_code=201)
 async def publish_manifest(
     body: PublishManifest,
@@ -607,17 +686,10 @@ async def publish_manifest(
     if problems := schema_problems(document):
         raise _invalid(problems)
     latest = project.manifest_version or 0
-    if not latest and not await db.scalar(
-        select(func.count()).select_from(Site).where(Site.project_id == project.id)
-    ):
+    if not latest and not await _has_site(db, project):
         # Every upload names a site (spec §11): a project without one could never take data.
-        raise ProblemError(
-            409, "site-required", "Add at least one site before publishing the first manifest."
-        )
-    previous = None
-    if latest:
-        stored = await db.get_one(ManifestVersion, (project.id, latest))
-        previous = json.loads(stored.document)
+        raise ProblemError(409, "site-required", SITE_REQUIRED)
+    previous = await _previous(db, project)
     problems = rule_problems(
         document, latest_version=latest, epoch=project.epoch, previous=previous
     )
@@ -641,13 +713,7 @@ async def publish_manifest(
             actor=auth.user.id,
         )
     problems += await orphan_problems(db, project, previous, document)
-    # Imported here: the pipeline module reads manifests through ``tasks``.
-    from ygg_api.processors import pipeline
-
-    steps = await pipeline.steps(db, project)
-    bound = pipeline.manifest_problems(project, steps, document)
-    # What the steps name first; then what the processors write under their own label IDs.
-    problems += bound or await pipeline.manifest_registration_problems(db, project, steps, document)
+    problems += await _pipeline_problems(db, project, document)
     if problems:
         raise _invalid(problems)
     digest = hashlib.sha256(data).digest()

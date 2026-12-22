@@ -56,7 +56,9 @@ export function RouteTabs({
         ))}
       </TabList>
       {selected && (
-        <TabPanel id={selected} className="min-h-0 flex-1 py-0 pt-4">
+        // In the fixed frame the page has the window's height: a longer page scrolls here, so it
+        // never runs past the frame's bottom margin into the footer.
+        <TabPanel id={selected} className="min-h-0 flex-1 py-0 pt-4 frame:overflow-y-auto">
           {children}
         </TabPanel>
       )}

@@ -16,6 +16,11 @@ export interface PageHeaderProps
   back?: ReactNode;
   /** Before the title, from `lg`: a picture (a project's banner). */
   media?: ReactNode;
+  /**
+   * A slim bar over a full-height tool (guided project creation): the title at the title size,
+   * one row with the actions.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -29,6 +34,7 @@ export function PageHeader({
   actions,
   back,
   media,
+  compact = false,
   className,
   ...props
 }: PageHeaderProps) {
@@ -42,7 +48,11 @@ export function PageHeader({
         {back}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {/* The title wraps: on a detail page it names what the actions act on. */}
-          <h1 className="min-w-0 text-2xl font-semibold break-words">{title}</h1>
+          <h1
+            className={cn("min-w-0 font-semibold break-words", compact ? "text-base" : "text-2xl")}
+          >
+            {title}
+          </h1>
           {status}
         </div>
         {subtitle && <div className="min-w-0 text-sm text-fg-muted">{subtitle}</div>}

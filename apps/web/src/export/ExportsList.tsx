@@ -558,7 +558,7 @@ export function ExportsList({
                       </Badge>
                     )}
                     {row.linkProtected && row.destination === "host" && (
-                      <Badge tone="info" data-guide="export-link-protected">
+                      <Badge data-guide="export-link-protected">
                         {intl.formatMessage(messages.protectedBadge)}
                       </Badge>
                     )}

@@ -1,0 +1,144 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "GPT-6.1 Sol",
+  "maker": "OpenAI",
+  "harness": "Codex",
+  "modelId": "gpt-6.1-sol",
+  "effort": "medium",
+  "duration": 68,
+  "steps": 25,
+  "shown": 12,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 5934 }],
+  "frames": [
+    {
+      "n": 1,
+      "t": 0,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "I’m using the nnInteractive segmentation workflow to identify the bladder tumour, check its boundaries against the bladder wall and urine, and save the result."
+    },
+    { "n": 3, "t": 4, "kind": "view", "slice": 15, "mask": null, "view": [118, 164, 85.0] },
+    {
+      "n": 6,
+      "t": 13.7,
+      "kind": "prompt",
+      "slice": 15,
+      "mask": 0,
+      "view": [118, 164, 85.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[116, 142], [118, 151], [122, 160], [122, 170], [122, 180]],
+      "voxels": 5300
+    },
+    {
+      "n": 9,
+      "t": 22,
+      "kind": "say",
+      "slice": 15,
+      "mask": 0,
+      "view": [118, 164, 85.0],
+      "text": "The mass is visible on the patient’s right bladder wall. The initial mask covers its main bulk; I’m checking the upper and lower ends for missed tumour and excluding normal wall and urine."
+    },
+    { "n": 10, "t": 22, "kind": "view", "slice": 12, "mask": 1, "view": [116, 166, 65.0] },
+    { "n": 11, "t": 22, "kind": "view", "slice": 19, "mask": null, "view": [119, 159, 55.0] },
+    {
+      "n": 13,
+      "t": 34.2,
+      "kind": "prompt",
+      "slice": 19,
+      "mask": 2,
+      "view": [119, 159, 55.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[120, 155], [120, 159], [120, 164]],
+      "voxels": 5756
+    },
+    { "n": 16, "t": 47, "kind": "view", "slice": 11, "mask": null, "view": [121, 165, 50.0] },
+    {
+      "n": 18,
+      "t": 55.7,
+      "kind": "prompt",
+      "slice": 19,
+      "mask": 3,
+      "view": [121, 165, 50.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[113, 159], [119, 159], [126, 160]],
+      "voxels": 5934
+    },
+    { "n": 19, "t": 60, "kind": "view", "slice": 16, "mask": 4, "view": [120, 160, 70.0] },
+    {
+      "n": 21,
+      "t": 67.9,
+      "kind": "say",
+      "slice": 16,
+      "mask": 4,
+      "view": [120, 160, 70.0],
+      "text": "The mask now includes the visible superior tip and remains confined to the mass. I’ll commit tumour with confidence 4/5 and save it; the lower attachment and partially blurred upper tip are the main areas for review."
+    },
+    {
+      "n": 22,
+      "t": 67.9,
+      "kind": "commit",
+      "slice": 16,
+      "mask": 4,
+      "view": [120, 160, 70.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Right lateral bladder-wall tumour mass. Includes visible tumour through superior partial-volume tip; excludes urine and normal bladder wall. Main bulk well defined. …",
+      "voxels": 5934
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 116, 5, 139, 113, 11, 140, 112, 13, 141, 111, 15, 142, 111, 16, 143, 110, 17, 144, 109,
+        19, 145, 109, 20, 146, 109, 20, 147, 108, 21, 148, 108, 21, 149, 104, 25, 150, 103, 27, 151,
+        102, 29, 152, 102, 30, 153, 102, 31, 154, 101, 32, 155, 101, 33, 156, 101, 33, 157, 101, 34,
+        158, 101, 34, 159, 101, 34, 160, 101, 34, 161, 101, 34, 162, 101, 34, 163, 101, 34, 164,
+        101, 34, 165, 101, 33, 166, 101, 33, 167, 101, 33, 168, 101, 33, 169, 101, 34, 170, 101, 34,
+        171, 101, 34, 172, 102, 32, 173, 102, 32, 174, 102, 31, 175, 103, 29, 176, 104, 28, 177,
+        110, 21, 178, 112, 19, 179, 113, 18, 180, 114, 16, 181, 115, 15, 182, 116, 13, 183, 117, 10,
+        184, 121, 4
+      ]
+    },
+    {
+      "1": [
+        160, 114, 3, 161, 114, 3, 162, 114, 3, 162, 118, 2, 162, 122, 2, 163, 114, 6, 163, 122, 2,
+        164, 113, 7, 164, 123, 1, 165, 113, 7, 165, 123, 4, 166, 114, 6, 166, 123, 4, 167, 113, 6,
+        168, 113, 6, 169, 112, 5, 170, 112, 5, 170, 122, 2, 171, 122, 2, 172, 122, 1
+      ]
+    },
+    {
+      "1": [
+        155, 120, 3, 156, 120, 3, 157, 120, 4, 158, 117, 7, 159, 116, 9, 160, 116, 9, 161, 116, 9,
+        162, 117, 8, 163, 118, 1, 163, 120, 4, 164, 120, 2
+      ]
+    },
+    {
+      "1": [
+        155, 119, 5, 156, 118, 6, 157, 115, 10, 158, 115, 11, 159, 113, 14, 160, 113, 14, 161, 113,
+        14, 162, 114, 12, 163, 115, 11, 164, 116, 8, 165, 119, 2
+      ]
+    },
+    {
+      "1": [
+        138, 116, 4, 139, 114, 9, 140, 113, 12, 141, 112, 14, 142, 112, 14, 143, 111, 16, 144, 111,
+        17, 145, 110, 19, 146, 110, 19, 147, 109, 21, 148, 108, 22, 149, 107, 23, 150, 105, 26, 151,
+        104, 27, 152, 104, 28, 153, 103, 29, 154, 103, 30, 155, 103, 30, 156, 103, 31, 157, 103, 32,
+        158, 103, 32, 159, 103, 32, 160, 103, 32, 161, 103, 32, 162, 102, 34, 163, 102, 34, 164,
+        102, 34, 165, 102, 33, 166, 102, 33, 167, 102, 33, 168, 102, 33, 169, 103, 32, 170, 103, 32,
+        171, 103, 32, 172, 104, 31, 173, 104, 30, 174, 105, 29, 175, 107, 26, 176, 112, 20, 177,
+        115, 16, 178, 117, 14, 179, 119, 11, 180, 121, 8, 181, 122, 6, 182, 123, 4
+      ]
+    }
+  ]
+}

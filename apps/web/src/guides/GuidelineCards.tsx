@@ -113,7 +113,7 @@ export function GuidelineCards({
                 {item.color && (
                   <span
                     aria-hidden
-                    className="size-3 shrink-0 rounded-full border border-line-strong"
+                    className="size-3 shrink-0 border border-line-strong"
                     style={{ backgroundColor: item.color }}
                   />
                 )}

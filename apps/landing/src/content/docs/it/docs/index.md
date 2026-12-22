@@ -19,7 +19,7 @@ Yggdrasil è una piattaforma open source per raccogliere, visualizzare, annotare
 
 ## Un'istituzione per installazione
 
-Ogni installazione di Yggdrasil appartiene a un'unica istituzione e contiene solo i progetti di ricerca di quell'istituzione; i partner di altre istituzioni vi partecipano come membri invitati. Un'altra istituzione [installa la propria](/it/docs/install/) con Docker Compose: la stessa release, senza funzionalità chiuse e senza i dati delle altre installazioni. I ricercatori di un'istituzione che ne gestisce una richiedono un progetto dalla sua [pagina iniziale](/it/#request).
+Ogni installazione di Yggdrasil appartiene a un'unica istituzione e contiene solo i progetti di ricerca di quell'istituzione; i partner di altre istituzioni vi partecipano come membri invitati. Un'altra istituzione [installa la propria](/it/docs/install/) con Docker Compose: la stessa release, senza funzionalità chiuse e senza i dati delle altre installazioni. I ricercatori di un'istituzione che ne gestisce una richiedono un progetto dalla sua [pagina iniziale](/it/).
 
 ## Licenza
 

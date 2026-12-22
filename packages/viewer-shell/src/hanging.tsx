@@ -12,7 +12,7 @@ import { Button, ToggleButtonGroup } from "react-aria-components";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
 import { useShell } from "./context.ts";
 import { ToolbarGroup } from "./slots.tsx";
-import { ToolButton } from "./ToolButton.tsx";
+import { TOOL_SET_CLASSES, ToolButton, ToolPopover } from "./ToolButton.tsx";
 
 const messages = defineMessages({
   protocols: { id: "viewerShell.hangingProtocols", defaultMessage: "Hanging protocol" },
@@ -335,37 +335,50 @@ export function HangingView({
   return (
     <>
       {ids.length > 1 && (
-        <ToolbarGroup label={intl.formatMessage(messages.protocols)} data-guide="hanging-protocols">
-          <ToggleButtonGroup
-            aria-label={intl.formatMessage(messages.protocols)}
-            selectionMode="single"
-            disallowEmptySelection
-            selectedKeys={[id]}
-            onSelectionChange={(keys) => {
-              const [next] = keys;
-              if (typeof next === "string") {
-                setChosen(next);
-                setActive(undefined);
-                setEnlarged(null);
-                onChoose?.(next);
-              }
-            }}
-            className="flex"
+        <ToolbarGroup
+          label={intl.formatMessage(messages.protocols)}
+          section="layout"
+          data-guide="hanging-protocols"
+        >
+          {/* One entry of the toolbar: a study's hanging protocols, each by its name. */}
+          <ToolPopover
+            icon={(plugin.hangingProtocols?.[id]?.cells.length ?? 1) > 1 ? Grid2x2 : Square}
+            label={intl.formatMessage(messages.protocols)}
+            data-guide="hanging-layout"
           >
-            {ids.map((option) => (
-              <ToolButton
-                key={option}
-                id={option}
-                icon={(plugin.hangingProtocols?.[option]?.cells.length ?? 1) > 1 ? Grid2x2 : Square}
-                label={protocolName(option)}
-                data-guide={`hanging-protocol-${option}`}
-              />
-            ))}
-          </ToggleButtonGroup>
+            <ToggleButtonGroup
+              aria-label={intl.formatMessage(messages.protocols)}
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={[id]}
+              onSelectionChange={(keys) => {
+                const [next] = keys;
+                if (typeof next === "string") {
+                  setChosen(next);
+                  setActive(undefined);
+                  setEnlarged(null);
+                  onChoose?.(next);
+                }
+              }}
+              className={TOOL_SET_CLASSES}
+            >
+              {ids.map((option) => (
+                <ToolButton
+                  key={option}
+                  id={option}
+                  icon={
+                    (plugin.hangingProtocols?.[option]?.cells.length ?? 1) > 1 ? Grid2x2 : Square
+                  }
+                  label={protocolName(option)}
+                  data-guide={`hanging-protocol-${option}`}
+                />
+              ))}
+            </ToggleButtonGroup>
+          </ToolPopover>
         </ToolbarGroup>
       )}
       <div
-        className="absolute inset-0 grid gap-px bg-bark-900"
+        className="absolute inset-0 grid gap-px bg-ink-900"
         style={{
           gridTemplateColumns: `repeat(${protocol.columns}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${protocol.rows}, minmax(0, 1fr))`,
@@ -385,7 +398,7 @@ export function HangingView({
               key={`${id}:${index}`}
               aria-label={label}
               className={cn(
-                "min-h-0 min-w-0 overflow-hidden bg-bark-950",
+                "min-h-0 min-w-0 overflow-hidden bg-ink-950",
                 big ? "absolute inset-0 z-20" : "relative",
               )}
               style={{
@@ -432,7 +445,7 @@ export function HangingView({
                 // Above the viewer's canvas, which would hide a border of the cell itself.
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 z-10 ring-2 ring-ash-400 ring-inset"
+                  className="pointer-events-none absolute inset-0 z-10 ring-2 ring-fg/70 ring-inset"
                 />
               )}
               {shared && item && label !== undefined && (

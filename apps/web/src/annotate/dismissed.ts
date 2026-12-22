@@ -71,10 +71,13 @@ export interface DismissedProposals {
   readonly set: (id: string, dismissed: boolean) => void;
 }
 
-/** The reader's dismissed proposals in project `projectId`, and the way to change them. */
-export function useDismissedProposals(projectId: string): DismissedProposals {
+/**
+ * The reader's dismissed proposals in project `projectId`, and the way to change them. The server
+ * is asked for them unless `enabled` is false (nobody annotates here).
+ */
+export function useDismissedProposals(projectId: string, enabled = true): DismissedProposals {
   const queryClient = useQueryClient();
-  const query = useQuery(dismissedQuery(projectId));
+  const query = useQuery({ ...dismissedQuery(projectId), enabled });
   const memory = useSyncExternalStore(subscribe, () => local);
   const kept = query.data;
   const ids = useMemo(

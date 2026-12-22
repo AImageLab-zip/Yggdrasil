@@ -85,9 +85,9 @@ test("every script and stylesheet of the build carries a matching integrity hash
     .digest("base64")}'`;
   expect(policy.get("script-src")).toContain(hash);
 
-  // The favicon is fetched by the browser, not run, and an icon link takes no integrity.
+  // The icons are fetched by the browser, not run, and an icon link takes no integrity.
   const tags = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="(\/[^"]+)"[^>]*>/g)].filter(
-    ([tag]) => !/rel="icon"/.test(tag),
+    ([tag]) => !/rel="(?:apple-touch-)?icon"/.test(tag),
   );
   expect(tags.length).toBeGreaterThan(2);
   const sri = (bytes: Buffer) => `sha384-${createHash("sha384").update(bytes).digest("base64")}`;

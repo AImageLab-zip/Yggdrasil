@@ -19,7 +19,7 @@ Yggdrasil is an open-source platform to collect, view, annotate, process and exp
 
 ## One institution per installation
 
-Each installation of Yggdrasil belongs to one institution and holds only that institution's research projects; partners from other institutions join them as invited members. Another institution [installs its own](/docs/install/) with Docker Compose: the same release, with no closed features, and none of the other installations' data. Researchers of an institution that runs one request a project from its [landing page](/#request).
+Each installation of Yggdrasil belongs to one institution and holds only that institution's research projects; partners from other institutions join them as invited members. Another institution [installs its own](/docs/install/) with Docker Compose: the same release, with no closed features, and none of the other installations' data. Researchers of an institution that runs one request a project from its [landing page](/).
 
 ## Licensing
 

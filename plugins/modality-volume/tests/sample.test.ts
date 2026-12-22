@@ -1,40 +1,76 @@
+import { readFileSync } from "node:fs";
 import { readVolumeFile } from "@yggdrasil/cornerstone/volume-file";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { volume } from "../src/index.ts";
-import { contrastOf, SAMPLE_VOLUME, sampleVolume } from "../src/sample.ts";
+import { type Contrast, contrastOf, SAMPLE_CT, SAMPLE_MR } from "../src/sample.ts";
 
-describe("the wizard preview's sample", () => {
-  test("is a NIfTI-1 head centred on the origin; CSF follows the contrast", async () => {
-    const { nx, ny, nz, spacing } = SAMPLE_VOLUME;
-    const centre = (i: number, j: number, k: number) => i + nx * (j + ny * k);
-    const values = async (contrast: Parameters<typeof sampleVolume>[0]) => {
-      const { geometry, scalars } = await readVolumeFile(sampleVolume(contrast), "nifti");
-      expect(geometry.dimensions).toEqual([nx, ny, nz]);
-      expect(geometry.spacing).toEqual([spacing, spacing, spacing]);
-      return {
-        csf: scalars[centre(nx / 2, ny / 2, nz / 2)] ?? -1,
-        outside: scalars[0] ?? -1,
-      };
-    };
-    const t1 = await values("t1");
-    const t2 = await values("t2");
-    const flair = await values("flair");
-    expect(t1.outside).toBe(0);
-    expect(t2.csf).toBe(1000);
-    expect(t1.csf).toBeLessThan(t2.csf);
-    expect(flair.csf).toBeLessThan(t2.csf);
+afterEach(() => vi.unstubAllGlobals());
+
+const peak = (values: ArrayLike<number>) => {
+  let top = -Infinity;
+  for (let i = 0; i < values.length; i++) top = Math.max(top, values[i] ?? top);
+  return top;
+};
+
+/** Serves the samples' files as the app's origin would. */
+function serveSamples() {
+  const fetched = vi.fn(async (url: URL) => new Response(readFileSync(url)));
+  vi.stubGlobal("fetch", fetched);
+  return fetched;
+}
+
+describe("the wizard preview's samples", () => {
+  test("the chest CT: a NIfTI in Hounsfield units, air outside the body, small", async () => {
+    const file = readFileSync(SAMPLE_CT.file);
+    expect(file.length).toBeLessThan(1.5 * 1024 * 1024);
+    const { geometry, scalars } = await readVolumeFile(new Uint8Array(file), "nifti");
+    expect(geometry.spacing.map((s) => Math.round(s * 100) / 100)).toEqual([1.41, 1.41, 5]);
+    expect(geometry.dimensions[2]).toBe(66);
+    expect(scalars[0]).toBe(-1024);
+    expect(peak(scalars)).toBeGreaterThan(500);
   });
 
-  test("gives a series per sequence, a contrast from each name", () => {
+  test.each(Object.keys(SAMPLE_MR.files) as Contrast[])(
+    "the %s MR: an 8-bit NIfTI of the same head, small",
+    async (contrast) => {
+      const file = readFileSync(SAMPLE_MR.files[contrast]);
+      expect(file.length).toBeLessThan(400 * 1024);
+      const { geometry, scalars } = await readVolumeFile(new Uint8Array(file), "nifti");
+      expect(geometry.dimensions[0]).toBeGreaterThan(80);
+      expect(scalars[0]).toBe(0);
+      expect(peak(scalars)).toBe(255);
+    },
+  );
+
+  test("a series per sequence, a contrast from each name, loaded only when asked", async () => {
+    const fetched = serveSamples();
     expect(contrastOf({ id: "a", name: "T1c" })).toBe("t1c");
     expect(contrastOf({ id: "flair" })).toBe("flair");
     expect(contrastOf({ id: "dwi" }, 1)).toBe("t2");
-    const series = volume.previewSamples?.([
-      { id: "t1", name: "T1" },
-      { id: "t2", name: "T2" },
-    ]);
-    expect(series?.map((s) => s.sequence)).toEqual(["t1", "t2"]);
+    const series =
+      volume.previewSamples?.([
+        { id: "t1", name: "T1" },
+        { id: "t2", name: "T2" },
+      ]) ?? [];
+    expect(series.map((s) => s.sequence)).toEqual(["t1", "t2"]);
+    expect(series.map((s) => s.credit?.title)).toEqual(["UPENN-GBM", "UPENN-GBM"]);
+    expect(fetched).not.toHaveBeenCalled();
+    const bytes = await series[1]?.assets[0]?.bytes();
+    expect(fetched).toHaveBeenCalledWith(SAMPLE_MR.files.t2);
+    expect(bytes).toEqual(new Uint8Array(readFileSync(SAMPLE_MR.files.t2)));
+    expect(series[0]?.assets[0]?.meta.format).toBe("nifti");
+  });
+
+  test("without sequences, the CT, or the MR for an entry named as one", () => {
+    const first = (name?: string) =>
+      volume.previewSamples?.([], { id: "v", ...(name !== undefined && { name }) })?.[0]?.credit
+        ?.title;
+    expect(first()).toBe("LIDC-IDRI");
+    expect(first("Chest CT")).toBe("LIDC-IDRI");
+    expect(first("CBCT")).toBe("LIDC-IDRI");
+    expect(first("Brain CT")).toBe("LIDC-IDRI");
+    expect(first("Brain MRI")).toBe("UPENN-GBM");
+    expect(first("RM encefalo")).toBe("UPENN-GBM");
     expect(volume.previewSamples?.([])).toHaveLength(1);
-    expect(series?.[0]?.assets[0]?.meta.format).toBe("nifti");
   });
 });

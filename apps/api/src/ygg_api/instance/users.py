@@ -25,6 +25,12 @@ signs in with a passkey to reach the console (an email-code session may only reg
 session of the account, or removing one passkey (with the sessions it opened). Both are
 audited in the instance chain and refused for the superadmin's own account.
 
+**Project creation** (owner, 19 Dec 2026): people outside only request a project, but a
+superadmin may let an account create its own (`POST /v1/projects`), up to a limit (3 unless
+changed). Never a demo account, and never a superadmin's (who creates without the right or a
+limit). Granting, revoking and each change of the limit apply at once and are audited in the
+instance chain (`user.projects-grant`, `user.projects-revoke`, `user.project-limit`).
+
 **Deletion** removes an account that was never used, such as one invited by mistake (owner's
 review, 5 Nov 2026): it never signed in, never had identity keys (`key_generation` 0, so it
 never signed a log record nor received a key), is not a superadmin, and has no membership but
@@ -41,6 +47,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
+from pydantic import Field
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -95,6 +102,12 @@ class AdminUser(ApiModel):
     passkey_count: int
     project_count: int
     """Projects the account is a member of or invited to (removed memberships excluded)."""
+    may_create_projects: bool = False
+    """A superadmin let the account create its own projects (superadmins need not be)."""
+    project_limit: int = 3
+    """How many projects it may have created on its own."""
+    projects_created: int = 0
+    """Projects it created on its own that still exist."""
     profile: AccountProfile | None = None
     """Who the person said they are; null until given."""
     terms_version: str | None = None
@@ -166,10 +179,15 @@ def _columns() -> list[Any]:
         .where(Membership.user_id == User.id, Membership.state != MembershipState.REMOVED)
         .correlate(User)
         .scalar_subquery(),
+        select(func.count())
+        .select_from(Project)
+        .where(Project.creator_id == User.id, Project.self_created.is_(True))
+        .correlate(User)
+        .scalar_subquery(),
     ]
 
 
-def _user_out(user: User, passkeys: int, projects: int) -> dict[str, Any]:
+def _user_out(user: User, passkeys: int, projects: int, created: int = 0) -> dict[str, Any]:
     return {
         "id": user.id,
         "email": user.email,
@@ -183,6 +201,9 @@ def _user_out(user: User, passkeys: int, projects: int) -> dict[str, Any]:
         "keys_updated_at": user.keys_updated_at,
         "passkey_count": passkeys,
         "project_count": projects,
+        "may_create_projects": user.may_create_projects,
+        "project_limit": user.project_limit,
+        "projects_created": created,
         "profile": profile_of(user),
         "terms_version": user.terms_version,
         "terms_accepted_at": user.terms_accepted_at,
@@ -230,7 +251,7 @@ async def _detail(db: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:
     row = (await db.execute(select(*_columns()).where(User.id == user_id))).one_or_none()
     if row is None:
         raise ProblemError(404, "not-found", "No such user.")
-    user, passkey_count, project_count = row
+    user, passkey_count, project_count, created = row
     memberships = await db.execute(
         select(Membership, Project)
         .join(Project, Project.id == Membership.project_id)
@@ -253,7 +274,7 @@ async def _detail(db: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:
     )
     now = datetime.now(UTC)
     return AdminUserDetail(
-        **_user_out(user, passkey_count, project_count),
+        **_user_out(user, passkey_count, project_count, created),
         terms_acceptances=[
             AdminTermsAcceptance(version=a.version, accepted_at=a.accepted_at) for a in acceptances
         ],
@@ -389,6 +410,63 @@ async def change_superadmin(
         )
         if body.superadmin:
             await alerts.alert(db, "superadmin", user.id, auth.user.id)
+        await db.commit()
+    return await _detail(db, user_id)
+
+
+class ProjectCreationChange(ApiModel):
+    allowed: bool
+    """`true` lets the account create its own projects; `false` stops it (the projects it
+    created stay)."""
+    limit: Annotated[int, Field(ge=1, le=1000)] | None = None
+    """How many projects it may have created on its own; unchanged when absent."""
+
+
+@router.post("/{user_id}/project-creation")
+async def change_project_creation(
+    user_id: uuid.UUID, body: ProjectCreationChange, auth: Superadmin, db: Session
+) -> AdminUserDetail:
+    """Let an account create its own projects up to a limit, change that limit, or stop it.
+    Never a demo account (409 `demo-account`) and never a superadmin (409 `superadmin-account`:
+    superadmins create projects without a limit). Setting the current values changes nothing;
+    each change is audited in the instance chain."""
+    user = await _locked(db, user_id)
+    if user.tier is AccountTier.DEMO:
+        raise ProblemError(409, "demo-account", "A demo account cannot create projects.")
+    if user.is_superadmin:
+        raise ProblemError(
+            409, "superadmin-account", "Superadmins create projects without a limit."
+        )
+    changed = False
+    granting = body.allowed and not user.may_create_projects
+    if body.limit is not None and body.limit != user.project_limit:
+        note = f"{user.project_limit} -> {body.limit}"
+        user.project_limit = body.limit
+        # A grant's own event names the limit it grants.
+        if not granting:
+            await audit.append(
+                db,
+                audit.AuditAction.USER_PROJECT_LIMIT,
+                actor_id=auth.user.id,
+                object_id=user.id,
+                instance=True,
+                note=note,
+            )
+        changed = True
+    if body.allowed is not user.may_create_projects:
+        user.may_create_projects = body.allowed
+        await audit.append(
+            db,
+            audit.AuditAction.USER_PROJECTS_GRANT
+            if body.allowed
+            else audit.AuditAction.USER_PROJECTS_REVOKE,
+            actor_id=auth.user.id,
+            object_id=user.id,
+            instance=True,
+            note=f"limit {user.project_limit}" if body.allowed else None,
+        )
+        changed = True
+    if changed:
         await db.commit()
     return await _detail(db, user_id)
 

@@ -30,6 +30,7 @@ import {
   recordConsensus,
   upToDate,
 } from "./consensus.ts";
+import { isPick } from "./consensusCurrent.ts";
 import { apiIo, labelmapSelector, type WorkspaceLabelmaps } from "./labelmaps.ts";
 import { statusMessages, statusTones } from "./status.ts";
 
@@ -324,6 +325,10 @@ export function ConsensusCard({
     consensus?.body !== undefined &&
     computed !== undefined &&
     JSON.stringify(consensus.body) === JSON.stringify(computed);
+  // Nothing to record again. A picked mask holds, but the rule's own may still replace it.
+  const settled =
+    fresh &&
+    (sameAnswer || (mask !== undefined && consensus !== undefined && !isPick(consensus.row)));
   const computable =
     rule !== "adjudicator" &&
     opinions.length > 0 &&
@@ -421,7 +426,9 @@ export function ConsensusCard({
             <AuthorBadge item={consensus} />
             {consensus.row.consensus && (
               <span className="text-xs text-fg-muted">
-                {intl.formatMessage(ruleMessages[consensus.row.consensus])}
+                {intl.formatMessage(
+                  ruleMessages[isPick(consensus.row) ? "adjudicator" : consensus.row.consensus],
+                )}
               </span>
             )}
           </div>
@@ -454,19 +461,17 @@ export function ConsensusCard({
           <FormattedMessage {...messages.none} />
         </p>
       )}
-      {rule !== "adjudicator" &&
-        (computed !== undefined || now) &&
-        !(fresh && (sameAnswer || mask)) && (
-          <div
-            className="flex flex-col gap-1 border-t border-line pt-2"
-            data-guide="consensus-computed"
-          >
-            <span className="text-xs font-medium">
-              <FormattedMessage {...messages.computed} />
-            </span>
-            {now ? <p className="text-sm text-fg-muted">{now}</p> : shown(computed)}
-          </div>
-        )}
+      {rule !== "adjudicator" && (computed !== undefined || now) && !settled && (
+        <div
+          className="flex flex-col gap-1 border-t border-line pt-2"
+          data-guide="consensus-computed"
+        >
+          <span className="text-xs font-medium">
+            <FormattedMessage {...messages.computed} />
+          </span>
+          {now ? <p className="text-sm text-fg-muted">{now}</p> : shown(computed)}
+        </div>
+      )}
       {rule === "adjudicator" && !consensus && <p className="text-sm text-fg-muted">{now}</p>}
       {canDecide && (
         // Kept mounted once recorded, for its "Undo".
@@ -474,7 +479,7 @@ export function ConsensusCard({
           label={<FormattedMessage {...(consensus ? messages.update : messages.record)} />}
           primary
           existing={consensus}
-          shown={computable && !(fresh && (sameAnswer || !!mask))}
+          shown={computable && !settled}
           input={record}
           onRecorded={onRecorded}
           data-guide="consensus-record"
@@ -503,7 +508,8 @@ export function OpinionPick({
   onRecorded: () => void;
 }) {
   const picked =
-    consensus?.row.consensus === "adjudicator" &&
+    consensus !== undefined &&
+    isPick(consensus.row) &&
     inputsOf(consensus).length === 1 &&
     inputsOf(consensus)[0] === item.row.id &&
     consensus.row.modified >= item.row.modified;

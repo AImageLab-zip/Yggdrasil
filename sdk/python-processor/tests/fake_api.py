@@ -734,6 +734,9 @@ class FakeApi:
         ):
             # Storage checks the signed checksum against the header and the body.
             return httpx2.Response(400)
+        if part and "content-type" in request.headers:
+            # A part URL signs no Content-Type, and Ceph RGW refuses an unsigned one.
+            return httpx2.Response(403)
         if part:
             # Parts may arrive in any order (the runner uploads them in parallel).
             self.parts.setdefault(base, {})[int(part)] = request.content

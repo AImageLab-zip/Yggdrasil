@@ -14,15 +14,12 @@ import pytest
 from conftest import NewProject, ProjectSetup
 from fastapi import FastAPI
 from pydantic import SecretStr, ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_projects import problem_type
 from test_settings import REQUIRED
 
-from ygg_api.auth.models import AccountTier
 from ygg_api.auth.sessions import get_app_settings
 from ygg_api.errors import ProblemError
-from ygg_api.instance.models import EthicsStatus, ProjectRequest, Support
-from ygg_api.llm import bench, describe
+from ygg_api.llm import bench, describe, guide
 from ygg_api.settings import Settings
 
 DESCRIPTION = "Glioma MRI study: segment necrotic core, edema and enhancing tumour."
@@ -33,7 +30,8 @@ class Stub:
     """A provider on a local port: answers the queued responses in order, records requests."""
 
     url: str
-    replies: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
+    replies: list[tuple[int, dict[str, Any] | str]] = field(default_factory=list)
+    """A dict answers as JSON; a string as server-sent events, as it is."""
     requests: list[tuple[str, dict[str, str], dict[str, Any]]] = field(default_factory=list)
 
 
@@ -49,9 +47,12 @@ def stub() -> Iterator[Stub]:
             headers = {k.lower(): v for k, v in self.headers.items()}
             server.requests.append((self.path, headers, body))
             status, reply = server.replies.pop(0) if server.replies else (500, {})
-            data = json.dumps(reply).encode()
+            streamed = isinstance(reply, str)
+            data = reply.encode() if isinstance(reply, str) else json.dumps(reply).encode()
             self.send_response(status)
-            self.send_header("content-type", "application/json")
+            self.send_header(
+                "content-type", "text/event-stream" if streamed else "application/json"
+            )
             self.send_header("content-length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -418,15 +419,11 @@ def test_settings_need_a_model_and_an_anthropic_key() -> None:
     assert Settings(llm_provider="openai", llm_model="m", **REQUIRED).llm_api_key is None
 
 
-def openai_reply(content: str) -> dict[str, Any]:
-    return {"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
-
-
 async def test_each_purpose_has_its_own_prompt_and_tools(
     project: ProjectSetup, stub: Stub, configure: Any
 ) -> None:
     configure(**anthropic_settings(stub))
-    for _ in range(4):
+    for _ in range(3):
         stub.replies.append((200, anthropic_message([{"type": "text", "text": "ok"}], "end_turn")))
     edit = await project.admin.post(f"{project.url}/llm/edit", json={"messages": [FIRST]})
     assert edit.status_code == 200, edit.text
@@ -439,8 +436,6 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
         f"{project.url}/llm/texts", json={"messages": [FIRST], "kind": "guidelines"}
     )
     assert guidelines.status_code == 200, guidelines.text
-    polish = await project.admin.post(f"{project.url}/llm/polish", json={"messages": [FIRST]})
-    assert polish.status_code == 200, polish.text
 
     bodies = [body for _, _, body in stub.requests]
     assert "change the manifest" in bodies[0]["system"]
@@ -449,96 +444,11 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
     assert [tool["name"] for tool in bodies[1]["tools"]] == ["write_texts"]
     assert "draft the missing guidelines" in bodies[2]["system"]
     assert "English" in bodies[2]["system"]
-    # Polishing calls no tool: none are sent.
-    assert "methods section" in bodies[3]["system"]
-    assert "tools" not in bodies[3] and "tool_choice" not in bodies[3]
     bad_kind = await project.admin.post(
         f"{project.url}/llm/texts", json={"messages": [FIRST], "kind": "anything"}
     )
     assert bad_kind.status_code == 422
-    assert len(stub.requests) == 4
-
-
-async def test_polishing_without_tools_on_an_openai_compatible_service(
-    project: ProjectSetup, stub: Stub, configure: Any
-) -> None:
-    configure(**openai_settings(stub))
-    stub.replies.append((200, openai_reply("Polished.")))
-    turn = await project.admin.post(f"{project.url}/llm/polish", json={"messages": [FIRST]})
-    assert turn.status_code == 200, turn.text
-    assert turn.json()["content"] == [{"type": "text", "text": "Polished."}]
-    body = stub.requests[0][2]
-    assert "tools" not in body and "tool_choice" not in body
-
-
-async def test_help_answers_standard_accounts_only(
-    project: ProjectSetup, stub: Stub, configure: Any, sign_in: Any
-) -> None:
-    configure(**openai_settings(stub))
-    stub.replies.append((200, openai_reply("See (annotate).")))
-    answer = await project.admin.post("/v1/llm/help", json={"messages": [FIRST]})
-    assert answer.status_code == 200, answer.text
-    body = stub.requests[-1][2]
-    assert {tool["function"]["name"] for tool in body["tools"]} == {"list_docs", "read_doc"}
-    assert "documentation" in body["messages"][0]["content"]
-
-    demo, _ = await sign_in(tier=AccountTier.DEMO)
-    refused = await demo.post("/v1/llm/help", json={"messages": [FIRST]})
-    assert refused.status_code == 403 and problem_type(refused) == "not-for-demo-accounts"
-
-
-async def test_a_request_summary_leaves_the_requester_out(
-    stub: Stub,
-    configure: Any,
-    superadmin: Any,
-    sign_in: Any,
-    sessionmaker: async_sessionmaker[AsyncSession],
-) -> None:
-    async with sessionmaker() as db:
-        row = ProjectRequest(
-            email="requester@example.org",
-            requester_name="Ada Requester",
-            institution="Example Hospital",
-            project_title="Liver CT segmentation",
-            summary="Segment liver lesions on 300 portal-venous CTs.",
-            modalities=["CT (DICOM)"],
-            data_volume="300 patients, 200 GB",
-            annotators=4,
-            ethics=EthicsStatus.PENDING,
-            duration="2 years",
-            support=Support.HOSTED,
-        )
-        db.add(row)
-        await db.commit()
-        request_id = row.id
-    url = f"/v1/admin/project-requests/{request_id}/llm/summary"
-    off = await superadmin.post(url)
-    assert off.status_code == 404 and problem_type(off) == "assistant-off"
-
-    configure(**openai_settings(stub))
-    stub.replies.append((200, openai_reply("A liver CT study. Check: ethics pending.")))
-    summary = await superadmin.post(url, params={"locale": "it"})
-    assert summary.status_code == 200, summary.text
-    assert summary.json() == {
-        "text": "A liver CT study. Check: ethics pending.",
-        "stop": "end",
-        "usage": {"inputTokens": 0, "outputTokens": 0, "cacheReadTokens": 0, "cacheWriteTokens": 0},
-    }
-    body = stub.requests[0][2]
-    assert "tools" not in body
-    assert "Italian" in body["messages"][0]["content"]
-    sent = body["messages"][1]["content"]
-    assert "Liver CT segmentation" in sent and "pending" in sent
-    for identity in ("requester@example.org", "Ada Requester", "Example Hospital"):
-        assert identity not in sent
-    missing = await superadmin.post(
-        "/v1/admin/project-requests/00000000-0000-7000-8000-000000000000/llm/summary"
-    )
-    assert missing.status_code == 404 and problem_type(missing) == "not-found"
-    member, _ = await sign_in()
-    refused = await member.post(url)
-    assert refused.status_code == 403
-    assert len(stub.requests) == 1
+    assert len(stub.requests) == 3
 
 
 async def test_the_benchmark_turn_calls_once_without_retries(
@@ -563,3 +473,289 @@ async def test_the_benchmark_turn_calls_once_without_retries(
     with pytest.raises(ProblemError) as off:
         await bench.run_turn(settings, request)
     assert off.value.slug == "assistant-off"
+
+
+# --- The guided setup's assistant (`guide`) -------------------------------------------------------
+
+GUIDE_FIRST = {
+    "role": "user",
+    "content": [{"type": "text", "text": "<person>CT scans, outline the liver.</person>"}],
+}
+
+
+def sse(*events: tuple[str | None, dict[str, Any] | str]) -> str:
+    """Server-sent events as a provider writes them."""
+    out = []
+    for name, data in events:
+        line = data if isinstance(data, str) else json.dumps(data)
+        out.append((f"event: {name}\n" if name else "") + f"data: {line}\n\n")
+    return "".join(out)
+
+
+def read_events(text: str) -> list[tuple[str, Any]]:
+    events = []
+    for chunk in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in chunk.splitlines())
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def openai_chunk(delta: dict[str, Any], finish: str | None = None) -> dict[str, Any]:
+    return {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+
+
+def test_the_guide_tools_and_knowledge_come_from_the_generated_files() -> None:
+    """The tools are the browser's typed operations (generated, `make gen`) and the two acts;
+    the Privacy decision's operation is not among them; the knowledge pack is in the prompt."""
+    names = [tool.name for tool in guide.TOOLS]
+    assert {"add_modality", "add_task", "set_reading_plan", "ask_question", "say"} <= set(names)
+    assert "set_settings" not in names
+    for tool in guide.TOOLS:
+        if tool.name not in ("ask_question", "say"):
+            assert "stated" in tool.input_schema["required"]
+    prompt = guide.system_prompt("it")
+    assert "Italian" in prompt and "ygg.segmentation.labelmap@1" in prompt
+    assert "Canonical encodings" in prompt and "<person>" in prompt
+
+
+async def test_a_guide_turn_streams_from_an_openai_compatible_provider(
+    project: ProjectSetup, stub: Stub, configure: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    configure(**openai_settings(stub))
+    call = {"index": 0, "id": "call_1", "type": "function"}
+    stub.replies.append(
+        (
+            200,
+            sse(
+                (None, openai_chunk({"role": "assistant", "content": "Liver "})),
+                (None, openai_chunk({"content": "outlines."})),
+                (None, openai_chunk({"tool_calls": [{**call, "function": {"name": "say"}}]})),
+                (
+                    None,
+                    openai_chunk({"tool_calls": [{"index": 0, "function": {"arguments": '{"te'}}]}),
+                ),
+                (
+                    None,
+                    openai_chunk(
+                        {"tool_calls": [{"index": 0, "function": {"arguments": 'xt": "Hi."}'}}]},
+                        "tool_calls",
+                    ),
+                ),
+                (None, {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 7}}),
+                (None, "[DONE]"),
+            ),
+        )
+    )
+    answer = await project.admin.post(
+        f"{project.url}/llm/guide", json={"messages": [GUIDE_FIRST], "stream": True}
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.headers["content-type"].startswith("text/event-stream")
+    events = read_events(answer.text)
+    assert events[:5] == [
+        ("text", {"text": "Liver "}),
+        ("text", {"text": "outlines."}),
+        ("tool", {"index": 0, "id": "call_1", "name": "say"}),
+        ("input", {"index": 0, "delta": '{"te'}),
+        ("input", {"index": 0, "delta": 'xt": "Hi."}'}),
+    ]
+    name, turn = events[-1]
+    assert name == "turn"
+    assert turn["stop"] == "tool-use"
+    assert turn["content"] == [
+        {"type": "text", "text": "Liver outlines."},
+        {"type": "tool-use", "id": "call_1", "name": "say", "input": {"text": "Hi."}},
+    ]
+    assert turn["usage"] == {
+        "inputTokens": 40,
+        "outputTokens": 7,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+    }
+    body = stub.requests[0][2]
+    assert body["stream"] is True
+    assert "setup assistant" in body["messages"][0]["content"]
+    assert {tool["function"]["name"] for tool in body["tools"]} == guide.TOOL_NAMES
+    assert "outline the liver" not in caplog.text
+
+
+async def test_a_provider_that_does_not_stream_still_answers(
+    project: ProjectSetup, stub: Stub, configure: Any
+) -> None:
+    """An OpenAI-compatible server or proxy that ignores `stream` answers one completion: it
+    becomes the turn. Without `stream`, the route answers JSON as the other purposes."""
+    configure(**openai_settings(stub))
+    reply = {"choices": [{"finish_reason": "stop", "message": {"content": "Which images?"}}]}
+    stub.replies.extend([(200, reply), (200, reply)])
+    streamed = await project.admin.post(
+        f"{project.url}/llm/guide", json={"messages": [GUIDE_FIRST], "stream": True}
+    )
+    assert read_events(streamed.text) == [
+        (
+            "turn",
+            {
+                "content": [{"type": "text", "text": "Which images?"}],
+                "stop": "end",
+                "usage": {
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "cacheReadTokens": 0,
+                    "cacheWriteTokens": 0,
+                },
+            },
+        )
+    ]
+    whole = await project.admin.post(f"{project.url}/llm/guide", json={"messages": [GUIDE_FIRST]})
+    assert whole.status_code == 200 and whole.json()["content"][0]["text"] == "Which images?"
+
+
+async def test_a_guide_turn_streams_from_anthropic(
+    project: ProjectSetup, stub: Stub, configure: Any
+) -> None:
+    configure(**anthropic_settings(stub))
+    start = anthropic_message([], None)  # type: ignore[arg-type]
+    stub.replies.append(
+        (
+            200,
+            sse(
+                ("message_start", {"type": "message_start", "message": start}),
+                (
+                    "content_block_start",
+                    {
+                        "type": "content_block_start",
+                        "index": 0,
+                        "content_block": {
+                            "type": "tool_use",
+                            "id": "toolu_1",
+                            "name": "say",
+                            "input": {},
+                        },
+                    },
+                ),
+                (
+                    "content_block_delta",
+                    {
+                        "type": "content_block_delta",
+                        "index": 0,
+                        "delta": {"type": "input_json_delta", "partial_json": '{"text": "Hel'},
+                    },
+                ),
+                (
+                    "content_block_delta",
+                    {
+                        "type": "content_block_delta",
+                        "index": 0,
+                        "delta": {"type": "input_json_delta", "partial_json": 'lo."}'},
+                    },
+                ),
+                ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+                (
+                    "message_delta",
+                    {
+                        "type": "message_delta",
+                        "delta": {"stop_reason": "tool_use", "stop_sequence": None},
+                        "usage": {"output_tokens": 12},
+                    },
+                ),
+                ("message_stop", {"type": "message_stop"}),
+            ),
+        )
+    )
+    answer = await project.admin.post(
+        f"{project.url}/llm/guide", json={"messages": [GUIDE_FIRST], "stream": True, "locale": "it"}
+    )
+    assert answer.status_code == 200, answer.text
+    events = read_events(answer.text)
+    assert events[:3] == [
+        ("tool", {"index": 0, "id": "toolu_1", "name": "say"}),
+        ("input", {"index": 0, "delta": '{"text": "Hel'}),
+        ("input", {"index": 0, "delta": 'lo."}'}),
+    ]
+    name, turn = events[-1]
+    assert name == "turn" and turn["stop"] == "tool-use"
+    assert turn["content"] == [
+        {"type": "tool-use", "id": "toolu_1", "name": "say", "input": {"text": "Hello."}}
+    ]
+    assert turn["providerState"][0]["type"] == "tool_use"
+    body = stub.requests[0][2]
+    assert body["stream"] is True and "Italian" in body["system"]
+
+
+async def test_a_failure_while_streaming_is_a_problem_event(
+    project: ProjectSetup, stub: Stub, configure: Any
+) -> None:
+    configure(**openai_settings(stub))
+    stub.replies.append((429, {"error": {"message": "echo: the liver"}}))
+    answer = await project.admin.post(
+        f"{project.url}/llm/guide", json={"messages": [GUIDE_FIRST], "stream": True}
+    )
+    assert answer.status_code == 200
+    [(name, problem)] = read_events(answer.text)
+    assert name == "problem"
+    assert problem["type"] == "urn:ygg:problem:llm-busy" and problem["status"] == 503
+    assert "liver" not in answer.text
+
+
+async def test_the_guide_refuses_what_is_not_its_own(
+    project: ProjectSetup, stub: Stub, configure: Any
+) -> None:
+    """A tool outside the purpose (the Privacy decision's settings) may only be answered as an
+    error: a conversation that carried one out is refused before any provider call."""
+    configure(**openai_settings(stub))
+    call = {
+        "type": "tool-use",
+        "id": "c1",
+        "name": "set_settings",
+        "input": {"retentionMonths": 12},
+    }
+    carried_out = {"type": "tool-result", "toolUseId": "c1", "content": "Applied."}
+    refused = await project.admin.post(
+        f"{project.url}/llm/guide",
+        json={
+            "messages": [
+                GUIDE_FIRST,
+                {"role": "assistant", "content": [call]},
+                {"role": "user", "content": [carried_out]},
+            ]
+        },
+    )
+    assert refused.status_code == 422 and problem_type(refused) == "tool-not-allowed"
+    assert stub.requests == []
+    stub.replies.append(
+        (200, {"choices": [{"finish_reason": "stop", "message": {"content": "Ok."}}]})
+    )
+    answered_as_error = await project.admin.post(
+        f"{project.url}/llm/guide",
+        json={
+            "messages": [
+                GUIDE_FIRST,
+                {"role": "assistant", "content": [call]},
+                {
+                    "role": "user",
+                    "content": [{**carried_out, "content": "Not yours.", "isError": True}],
+                },
+            ]
+        },
+    )
+    assert answered_as_error.status_code == 200, answered_as_error.text
+    stranger = await project.admin.post(
+        "/v1/projects/00000000-0000-7000-8000-000000000000/llm/guide",
+        json={"messages": [GUIDE_FIRST]},
+    )
+    assert stranger.status_code == 404
+    assert len(stub.requests) == 1
+
+
+async def test_the_guide_benchmark_turn_uses_the_guide_prompt(
+    stub: Stub, settings: Settings
+) -> None:
+    configured = settings.model_copy(update=openai_settings(stub))
+    stub.replies.append(
+        (200, {"choices": [{"finish_reason": "stop", "message": {"content": "Ok."}}]})
+    )
+    request = bench.BenchRequest.model_validate({"messages": [GUIDE_FIRST], "purpose": "guide"})
+    turn = await bench.run_turn(configured, request)
+    assert turn.stop == "end"
+    body = stub.requests[0][2]
+    assert body["messages"][0]["content"] == guide.system_prompt("en")

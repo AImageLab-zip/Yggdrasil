@@ -14,7 +14,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { keyWorker } from "../crypto/keys.ts";
 import type { SessionRef } from "../crypto/service.ts";
-import { createJob, type Processor } from "./api.ts";
+import { createJob, type Processor, processorsQuery } from "./api.ts";
 import type { JobTarget } from "./inputs.ts";
 
 /** One message: a JSON header with a `type`, and a body of bytes (`api-v1.md` §6.3). */
@@ -107,6 +107,8 @@ export type SessionStatus =
   | { readonly kind: "starting" }
   /** The job is queued: no processor took it yet. */
   | { readonly kind: "waiting" }
+  /** Queued while the processor serves other sessions, `ahead` more waiting before this one. */
+  | { readonly kind: "busy"; readonly ahead: number }
   /** The processor connected and opens the inputs. */
   | { readonly kind: "loading" }
   | { readonly kind: "ready" }
@@ -149,6 +151,10 @@ export class InteractiveSession {
 
   /** Creates the job and connects; failures end the session with their message. */
   async start(parameters: Readonly<Record<string, unknown>>): Promise<void> {
+    // When the processor was last heard of, as of now and not as of when the page opened: it tells
+    // one that is starting from one that is off.
+    const { queryKey } = processorsQuery(this.projectId);
+    void this.queryClient.invalidateQueries({ queryKey, exact: true });
     try {
       const created = await createJob(
         this.queryClient,
@@ -189,13 +195,15 @@ export class InteractiveSession {
   }
 
   private onEvent(text: string): void {
-    let event: { event?: unknown; reason?: unknown };
+    let event: { event?: unknown; reason?: unknown; ahead?: unknown };
     try {
       event = JSON.parse(text) as typeof event;
     } catch {
       return;
     }
     if (event.event === "waiting") this.setStatus({ kind: "waiting" });
+    else if (event.event === "busy")
+      this.setStatus({ kind: "busy", ahead: typeof event.ahead === "number" ? event.ahead : 0 });
     else if (event.event === "connected" && this.status.kind !== "ready") {
       this.setStatus({ kind: "loading" });
     } else if (event.event === "ended") {

@@ -23,11 +23,6 @@ const messages = defineMessages({
       "With the email code, it opens your data on any browser: no other device needs to approve it. Yggdrasil never sees it.",
   },
   warningTitle: { id: "password.warningTitle", defaultMessage: "Never forget this password" },
-  warningText: {
-    id: "password.warningText",
-    defaultMessage:
-      "Nobody can recover or reset it, not even Yggdrasil. If you forget it and have no remembered browser or passkey left, you lose access to every end-to-end encrypted project until one of its admins lets you back in. Save it in a password manager.",
-  },
   password: { id: "password.new", defaultMessage: "Data password" },
   repeat: { id: "password.repeat", defaultMessage: "Repeat the password" },
   understood: {
@@ -98,21 +93,15 @@ export function SetPassword({
         hidden
         aria-hidden
       />
-      <div
+      {/* One line, by the owner's choice (20 Dec 2026): the details come when someone forgets. */}
+      <p
         role="note"
-        className="flex items-start gap-3 rounded-panel border border-warn/40 bg-warn/10 p-3 text-sm text-warn-fg"
+        className="flex items-center gap-2 rounded-panel border border-warn/40 bg-warn/10 px-3 py-2 text-sm font-semibold text-warn-fg"
         data-guide="password-warning"
       >
-        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        <div className="flex flex-col gap-1">
-          <p className="font-semibold">
-            <FormattedMessage {...messages.warningTitle} />
-          </p>
-          <p>
-            <FormattedMessage {...messages.warningText} />
-          </p>
-        </div>
-      </div>
+        <TriangleAlert aria-hidden className="size-4 shrink-0" />
+        <FormattedMessage {...messages.warningTitle} />
+      </p>
       <TextField
         label={intl.formatMessage(messages.password)}
         type="password"

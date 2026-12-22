@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 1,
+  "modalities": [
+    {
+      "id": "laparoscopy",
+      "plugin": "ygg.video@1",
+      "name": "Laparoscopy",
+      "formats": ["mp4"],
+      "layout": "player"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "phases",
+      "name": "Surgical phases",
+      "type": "ygg.temporal.phases@1",
+      "level": "series",
+      "modality": "laparoscopy"
+    }
+  ]
+}

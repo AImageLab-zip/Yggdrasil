@@ -23,7 +23,13 @@ import {
 } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import {
+  pickLayout,
+  signInWithOtp,
+  toolbarMenu,
+  unlockHere,
+  unlockWithDeviceKey,
+} from "./helpers.ts";
 import {
   enableViewerHooks,
   instrumentPlaintext,
@@ -245,7 +251,9 @@ test("volumes in MPR with crosshairs, and a brain MRI study in its hanging proto
       "mpr",
     );
     // The Bone preset applies to the three views (and the window is synchronized anyway).
+    await toolbarMenu(page, "volume-image-menu");
     await page.locator('[data-guide="volume-window-bone"]').click();
+    await page.keyboard.press("Escape");
     for (const plane of Object.keys(PLANES)) {
       await expect(
         page.locator(`[data-guide="volume-${plane}"] [data-guide="volume-voi"]`),
@@ -253,6 +261,31 @@ test("volumes in MPR with crosshairs, and a brain MRI study in its hanging proto
     }
     await expectPhantom(page, id, "axial DICOM");
     await expectNoViolations(page);
+  });
+
+  await test.step("the texts over a view are quiet until the pointer is over it", async () => {
+    const view = (plane: string) => page.locator(`[data-guide="volume-${plane}"]`);
+    const detailsOf = (plane: string) => [
+      view(plane).locator('[data-guide="volume-voi"]'),
+      view(plane).locator('[data-guide="volume-scale"]'),
+      view(plane).locator('[data-guide="volume-details"]'),
+      view(plane).locator('[data-guide="volume-plane"] [data-detail]'),
+    ];
+    // The pointer away from the views: the image, its letters, its slice and its plane's cell.
+    await page.mouse.move(0, 0);
+    for (const detail of detailsOf("axial")) await expect(detail).toHaveCSS("opacity", "0");
+    await expect(view("axial").locator('[data-guide="volume-position"]')).toHaveCSS("opacity", "1");
+    await expect(view("axial").locator('[data-guide="volume-position"]')).toHaveText(
+      /^Slice \d+ of \d+$/,
+    );
+    await expect(view("axial").locator('[data-guide="volume-orientation-top"]')).toBeVisible();
+    await expect(view("axial").getByRole("img", { name: "Axial", exact: true })).toBeVisible();
+    // Over a view: its details, the other views' stay away.
+    await view("axial").hover();
+    for (const detail of detailsOf("axial")) await expect(detail).toHaveCSS("opacity", "1");
+    for (const detail of detailsOf("sagittal")) await expect(detail).toHaveCSS("opacity", "0");
+    await page.mouse.move(0, 0);
+    for (const detail of detailsOf("axial")) await expect(detail).toHaveCSS("opacity", "0");
   });
 
   await test.step("crosshairs: a click moves the other planes through that point", async () => {
@@ -347,10 +380,7 @@ test("volumes in MPR with crosshairs, and a brain MRI study in its hanging proto
 
   await test.step("the mpr-3d layout adds a volume rendering", async () => {
     const id = new URL(page.url()).searchParams.get("item") ?? "";
-    await page
-      .locator('[data-guide="viewer-layouts"]')
-      .getByRole("radio", { name: "Three planes and 3D" })
-      .click();
+    await pickLayout(page, "Three planes and 3D");
     const viewer = page.locator('[data-guide="volume-viewer"]');
     await expect(viewer).toHaveAttribute("data-layout", "mpr-3d");
     await expect(page).toHaveURL(/layout=mpr-3d/);

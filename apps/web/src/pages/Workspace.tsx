@@ -27,6 +27,7 @@ import {
   LabelmapLayerContext,
   ModeSwitch,
   type RailItem,
+  RailPanel,
   type SequenceName,
   ShapeLayerContext,
   SignalLayerContext,
@@ -44,24 +45,33 @@ import {
   ArrowLeft,
   BookOpen,
   ChevronRight,
+  Clapperboard,
   FolderOpen,
   History,
   Info,
-  ListChecks,
   MessagesSquare,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Focusable } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { formatBytes } from "../admin/format.ts";
 import { AnnotationPrimer } from "../annotate/AnnotationPrimer.tsx";
 import {
   type NextItem,
+  nextItem,
   type OpenedAnnotation,
   patientAnnotationsQuery,
   taskIdOf,
 } from "../annotate/api.ts";
-import { AssistContext, useAiAssist } from "../annotate/assist.ts";
+import { useAiAssist } from "../annotate/assist.ts";
 import { apiBackend, syncIo } from "../annotate/backend.ts";
 import { calibrationOf, storeCalibration } from "../annotate/calibration.ts";
 import { DictationContext, useDictationHost } from "../annotate/dictation.ts";
@@ -70,7 +80,7 @@ import { useLabelColours } from "../annotate/labelColours.ts";
 import { type LabelmapIo, labelmapSelector, useWorkspaceLabelmaps } from "../annotate/labelmaps.ts";
 import { LeaveHooks } from "../annotate/leave.ts";
 import { useAutosaveLifecycle } from "../annotate/lifecycle.ts";
-import { NextItemButton } from "../annotate/NextItemButton.tsx";
+import { NextItemButton, NextItemPlace } from "../annotate/NextItemButton.tsx";
 import { OverlaysControl } from "../annotate/Overlays.tsx";
 import { derivesAny } from "../annotate/Proposals.tsx";
 import { useWorkspacePhases } from "../annotate/phases.ts";
@@ -82,8 +92,10 @@ import {
   memorySyncIo,
 } from "../annotate/practice.ts";
 import { logFrame, logProcess, useProcessLog, word } from "../annotate/processLog.ts";
+import { placed, placeOf, type QueuePlaces, screenKey } from "../annotate/queue.ts";
 import { apiRecorderIo, SessionRecorder, useSessionRecorder } from "../annotate/recorder.ts";
 import { inReading, withRatings } from "../annotate/research.ts";
+import { AssistProvider, useSmartSegmentLeave } from "../annotate/SmartSegmentLeave.tsx";
 import { SyncIndicator, SyncLine, UnsavedBoard } from "../annotate/SyncIndicator.tsx";
 import { AnnotationSession } from "../annotate/session.ts";
 import {
@@ -105,15 +117,20 @@ import {
   sectionsOf,
 } from "../annotate/tasks.ts";
 import { storeTransform, transformOf } from "../annotate/transform.ts";
-import { HelpButton } from "../assistant/HelpDialog.tsx";
 import { meQuery } from "../auth/session.ts";
 import { onLock } from "../crypto/keys.ts";
 import { assetLoader, plaintextSize, seriesAssetsQuery } from "../data/assets.ts";
 import type { ProjectIndex, StudyEntry } from "../data/projectIndex.ts";
 import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
+import { useFeedbackEntry } from "../feedback/FeedbackDialog.tsx";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
-import { useGuideUntaken, usePageGuide, useStartGuide } from "../guides/GuideContext.tsx";
+import {
+  useGuideBusy,
+  useGuideUntaken,
+  usePageGuide,
+  useStartGuide,
+} from "../guides/GuideContext.tsx";
 import { keyText, workspaceTour } from "../guides/generate.ts";
 import { useTourOptions } from "../guides/hooks.ts";
 import { registry } from "../plugins.ts";
@@ -125,7 +142,12 @@ import { isVisitor, type Project, projectQuery, sitesQuery } from "../projects/d
 import { DemoBanner } from "../projects/demo.tsx";
 import { usePublishedManifest } from "../projects/manifest.ts";
 import { StatusNotice } from "../projects/StatusNotice.tsx";
-import { AccountMenu } from "../shell/Layout.tsx";
+import { type ReplayFile, replayFiles, replayQuery } from "../replay/load.ts";
+import { ReplayList } from "../replay/ReplayList.tsx";
+import { ReplayKeys, ReplayStage } from "../replay/ReplayPlayer.tsx";
+import { ReplayRun } from "../replay/ReplayRun.tsx";
+import { useReplay } from "../replay/useReplay.ts";
+import { useAccountEntries } from "../shell/AccountMenu.tsx";
 import { usePhone } from "../shell/phone.tsx";
 import { toasts } from "../toasts.ts";
 import { AdjudicateButton } from "../workspace/AdjudicateButton.tsx";
@@ -140,6 +162,7 @@ import {
   studyMessage,
   studyName,
 } from "../workspace/names.ts";
+import { opensNextItem } from "../workspace/openNext.ts";
 import { inSequenceOrder } from "../workspace/order.ts";
 import { CanvasNote, PatientOverview } from "../workspace/PatientOverview.tsx";
 import { SeriesThumbnail } from "../workspace/SeriesThumbnail.tsx";
@@ -208,6 +231,7 @@ const messages = defineMessages({
     id: "workspace.noItemNext",
     defaultMessage: "Pick an item in the worklist.",
   },
+  openingNext: { id: "workspace.openingNext", defaultMessage: "Opening your next item…" },
   viewOnly: { id: "workspace.viewOnly", defaultMessage: "View only" },
   closedReadOnly: {
     id: "workspace.closedReadOnly",
@@ -226,10 +250,10 @@ const messages = defineMessages({
 /** The side bar's items (spec §12). */
 const railMessages = defineMessages({
   info: { id: "workspace.rail.info", defaultMessage: "Item details" },
-  answers: { id: "workspace.rail.answers", defaultMessage: "Answers" },
   opinions: { id: "workspace.rail.opinions", defaultMessage: "Opinions" },
   guidelines: { id: "workspace.rail.guidelines", defaultMessage: "Guidelines" },
   history: { id: "workspace.rail.history", defaultMessage: "History" },
+  replay: { id: "workspace.rail.replay", defaultMessage: "Replay" },
 });
 const millimetres = defineMessage<{ value: string }>({
   id: "workspace.millimetres",
@@ -313,8 +337,11 @@ function ViewerArea({
   studyEntry,
   canUpload,
   visitor,
+  opening,
 }: {
   projectId: string;
+  /** The reader's next item is being looked up, to open it: the canvas says so meanwhile. */
+  opening: boolean;
   /** A study's hanging protocol and its cells' views, as the address keeps them. */
   hanging: HangingAddress;
   /** The modality entry a study is laid out by (`?entry=`); absent, its first with series. */
@@ -392,7 +419,7 @@ function ViewerArea({
           <Link
             to="/projects/$projectId/upload"
             params={{ projectId }}
-            className={`${buttonClasses("primary")} hover:bg-ash-700 focus-visible:focus-ring`}
+            className={`${buttonClasses("primary")} hover:bg-ink-700 focus-visible:focus-ring`}
           >
             <FormattedMessage {...messages.uploadData} />
           </Link>
@@ -403,7 +430,7 @@ function ViewerArea({
   if (!series) {
     return (
       <CanvasNote>
-        <FormattedMessage {...messages.noItemNext} />
+        <FormattedMessage {...(opening ? messages.openingNext : messages.noItemNext)} />
       </CanvasNote>
     );
   }
@@ -745,7 +772,7 @@ function ItemSummary({
         {rows.map(([term, value, mono]) => (
           <div
             key={term}
-            className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-[0.8125rem]"
+            className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-dense"
           >
             <dt className="w-21 shrink-0 wrap-break-word text-fg-muted">{term}</dt>
             <dd
@@ -760,7 +787,7 @@ function ItemSummary({
           </div>
         ))}
         {source && (
-          <div className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-[0.8125rem]">
+          <div className="flex h-7.5 items-center gap-2 border-b border-line px-3 text-dense">
             <dt className="w-21 shrink-0 wrap-break-word text-fg-muted">
               <FormattedMessage {...messages.derivedFrom} />
             </dt>
@@ -794,6 +821,12 @@ function ItemSummary({
   );
 }
 
+/**
+ * The top bar's content, between the shell's worklist toggle and its More menu: what is open (the
+ * project, the pseudonym, the study and series, where a derived series came from), then, at the
+ * end, the sync state, the processors, View | Annotate and "Next item". The words of what is open
+ * yield their room before any control does.
+ */
 function TopBar({
   project,
   manifest,
@@ -810,7 +843,7 @@ function TopBar({
   located: Located;
   /** The image or video on screen, when one is. */
   assetId: string | undefined;
-  /** "Next item", for readers who annotate. */
+  /** "Next item", for readers who annotate (view mode; its place is kept in annotation mode). */
   next: ReactNode;
   /** The sync cloud: where the reader's work stands. */
   sync: ReactNode;
@@ -818,7 +851,6 @@ function TopBar({
   viewOnly?: boolean;
 }) {
   const intl = useIntl();
-  const me = useQuery(meQuery);
   // Below 1440px the provenance of a derived series yields its words first (to a popover), so the
   // project, the pseudonym and every control keep their room.
   const crowded = useMediaQuery(CROWDED_QUERY);
@@ -841,9 +873,9 @@ function TopBar({
     <>
       <nav
         aria-label={intl.formatMessage(messages.breadcrumb)}
-        // Its parts are the top bar's own: the project is an icon (its name in the tooltip), the
-        // pseudonym keeps its width, and the study and series wrap rather than being cut.
-        className="contents"
+        // The project is an icon (its name in the tooltip); the pseudonym keeps its width, and the
+        // study and series wrap, then are cut by the bar, rather than pushing a control out.
+        className="flex h-full min-w-0 items-center gap-1.5 overflow-hidden max-md:shrink-0"
       >
         {/* The app's tooltip, not a native title: keyboard users see the name too. */}
         <Tooltip content={project.title} placement="bottom" delay={300}>
@@ -867,7 +899,8 @@ function TopBar({
           <>
             <ChevronRight aria-hidden className="size-3.5 shrink-0 text-fg-muted rtl:rotate-180" />
             <span
-              className="max-w-48 shrink-0 wrap-anywhere font-mono text-sm font-semibold"
+              // It keeps its width: the study and series beside it yield theirs.
+              className="max-w-48 shrink-0 wrap-anywhere font-mono text-sm leading-4 font-semibold"
               title={patient.meta.pseudonym}
               data-guide="workspace-patient"
             >
@@ -877,7 +910,7 @@ function TopBar({
         )}
         {context && (
           <span
-            className="min-w-24 shrink-[2] wrap-break-word text-[0.8125rem] leading-4 text-fg-muted max-md:hidden"
+            className="min-w-0 shrink wrap-break-word text-dense leading-4 text-fg-muted max-md:hidden"
             title={context}
             data-guide="workspace-context"
           >
@@ -895,16 +928,12 @@ function TopBar({
         />
       )}
       {!isVisitor(project) && <FullAccessBadges project={project} />}
-      <div className="min-w-2 flex-1" />
-      {/* Before the mode switch, so the switch stays in place when Next item leaves the bar
-          (annotation mode has it in the task panel). */}
-      {next}
+      <div className="min-w-1 flex-1" />
       {sync}
       {!isVisitor(project) && (
         <ItemJobs projectId={project.id} located={located} assetId={assetId} />
       )}
       <RunProcessorButton project={project} manifest={manifest} located={located} iconOnly />
-      <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />
       <ModeSwitch />
       {viewOnly && (
         <span
@@ -916,13 +945,9 @@ function TopBar({
           <span className="sr-only">: {intl.formatMessage(messages.viewOnlyHint)}</span>
         </span>
       )}
-      {/* No tour offer here: the bar's Guide button starts the same tour, and a sparkle and a bare
-          X beside the mode switch read as an AI feature and as "leave". */}
-      {/* The app's own buttons, at the top bar's height. */}
-      <div className="flex shrink-0 items-center [&>button]:h-8 [&>button]:min-w-8 [&>button]:text-fg-muted">
-        <HelpButton me={me.data} compact guide="workspace-help" />
-        <AccountMenu compact />
-      </div>
+      {/* After the mode switch, in a place it keeps in annotation mode (where "Next item" is the
+          task panel's last step), so the switch never moves under the pointer. */}
+      {next}
     </>
   );
 }
@@ -1005,7 +1030,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         ...(form && { form }),
         ...(previous.status && { status: previous.status }),
         ...(previous.site && { site: previous.site }),
-        ...(previous.mode && { mode: previous.mode }),
+        // A move may ask for annotation mode (the next item, opened as the workspace opens).
+        ...((search.mode ?? previous.mode) && { mode: "annotate" as const }),
       }),
       ...(replace && { replace }),
     });
@@ -1035,6 +1061,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }, [located, asset, repeat, manifest]);
   const visitor = isVisitor(project);
   const queryClient = useQueryClient();
+  // The More menu's entries of the app: Feedback, then the account's.
+  const account = useAccountEntries();
+  const feedbackEntry = useFeedbackEntry();
   const { session, sync, recorder, masks } = useAnnotationSession(project.id, userId, visitor);
   // The task sheet's choice on a phone; on a desktop, the side bar's Opinions panel.
   const [panelMode, setPanelMode] = useState<PanelMode>("annotate");
@@ -1045,13 +1074,21 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     readonly id: string;
     readonly states: readonly OpenedAnnotation[];
   } | null>(null);
-  // The queue item on screen, so "Next item" moves past it even when it is left unanswered.
-  const [queued, setQueued] = useState<{ after: string; target: string } | null>(null);
+  // Where the reader is in their queue ("Next item"), by the item it opened.
+  const [places, setPlaces] = useState<QueuePlaces>(() => new Map());
+  const screen = screenKey(item, asset, repeat?.target);
   const onScreen = asset ?? item;
-  const shownTargets = useMemo(
-    () => [item, asset].filter((id): id is string => id !== undefined),
-    [item, asset],
-  );
+  /** Whether a queue item is answered on this screen: its target is on the open item's path. */
+  const isOnScreen = (next: NextItem) => {
+    if (open.repeat) return next.reading === 2 && next.target.id === repeat?.target;
+    if (next.reading === 2) return false;
+    const { patient, study, series } = open;
+    // A series of one image shows it whether or not the address names it.
+    const image = next.seriesId === series?.id && series?.assetCount === 1;
+    return next.target.kind === "asset"
+      ? next.target.id === open.assetId || image
+      : [patient?.id, study?.id, series?.id].includes(next.target.id);
+  };
 
   // Shapes: the reader's drawings on the open series, shared by the viewers and the task panel.
   const [undo] = useState(() => new UndoStack());
@@ -1153,7 +1190,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         : null,
     [manifest, tasksOnScreen, canWrite, annotating, tourOptions],
   );
-  // The first-time guide to fixing outlines, over a polygon task in annotation mode.
+  // The first-time guide to drawing and fixing outlines, over an outline task in annotation mode
+  // (a polygon or freehand task: `shapeKind` folds the one into the other).
   const polygonTasks = useMemo(
     () =>
       tasksOnScreen.filter((task) => {
@@ -1162,7 +1200,18 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       }),
     [tasksOnScreen],
   );
-  usePageGuide(tour, `workspace.${project.membership?.role ?? "member"}`);
+  // Whether the workspace is still opening the reader's next item (below): the address names none
+  // and the queue has not answered yet.
+  const [enters, setEnters] = useState(
+    () => item === undefined && canWrite && !visitor && !small && opensNextItem(),
+  );
+  const entering = enters && item === undefined;
+  // The tour starts by itself the first time the account opens the workspace, once what it shows
+  // is on screen (it can be left at any step), and stays in the More menu's Guide.
+  usePageGuide(tour, `workspace.${project.membership?.role ?? "member"}`, {
+    autoStart: !entering && index.data !== undefined,
+  });
+  const guideBusy = useGuideBusy();
   const startGuide = useStartGuide();
   const guideUntaken = useGuideUntaken();
   const patientId = located.patient?.id;
@@ -1498,6 +1547,68 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ...(asset !== undefined && { assetId: asset }),
     media,
   });
+  // Agent replays (`replay/`): the open series' attachments of an agent's run, one of them replayed
+  // in the viewer, read-only, outside annotation mode.
+  const replays = useMemo(
+    () => replayFiles(annotations.data, series?.id),
+    [annotations.data, series?.id],
+  );
+  const [replayFile, setReplayFile] = useState<ReplayFile | null>(null);
+  useEffect(() => setReplayFile(null), [item, annotating]);
+  const replaySeries = useQuery({
+    ...seriesAssetsQuery(project.id, series?.id ?? ""),
+    enabled: series !== undefined && replayFile !== null,
+  });
+  const replayAssets = replaySeries.data?.assets;
+  const playerFrame = useCallback(
+    () => (replayFile && seriesId ? (player.at(seriesId)?.frame ?? null) : null),
+    [replayFile, seriesId, player],
+  );
+  const videoFrame = useSyncExternalStore(player.subscribe, playerFrame);
+  const replay = useReplay({
+    projectId: project.id,
+    file: replayFile?.file ?? null,
+    seriesId: series?.id,
+    geometry: labelmaps.geometry,
+    videoAsset: replayAssets?.length === 1 ? replayAssets[0]?.row.id : undefined,
+    videoFrame,
+  });
+  const replaying = replay.status === "ready";
+  // A run chosen from the list plays at once (paused, under reduced motion: the reader starts it);
+  // the next run, offered at the end of one, too.
+  const replayAutoplay = useRef(false);
+  const replayClock = replaying ? replay.clock : null;
+  useEffect(() => {
+    if (!replayClock || !replayAutoplay.current) return;
+    replayAutoplay.current = false;
+    replayClock.play();
+  }, [replayClock]);
+  // Playing a run from the list takes the list away, and closing a run takes its player: the
+  // focus they held, lost, goes to the player's Play, then back to the side bar's Replay.
+  const wasReplaying = useRef(false);
+  useEffect(() => {
+    if (wasReplaying.current === replaying) return;
+    wasReplaying.current = replaying;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    document
+      .querySelector<HTMLElement>(
+        replaying ? '[data-guide="replay-play"]' : '[data-guide="rail-replay"]',
+      )
+      ?.focus();
+  }, [replaying]);
+  const replayIndex = replayFile
+    ? replays.findIndex(({ file }) => file.asset === replayFile.file.asset)
+    : -1;
+  const nextReplay =
+    replayIndex >= 0 && replays.length > 1
+      ? (replays[(replayIndex + 1) % replays.length] ?? null)
+      : null;
+  // Read ahead, so the end of a run can name the next one's model.
+  const nextReplayDoc = useQuery({
+    ...replayQuery(project.id, nextReplay?.file ?? { asset: "", name: "", mediaType: "", size: 0 }),
+    enabled: replaying && nextReplay !== null,
+  });
   // Dictation: transcription processors on the free-text tasks of the open series, or of the open
   // study (its series side by side). A transcribe session reads nothing: its series only names
   // where the reader works (processor api-v1 §6), so on a study it is the study's first one.
@@ -1548,24 +1659,38 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ? [...shapes.layer.shapes, assist.shownShape]
     : shapes.layer.shapes;
   // Shown while the open series has something to overlay (layers hold the open series' shapes).
+  // A replay's masks and prompts are overlays too.
   const seriesOverlays =
     series !== undefined &&
-    (shownMasks.some(({ seriesId }) => seriesId === series.id) || shownShapes.length > 0);
+    (replaying ||
+      shownMasks.some(({ seriesId }) => seriesId === series.id) ||
+      shownShapes.length > 0);
   // The open series' closed shape tasks: the Overlays group's "Labels on shapes" switch.
   const closedTasks = (manifest?.tasks ?? []).filter(
     (task) => series !== undefined && task.modality === series.modality && closedShapeTask(task),
   );
   const labelsShown = readerLabels ?? closedTasks.some(labelsOnShapesByDefault);
-  const labelmapLayer = !overlaysShown
-    ? { ...labelmaps.layer, labelmaps: [] }
-    : assist.shownLabelmaps.length > 0
-      ? { ...labelmaps.layer, labelmaps: shownMasks }
-      : labelmaps.layer;
-  const shapeLayer = !overlaysShown
-    ? { ...shapes.layer, shapes: [] }
-    : assist.shownShape
-      ? { ...shapes.layer, shapes: shownShapes }
-      : shapes.layer;
+  const labelmapLayer = replaying
+    ? { ...labelmaps.layer, labelmaps: overlaysShown ? replay.labelmaps : [], tool: null }
+    : !overlaysShown
+      ? { ...labelmaps.layer, labelmaps: [] }
+      : assist.shownLabelmaps.length > 0
+        ? { ...labelmaps.layer, labelmaps: shownMasks }
+        : labelmaps.layer;
+  // A replay shows its prompts only, read-only.
+  const shapeLayer = replaying
+    ? {
+        ...shapes.layer,
+        shapes: overlaysShown ? replay.shapes : [],
+        tool: null,
+        selected: null,
+        sketches: [],
+      }
+    : !overlaysShown
+      ? { ...shapes.layer, shapes: [] }
+      : assist.shownShape
+        ? { ...shapes.layer, shapes: shownShapes }
+        : shapes.layer;
   // Recordings: the signal tasks' marks in the waveform viewer, its cursor for the panel.
   const signals = useWorkspaceSignals({
     session,
@@ -1604,7 +1729,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     shapes.tool?.taskId ?? labelmaps.tool?.taskId,
   );
   const labelmapsReady = labelmaps.ready;
-  const videoLayer = useMemo(
+  const workspaceVideo = useMemo(
     (): VideoLayer => ({
       // Annotation frames (the bar's marks, steps and note) only where something is annotated.
       ...(annotating && frameRate !== undefined && { frameRate }),
@@ -1622,6 +1747,15 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       ...(annotating && { locked: true }),
     }),
     [frameRate, seek, player, annotating, seriesId, labelmapsReady],
+  );
+  // A replay moves a video to the frame of each view and prompt, and holds it there.
+  const replaySeek = replaying ? replay.seek : undefined;
+  const videoLayer = useMemo(
+    (): VideoLayer =>
+      replaying
+        ? { ...workspaceVideo, ...(replaySeek && { seek: replaySeek }), locked: true }
+        : workspaceVideo,
+    [workspaceVideo, replaying, replaySeek],
   );
   // Background sync: every device draft of the project reaches the server, after unlocking (the
   // workspace mounts with the keys) and when the connection comes back.
@@ -1673,8 +1807,15 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     },
   });
   useSessionRecorder(recorder, annotating, flushAll);
+  // A smart segment result not accepted yet is asked about before the task on screen is left.
+  const leaving = useSmartSegmentLeave(assist);
+  const openItem = (id: string) => leaving.leave(() => void navigate({ search: { item: id } }));
   const setAnnotating = (on: boolean) => {
     if (on === annotating) return;
+    if (on) turnAnnotating(true);
+    else leaving.leave(() => turnAnnotating(false));
+  };
+  const turnAnnotating = (on: boolean) => {
     if (!on) {
       leaveItem();
       void recorder.finish(flushAll());
@@ -1728,8 +1869,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     if (selectedShape === null) selectShape(first);
   }, [selectPending, onScreen, pendingShapes, selectedShape, annotations.data]);
 
-  const openQueued = (next: NextItem) => {
-    setQueued({ after: next.after, target: next.target.id });
+  const openQueued = (next: NextItem, onEntry = false) => {
     const regionTask = next.tasks.some(
       (ref) => manifest?.tasks.find((task) => task.id === ref.split("@")[0])?.level === "region",
     );
@@ -1747,13 +1887,82 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       next.reading === 2
         ? { repeat: { target: next.target.id, tasks: next.tasks.map((ref) => taskIdOf(ref)) } }
         : {};
+    setPlaces((before) =>
+      placed(before, screenKey(id, next.assetId ?? undefined, reading.repeat?.target), next),
+    );
     void navigate({
-      search: { item: id, ...(next.assetId && { asset: next.assetId }), ...reading },
+      search: {
+        item: id,
+        ...(next.assetId && { asset: next.assetId }),
+        ...reading,
+        // As the workspace opens: straight into the work, and Back leaves the workspace.
+        ...(onEntry && { mode: "annotate" as const }),
+      },
+      ...(onEntry && { replace: true }),
     });
   };
 
-  // The side bar (spec §12): what is open, and outside annotation mode the answers, the readers'
-  // opinions and the history; the guidelines when the tasks have some.
+  /** Both "Next item" buttons' queue (the top bar's, the task panel's). */
+  const queue = {
+    place: placeOf(places, screen),
+    screen,
+    isOnScreen,
+    settle: async () => {
+      await labelmaps.store.flush();
+      await session.flush();
+    },
+    onOpen: openQueued,
+  };
+
+  // Opening the workspace with no item in its address: a reader who may annotate goes straight
+  // to their queue's next item, in annotation mode, as "Next item" would take them; with nothing
+  // left in the queue (or no right to annotate) the worklist shows instead. Once per visit: an
+  // item closed later leaves the worklist.
+  const openQueuedRef = useRef(openQueued);
+  openQueuedRef.current = openQueued;
+  const enterReady = entering && manifest !== undefined && index.data !== undefined;
+  useEffect(() => {
+    if (!enterReady) return;
+    let current = true;
+    nextItem(project.id)
+      .then((next) => {
+        if (current && next) openQueuedRef.current(next, true);
+      })
+      // Offline, or the queue refused: the worklist is the way in.
+      .catch(() => undefined)
+      .finally(() => {
+        if (current) setEnters(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [enterReady, project.id]);
+  // The address names an item (the next one, or one picked meanwhile): nothing left to open.
+  useEffect(() => {
+    if (item !== undefined) setEnters(false);
+  }, [item]);
+  // Nothing open, and the worklist is the way to open something.
+  const noItem = item === undefined || (index.data !== undefined && !located.patient);
+  // The work column: the open item's tasks, for a member with answers of their own to give. It
+  // stands ready while the next item is looked up, so nothing moves when the item opens.
+  // (While the manifest and the index load too: an address that names an item opens with its
+  // column in place, rather than with a worklist that leaves a moment later.)
+  const hasWork =
+    canWrite && (manifest === undefined || manifest.tasks.length > 0) && (!noItem || entering);
+  // A run plays with its steps in the work column, where the item's tasks are otherwise: the list
+  // of runs gives the image its room back (the run's "All runs" brings it again). Without a work
+  // column the run's steps take the list's place in the side bar.
+  const openReplay = (file: ReplayFile | null, autoplay = true) => {
+    replayAutoplay.current =
+      file !== null &&
+      autoplay &&
+      !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setReplayFile(file);
+    if (file && hasWork) setRailOpen(null);
+  };
+
+  // The side bar (spec §12): what is open, and outside annotation mode the readers' opinions and
+  // the history; the guidelines when the tasks have some.
   const railItems = useMemo((): RailItem[] => {
     const items: RailItem[] = [
       {
@@ -1766,17 +1975,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ];
     if (!manifest) return items;
     if (!annotating) {
-      // A member who may not annotate has no answers of their own: the readers' are under
-      // Opinions instead.
-      if (canWrite) {
-        items.push({
-          id: "answers",
-          icon: ListChecks,
-          label: intl.formatMessage(railMessages.answers),
-          keys: "shift+n",
-          "data-guide": "rail-answers",
-        });
-      }
+      // The reader's own answers are the work column's; the readers', under Opinions.
       if (decides || !canWrite || seesOpinions(project, manifest)) {
         items.push({
           id: "opinions",
@@ -1796,6 +1995,14 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         "data-guide": "rail-guidelines",
       });
     }
+    if (!annotating && replays.length > 0) {
+      items.push({
+        id: "replay",
+        icon: Clapperboard,
+        label: intl.formatMessage(railMessages.replay),
+        "data-guide": "rail-replay",
+      });
+    }
     if (!annotating && !visitor) {
       items.push({
         id: "history",
@@ -1806,7 +2013,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       });
     }
     return items;
-  }, [intl, manifest, annotating, project, decides, visitor, canWrite]);
+  }, [intl, manifest, annotating, project, decides, visitor, canWrite, replays.length]);
   const railShown = railItems.some(({ id }) => id === railOpen) ? railOpen : null;
 
   let worklist: ReactNode;
@@ -1831,7 +2038,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         selected={item}
         selectedEntry={studyEntry}
         onSelect={(id, entry) =>
-          void navigate({ search: { item: id, ...(entry !== undefined && { entry }) } })
+          leaving.leave(
+            () => void navigate({ search: { item: id, ...(entry !== undefined && { entry }) } }),
+          )
         }
         view={view}
         onViewChange={setView}
@@ -1897,7 +2106,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
           <VideoLayerContext.Provider value={videoLayer}>
             <LabelmapLayerContext.Provider value={labelmapLayer}>
               <AssistLayerContext.Provider value={assist.layer}>
-                <AssistContext.Provider value={assist}>
+                <AssistProvider assist={assist} leaving={leaving}>
                   <DictationContext.Provider value={dictation}>
                     <WorkspaceShell
                       header={
@@ -1919,7 +2128,6 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                               />
                             )
                           }
-                          // In annotation mode "Next item" is the task panel's last step.
                           next={
                             adjudicating && !annotating ? (
                               <AdjudicateButton
@@ -1930,22 +2138,19 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                   setRailOpen("opinions");
                                 }}
                               />
-                            ) : (
-                              canWrite &&
-                              !visitor &&
-                              !annotating &&
-                              manifest && (
+                            ) : canWrite && !visitor && manifest ? (
+                              annotating && !noItem ? (
+                                // In annotation mode "Next item" is the task panel's last step:
+                                // the bar keeps its place, so nothing beside it moves.
+                                <NextItemPlace />
+                              ) : (
                                 <NextItemButton
                                   projectId={project.id}
                                   session={session}
-                                  queueAfter={
-                                    queued && queued.target === onScreen ? queued.after : undefined
-                                  }
-                                  onOpen={openQueued}
-                                  shown={shownTargets}
+                                  {...queue}
                                 />
                               )
-                            )
+                            ) : null
                           }
                         />
                       }
@@ -1971,78 +2176,106 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           />
                         )
                       }
+                      work={hasWork}
+                      // Nothing open: the worklist is the way in (not while the next item is on
+                      // its way).
+                      needsItem={noItem && !entering}
+                      menu={
+                        <>
+                          {feedbackEntry}
+                          {account?.entries}
+                        </>
+                      }
                       worklist={worklist}
                       rail={{ items: railItems, open: railShown, onOpenChange: setRailOpen }}
                       onNotice={(notice) => toasts.add(notice, { timeout: 10_000 })}
                       taskPanel={
-                        <TaskPanel
-                          project={project}
-                          userId={userId}
-                          manifest={manifest}
-                          registry={registry}
-                          item={open}
-                          taskPage={taskPage}
-                          onTaskPage={onTaskPage}
-                          summary={
-                            <ItemSummary
-                              projectId={project.id}
-                              located={located}
-                              entries={entries}
-                              index={index.data}
-                              manifest={manifest}
-                              siteName={(id) => sites.data?.find((site) => site.id === id)?.name}
+                        <>
+                          {replay.status === "ready" && hasWork && (
+                            <ReplayRun
+                              replay={replay}
+                              caseName={located.patient?.meta.pseudonym}
+                              onRuns={() => setRailOpen("replay")}
+                              onClose={() => openReplay(null)}
                             />
-                          }
-                          session={session}
-                          sync={sync}
-                          unsaved={unsaved}
-                          mode={mode}
-                          onModeChange={setPanelMode}
-                          onOpenItem={(id) => void navigate({ search: { item: id } })}
-                          seriesWithTasks={seriesWithTasks}
-                          annotating={annotating}
-                          leave={leaveHooks}
-                          onAsset={(id) => void navigate({ search: { item, asset: id, volume } })}
-                          shapes={shapes}
-                          labelmaps={labelmaps}
-                          media={media}
-                          signal={signals.services}
-                          timeAxis={timeAxis}
-                          previewing={preview?.id ?? null}
-                          onPreview={(id, states) => setPreview(id ? { id, states } : null)}
-                          {...(canWrite && !visitor && manifest !== undefined
-                            ? {
-                                nextItem: (hidden: boolean, submits: boolean, missing: number) => (
-                                  <NextItemButton
-                                    projectId={project.id}
-                                    session={session}
-                                    queueAfter={
-                                      queued && queued.target === onScreen
-                                        ? queued.after
-                                        : undefined
-                                    }
-                                    leave={leaveItem}
-                                    onOpen={openQueued}
-                                    shown={shownTargets}
-                                    primary
-                                    hidden={hidden}
-                                    submits={submits}
-                                    missing={missing}
-                                    {...(item !== undefined && { current: item })}
-                                    onReturn={(id) => void navigate({ search: { item: id } })}
-                                  />
-                                ),
-                                footerStatus: (
-                                  <SyncLine
-                                    session={session}
-                                    masks={labelmaps.store}
-                                    sync={sync}
-                                    unsaved={unsaved}
-                                  />
-                                ),
+                          )}
+                          {/* Hidden, not unmounted, while a run plays in its place: what the tasks
+                              hold goes on. */}
+                          <div
+                            className={replay.status === "ready" && hasWork ? "hidden" : "contents"}
+                          >
+                            <TaskPanel
+                              project={project}
+                              userId={userId}
+                              manifest={manifest}
+                              registry={registry}
+                              item={open}
+                              taskPage={taskPage}
+                              onTaskPage={onTaskPage}
+                              summary={
+                                <ItemSummary
+                                  projectId={project.id}
+                                  located={located}
+                                  entries={entries}
+                                  index={index.data}
+                                  manifest={manifest}
+                                  siteName={(id) =>
+                                    sites.data?.find((site) => site.id === id)?.name
+                                  }
+                                />
                               }
-                            : {})}
-                        />
+                              session={session}
+                              sync={sync}
+                              unsaved={unsaved}
+                              mode={mode}
+                              onModeChange={setPanelMode}
+                              onOpenItem={openItem}
+                              seriesWithTasks={seriesWithTasks}
+                              annotating={annotating}
+                              leave={leaveHooks}
+                              onAsset={(id) =>
+                                void navigate({ search: { item, asset: id, volume } })
+                              }
+                              shapes={shapes}
+                              labelmaps={labelmaps}
+                              media={media}
+                              signal={signals.services}
+                              timeAxis={timeAxis}
+                              previewing={preview?.id ?? null}
+                              onPreview={(id, states) => setPreview(id ? { id, states } : null)}
+                              {...(canWrite && !visitor && manifest !== undefined && !noItem
+                                ? {
+                                    nextItem: (
+                                      hidden: boolean,
+                                      submits: boolean,
+                                      missing: number,
+                                    ) => (
+                                      <NextItemButton
+                                        projectId={project.id}
+                                        session={session}
+                                        {...queue}
+                                        leave={leaveItem}
+                                        primary
+                                        hidden={hidden}
+                                        submits={submits}
+                                        missing={missing}
+                                        {...(item !== undefined && { current: item })}
+                                        onReturn={openItem}
+                                      />
+                                    ),
+                                    footerStatus: (
+                                      <SyncLine
+                                        session={session}
+                                        masks={labelmaps.store}
+                                        sync={sync}
+                                        unsaved={unsaved}
+                                      />
+                                    ),
+                                  }
+                                : {})}
+                            />
+                          </div>
+                        </>
                       }
                       // Cleared on another item, or, in annotation mode, when the session ends.
                       undoScope={annotating ? "annotating" : (item ?? "")}
@@ -2057,9 +2290,6 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                         !small && {
                           annotate: {
                             active: annotating,
-                            // Nothing open: the worklist stays beside the task panel.
-                            needsItem:
-                              item === undefined || (index.data !== undefined && !located.patient),
                             onChange: setAnnotating,
                             tool: annotationTool,
                             // Escape discards a smart segment prompt, cancels picking a value from
@@ -2087,47 +2317,80 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           })}
                           opacity={labelmaps.opacity}
                           onOpacity={labelmaps.setOpacity}
-                          masks={shownMasks.length > 0}
+                          masks={replaying || shownMasks.length > 0}
                         />
                       )}
-                      <ViewerArea
-                        projectId={project.id}
-                        canUpload={
-                          project.status === "active" &&
-                          !!project.membership?.permissions.includes("data.upload")
+                      {replays.length > 0 && !annotating && (
+                        <RailPanel id="replay">
+                          {replay.status === "ready" && !hasWork ? (
+                            <ReplayRun
+                              replay={replay}
+                              caseName={located.patient?.meta.pseudonym}
+                              onClose={() => openReplay(null)}
+                            />
+                          ) : (
+                            <ReplayList
+                              projectId={project.id}
+                              files={replays}
+                              open={replayFile?.file.asset ?? null}
+                              onOpen={(file) => openReplay(file)}
+                            />
+                          )}
+                        </RailPanel>
+                      )}
+                      {replay.status === "ready" && <ReplayKeys clock={replay.clock} />}
+                      <ReplayStage
+                        replay={replay}
+                        onClose={() => openReplay(null)}
+                        next={
+                          nextReplay && {
+                            model: nextReplayDoc.data?.agent.model ?? null,
+                            onPlay: () => openReplay(nextReplay),
+                          }
                         }
-                        visitor={visitor}
-                        index={index.data}
-                        item={item ?? lostItem ?? undefined}
-                        onOpenItem={(id) => void navigate({ search: { item: id } })}
-                        located={located}
-                        entries={entries}
-                        studyEntry={studyEntry}
-                        volume={volume}
-                        onVolume={(next) =>
-                          // Another volume opens on its own window (the viewer resets it), so the
-                          // address drops the last one's; it keeps the slice and a second reading.
-                          void routeNavigate({
-                            search: (previous) => {
-                              if (previous.item !== item) return previous;
-                              const { asset: _a, volume: _v, w: _w, l: _l, ...rest } = previous;
-                              return {
-                                ...rest,
-                                ...(asset !== undefined && { asset }),
-                                ...(next > 0 && { volume: next }),
-                              };
-                            },
-                            replace: true,
-                          })
-                        }
-                        view={shownView}
-                        onView={onView}
-                        layout={chosenLayout}
-                        onLayout={onLayout}
-                        hanging={hanging}
-                      />
+                      >
+                        <ViewerArea
+                          projectId={project.id}
+                          canUpload={
+                            project.status === "active" &&
+                            !!project.membership?.permissions.includes("data.upload")
+                          }
+                          visitor={visitor}
+                          opening={entering}
+                          index={index.data}
+                          item={item ?? lostItem ?? undefined}
+                          onOpenItem={openItem}
+                          located={located}
+                          entries={entries}
+                          studyEntry={studyEntry}
+                          volume={volume}
+                          onVolume={(next) =>
+                            // Another volume opens on its own window (the viewer resets it), so the
+                            // address drops the last one's; it keeps the slice and a second reading.
+                            void routeNavigate({
+                              search: (previous) => {
+                                if (previous.item !== item) return previous;
+                                const { asset: _a, volume: _v, w: _w, l: _l, ...rest } = previous;
+                                return {
+                                  ...rest,
+                                  ...(asset !== undefined && { asset }),
+                                  ...(next > 0 && { volume: next }),
+                                };
+                              },
+                              replace: true,
+                            })
+                          }
+                          view={shownView}
+                          onView={onView}
+                          layout={chosenLayout}
+                          onLayout={onLayout}
+                          hanging={hanging}
+                        />
+                      </ReplayStage>
                     </WorkspaceShell>
-                    {annotating && polygonTasks.length > 0 && (
+                    {account?.dialog}
+                    {/* After the workspace's own tour, when both are new to the account. */}
+                    {annotating && polygonTasks.length > 0 && !guideBusy && (
                       <AnnotationPrimer
                         others={polygonTasks.some(derivesAny)}
                         submits={manifest?.settings?.submission === "explicit"}
@@ -2138,7 +2401,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       />
                     )}
                   </DictationContext.Provider>
-                </AssistContext.Provider>
+                </AssistProvider>
               </AssistLayerContext.Provider>
             </LabelmapLayerContext.Provider>
           </VideoLayerContext.Provider>

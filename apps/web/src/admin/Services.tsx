@@ -137,10 +137,7 @@ function Service({
     >
       <div className="flex items-center gap-2 text-sm">
         {ok !== undefined && (
-          <span
-            aria-hidden
-            className={cn("size-2 shrink-0 rounded-full", ok ? "bg-ok-fg" : "bg-error-fg")}
-          />
+          <span aria-hidden className={cn("size-2 shrink-0", ok ? "bg-ok-fg" : "bg-error-fg")} />
         )}
         <span className="me-auto font-medium">{name}</span>
         {ok !== undefined && (

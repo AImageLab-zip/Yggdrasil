@@ -4,6 +4,7 @@
  */
 import type { TaskLevel } from "@yggdrasil/plugin-api";
 import { registry } from "../plugins.ts";
+import { fixVideoMaskLevel } from "./normalize.ts";
 
 /** A manifest modality entry, as far as task bindings care. */
 export interface EntryRef {
@@ -43,11 +44,5 @@ export function videoMaskLevel(
   entries: readonly EntryRef[],
   task: { level: TaskLevel; readonly type: string; readonly modality?: string | undefined },
 ): void {
-  if (
-    task.level === "series" &&
-    registry.annotationType(task.type)?.labelmap &&
-    isVideoEntry(entries, task.modality)
-  ) {
-    task.level = "asset";
-  }
+  fixVideoMaskLevel(registry, entries, task);
 }

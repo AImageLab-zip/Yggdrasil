@@ -1,0 +1,38 @@
+---
+/**
+ * A run as text: the player's text alternative. The steps the player shows, each as one sentence,
+ * with the agent's clock. The script rewrites the list when the reader picks another run.
+ */
+import { clock, type ReplayRun, stepText } from "../data/replays.ts";
+import { type Lang, t } from "../i18n.ts";
+
+interface Props {
+  lang: Lang;
+  run: ReplayRun;
+  video: boolean;
+  /** The player this text belongs to. */
+  for: string;
+  open?: boolean;
+}
+
+const { lang, run, video, for: player, open = false } = Astro.props;
+const m = t(lang).replay;
+---
+
+<details class="replay-steps" data-replay-steps={player} open={open}>
+  <summary>{m.stepList}</summary>
+  <p class="muted" data-steps-note data-template={m.stepListNote("{shown}" as unknown as number, "{total}" as unknown as number)}>
+    {m.stepListNote(run.shown, run.steps)}
+  </p>
+  <ol data-steps-list>
+    {
+      run.frames.map((frame) => (
+        <li>
+          <span class="replay-steps-n">{frame.n}</span>
+          <span class="replay-steps-t">{clock(frame.t)}</span>
+          <span class="replay-steps-text" lang={frame.kind === "say" ? "en" : undefined}>{stepText(lang, frame, video)}</span>
+        </li>
+      ))
+    }
+  </ol>
+</details>

@@ -1,0 +1,175 @@
+{
+  "id": "bladder",
+  "case": "C4_19",
+  "kind": "volume",
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "spacing": [3.5, 0.688, 0.688],
+  "window": [0, 900],
+  "segmenter": "nnInteractive",
+  "targets": [
+    {
+      "id": "tumour",
+      "name": "Bladder tumour",
+      "guideline": "The tumour of the bladder wall: every tumour mass, without normal bladder wall and without urine."
+    }
+  ],
+  "images": {
+    "9": "s009.webp",
+    "11": "s011.webp",
+    "12": "s012.webp",
+    "13": "s013.webp",
+    "14": "s014.webp",
+    "15": "s015.webp",
+    "16": "s016.webp",
+    "18": "s018.webp",
+    "19": "s019.webp"
+  },
+  "runs": [
+    {
+      "token": "opus",
+      "model": "Claude Opus 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 33,
+      "steps": 15,
+      "shown": 8,
+      "prompts": 2,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 5968
+        }
+      ],
+      "bytes": 2823
+    },
+    {
+      "token": "fable",
+      "model": "Claude Fable 5.2",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 21,
+      "steps": 10,
+      "shown": 4,
+      "prompts": 1,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 5238
+        }
+      ],
+      "bytes": 1519
+    },
+    {
+      "token": "haiku",
+      "model": "Claude Haiku 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 16,
+      "steps": 11,
+      "shown": 4,
+      "prompts": 1,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 4689
+        }
+      ],
+      "bytes": 1567
+    },
+    {
+      "token": "gpt-6.1-sol",
+      "model": "GPT-6.1 Sol",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 68,
+      "steps": 25,
+      "shown": 12,
+      "prompts": 3,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 5934
+        }
+      ],
+      "bytes": 3791
+    },
+    {
+      "token": "gpt-6-luna",
+      "model": "GPT-6 Luna",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 70,
+      "steps": 24,
+      "shown": 11,
+      "prompts": 1,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 5936
+        }
+      ],
+      "bytes": 3117
+    },
+    {
+      "token": "deepseek-v4.1-flash",
+      "model": "DeepSeek v4.1 Flash",
+      "maker": "DeepSeek",
+      "harness": "Codex",
+      "duration": 130,
+      "steps": 36,
+      "shown": 16,
+      "prompts": 2,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 6081
+        }
+      ],
+      "bytes": 4444
+    },
+    {
+      "token": "glm-5.3-flash",
+      "model": "GLM-5.3 Flash",
+      "maker": "Z.ai",
+      "harness": "Codex",
+      "duration": 121,
+      "steps": 28,
+      "shown": 19,
+      "prompts": 2,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 6044
+        }
+      ],
+      "bytes": 5236
+    },
+    {
+      "token": "qwen4-max",
+      "model": "Qwen 4 Max",
+      "maker": "Alibaba",
+      "harness": "Codex",
+      "duration": 248,
+      "steps": 28,
+      "shown": 14,
+      "prompts": 1,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "tumour",
+          "voxels": 7217
+        }
+      ],
+      "bytes": 3661
+    }
+  ]
+}

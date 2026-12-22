@@ -5,6 +5,7 @@ import type { ModalityDescriptor } from "@yggdrasil/specs";
 import deid from "../deid.json" with { type: "json" };
 import descriptor from "../descriptor.json" with { type: "json" };
 import { VIDEO_INGEST } from "./ingest.ts";
+import { videoSamples } from "./sample.ts";
 
 /**
  * `ygg.video@1`: endoscopy, laparoscopy and surgical videos from MP4 and WebM (spec §5).
@@ -20,4 +21,5 @@ export const video: ModalityPlugin = {
       name: "ygg.video ingest",
     }),
   viewers: { player: StackViewer },
+  previewSamples: videoSamples,
 };

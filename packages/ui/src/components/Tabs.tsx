@@ -109,7 +109,7 @@ export function Tab({ className, ...props }: TabProps) {
       {...props}
       className={withClassName(
         className,
-        "-mb-px flex h-control items-center gap-1.5 border-b-2 border-transparent px-control-x text-sm font-medium text-fg-muted outline-none data-hovered:text-fg data-selected:border-ash-600 data-selected:text-fg data-focus-visible:focus-ring data-disabled:opacity-50 [&_svg]:size-4",
+        "-mb-px flex h-control items-center gap-1.5 border-b-2 border-transparent px-control-x text-sm font-medium text-fg-muted outline-none data-hovered:text-fg data-selected:border-signal-600 data-selected:text-fg data-focus-visible:focus-ring data-disabled:opacity-50 [&_svg]:size-4",
       )}
     />
   );

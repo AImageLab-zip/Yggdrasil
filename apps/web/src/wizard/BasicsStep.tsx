@@ -263,7 +263,7 @@ function useFields(store: BasicsAutosave) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }
 
-function PublicDetails({ project, store }: { project: Project; store: BasicsAutosave }) {
+export function PublicDetails({ project, store }: { project: Project; store: BasicsAutosave }) {
   const intl = useIntl();
   const fields = useFields(store);
   useEffect(() => {
@@ -407,7 +407,7 @@ function PrivateDetails({ project, store }: { project: Project; store: BasicsAut
   );
 }
 
-function Sites({ project }: { project: Project }) {
+export function Sites({ project }: { project: Project }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
   const sites = useQuery(sitesQuery(project.id));
@@ -685,7 +685,7 @@ function ManifestText({ wizard }: { wizard: WizardState }) {
 }
 
 /** The step's autosave of its text, alive while the step is (a Lock unmounts it). */
-function useBasicsAutosave(projectId: string): BasicsAutosave {
+export function useBasicsAutosave(projectId: string): BasicsAutosave {
   const queryClient = useQueryClient();
   const [store] = useState(() => new BasicsAutosave(basicsBackend(queryClient, projectId)));
   useAutosave([store]);

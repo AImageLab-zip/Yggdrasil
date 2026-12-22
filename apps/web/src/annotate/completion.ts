@@ -22,6 +22,26 @@ export function neededLabels({ task, labels }: Labelled): readonly string[] {
     : labels.map(({ id }) => id);
 }
 
+/** Whether an empty mask answers the task ("nothing found"): its config needs no label. */
+export const emptyAnswers = (entry: Labelled): boolean => neededLabels(entry).length === 0;
+
+/** The labels a mask body holds a voxel of (a segment without a count: an older writer's, does). */
+const heldLabels = (entry: LabelmapTask, body: unknown): string[] =>
+  body === undefined || body === null
+    ? []
+    : entry.type.labelmap
+        .segments(body as never)
+        .filter(({ voxels }) => voxels === undefined || voxels > 0)
+        .map(({ label }) => label);
+
+/** Whether a mask body holds anything. */
+export const holdsMask = (entry: LabelmapTask, body: unknown): boolean =>
+  heldLabels(entry, body).length > 0;
+
+/** Whether a mask body is an answer: one that holds something, or an empty one where that counts. */
+export const answersMask = (entry: LabelmapTask, body: unknown): boolean =>
+  body !== undefined && body !== null && (holdsMask(entry, body) || emptyAnswers(entry));
+
 /**
  * Whether saved mask bodies (one mask, or a video's frames' masks together) hold every label
  * their task needs. A segment without a voxel count (older writers, processors) counts as painted;
@@ -30,14 +50,7 @@ export function neededLabels({ task, labels }: Labelled): readonly string[] {
 export function masksComplete(entry: LabelmapTask, bodies: readonly unknown[]): boolean {
   const saved = bodies.filter((body) => body !== undefined && body !== null);
   if (saved.length === 0) return false;
-  const painted = new Set(
-    saved.flatMap((body) =>
-      entry.type.labelmap
-        .segments(body as never)
-        .filter(({ voxels }) => voxels === undefined || voxels > 0)
-        .map(({ label }) => label),
-    ),
-  );
+  const painted = new Set(saved.flatMap((body) => heldLabels(entry, body)));
   return neededLabels(entry).every((id) => painted.has(id));
 }
 

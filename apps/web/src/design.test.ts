@@ -69,3 +69,89 @@ test("text wraps, never cut with an ellipsis (the app, the design system and the
   const exempt = ["apps/web/src/pages/Project.tsx"];
   expect(strays.filter((place) => !exempt.includes(place.split(":")[0] ?? ""))).toEqual([]);
 });
+
+/** The app, the design system, the viewer packages and the plugins: every tree the rules cover. */
+function designTrees(): string[] {
+  const repository = join(root, "../../..");
+  return [
+    root,
+    join(repository, "packages/ui/src"),
+    join(repository, "packages/viewer-shell/src"),
+    join(repository, "packages/cornerstone/src"),
+    ...readdirSync(join(repository, "plugins"), { withFileTypes: true })
+      .map((entry) => join(repository, "plugins", entry.name, "src"))
+      .filter((tree) => existsSync(tree)),
+  ];
+}
+
+/** Each `file:line` of the trees whose line matches `pattern`, the repository's path first. */
+function strays(pattern: RegExp): string[] {
+  const repository = `${join(root, "../../..")}/`;
+  return designTrees().flatMap((tree) =>
+    sources(tree).flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line, i) =>
+          pattern.test(line) ? [`${file.slice(repository.length)}:${i + 1}`] : [],
+        ),
+    ),
+  );
+}
+
+test("corners are square: no radius but the radio button's (DESIGN.md, Shapes)", () => {
+  // `rounded-control` and `rounded-panel` (and their sides) are the tokens, 0 px; so is `rounded-none`.
+  const round =
+    /(?<=["'`\s:])rounded-(?!(?:[a-z]{1,2}-)?(?:control|panel|none)\b)[\w[\]-]+(?=["'`\s])/;
+  const exempt = ["packages/ui/src/components/RadioGroup.tsx"];
+  expect(strays(round).filter((place) => !exempt.includes(place.split(":")[0] ?? ""))).toEqual([]);
+});
+
+test("text sizes are on the type scale (DESIGN.md, Typography)", () => {
+  expect(strays(/(?<=["'`\s:])text-\[\d[\d.]*(px|rem|em)\]/)).toEqual([]);
+});
+
+test("the accent never fills a button, nav item or count (DESIGN.md, the Ink Action Rule)", () => {
+  // Solid accent is for progress and for small marks only: the tick box, the radio's dot, a slider's
+  // fill and thumb, a playhead. A start bar (`before:`) is a mark of where you are, not a fill.
+  const exempt = [
+    "packages/ui/src/components/ProgressBar.tsx",
+    "packages/ui/src/components/Meter.tsx",
+    "packages/ui/src/components/Checkbox.tsx",
+    "packages/ui/src/components/RadioGroup.tsx",
+    "packages/ui/src/components/Slider.tsx",
+    "packages/cornerstone/src/PhaseTimeline.tsx",
+    "packages/cornerstone/src/SignalViewer.tsx",
+    "packages/cornerstone/src/VideoBar.tsx",
+    "apps/web/src/replay/ReplayPlayer.tsx",
+    "apps/web/src/wizard/guided/Answers.tsx",
+  ];
+  expect(
+    strays(/(?<![\w-]|before:)bg-signal-[5-9]00(?![\w/])/).filter(
+      (place) => !exempt.includes(place.split(":")[0] ?? ""),
+    ),
+  ).toEqual([]);
+});
+
+test("what is selected or current is the accent, never an ink cell (DESIGN.md, the One Accent Rule)", () => {
+  // The states with their own classes, then an ink fill given to a state in code: solid ink is the
+  // primary action, a count, a tooltip, a done task's cell and a few drawn marks.
+  expect(
+    strays(
+      /(?:data-\[?selected\]?|data-indeterminate|aria-\[current=\w+\]):(?:[\w-]+:)*(?:bg|border|outline)-(?:fg|ink-\d+|subtle|white)(?![\w-])/,
+    ),
+  ).toEqual([]);
+  const ink = [
+    "packages/ui/src/components/Badge.tsx",
+    "packages/ui/src/components/Button.tsx",
+    "packages/ui/src/components/DateField.tsx",
+    "packages/ui/src/components/Spinner.tsx",
+    "packages/ui/src/components/Tooltip.tsx",
+    "packages/viewer-shell/src/panels.tsx",
+    "apps/web/src/admin/charts.tsx",
+    "apps/web/src/annotate/TaskSwitcher.tsx",
+    "apps/web/src/replay/ReplayPlayer.tsx",
+  ];
+  expect(
+    strays(/(?<![\w-])bg-fg(?![\w-])/).filter((place) => !ink.includes(place.split(":")[0] ?? "")),
+  ).toEqual([]);
+});

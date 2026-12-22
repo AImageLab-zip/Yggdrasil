@@ -5,7 +5,11 @@
 import type { ShapeKind } from "@yggdrasil/plugin-api";
 import type { BrushMode } from "@yggdrasil/viewer-shell";
 
-/** Arming the drawing tool of the first geometry task on screen of that kind. */
+/**
+ * Arming the drawing tool of the first geometry task on screen of that kind. G is the outline
+ * tool (`polygon`), which clicks corners and traces; freehand tasks take it too (`shapeKind`
+ * folds their kind into `polygon`), so V, their key until 20 December 2026, arms nothing.
+ */
 export const TOOL_KEYS: Readonly<Record<ShapeKind, string>> = {
   point: "p",
   box: "o",
@@ -16,19 +20,22 @@ export const TOOL_KEYS: Readonly<Record<ShapeKind, string>> = {
   cobb: "shift+k",
   bidirectional: "j",
   ellipse: "y",
-  freehand: "v",
+  // Never armed on its own (above): listed for the type only, with the outline tool's key.
+  freehand: "g",
   probe: "u",
   "oriented-box": "shift+o",
   "mesh-region": "m",
 };
 
-/** The kinds in the order their keys are listed. */
-export const TOOL_KINDS = Object.keys(TOOL_KEYS) as ShapeKind[];
+/** The kinds with a tool of their own, in the order their keys are listed. */
+export const TOOL_KINDS = (Object.keys(TOOL_KEYS) as ShapeKind[]).filter(
+  (kind) => kind !== "freehand",
+);
 
 /** Arming the hole tool on the selected polygon. */
 export const HOLE_KEY = "shift+g";
 
-/** "Magnetic" of the polygon tool's redraw strokes, on or off. */
+/** "Magnetic" of the outline tool's redraw strokes, on or off. */
 export const MAGNETIC_KEY = "alt+g";
 
 /** The brush modes of labelmap tasks. */

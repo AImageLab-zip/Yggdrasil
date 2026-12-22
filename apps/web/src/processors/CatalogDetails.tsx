@@ -77,7 +77,7 @@ export function OfferedBadge() {
   const intl = useIntl();
   const institution = useInstitution();
   return (
-    <Badge tone="info" data-guide="catalog-offered">
+    <Badge data-guide="catalog-offered">
       <Building2 aria-hidden />
       {institution
         ? intl.formatMessage(offeredMessage, { institution })
@@ -139,7 +139,7 @@ export function DescriptorDetails({
               href={descriptor.homepage}
               target="_blank"
               rel="noreferrer noopener"
-              className="text-ash-600 underline"
+              className="text-signal-600 underline"
             >
               {descriptor.homepage}
             </a>

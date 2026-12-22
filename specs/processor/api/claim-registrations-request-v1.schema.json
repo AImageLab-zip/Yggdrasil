@@ -20,6 +20,11 @@
       "items": { "$ref": "urn:ygg:schema:common:1#/$defs/uuid" },
       "maxItems": 1000,
       "uniqueItems": true
+    },
+    "watch": {
+      "description": "Since 1.74.0: only ask how much work waits. The answer has `waiting` and no `registrations`: no token is made or rotated, `known` is ignored.",
+      "type": "boolean",
+      "default": false
     }
   },
   "additionalProperties": false

@@ -14,6 +14,7 @@ import consoleProject from "./tours/console.project.json";
 import consoleProjects from "./tours/console.projects.json";
 import consoleRequest from "./tours/console.request.json";
 import consoleRequests from "./tours/console.requests.json";
+import consoleSettings from "./tours/console.settings.json";
 import consoleStatus from "./tours/console.status.json";
 import consoleUser from "./tours/console.user.json";
 import consoleUsers from "./tours/console.users.json";
@@ -30,6 +31,7 @@ import projects from "./tours/projects.json";
 import request from "./tours/request.json";
 import security from "./tours/security.json";
 import setupBasics from "./tours/setup.basics.json";
+import setupGuided from "./tours/setup.guided.json";
 import setupGuides from "./tours/setup.guides.json";
 import setupKeys from "./tours/setup.keys.json";
 import setupMembers from "./tours/setup.members.json";
@@ -67,6 +69,7 @@ export const TOURS = {
   "console.requests": consoleRequests as Tour,
   "console.user": consoleUser as Tour,
   "console.users": consoleUsers as Tour,
+  "console.settings": consoleSettings as Tour,
   "console.status": consoleStatus as Tour,
   "console.overview": consoleOverview as Tour,
   devices: devices as Tour,
@@ -83,6 +86,7 @@ export const TOURS = {
   security: security as Tour,
   "setup-first": setupFirst as Tour,
   "setup.basics": setupBasics as Tour,
+  "setup.guided": setupGuided as Tour,
   "setup.guides": setupGuides as Tour,
   "setup.keys": setupKeys as Tour,
   "setup.members": setupMembers as Tour,

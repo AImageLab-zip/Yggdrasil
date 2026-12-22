@@ -1,0 +1,451 @@
+{
+  "id": "dental",
+  "case": "ToothFairy3S_0013",
+  "kind": "volume",
+  "width": 462,
+  "height": 392,
+  "planes": 186,
+  "spacing": [0.3, 0.3, 0.3],
+  "window": [-400, 2500],
+  "segmenter": "nnInteractive",
+  "targets": [
+    {
+      "id": "lower-jawbone",
+      "name": "Lower jawbone",
+      "guideline": "The mandible: body, rami, coronoid and condylar processes, as far as the scan shows them. Bone only: leave out the teeth, their pulp, and the inferior alveolar canals."
+    },
+    {
+      "id": "upper-jawbone",
+      "name": "Upper jawbone",
+      "guideline": "The maxilla with its alveolar process and the hard palate, as far as the scan shows them. Bone only: leave out the teeth and the air of the maxillary sinuses."
+    },
+    {
+      "id": "pharynx",
+      "name": "Pharynx",
+      "guideline": "The air of the pharyngeal airway visible in the scan, from its upper to its lower limit in the field of view. Leave out the nasal cavity and the oral cavity."
+    },
+    {
+      "id": "left-iac",
+      "name": "Left inferior alveolar canal",
+      "guideline": "The canal of the inferior alveolar nerve in the patient's left half of the mandible, from the mandibular foramen to the mental foramen. A thin tube: follow it along its whole course."
+    },
+    {
+      "id": "right-iac",
+      "name": "Right inferior alveolar canal",
+      "guideline": "The canal of the inferior alveolar nerve in the patient's right half of the mandible, from the mandibular foramen to the mental foramen. A thin tube: follow it along its whole course."
+    },
+    {
+      "id": "pulp",
+      "name": "Dental pulp",
+      "guideline": "The pulp of every tooth in the scan, as one structure: pulp chambers and root canals. It consists of many separate parts, one or more per tooth."
+    },
+    {
+      "id": "tooth-13",
+      "name": "Upper right canine (FDI 13)",
+      "guideline": "The whole tooth, crown and root, without its pulp. Identify it by counting from the midline: the third tooth of the upper right quadrant. If the tooth is missing, leave the label empty."
+    },
+    {
+      "id": "tooth-36",
+      "name": "Lower left first molar (FDI 36)",
+      "guideline": "The whole tooth, crown and roots, without its pulp. Identify it by counting from the midline: the sixth tooth of the lower left quadrant. If the tooth is missing, leave the label empty."
+    }
+  ],
+  "images": {
+    "15": "s015.webp",
+    "17": "s017.webp",
+    "18": "s018.webp",
+    "23": "s023.webp",
+    "25": "s025.webp",
+    "26": "s026.webp",
+    "37": "s037.webp",
+    "38": "s038.webp",
+    "40": "s040.webp",
+    "46": "s046.webp",
+    "49": "s049.webp",
+    "50": "s050.webp",
+    "52": "s052.webp",
+    "54": "s054.webp",
+    "55": "s055.webp",
+    "56": "s056.webp",
+    "58": "s058.webp",
+    "60": "s060.webp",
+    "62": "s062.webp",
+    "64": "s064.webp",
+    "65": "s065.webp",
+    "69": "s069.webp",
+    "70": "s070.webp",
+    "71": "s071.webp",
+    "72": "s072.webp",
+    "73": "s073.webp",
+    "74": "s074.webp",
+    "75": "s075.webp",
+    "78": "s078.webp",
+    "80": "s080.webp",
+    "82": "s082.webp",
+    "83": "s083.webp",
+    "85": "s085.webp",
+    "90": "s090.webp",
+    "92": "s092.webp",
+    "93": "s093.webp",
+    "95": "s095.webp",
+    "100": "s100.webp",
+    "105": "s105.webp",
+    "106": "s106.webp",
+    "108": "s108.webp",
+    "110": "s110.webp",
+    "112": "s112.webp",
+    "113": "s113.webp",
+    "114": "s114.webp",
+    "115": "s115.webp",
+    "116": "s116.webp",
+    "117": "s117.webp",
+    "118": "s118.webp",
+    "120": "s120.webp",
+    "121": "s121.webp",
+    "122": "s122.webp",
+    "123": "s123.webp",
+    "124": "s124.webp",
+    "125": "s125.webp",
+    "126": "s126.webp",
+    "127": "s127.webp",
+    "128": "s128.webp",
+    "129": "s129.webp",
+    "130": "s130.webp",
+    "132": "s132.webp",
+    "133": "s133.webp",
+    "135": "s135.webp",
+    "138": "s138.webp",
+    "139": "s139.webp",
+    "140": "s140.webp",
+    "142": "s142.webp",
+    "143": "s143.webp",
+    "145": "s145.webp",
+    "148": "s148.webp",
+    "150": "s150.webp",
+    "151": "s151.webp",
+    "152": "s152.webp",
+    "155": "s155.webp",
+    "159": "s159.webp",
+    "160": "s160.webp",
+    "162": "s162.webp",
+    "165": "s165.webp",
+    "166": "s166.webp",
+    "168": "s168.webp",
+    "169": "s169.webp",
+    "170": "s170.webp",
+    "172": "s172.webp",
+    "173": "s173.webp",
+    "175": "s175.webp",
+    "176": "s176.webp",
+    "177": "s177.webp",
+    "178": "s178.webp",
+    "179": "s179.webp",
+    "180": "s180.webp",
+    "182": "s182.webp",
+    "183": "s183.webp",
+    "184": "s184.webp",
+    "185": "s185.webp"
+  },
+  "runs": [
+    {
+      "token": "opus",
+      "model": "Claude Opus 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 760,
+      "steps": 144,
+      "shown": 77,
+      "prompts": 30,
+      "undos": 5,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1746663
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 29202
+        },
+        {
+          "object": "pharynx",
+          "voxels": 145451
+        },
+        {
+          "object": "left-iac",
+          "voxels": 34529
+        },
+        {
+          "object": "right-iac",
+          "voxels": 46394
+        },
+        {
+          "object": "pulp",
+          "voxels": 8136
+        },
+        {
+          "object": "tooth-13",
+          "voxels": 13035
+        },
+        {
+          "object": "tooth-36",
+          "voxels": 37187
+        }
+      ],
+      "bytes": 250317
+    },
+    {
+      "token": "fable",
+      "model": "Claude Fable 5.2",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 826,
+      "steps": 175,
+      "shown": 104,
+      "prompts": 32,
+      "undos": 7,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1572990
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 37923
+        },
+        {
+          "object": "pharynx",
+          "voxels": 136269
+        },
+        {
+          "object": "left-iac",
+          "voxels": 18920
+        },
+        {
+          "object": "right-iac",
+          "voxels": 19892
+        },
+        {
+          "object": "pulp",
+          "voxels": 6497
+        },
+        {
+          "object": "tooth-13",
+          "voxels": 11984
+        }
+      ],
+      "bytes": 364657
+    },
+    {
+      "token": "haiku",
+      "model": "Claude Haiku 5.5",
+      "maker": "Anthropic",
+      "harness": "Claude Code",
+      "duration": 328,
+      "steps": 79,
+      "shown": 35,
+      "prompts": 13,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1621380
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 83203
+        },
+        {
+          "object": "pharynx",
+          "voxels": 132225
+        },
+        {
+          "object": "tooth-13",
+          "voxels": 15702
+        },
+        {
+          "object": "tooth-36",
+          "voxels": 43483
+        }
+      ],
+      "bytes": 96342
+    },
+    {
+      "token": "gpt-6.1-sol",
+      "model": "GPT-6.1 Sol",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 555,
+      "steps": 122,
+      "shown": 73,
+      "prompts": 24,
+      "undos": 3,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1651064
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 23814
+        },
+        {
+          "object": "pharynx",
+          "voxels": 161920
+        },
+        {
+          "object": "left-iac",
+          "voxels": 20499
+        },
+        {
+          "object": "right-iac",
+          "voxels": 39256
+        },
+        {
+          "object": "pulp",
+          "voxels": 3548
+        },
+        {
+          "object": "tooth-13",
+          "voxels": 12992
+        }
+      ],
+      "bytes": 218167
+    },
+    {
+      "token": "gpt-6-luna",
+      "model": "GPT-6 Luna",
+      "maker": "OpenAI",
+      "harness": "Codex",
+      "duration": 2007,
+      "steps": 345,
+      "shown": 165,
+      "prompts": 35,
+      "undos": 13,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1755676
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 115276
+        },
+        {
+          "object": "pharynx",
+          "voxels": 65209
+        },
+        {
+          "object": "left-iac",
+          "voxels": 13425
+        },
+        {
+          "object": "right-iac",
+          "voxels": 17413
+        },
+        {
+          "object": "pulp",
+          "voxels": 458
+        },
+        {
+          "object": "tooth-13",
+          "voxels": 14697
+        },
+        {
+          "object": "tooth-36",
+          "voxels": 42205
+        }
+      ],
+      "bytes": 365373
+    },
+    {
+      "token": "deepseek-v4.1-flash",
+      "model": "DeepSeek v4.1 Flash",
+      "maker": "DeepSeek",
+      "harness": "Codex",
+      "duration": 2669,
+      "steps": 154,
+      "shown": 87,
+      "prompts": 19,
+      "undos": 6,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1772510
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 105140
+        },
+        {
+          "object": "pharynx",
+          "voxels": 90327
+        },
+        {
+          "object": "left-iac",
+          "voxels": 73274
+        },
+        {
+          "object": "right-iac",
+          "voxels": 36926
+        },
+        {
+          "object": "pulp",
+          "voxels": 25977
+        }
+      ],
+      "bytes": 270692
+    },
+    {
+      "token": "glm-5.3-flash",
+      "model": "GLM-5.3 Flash",
+      "maker": "Z.ai",
+      "harness": "Codex",
+      "duration": 2684,
+      "steps": 234,
+      "shown": 136,
+      "prompts": 30,
+      "undos": 0,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1622450
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 370168
+        },
+        {
+          "object": "pharynx",
+          "voxels": 207196
+        }
+      ],
+      "bytes": 254185
+    },
+    {
+      "token": "qwen4-max",
+      "model": "Qwen 4 Max",
+      "maker": "Alibaba",
+      "harness": "Codex",
+      "duration": 2666,
+      "steps": 120,
+      "shown": 50,
+      "prompts": 17,
+      "undos": 1,
+      "committed": [
+        {
+          "object": "lower-jawbone",
+          "voxels": 1645055
+        },
+        {
+          "object": "upper-jawbone",
+          "voxels": 336035
+        },
+        {
+          "object": "pharynx",
+          "voxels": 277297
+        }
+      ],
+      "bytes": 75882
+    }
+  ]
+}

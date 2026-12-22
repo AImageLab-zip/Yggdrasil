@@ -49,7 +49,7 @@ const path = (projectId: string) => ({ params: { path: { project_id: projectId }
 export function DemoBadge({ project }: { project: Pick<Project, "demo"> }) {
   if (!project.demo) return null;
   return (
-    <Badge tone="info" data-guide="project-demo">
+    <Badge data-guide="project-demo">
       <Presentation aria-hidden />
       <FormattedMessage {...messages.badge} />
     </Badge>

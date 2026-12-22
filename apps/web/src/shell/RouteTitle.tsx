@@ -18,7 +18,24 @@ const HEADING_FRAMES = 60;
  */
 function useCachedProjectTitle(projectId: string | undefined): string | undefined {
   const cache = useQueryClient().getQueryCache();
-  const subscribe = useCallback((onChange: () => void) => cache.subscribe(onChange), [cache]);
+  // The cache tells its listeners synchronously, also while another component renders (a
+  // `useQuery` adding its observer): told then, this hook would update the title during that
+  // render, which React refuses. The change is passed on after the render instead.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      let live = true;
+      const unsubscribe = cache.subscribe(() => {
+        queueMicrotask(() => {
+          if (live) onChange();
+        });
+      });
+      return () => {
+        live = false;
+        unsubscribe();
+      };
+    },
+    [cache],
+  );
   return useSyncExternalStore(subscribe, () => {
     if (!projectId) return undefined;
     const data = cache.find({ queryKey: ["projects", projectId], exact: true })?.state.data;

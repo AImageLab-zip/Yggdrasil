@@ -9,8 +9,6 @@ import {
 
 const facts: PageFacts = {
   route: "/projects/$projectId/workspace",
-  path: "/projects/0190f0f0-0000-7000-8000-000000000000/workspace?item=abc&q=Rossi#frame-3",
-  title: "Workspace · Glioma",
   version: "0.4.0",
   commit: "unknown",
   locale: "it",
@@ -31,17 +29,19 @@ const labels: IssueLabels = {
   viewport: "Window",
   sentBy: "Sent by",
   sentAt: "Sent at",
+  expected: "Expected",
 };
 
 describe("feedback context", () => {
-  it("drops query strings and fragments", () => {
+  it("names the route, never the concrete page, its query or its title", () => {
     expect(withoutQuery("/a/b?x=1#y")).toBe("/a/b");
     expect(withoutQuery("/a/b#y?x")).toBe("/a/b");
     expect(withoutQuery("/a")).toBe("/a");
-    const context = feedbackContext(facts);
-    expect(context.path).toBe("/projects/0190f0f0-0000-7000-8000-000000000000/workspace");
+    const context = feedbackContext({ ...facts, route: "/projects/$projectId/workspace?q=Rossi" });
+    expect(context.route).toBe("/projects/$projectId/workspace");
+    expect(context.path).toBe("");
+    expect(context.title).toBe("");
     expect(JSON.stringify(context)).not.toContain("Rossi");
-    expect(JSON.stringify(context)).not.toContain("item=");
   });
 
   it("includes the project only on a project's pages", () => {
@@ -56,10 +56,8 @@ describe("feedback context", () => {
   it("keeps within the server's limits", () => {
     const context = feedbackContext({
       ...facts,
-      path: `/${"a".repeat(900)}`,
       userAgent: "u".repeat(900),
     });
-    expect(context.path).toHaveLength(500);
     expect(context.browser).toHaveLength(200);
     expect(context.viewport).toEqual({ width: 1440, height: 900 });
     expect(context.route).toBe("/projects/$projectId/workspace");
@@ -139,5 +137,18 @@ describe("GitHub issue", () => {
     expect(body).toContain("| Title | a\\|b c |");
     expect(body.indexOf("[…]")).toBeGreaterThan(2999);
     expect((url.searchParams.get("title") ?? "").length).toBeLessThanOrEqual(86);
+  });
+
+  it("adds what a problem expected, quoted", () => {
+    const url = new URL(
+      issueUrl(
+        "https://github.com/o/r",
+        { ...item, kind: "problem", text: "Short", expected: "One slice per step @me" },
+        { ...labels, kind: "Problem" },
+      ),
+    );
+    const body = url.searchParams.get("body") ?? "";
+    expect(body).toContain("### Expected\n\n> One slice per step @\u200dme");
+    expect(body.indexOf("### Expected")).toBeLessThan(body.indexOf("### Context"));
   });
 });

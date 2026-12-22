@@ -1,5 +1,21 @@
 # Changelog of `@yggdrasil/plugin-api`
 
+## 1.17.0 (22 December 2026)
+
+- **Which field the number keys act on.** `InputProps.takesKeys`: true on the one field the host's digits act on now, so a control shows its options' keys there only. The built-in single and multiple choice, yes/no and ordinal scale types show them while it is true or the focus is inside them, short scales and yes/no included. Optional on both sides: controls built against 1.16 ignore it, and hosts before 1.17 pass none.
+- **Testing:** `renderInput` takes `takesKeys`.
+
+## 1.16.0 (20 December 2026)
+
+- **Real sample images in the wizard's preview.** `PreviewAsset.bytes` may return a promise of the bytes, so a plugin ships its samples as files and loads them only when the preview shows them; `fetchSample(url)` reads one from the app's origin (`new URL("../samples/x", import.meta.url)`). `PreviewSeries.credit` (`PreviewCredit`: title, author, page, licence and its link, adapted) says where a sample comes from, and the preview credits it under the viewer; series without one are shown as synthetic. The built-in modality plugins now show real, public, de-identified images (their `samples/SOURCES.md`).
+- **The entry the preview is for.** `previewSamples(sequences, entry)`: the entry's ID and name (`PreviewEntry`), so a plugin of several kinds of images picks the sample that fits (the 2D image plugin shows a mammogram for "Mammography", a fundus photo for "Fundus photo").
+- Both are optional and backward compatible: plugins built against 1.15 return bytes made in the page and ignore `entry`, and load unchanged.
+
+## 1.15.0 (20 December 2026)
+
+- **One outline tool.** `shapeKind` answers `polygon` for a type whose kind is `freehand`: the host draws both with one outline tool, where a click places a corner and a drag traces, mixed in one outline. `ShapeKind` keeps `freehand`, so types that name it load and their tasks get that tool. Nothing changes in what is stored (a `Polygon` selector).
+- **Superseded types.** `AnnotationTypePlugin.supersededBy` (optional): the ref of the type new tasks take instead. The host stops offering the type for new tasks but keeps it registered, so existing tasks and their annotations load, show and edit as before. The built-in freehand type is superseded by the polygon type.
+
 ## 1.14.0 (9 December 2026)
 
 - **The host's hint for an empty field.** `InputProps.placeholder`: the hint the host gives an empty field ("Start dictating…" where a free-text answer can be dictated). The built-in free-text type shows it, else its own ("Write here…"). Optional on both sides: controls built against 1.13 ignore it, and hosts before 1.14 pass none.

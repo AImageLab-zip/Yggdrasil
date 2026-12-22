@@ -13,7 +13,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { photoPng } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { openPanel, signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import {
+  openPanel,
+  showWorklist,
+  signInWithOtp,
+  unlockHere,
+  unlockWithDeviceKey,
+} from "./helpers.ts";
 import { instrumentPlaintext, LOCAL_SERVICES_ARGS, leaks, strictCsp } from "./viewer.ts";
 
 const MANIFEST = JSON.stringify({
@@ -140,6 +146,7 @@ test("uploads make thumbnails, and guideline cards show example images", async (
   await test.step("the worklist draws it", async () => {
     await page.goto(`/projects/${project.id}/workspace?item=${series}`);
     await unlockHere(page);
+    await showWorklist(page);
     const drawn = page.locator('[data-guide="worklist-thumbnail"]');
     await expect(drawn).toHaveAttribute("data-state", "drawn", { timeout: 30_000 });
     await expect(drawn).toHaveJSProperty("width", 128);

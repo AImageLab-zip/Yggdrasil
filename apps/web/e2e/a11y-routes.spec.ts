@@ -97,6 +97,7 @@ const ROUTES = [
   "users/$userId",
   "processors",
   "plugins",
+  "settings",
   "audit",
 ];
 
@@ -225,7 +226,7 @@ for (const language of LANGUAGES) {
         page.locator('[data-guide="data-patient"]'),
       );
       await visit(page, `${base}/workspace?item=${patient}`, page.locator('[data-guide="rail"]'));
-      // The side bar's panels: what is open, then the answers.
+      // The side bar's panel of what is open, and the work column's answers.
       await openPanel(page, "info");
       await expectNoViolations(page);
       await openPanel(page, "answers");
@@ -359,6 +360,11 @@ for (const language of LANGUAGES) {
         "/admin/plugins",
         page.getByRole("heading", { name: t("admin.plugins.heading") }),
       );
+      await visit(
+        page,
+        "/admin/settings",
+        page.getByRole("heading", { name: t("admin.settings.heading") }),
+      );
       // The audit log, unfolded on the Status page.
       await visit(page, "/admin/audit", page.locator('[data-guide="console-audit-row"]').first());
     });
@@ -421,16 +427,19 @@ test("keyboard only: sign in, unlock, open the workspace, answer and submit", as
   await tabTo(page, workspace);
   await page.keyboard.press("Enter");
 
+  // The account's first visit to the workspace: its tour starts by itself, with the keyboard
+  // in it. Escape leaves it at any step.
+  const guide = page.getByRole("dialog", { name: "Guide" });
+  await expect(guide).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+
   // The queue opens the patient that still needs the required grade.
   const next = page.locator('[data-guide="next-item"]');
   await expect(next).toBeVisible({ timeout: 30_000 });
   await tabTo(page, next);
   await page.keyboard.press("Enter");
-  // The side bar's Answers show the item's tasks.
-  const answers = page.locator('[data-guide="rail-answers"]');
-  await expect(answers).toBeVisible({ timeout: 30_000 });
-  await tabTo(page, answers);
-  await page.keyboard.press("Enter");
+  // The work column shows the item's tasks, with nothing to open first.
   const grade = page.locator('[data-guide="task-grade"]');
   await expect(grade).toBeVisible({ timeout: 30_000 });
   // Shift+A enters annotation mode, where answers change.

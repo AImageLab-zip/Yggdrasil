@@ -63,7 +63,7 @@ function Colours({ projectId, taskId, labels, text, initial }: ColoursProps & { 
             <ToggleButton key={option.id} id={option.id} className="gap-1.5 px-2 text-xs">
               <span
                 aria-hidden
-                className="inline-block size-2.5 rounded-full"
+                className="inline-block size-2.5"
                 style={{ backgroundColor: option.color }}
               />
               {text(option.name)}
@@ -123,7 +123,7 @@ export function LabelSwatchButton({
     <PopoverTrigger>
       <AriaButton
         aria-label={title}
-        className="me-1.5 inline-block size-3 shrink-0 cursor-pointer rounded-full outline-none ring-offset-1 hover:ring-2 hover:ring-line-strong data-focus-visible:focus-ring"
+        className="me-1.5 inline-block size-3 shrink-0 cursor-pointer outline-none ring-offset-1 hover:ring-2 hover:ring-line-strong data-focus-visible:focus-ring"
         style={{ backgroundColor: color }}
         data-guide="label-swatch"
       />

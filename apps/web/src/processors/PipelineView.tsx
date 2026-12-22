@@ -366,7 +366,7 @@ function Edges({
           markerHeight="7"
           orient="auto-start-reverse"
         >
-          <path d="M 0 0 L 8 4 L 0 8 z" className="fill-ash-600" />
+          <path d="M 0 0 L 8 4 L 0 8 z" className="fill-signal-600" />
         </marker>
       </defs>
       {ordered.map((edge) => {
@@ -388,7 +388,7 @@ function Edges({
             strokeDasharray={DASH[edge.kind] ?? (flowing ? "6 6" : undefined)}
             markerEnd={`url(#${on ? "pipeline-arrow-lit" : "pipeline-arrow"})`}
             className={cn(
-              on ? "stroke-ash-600" : "stroke-line-strong",
+              on ? "stroke-signal-600" : "stroke-line-strong",
               selected && !on && "opacity-40",
               flowing &&
                 DASH[edge.kind] === undefined &&
@@ -422,9 +422,9 @@ function Card({
   const state: ProcessorState = isProcessor && states ? node.state : "ready";
   return (
     <div className={"flex h-full min-w-0 flex-col justify-center gap-1"}>
-      <span className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] font-semibold tracking-wide text-fg-muted uppercase">
+      <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold tracking-wide text-fg-muted uppercase">
         {isProcessor ? (
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", STATE_DOT[state])} />
+          <span aria-hidden className={cn("size-2 shrink-0", STATE_DOT[state])} />
         ) : (
           <Icon aria-hidden className="size-3.5 shrink-0" />
         )}
@@ -805,7 +805,7 @@ export function PipelineView({
                   <span
                     key={col}
                     aria-hidden
-                    className="absolute top-3.5 text-[0.6875rem] font-semibold tracking-wider text-fg-muted uppercase"
+                    className="absolute top-3.5 text-xs font-semibold tracking-wider text-fg-muted uppercase"
                     style={{ insetInlineStart: columnStart(geo, col) }}
                   >
                     {intl.formatMessage(columnMessages[role])}
@@ -854,9 +854,9 @@ export function PipelineView({
                         aria-label={optionLabel(node, text)}
                         style={style}
                         className={cn(
-                          "absolute cursor-pointer rounded-panel border border-line-strong px-3 py-2 outline-none transition-[border-color,box-shadow] data-hovered:border-ash-600 data-focus-visible:focus-ring data-selected:border-2 data-selected:border-ash-600 data-selected:px-[0.6875rem] data-selected:py-[0.4375rem] data-selected:shadow-[0_0_0_4px_color-mix(in_oklab,var(--ygg-ash-600)_18%,transparent)]",
+                          "absolute cursor-pointer rounded-panel border border-line-strong px-3 py-2 outline-none transition-[border-color,box-shadow] data-hovered:border-signal-600 data-focus-visible:focus-ring data-selected:border-2 data-selected:border-signal-600 data-selected:px-[0.6875rem] data-selected:py-[0.4375rem] data-selected:shadow-[0_0_0_4px_color-mix(in_oklab,var(--ygg-signal-600)_18%,transparent)]",
                           CARD_LOOKS[node.kind],
-                          related && "border-ash-600",
+                          related && "border-signal-600",
                         )}
                         data-guide="pipeline-node"
                         data-kind={node.kind}

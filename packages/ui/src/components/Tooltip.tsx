@@ -82,14 +82,19 @@ export function Tooltip({
       onOpenChange={setOpen}
     >
       {cloneElement(children, { ref })}
-      <RACTooltip
-        placement={placement}
-        offset={offset}
-        // It never takes a click: what lies under it stays usable.
-        className="pointer-events-none max-w-xs rounded-control bg-fg px-2 py-1 text-xs text-surface shadow-overlay"
-      >
-        {content}
-      </RACTooltip>
+      {/* Rendered only while open: states snap, so there is no exit to play, and React Aria can
+          keep a tooltip that closed while another opened in its exit state and draw it
+          later, unplaced, over the page's top corner. */}
+      {open && (
+        <RACTooltip
+          placement={placement}
+          offset={offset}
+          // It never takes a click: what lies under it stays usable.
+          className="pointer-events-none max-w-xs rounded-control bg-fg px-2 py-1 text-xs text-surface shadow-overlay"
+        >
+          {content}
+        </RACTooltip>
+      )}
     </TooltipTrigger>
   );
 }

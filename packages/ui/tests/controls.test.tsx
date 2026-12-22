@@ -303,6 +303,36 @@ describe("Tooltip", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 
+  test("a closed tooltip leaves the page at once, never waiting on an exit", async () => {
+    // React Aria keeps a closing tooltip in its exit state until its animations end, and one
+    // that closed while another opened can stay there, drawn unplaced in the page's corner.
+    // States snap: nothing is waited for.
+    const never = { finished: new Promise(() => {}) };
+    Object.defineProperty(HTMLElement.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [never],
+    });
+    vi.stubGlobal("CSSTransition", class {});
+    try {
+      const user = userEvent.setup();
+      render(
+        <>
+          <Tooltip content="Show the worklist">
+            <IconButton label="Worklist" icon={Copy} noTooltip />
+          </Tooltip>
+          <Button>Plain</Button>
+        </>,
+      );
+      await user.tab();
+      expect((await screen.findByRole("tooltip")).textContent).toBe("Show the worklist");
+      await user.tab();
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    } finally {
+      delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("an IconButton shows its label as a tooltip, unless told not to", async () => {
     const user = userEvent.setup();
     render(

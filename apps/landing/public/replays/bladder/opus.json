@@ -1,0 +1,116 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "Claude Opus 5.5",
+  "maker": "Anthropic",
+  "harness": "Claude Code",
+  "modelId": "claude-opus-5-5",
+  "effort": "medium",
+  "duration": 33,
+  "steps": 15,
+  "shown": 8,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 5968 }],
+  "frames": [
+    { "n": 3, "t": 7, "kind": "view", "slice": 15, "mask": null, "view": [125, 165, 70.0] },
+    {
+      "n": 4,
+      "t": 9.6,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "view": [125, 165, 70.0],
+      "text": "The tumour sits on the right lateral bladder wall, roughly slices 13–19. I'm starting the segmentation with a scribble on slice 15."
+    },
+    {
+      "n": 7,
+      "t": 13.2,
+      "kind": "prompt",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 165, 70.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[118, 142], [118, 152], [120, 162], [120, 172], [122, 180]],
+      "voxels": 5204
+    },
+    { "n": 9, "t": 21, "kind": "view", "slice": 13, "mask": 1, "view": [120, 168, 60.0] },
+    {
+      "n": 10,
+      "t": 24.5,
+      "kind": "prompt",
+      "slice": 19,
+      "mask": 2,
+      "view": [120, 168, 60.0],
+      "tool": "point",
+      "positive": true,
+      "object": "tumour",
+      "points": [[118, 161]],
+      "voxels": 5968
+    },
+    {
+      "n": 12,
+      "t": 33.2,
+      "kind": "say",
+      "slice": 19,
+      "mask": 2,
+      "view": [120, 168, 60.0],
+      "text": "The mask now runs from slice 12 to slice 19 and looks reasonable. Committing it."
+    },
+    {
+      "n": 13,
+      "t": 33.2,
+      "kind": "commit",
+      "slice": 19,
+      "mask": 2,
+      "view": [120, 168, 60.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Single papillary tumour on right lateral bladder wall, slices 12-19. Slice 12 is degraded (motion/partial volume), extent there uncertain; inferior-posterior dark wall at slice 13 excluded.",
+      "voxels": 5968
+    },
+    {
+      "n": 15,
+      "t": 33.2,
+      "kind": "say",
+      "slice": 19,
+      "mask": 2,
+      "view": [120, 168, 60.0],
+      "text": "I segmented the bladder tumour as object #1 tumour with confidence 4 out of 5 (sure), and saved the result."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 116, 4, 139, 113, 10, 140, 112, 13, 141, 111, 15, 142, 110, 16, 143, 110, 17, 144, 109,
+        19, 145, 109, 19, 146, 109, 20, 147, 108, 21, 148, 108, 21, 149, 103, 26, 150, 102, 28, 151,
+        102, 29, 152, 102, 30, 153, 101, 31, 154, 101, 32, 155, 101, 33, 156, 101, 33, 157, 101, 34,
+        158, 101, 34, 159, 101, 34, 160, 101, 34, 161, 101, 34, 162, 101, 34, 163, 101, 34, 164,
+        101, 34, 165, 101, 34, 166, 102, 33, 167, 102, 33, 168, 102, 33, 169, 102, 33, 170, 102, 33,
+        171, 102, 32, 172, 102, 32, 173, 103, 31, 174, 103, 30, 175, 104, 28, 176, 107, 25, 177,
+        112, 19, 178, 113, 18, 179, 114, 17, 180, 115, 15, 181, 116, 14, 182, 116, 13, 183, 118, 9,
+        184, 123, 1
+      ]
+    },
+    {
+      "1": [
+        142, 114, 1, 143, 112, 7, 144, 111, 9, 145, 111, 10, 146, 110, 11, 147, 110, 11, 148, 110,
+        11, 149, 110, 11, 150, 109, 12, 151, 108, 13, 152, 107, 13, 153, 107, 13, 154, 107, 14, 155,
+        107, 3, 155, 112, 9, 156, 107, 3, 156, 112, 10, 157, 106, 4, 157, 112, 13, 158, 106, 4, 158,
+        112, 15, 159, 106, 4, 159, 111, 18, 160, 105, 25, 161, 105, 26, 162, 105, 26, 163, 105, 26,
+        164, 105, 26, 165, 105, 26, 166, 105, 26, 167, 105, 26, 168, 105, 25, 169, 105, 25, 170,
+        105, 25, 171, 105, 25, 172, 105, 25, 173, 106, 24, 174, 106, 23, 175, 107, 21, 176, 109, 19,
+        177, 110, 17, 178, 110, 9, 178, 122, 4, 179, 112, 7, 180, 113, 5
+      ]
+    },
+    {
+      "1": [
+        157, 121, 1, 158, 117, 7, 159, 117, 5, 159, 123, 1, 160, 117, 8, 161, 117, 5, 161, 123, 1,
+        162, 117, 5, 162, 123, 1, 163, 118, 2
+      ]
+    }
+  ]
+}

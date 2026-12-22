@@ -74,7 +74,7 @@ function Drawer() {
         isOpen={open}
         onOpenChange={setOpen}
         isDismissable
-        className="fixed inset-0 z-50 bg-bark-950/60"
+        className="fixed inset-0 z-50 bg-ink-950/60"
       >
         <Modal className="fixed inset-y-0 start-0 w-72 max-w-[85vw] border-e border-line bg-surface text-fg shadow-overlay outline-none">
           <Dialog
@@ -138,7 +138,7 @@ export function Layout() {
       </a>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-2 md:hidden">
         <Drawer />
-        <Logo size={20} />
+        <Logo size={22} />
         <div className="flex-1" />
         {phone && <GuideOffer compact />}
       </header>

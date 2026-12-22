@@ -83,7 +83,7 @@ export function LabelDisplayButton({
                 >
                   <span
                     aria-hidden
-                    className="me-1.5 inline-block size-2.5 shrink-0 rounded-full"
+                    className="me-1.5 inline-block size-2.5 shrink-0"
                     style={{ backgroundColor: label.color }}
                   />
                   {name}

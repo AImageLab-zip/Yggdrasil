@@ -47,6 +47,26 @@ export async function loadDescribeForm(projectId: string): Promise<DescribeForm>
   );
 }
 
+/**
+ * Puts `text` in the stored description (the project's brief, so nothing is retyped): it becomes
+ * the description when there is none yet, and is added after one that does not hold it already.
+ * Nothing is sent anywhere.
+ */
+export async function putDescription(projectId: string, text: string): Promise<void> {
+  const stored = await loadDescribeForm(projectId);
+  const current = stored.description?.trim() ?? "";
+  const description = !current
+    ? text
+    : current.includes(text.trim())
+      ? stored.description
+      : `${current}\n\n${text}`;
+  await keyWorker().saveDraft(
+    "describe-form",
+    projectId,
+    JSON.stringify({ ...stored, description } satisfies DescribeForm),
+  );
+}
+
 const DELAY_MS = 250;
 
 /**

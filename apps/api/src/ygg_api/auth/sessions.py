@@ -43,7 +43,7 @@ from ygg_api.auth.models import (
     UserStatus,
 )
 from ygg_api.auth.models import Session as SessionRow
-from ygg_api.auth.users import Me
+from ygg_api.auth.users import Me, project_creation
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError, problem_response
 from ygg_api.schema import ApiModel
@@ -218,7 +218,7 @@ async def start_session(
     _set_refresh_cookie(response, refresh, row.expires_at, timestamp)
     user.last_sign_in_at = timestamp
     await record_activity(db, user.id, timestamp)
-    return Me.of(user)
+    return Me.of(user, creation=await project_creation(db, user))
 
 
 def ensure_active(user: User) -> None:
@@ -413,12 +413,13 @@ async def _revoke(db: AsyncSession, condition: object, by_operator: bool = False
 
 
 @me_router.get("")
-async def get_me(auth: CurrentAuth) -> Me:
+async def get_me(auth: CurrentAuth, db: Session) -> Me:
     """The signed-in account."""
     return Me.of(
         auth.user,
         session_id=auth.session.id,
         session_started=auth.session.created_at,
+        creation=await project_creation(db, auth.user),
     )
 
 

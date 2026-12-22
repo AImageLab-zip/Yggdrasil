@@ -1,5 +1,6 @@
 export { type SchemaId, type SchemaTypes, schemas } from "./generated/schemas.ts";
 export type * from "./generated/types.ts";
+export { onlyConfigErrors } from "./published.ts";
 export {
   type ManifestProblem,
   type ManifestRuleCode,

@@ -27,9 +27,11 @@ import {
   LOADING_ONLY,
   type PictureTransform,
   releaseFocus,
+  TOOL_SET_CLASSES,
   ToolAction,
   ToolButton,
   ToolbarGroup,
+  ToolPopover,
   useShapeLayer,
   useShell,
   useShortcut,
@@ -62,6 +64,13 @@ import { dicomVolume } from "./geometry.ts";
 import { ImageLabelmapOverlay, type PixelSampler } from "./LabelmapOverlay.tsx";
 import { FrameLoadError, imageIdOf, registerSource, releaseAsset, videoTrackOf } from "./loader.ts";
 import { calibratedRegion } from "./measure.ts";
+import {
+  OVERLAY_QUIET,
+  OVERLAY_TEXT,
+  OVERLAY_VIEW,
+  OverlayDetail,
+  OverlayPosition,
+} from "./overlayDetail.tsx";
 import { CropMask, PictureTools } from "./PictureTransform.tsx";
 import { Playback } from "./playback.ts";
 import {
@@ -97,7 +106,9 @@ import { VideoBar } from "./VideoBar.tsx";
 import { decoderConfig, VideoError } from "./video.ts";
 import {
   appliedPreset,
+  DetailsButton,
   exactWindow,
+  IMAGE_ICON,
   IMAGE_WINDOW,
   InvertButton,
   presetName,
@@ -1115,6 +1126,8 @@ function StackView({
       // A size container: a narrow viewer drops its window and scale texts (`NARROW_HIDDEN`).
       className={cn(
         "@container absolute inset-0 outline-none focus-visible:focus-ring focus-visible:outline-offset-[-2px]",
+        // Its details show while the pointer is over it or it has the keyboard focus.
+        OVERLAY_VIEW,
         // Until the first image, only the spinner.
         status.kind === "loading" && LOADING_ONLY,
       )}
@@ -1138,7 +1151,7 @@ function StackView({
               if (typeof next !== "string") return;
               selectTool(next as Tool);
             }}
-            className="flex"
+            className={TOOL_SET_CLASSES}
           >
             {tools.map(([id, Icon, label, key]) => (
               <ToolButton
@@ -1173,45 +1186,60 @@ function StackView({
           )}
         </ToolbarGroup>
       )}
+      {/* One entry for what the image looks like: the window presets, Invert, the view's turns
+          and the texts over the image, each by its name and key. */}
       {controls && (
         <ToolbarGroup
           label={intl.formatMessage(messages.image)}
           section="view"
           data-guide="stack-image"
         >
-          <WindowPresetButtons
-            presets={presets}
-            selected={appliedPreset(presets, overlay.voi, chosen)}
-            shown={overlay.voi}
-            onApply={applyPreset}
-            guide="stack"
-          />
-          {!colour && <InvertButton inverted={inverted} onChange={invert} guide="stack" />}
-          <ToolAction
-            icon={RotateCw}
-            label={intl.formatMessage(messages.rotate)}
-            note={intl.formatMessage(messages.viewOnlyNote)}
-            onPress={rotateView}
-            data-guide="stack-rotate"
-          />
-          {/* Two states, as Invert: selected (green) while the view is mirrored. */}
-          <ToolButton
-            icon={FlipHorizontal2}
-            label={intl.formatMessage(messages.flip)}
-            note={intl.formatMessage(messages.viewOnlyNote)}
-            isSelected={overlay.mirrored ?? false}
-            onChange={flipView}
-            data-guide="stack-flip"
-          />
-          <ToolAction
-            icon={Shrink}
-            label={intl.formatMessage(messages.fit)}
-            onPress={fitView}
-            data-guide="stack-fit"
-          />
+          <ToolPopover
+            icon={IMAGE_ICON}
+            label={intl.formatMessage(messages.image)}
+            active={inverted || (overlay.mirrored ?? false)}
+            data-guide="stack-image-menu"
+          >
+            <WindowPresetButtons
+              presets={presets}
+              selected={appliedPreset(presets, overlay.voi, chosen)}
+              shown={overlay.voi}
+              onApply={applyPreset}
+              guide="stack"
+            />
+            {!colour && <InvertButton inverted={inverted} onChange={invert} guide="stack" />}
+            <ToolAction
+              icon={RotateCw}
+              label={intl.formatMessage(messages.rotate)}
+              note={intl.formatMessage(messages.viewOnlyNote)}
+              onPress={rotateView}
+              data-guide="stack-rotate"
+            />
+            {/* Two states, as Invert: selected while the view is mirrored. */}
+            <ToolButton
+              icon={FlipHorizontal2}
+              label={intl.formatMessage(messages.flip)}
+              note={intl.formatMessage(messages.viewOnlyNote)}
+              isSelected={overlay.mirrored ?? false}
+              onChange={flipView}
+              data-guide="stack-flip"
+            />
+            <ToolAction
+              icon={Shrink}
+              label={intl.formatMessage(messages.fit)}
+              onPress={fitView}
+              data-guide="stack-fit"
+            />
+            <DetailsButton />
+          </ToolPopover>
+        </ToolbarGroup>
+      )}
+      {controls && (
+        <ToolbarGroup label={intl.formatMessage(messages.reset)} section="reset">
           <ToolAction
             icon={RotateCcw}
             label={intl.formatMessage(messages.reset)}
+            shortcut="stack.reset"
             onPress={resetView}
             data-guide="stack-reset"
           />
@@ -1373,44 +1401,58 @@ function firstImageOf(assets: readonly ViewerAsset[], assetId: string): number {
   );
 }
 
+/**
+ * The texts over the image (`overlayDetail.tsx`). Always there, small and muted: the orientation
+ * letters and the image's place in the stack (`8 / 16`). Details, shown on the pointer, the
+ * keyboard focus, a change or the reader's choice: the zoom, the window and the scale bar.
+ */
 function Overlays({ overlay, video }: { overlay: Overlay; video: boolean }) {
   const intl = useIntl();
   const { index, count, voi, scale, edges, zoom } = overlay;
   // A video's place is in its player's bar.
   if (video) return null;
-  const text =
-    "pointer-events-none absolute font-mono text-xs text-white/90 [text-shadow:0_0_2px_black,0_0_1px_black,1px_1px_0_black,-1px_-1px_0_black]";
+  const text = OVERLAY_TEXT;
+  const windowText = voi ? intl.formatMessage(windowValue, voi) : undefined;
   return (
     <>
       <div className={`${text} start-2 bottom-2 flex max-w-[calc(50%-0.75rem)] flex-col`}>
         {zoom !== undefined && (
-          <p className={`${NARROW_HIDDEN} truncate`} data-guide="stack-zoom">
+          <OverlayDetail
+            value={zoom}
+            className={`${NARROW_HIDDEN} truncate`}
+            data-guide="stack-zoom"
+          >
             {intl.formatMessage(zoomValue, { zoom })}
-          </p>
+          </OverlayDetail>
         )}
-        <p className="truncate" data-guide="stack-position">
-          {intl.formatMessage(position, { index: index + 1, count })}
-        </p>
+        <OverlayPosition
+          label={intl.formatMessage(position, { index: index + 1, count })}
+          index={index + 1}
+          count={count}
+          data-guide="stack-position"
+        />
       </div>
-      {voi && (
-        <p
+      {windowText && (
+        <OverlayDetail
+          value={windowText}
           className={`${text} ${NARROW_HIDDEN} end-2 bottom-2 max-w-[calc(50%-0.75rem)] truncate`}
           data-guide="stack-voi"
         >
-          {intl.formatMessage(windowValue, voi)}
-        </p>
+          {windowText}
+        </OverlayDetail>
       )}
       {scale && (
-        <div
+        <OverlayDetail
+          value={`${scale.mm}:${Math.round(scale.pixels)}`}
           className={`${text} ${NARROW_HIDDEN} bottom-8 end-2 flex flex-col items-end gap-0.5`}
           data-guide="stack-scale"
         >
           <span>{intl.formatMessage(scaleValue, { mm: scale.mm })}</span>
           <span
-            className="block h-1.5 border-x border-b border-white/90 [filter:drop-shadow(0_0_1px_black)]"
+            className="block h-1.5 border-x border-b border-white/85 [filter:drop-shadow(0_0_1px_black)]"
             style={{ width: `${scale.pixels}px` }}
           />
-        </div>
+        </OverlayDetail>
       )}
       {edges &&
         (
@@ -1423,7 +1465,7 @@ function Overlays({ overlay, video }: { overlay: Overlay; video: boolean }) {
         ).map(([edge, place]) => (
           <span
             key={edge}
-            className={`${text} ${place} text-sm`}
+            className={`${OVERLAY_QUIET} ${place}`}
             data-guide={`stack-orientation-${edge}`}
           >
             {edges[edge]}

@@ -15,7 +15,10 @@ vi.mock("./api.ts", () => ({ nextItem: async () => queue.items.shift() ?? null }
 afterEach(cleanup);
 
 const item = (id: string) => ({ target: { kind: "series", id }, after: id }) as unknown as NextItem;
+const place = { after: "a", optional: false };
 const session = { flush: async () => {} } as unknown as AnnotationSession;
+
+const settle = vi.fn(async () => {});
 
 function Host({ missing }: { missing: number }) {
   const [current, setCurrent] = useState("a");
@@ -25,13 +28,15 @@ function Host({ missing }: { missing: number }) {
       <NextItemButton
         projectId="p"
         session={session}
-        queueAfter={current}
+        place={place}
+        screen={current}
+        isOnScreen={(next) => next.target.id === current && next.reading !== 2}
+        settle={settle}
         onOpen={(next) => setCurrent(next.target.id)}
         primary
         missing={missing}
         current={current}
         onReturn={setCurrent}
-        shown={[current]}
       />
     </WorkspaceShell>
   );
@@ -70,6 +75,20 @@ describe("NextItemButton", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(queue.items).toHaveLength(1);
     expect(screen.getByText("On a")).toBeDefined();
+  });
+
+  it("says when the only item left is the one on screen, once its work is saved", async () => {
+    // Asked past its place, then from the start; both again once saved.
+    queue.items = [null, item("a"), null, null, item("a"), null];
+    renderHost(0);
+    await userEvent.click(screen.getByRole("button", { name: /Next item/ }));
+    expect(await screen.findByText("Only this item is left in your queue.")).toBeDefined();
+    expect(settle).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Nothing left in your queue.")).toBeNull();
+    // Its last answer reached the server meanwhile: nothing is left.
+    queue.items = [null, item("a"), null];
+    await userEvent.click(screen.getByRole("button", { name: /Next item/ }));
+    expect(await screen.findByText("Nothing left in your queue.")).toBeDefined();
   });
 
   it("says plainly when the queue is empty", async () => {

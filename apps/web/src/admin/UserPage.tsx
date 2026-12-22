@@ -1,7 +1,8 @@
 /**
  * One account (spec §13 users): status, keys, memberships, passkeys and sign-in history, with
  * suspension, reinstatement, the identity reset for key recovery (spec §8), making it a
- * superadmin or not, and deleting an account that was never used.
+ * superadmin or not, letting it create its own projects up to a limit, and deleting an account
+ * that was never used.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -11,6 +12,7 @@ import {
   Cell,
   Checkbox,
   Column,
+  NumberField,
   Row,
   Tab,
   TabList,
@@ -55,9 +57,11 @@ import {
   adminUserQuery,
   canDeleteUser,
   deleteUser,
+  type ProjectCreationRight,
   removePasskey,
   resetIdentity,
   revokeSessions,
+  setProjectCreation,
   setSuperadmin,
   setUserStatus,
   type UserStatus,
@@ -65,6 +69,7 @@ import {
 import { formatWhen } from "./format.ts";
 import { ActionDialog, Failure, Footer } from "./ProjectActions.tsx";
 import {
+  CreatorBadge,
   DemoBadge,
   identityMessage,
   KeysText,
@@ -78,6 +83,46 @@ const termsAccepted = defineMessage<{ version: string; when: string }>({
 });
 
 const route = getRouteApi("/app/admin/users/$userId");
+
+const creationMessages = defineMessages({
+  title: { id: "admin.user.creation.title", defaultMessage: "Project creation" },
+  allowed: { id: "admin.user.creation.allowed", defaultMessage: "May create projects" },
+  limit: { id: "admin.user.creation.limit", defaultMessage: "Limit" },
+  superadmin: {
+    id: "admin.user.creation.superadmin",
+    defaultMessage: "Superadmins create projects without a limit.",
+  },
+  demo: {
+    id: "admin.user.creation.demo",
+    defaultMessage: "Demo accounts cannot create projects: they signed up on their own.",
+  },
+  revoked: {
+    id: "admin.user.creation.revoked",
+    defaultMessage: "Can no longer create projects. Their projects stay.",
+  },
+  undo: { id: "admin.user.creation.undo", defaultMessage: "Undo" },
+  undone: { id: "admin.user.creation.undone", defaultMessage: "Change undone." },
+});
+
+const creationGranted = defineMessage<{ limit: number }>({
+  id: "admin.user.creation.granted",
+  defaultMessage: "Can create up to {limit, plural, one {# project} other {# projects}}.",
+});
+
+const creationLimit = defineMessage<{ limit: number }>({
+  id: "admin.user.creation.limitSet",
+  defaultMessage: "Limit set to {limit, plural, one {# project} other {# projects}}.",
+});
+
+const creationCount = defineMessage<{ created: number; limit: number }>({
+  id: "admin.user.creation.count",
+  defaultMessage: "{created, number} of {limit, number} created",
+});
+
+const creationCountUnlimited = defineMessage<{ created: number }>({
+  id: "admin.user.creation.countUnlimited",
+  defaultMessage: "{created, plural, =0 {None created} one {# created} other {# created}}",
+});
 
 type MembershipState = Schemas["MembershipState"];
 
@@ -666,6 +711,120 @@ function UserActions({ user }: { user: AdminUserDetail }) {
   );
 }
 
+/**
+ * Whether the account may create its own projects, and how many: a checkbox and the limit
+ * beside it, applied at once with Undo. Read-only for a demo account (never) and a superadmin
+ * (always, without a limit).
+ */
+function ProjectCreation({ user }: { user: AdminUserDetail }) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const current: ProjectCreationRight = {
+    allowed: user.mayCreateProjects,
+    limit: user.projectLimit,
+  };
+  // The values before the change travel with it: Undo puts them back.
+  const change = useMutation({
+    mutationFn: ({ next }: { next: ProjectCreationRight; previous: ProjectCreationRight }) =>
+      setProjectCreation(queryClient, user.id, next),
+    onSuccess: (_, { next, previous }) => {
+      const title = !next.allowed
+        ? intl.formatMessage(creationMessages.revoked)
+        : previous.allowed
+          ? intl.formatMessage(creationLimit, { limit: next.limit })
+          : intl.formatMessage(creationGranted, { limit: next.limit });
+      toasts.add(
+        {
+          title,
+          tone: "ok",
+          action: {
+            label: intl.formatMessage(creationMessages.undo),
+            onAction: () =>
+              void setProjectCreation(queryClient, user.id, previous).then(
+                () =>
+                  toasts.add(
+                    { title: intl.formatMessage(creationMessages.undone), tone: "ok" },
+                    { timeout: 5000 },
+                  ),
+                (error: unknown) =>
+                  toasts.add(
+                    { title: errorMessage(intl, error), tone: "error" },
+                    { timeout: 10_000 },
+                  ),
+              ),
+          },
+        },
+        { timeout: 10_000 },
+      );
+    },
+  });
+  const apply = (next: ProjectCreationRight) => change.mutate({ next, previous: current });
+  const demo = user.tier === "demo";
+  const created = user.projectsCreated;
+  return (
+    <section
+      aria-labelledby="user-creation"
+      className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4"
+      data-guide="console-user-creation"
+    >
+      <h2 id="user-creation" className="text-sm font-semibold">
+        <FormattedMessage {...creationMessages.title} />
+      </h2>
+      {user.isSuperadmin ? (
+        <p className="text-sm text-fg-muted">
+          <FormattedMessage {...creationMessages.superadmin} />{" "}
+          {intl.formatMessage(creationCountUnlimited, { created })}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+            <Checkbox
+              className="min-h-control"
+              isSelected={current.allowed}
+              isDisabled={demo || change.isPending}
+              onChange={(allowed) => apply({ ...current, allowed })}
+              data-guide="console-user-may-create"
+            >
+              <FormattedMessage {...creationMessages.allowed} />
+            </Checkbox>
+            <NumberField
+              label={intl.formatMessage(creationMessages.limit)}
+              value={current.limit}
+              minValue={1}
+              maxValue={1000}
+              step={1}
+              isDisabled={demo || !current.allowed || change.isPending}
+              onChange={(limit) => {
+                if (Number.isInteger(limit) && limit !== current.limit)
+                  apply({ ...current, limit });
+              }}
+              className="w-28"
+              data-guide="console-user-project-limit"
+            />
+          </div>
+          {demo ? (
+            <p className="text-xs text-fg-muted" data-guide="console-user-creation-demo">
+              <FormattedMessage {...creationMessages.demo} />
+            </p>
+          ) : (
+            <p
+              className="text-xs text-fg-muted tabular-nums"
+              data-guide="console-user-projects-created"
+            >
+              {intl.formatMessage(creationCount, { created, limit: current.limit })}
+            </p>
+          )}
+          {change.isError && (
+            <p role="alert" className="text-xs text-error-fg">
+              {errorMessage(intl, change.error)}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function Memberships({ user }: { user: AdminUserDetail }) {
   const intl = useIntl();
   return (
@@ -892,6 +1051,7 @@ export function AdminUserPage() {
           <UserStatusBadge status={user.status} />
           {user.isSuperadmin && <SuperadminBadge />}
           {user.tier === "demo" && <DemoBadge />}
+          {user.mayCreateProjects && !user.isSuperadmin && <CreatorBadge />}
         </>
       }
       back={back}
@@ -975,6 +1135,7 @@ export function AdminUserPage() {
               <UserActions user={user} />
             )}
           </section>
+          <ProjectCreation user={user} />
         </div>
         <Tabs className="flex min-h-0 flex-col rounded-panel border border-line bg-surface px-3 pt-1">
           <TabList aria-label={intl.formatMessage(messages.sections)}>

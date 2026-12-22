@@ -336,7 +336,7 @@ export function PopOutWindow({
         {...(kind === "viewer" && { "data-theme": "dark" })}
         className={
           kind === "viewer"
-            ? "relative flex min-h-0 flex-1 flex-col bg-bark-950"
+            ? "relative flex min-h-0 flex-1 flex-col bg-ink-950"
             : "min-h-0 flex-1 overflow-y-auto"
         }
       >

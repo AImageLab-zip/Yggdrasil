@@ -28,6 +28,7 @@ import {
   reviseAnnotation,
   taskIdOf,
 } from "./api.ts";
+import { consensusCurrent } from "./consensusCurrent.ts";
 import type { LabelmapIo, LabelmapTask } from "./labelmaps.ts";
 
 /** Statuses of the annotations a consensus combines: a reader's work they are done with. */
@@ -148,18 +149,15 @@ export function inputsOf(consensus: OpenedAnnotation): readonly string[] {
   return consensus.row.provenance.derivedFrom ?? [];
 }
 
-/**
- * Whether `consensus` was made from exactly `opinions` as they are now: the same annotations, none
- * revised since. A newer revision of an input makes it out of date.
- */
+/** Whether `consensus` still holds for `opinions` as they are now (`consensusCurrent`). */
 export function upToDate(
   consensus: OpenedAnnotation,
   opinions: readonly OpenedAnnotation[],
 ): boolean {
-  const inputs = new Set(inputsOf(consensus));
-  if (inputs.size !== opinions.length) return false;
-  const made = consensus.row.modified;
-  return opinions.every(({ row }) => inputs.has(row.id) && row.modified <= made);
+  return consensusCurrent(
+    consensus.row,
+    opinions.map(({ row }) => row),
+  );
 }
 
 /** The consensus of answers by `rule`, through the type's `consensus`; undefined when none. */

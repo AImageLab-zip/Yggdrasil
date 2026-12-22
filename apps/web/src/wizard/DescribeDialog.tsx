@@ -16,7 +16,6 @@ import { AssistantNotice, assistantQuery } from "../assistant/assistant.tsx";
 import { errorMessage } from "../errors.ts";
 import { useLocale } from "../i18n/index.ts";
 import { registry } from "../plugins.ts";
-import { toasts } from "../toasts.ts";
 import {
   changeMessage,
   type DescribeOutcome,
@@ -30,7 +29,9 @@ import {
   loadDescribeForm,
   useDescribeFormAutosave,
 } from "./describeForm.ts";
+import { normaliseContext, useEnterDraft } from "./enter.tsx";
 import { checkManifest, parseManifest } from "./manifest.ts";
+import { enterDraft } from "./normalize.ts";
 import type { WizardState } from "./parts.tsx";
 import { ManifestChanges } from "./ReviewStep.tsx";
 import { STARTER_TEMPLATES } from "./templates.ts";
@@ -199,7 +200,8 @@ export function DescribeButton({
   );
 }
 
-function DescribeDialog({
+/** The dialog itself, for a caller that opens it on its own (the request's brief). */
+export function DescribeDialog({
   wizard,
   host,
   model,
@@ -303,7 +305,12 @@ function DescribeDialog({
     }
   };
 
-  const manifest = outcome?.manifest;
+  // The draft as it would enter: normalised as the steps write it (`enterDraft`).
+  const manifest =
+    outcome?.manifest === undefined
+      ? undefined
+      : enterDraft(outcome.manifest, normaliseContext(wizard)).text;
+  const enter = useEnterDraft(wizard);
   return (
     <Modal
       isOpen
@@ -382,11 +389,7 @@ function DescribeDialog({
                     <Button
                       variant="primary"
                       onPress={() => {
-                        wizard.setText(manifest);
-                        toasts.add(
-                          { title: intl.formatMessage(messages.used), tone: "ok" },
-                          { timeout: 3000 },
-                        );
+                        enter(manifest, messages.used);
                         onClose();
                       }}
                     >

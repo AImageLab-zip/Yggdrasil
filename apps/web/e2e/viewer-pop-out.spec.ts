@@ -188,7 +188,7 @@ async function open(page: Page, item: string, guide: string): Promise<void> {
 /** Presses Pop out the viewer and returns the window it opened. */
 async function popOutViewer(page: Page): Promise<Page> {
   const opened = page.waitForEvent("popup");
-  await page.locator('[data-guide="pop-out-menu"]').click();
+  await page.locator('[data-guide="workspace-more"]').click();
   await page.locator('[data-guide="pop-out-viewer"]').click();
   const pip = await opened;
   await expect(pip.locator('[data-guide="pop-out-window"][data-pop-out="viewer"]')).toBeVisible();
@@ -336,7 +336,7 @@ test("a window the browser blocks says so, and the viewer stays on the page", as
   await page.evaluate(() => {
     window.open = () => null;
   });
-  await page.locator('[data-guide="pop-out-menu"]').click();
+  await page.locator('[data-guide="workspace-more"]').click();
   await page.locator('[data-guide="pop-out-viewer"]').click();
   await expect(page.getByText("The browser blocked the window.", { exact: false })).toBeVisible();
   await expect(page.locator('[data-guide="viewer-away"]')).toHaveCount(0);

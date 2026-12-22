@@ -75,6 +75,13 @@ describe("a propagation's frames", () => {
     expect(jobFrames(all, newer)).toEqual([earlier, first, newer]);
   });
 
+  it("lists a processor's runs latest first", () => {
+    const first = mask(10, { job: "job-a" });
+    const second = mask(10, { job: "job-b" });
+    const list = processorProposals([first, second], "tissue", video, 10);
+    expect(list).toEqual([second, first]);
+  });
+
   it("has none for a member's mask or a mask of no frame", () => {
     const member = mask(10, { processor: false });
     const still = mask(null);

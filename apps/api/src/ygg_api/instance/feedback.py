@@ -1,10 +1,13 @@
 """Feedback: changes users suggest and problems they report, and the superadmins' inbox.
 
-Any signed-in account sends an idea, a problem or a question from the app's Help menu
-(``POST /v1/feedback``, a few a day per account). The app attaches where it was sent from (the
-page's route and path, never a query string, its title, the app's version, locale, browser and
-viewport, the project on a project page); the server adds the sender's name and email as the
-account has them then, so the inbox still says who sent it once the account is gone.
+Any signed-in account sends a problem, an idea or a question from the app's Feedback entry (the
+side rail's foot, and the Workspace's More menu; ``POST /v1/feedback``, a few a day per
+account), and for a problem, optionally, what it expected instead. The app attaches where it
+was sent from, visibly: the page's route pattern (never a concrete path, whose IDs name
+patients or items, nor a query string), the app's version, locale, browser and viewport, the
+project on a project page; the server adds the sender's name and email as the account has them
+then, so the inbox still says who sent it once the account is gone. Older feedback may also
+carry the page's path (without its query string) and title.
 
 Superadmins read it in the console (``/v1/admin/feedback``), close or reopen it and keep the
 GitHub issue they opened from it. The server holds no GitHub token: the console opens a
@@ -76,11 +79,12 @@ class FeedbackContext(ApiModel):
     """Where the feedback was sent from, as the app attached it."""
 
     route: Short = ""
-    """The route pattern, for example `/p/$slug/data`."""
+    """The route pattern, for example `/projects/$projectId/data`."""
     path: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
-    """The page's path; the server drops any query string or fragment."""
+    """The page's path (older apps sent it; the app now sends the route only, since a path's
+    IDs name patients or items); the server drops any query string or fragment."""
     title: Short = ""
-    """The page's title."""
+    """The page's title (older apps only)."""
     version: Short = ""
     commit: Short = ""
     locale: Short = ""
@@ -94,11 +98,16 @@ class FeedbackContext(ApiModel):
     """Set by the server; whatever the app sends here is replaced."""
 
 
+Expected = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
 class FeedbackIn(ApiModel):
     """An idea, a problem or a question. Not encrypted: never include patient data."""
 
     kind: FeedbackKind
     text: Text
+    expected: Expected | None = None
+    """For a problem: what the sender expected instead (optional; dropped for other kinds)."""
     context: FeedbackContext = Field(default_factory=FeedbackContext)
 
 
@@ -151,6 +160,7 @@ async def submit_feedback(
         user_id=user.id,
         kind=body.kind,
         text=body.text,
+        expected=(body.expected or None) if body.kind == FeedbackKind.PROBLEM else None,
         context=context.model_dump(mode="json", by_alias=True, exclude_none=True),
     )
     db.add(row)
@@ -170,6 +180,8 @@ class FeedbackOut(ApiModel):
     """The sender's account; null once it is deleted."""
     kind: FeedbackKind
     text: str
+    expected: str | None
+    """For a problem: what the sender expected instead."""
     context: FeedbackContext
     status: FeedbackStatus
     github_issue_url: str | None
@@ -183,6 +195,7 @@ class FeedbackOut(ApiModel):
             "user_id": row.user_id,
             "kind": row.kind,
             "text": row.text,
+            "expected": row.expected,
             "context": FeedbackContext.model_validate(row.context),
             "status": row.status,
             "github_issue_url": row.github_issue_url,

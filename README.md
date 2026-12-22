@@ -42,7 +42,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 
-[AGPL-3.0-only](LICENSE). Research use is free under the AGPL. Companies can support development and hosting through sponsorship. For a use the AGPL does not fit, such as shipping Yggdrasil inside a closed product, AImageLab can offer a separate licence, agreed case by case: contact [AImageLab](https://aimagelab.unimore.it). The AGPL release stays as it is; see [GOVERNANCE.md](GOVERNANCE.md#licensing-decided).
+[AGPL-3.0-only](LICENSE) for the source code. The few excerpts of public research datasets used on the landing site stay under their own licences, some of them non-commercial: see [DATA-LICENSES.md](DATA-LICENSES.md). Research use is free under the AGPL. Companies can support development and hosting through sponsorship. For a use the AGPL does not fit, such as shipping Yggdrasil inside a closed product, AImageLab can offer a separate licence, agreed case by case: contact [AImageLab](https://aimagelab.unimore.it). The AGPL release stays as it is; see [GOVERNANCE.md](GOVERNANCE.md#licensing-decided).
 
 Contributions are accepted under the [Developer Certificate of Origin](https://developercertificate.org/); there is no CLA.
 

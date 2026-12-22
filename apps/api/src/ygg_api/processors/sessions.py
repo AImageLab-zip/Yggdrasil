@@ -5,7 +5,7 @@ A session is a job (`jobs.session`) its creator keeps open while they work. The 
 and the processor each open one WebSocket; the server relays every binary frame of one side to
 the other, in order and as it is: sealed `session-message` small objects (YGG1 1.5 §4.4) under a
 key the server never holds. Nothing is stored. Text frames are the server's own events
-(`waiting`, `connected`, `ended`).
+(`waiting`, `busy`, `connected`, `ended`).
 
 **Relay across processes.** The two sockets may land in different API processes (uvicorn runs
 several workers), so frames travel through PostgreSQL's ``LISTEN``/``NOTIFY``: each process holds
@@ -14,6 +14,12 @@ sockets by job and side. A frame is cut into notifications of at most ``_CHUNK``
 one transaction, so it arrives whole and in order; notifications are transient (PostgreSQL keeps
 them in memory until every listener read them), so ciphertext only passes through.
 
+**The processor's frames wait for the member.** The two sides connect in either order, and a
+notification nobody listens to is lost. The member's socket records itself (`session_seen_at`)
+and sends `listening` only once its mailbox is open; until then the processor's socket holds the
+first frame it read and reads no other. A member who does not come within ``MEMBER_SECONDS``
+ends the session, so it never keeps a processor.
+
 **One connection per side, ever.** A session's message numbers start from 0 on each side and do
 not resume, so the member and the processor each connect once (`session_member_at`,
 `session_processor_at`); a second connection is refused. The session ends, for both, when either
@@ -21,6 +27,10 @@ socket closes, when the member's sign-in session ends, after ``session_idle_seco
 message from the member, or when the job is cancelled or its lease is lost (`session_ended_at`).
 A processor whose session ended completes the job; a session that never reached its processor is
 cancelled. Lease expiry cancels a session rather than requeue it (``expiry``).
+
+**Sharing a processor.** A processor serves a few sessions at a time (one by default). A member
+whose session waits because the processor serves others is told so (`busy`), and a session quiet
+for ``GIVE_WAY_SECONDS`` ends (`yielded`) when another one waits.
 """
 
 import asyncio
@@ -37,7 +47,7 @@ from typing import Annotated, Any, Literal
 import psycopg
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from psycopg_pool import AsyncConnectionPool
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.websockets import WebSocketState
 
@@ -65,6 +75,13 @@ POLL_SECONDS = 5.0
 """How often a socket checks its job, its lease and (the member's) sign-in session."""
 SEEN_SECONDS = 15.0
 """How often the member's socket records that the member is still there."""
+STALE = timedelta(seconds=SEEN_SECONDS * 3)
+"""A member's socket that has not recorded itself for this long is gone."""
+MEMBER_SECONDS = 30.0
+"""How long a connected processor waits for the member's socket."""
+GIVE_WAY_SECONDS = 60.0
+"""How long a session is quiet (the processor answered, the member sent nothing since) before it
+gives way to one that waits for the same processor."""
 
 # Close codes (`api-v1.md` §6.2).
 UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT = 4401, 4403, 4404, 4409
@@ -223,6 +240,64 @@ async def _end(
     return first
 
 
+async def _busy(db: AsyncSession, job: uuid.UUID, processor: uuid.UUID) -> int | None:
+    """How many sessions wait before queued session ``job`` when its processor is serving others;
+    None when it serves none (it is off, or about to take this one)."""
+    serving = await db.scalar(
+        select(Job.id)
+        .where(
+            Job.processor_id == processor,
+            Job.session.is_(True),
+            Job.status.in_(LEASED),
+            Job.lease_expires_at > datetime.now(UTC),
+            Job.session_ended_at.is_(None),
+            Job.id != job,
+        )
+        .limit(1)
+    )
+    if serving is None:
+        return None
+    # Claims take the oldest first (`api._try_claim`).
+    return (
+        await db.scalar(
+            select(func.count()).where(
+                Job.processor_id == processor,
+                Job.session.is_(True),
+                Job.status == JobStatus.QUEUED,
+                Job.id < job,
+            )
+        )
+        or 0
+    )
+
+
+async def _wanted(db: AsyncSession, processor: uuid.UUID) -> bool:
+    """Whether a session waits for ``processor`` and none that ended is already making room. One
+    that just connected does not count: a processor with room takes it at once."""
+    moment = datetime.now(UTC)
+    waiting = await db.scalar(
+        select(func.count()).where(
+            Job.processor_id == processor,
+            Job.session.is_(True),
+            Job.status == JobStatus.QUEUED,
+            Job.session_member_at < moment - timedelta(seconds=POLL_SECONDS),
+            Job.session_seen_at > moment - STALE,
+        )
+    )
+    if not waiting:
+        return False
+    ending = await db.scalar(
+        select(func.count()).where(
+            Job.processor_id == processor,
+            Job.session.is_(True),
+            Job.status.in_(LEASED),
+            Job.lease_expires_at > moment,
+            Job.session_ended_at.is_not(None),
+        )
+    )
+    return waiting > (ending or 0)
+
+
 class _Relay:
     """One socket of a session: what it reads goes to the other side, what is relayed to it goes
     out, and its checks run every ``POLL_SECONDS`` until one side ends it."""
@@ -246,7 +321,11 @@ class _Relay:
         """Why this side ended the session, if it did (relayed to the other side)."""
         self.peer = False
         """The other side is connected (the member's socket: the processor)."""
+        self.listening = asyncio.Event()
+        """The member's mailbox is open: the processor's frames may go (the processor's socket)."""
         self.last_message = asyncio.get_running_loop().time()
+        self.quiet_since: float | None = None
+        """When the other side last sent something, if this side sent nothing since."""
 
     def end(self, reason: str) -> None:
         if self.reason is None:
@@ -269,19 +348,29 @@ class _Relay:
                 self.end("protocol")
                 return
             self.last_message = asyncio.get_running_loop().time()
+            self.quiet_since = None
+            if self.side == "processor":
+                await self.listening.wait()
             await self.hub.send(self.job_id, OTHER[self.side], data)
 
     async def outbound(self) -> None:
         while self.reason is None:
             item = await self.box.queue.get()
             if isinstance(item, bytes):
+                self.quiet_since = asyncio.get_running_loop().time()
                 await self.websocket.send_bytes(item)
                 continue
             event = item.get("event")
             if event == "connected":
                 if not self.peer:
                     self.peer = True
+                    self.last_message = asyncio.get_running_loop().time()
                     await self.websocket.send_json({"event": "connected"})
+            elif event == "listening":
+                self.listening.set()
+            elif event in ("waiting", "busy"):
+                if not self.peer:
+                    await self.websocket.send_json(item)
             elif event == "ended":
                 # Ended by the other side or the server: say so, without relaying it back.
                 await self.websocket.send_json(item)
@@ -352,12 +441,13 @@ async def member_session(websocket: WebSocket, project_id: uuid.UUID, job_id: uu
             claimed = await db.execute(
                 update(Job)
                 .where(Job.id == job_id, Job.session_member_at.is_(None))
-                .values(session_member_at=datetime.now(UTC), session_seen_at=datetime.now(UTC))
+                .values(session_member_at=datetime.now(UTC))
             )
             if claimed.rowcount != 1:  # type: ignore[attr-defined]
                 raise _Refused(CONFLICT, "already-connected")
             await db.commit()
             user_id, session_id = auth.user.id, auth.session.id
+            processor_id = job.processor_id
     except _Refused as refused:
         await _close(websocket, refused.code, refused.reason)
         return
@@ -365,17 +455,27 @@ async def member_session(websocket: WebSocket, project_id: uuid.UUID, job_id: uu
     box = await hub.open(job_id, "member")
     relay = _Relay(websocket, hub, sessionmaker, job_id, "member", box)
     try:
+        # Listening from here on, so the processor's frames may come: recorded for a processor
+        # that connects later, said to one that is already there.
         async with sessionmaker() as db:
-            processor_at = await db.scalar(select(Job.session_processor_at).where(Job.id == job_id))
+            processor_at = await db.scalar(
+                update(Job)
+                .where(Job.id == job_id)
+                .values(session_seen_at=datetime.now(UTC))
+                .returning(Job.session_processor_at)
+            )
+            await db.commit()
+        await hub.send(job_id, "processor", {"event": "listening"})
         if processor_at is not None:
             relay.peer = True
-        await websocket.send_json({"event": "connected" if relay.peer else "waiting"})
+        told: dict[str, Any] = {"event": "connected" if relay.peer else "waiting"}
+        await websocket.send_json(told)
         idle = settings.session_idle_seconds
         loop = asyncio.get_running_loop()
         seen = loop.time()
 
         async def check(db: AsyncSession) -> str | None:
-            nonlocal seen
+            nonlocal seen, told
             now = loop.time()
             if now - relay.last_message > idle:
                 return "idle"
@@ -397,6 +497,23 @@ async def member_session(websocket: WebSocket, project_id: uuid.UUID, job_id: uu
             )
             if active is None:
                 return "signed-out"
+            if not relay.peer:
+                ahead = await _busy(db, job_id, processor_id)
+                if ahead is not None:
+                    # Its turn comes: the wait is not the member's idleness.
+                    relay.last_message = now
+                state: dict[str, Any] = (
+                    {"event": "waiting"} if ahead is None else {"event": "busy", "ahead": ahead}
+                )
+                if state != told:
+                    told = state
+                    box.queue.put_nowait(state)
+            elif (
+                relay.quiet_since is not None
+                and now - relay.quiet_since > GIVE_WAY_SECONDS
+                and await _wanted(db, processor_id)
+            ):
+                return "yielded"
             if now - seen >= SEEN_SECONDS:
                 seen = now
                 await db.execute(update(Job).where(Job.id == job_id).values(session_seen_at=moment))
@@ -481,7 +598,11 @@ async def processor_session(
     relay.peer = True
     try:
         await hub.send(job_id, "member", {"event": "connected"})
-        stale = timedelta(seconds=SEEN_SECONDS * 3)
+        async with sessionmaker() as db:
+            if await db.scalar(select(Job.session_seen_at).where(Job.id == job_id)) is not None:
+                relay.listening.set()
+        loop = asyncio.get_running_loop()
+        connected = loop.time()
 
         async def check(db: AsyncSession) -> str | None:
             row = (
@@ -508,10 +629,12 @@ async def processor_session(
                 return "lease-lost"
             if row.session_ended_at is not None:
                 return "ended"
+            if not relay.listening.is_set() and loop.time() - connected > MEMBER_SECONDS:
+                return "member-left"
             # The member's socket records itself every SEEN_SECONDS; a process that stopped
             # (crashed) leaves it stale.
             seen = row.session_seen_at or row.session_member_at
-            if row.session_member_at is not None and seen is not None and moment - seen > stale:
+            if row.session_member_at is not None and seen is not None and moment - seen > STALE:
                 return "member-left"
             return None
 

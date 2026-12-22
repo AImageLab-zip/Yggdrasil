@@ -1,6 +1,6 @@
 {
   "id": "it.unimore.aimagelab.agent-reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Agent reader (nnInteractive)",
   "description": "An AI agent annotates the scan as a reader does: for each label of the bound task it reads the label's name and guideline, finds the structure, prompts nnInteractive (points, boxes, scribbles), checks the 3D result and corrects it, and posts one labelmap proposal. It sends rendered views of the images (slices, projections, 3D renderings of its masks) and the task's label names and guidelines to the agent's model provider: run it only on data that may be sent there. Non-commercial nnInteractive weights (CC BY-NC-SA 4.0).",
   "homepage": "https://github.com/AImageLab-zip/yggdrasil4/tree/main/processors/agent-reader",
@@ -14,7 +14,7 @@
     {
       "id": "trace",
       "type": "ygg.attachment.file@1",
-      "description": "The run's trace (JSON): model, cost, minutes, tool calls, and prompts, views and confidence per structure."
+      "description": "The run's trace and replay. agent-trace.json: model, cost, minutes, tool calls, and prompts, views and confidence per structure. agent-replay.json.gz (application/vnd.yggdrasil.agent-replay+gzip, specs/replay/agent-v1.md): every step of the run, the agent's narration, views, prompts and the mask after each, for replaying it over the images."
     }
   ],
   "parameters": {

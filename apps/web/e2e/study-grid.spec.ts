@@ -21,7 +21,14 @@ import {
 } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { annotating, signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import {
+  annotating,
+  showWorklist,
+  signInWithOtp,
+  toolbarMenu,
+  unlockHere,
+  unlockWithDeviceKey,
+} from "./helpers.ts";
 import { LOCAL_SERVICES_ARGS } from "./viewer.ts";
 
 test.use({ launchOptions: { args: LOCAL_SERVICES_ARGS } });
@@ -94,8 +101,9 @@ async function signIn(page: Page, project: FreshProject) {
   await unlockWithDeviceKey(page, project.admin.device);
 }
 
-/** The worklist row of the patient `pseudonym`, expanded. */
+/** The worklist row of the patient `pseudonym`, expanded (the worklist shown first). */
 async function expandPatient(page: Page, pseudonym: string) {
+  await showWorklist(page);
   const row = page.locator('[data-guide="worklist-patient"]', { hasText: pseudonym });
   await expect(row).toBeVisible({ timeout: 30_000 });
   if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
@@ -163,6 +171,7 @@ test("a brain MRI study opens in its protocol from the Data page and from its wo
 
   await test.step("the worklist's modality row opens the grid while it expands", async () => {
     // Leave the study for the patient's overview, then come back by the modality row.
+    await showWorklist(page);
     await page.locator('[data-guide="worklist-patient"]', { hasText: "MRI-001" }).click();
     await expect(page.locator('[data-guide="patient-overview"]')).toBeVisible();
     await expandPatient(page, "MRI-001");
@@ -343,8 +352,10 @@ test("five intra-oral photographs show together, open alone, labelled and listed
   });
 
   await test.step("the reader turns the labels off and on, remembered by the browser", async () => {
+    // In the toolbar's Overlays entry.
     const toggle = page.locator('[data-guide="overlays-labels"]');
     const label = page.locator('[data-guide="shape-overlay"] [data-guide="shape-label"]');
+    await toolbarMenu(page, "overlays-menu");
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await toggle.click();
     await expect(label).toHaveCount(0);
@@ -355,7 +366,9 @@ test("five intra-oral photographs show together, open alone, labelled and listed
       timeout: 30_000,
     });
     await expect(label).toHaveCount(0);
+    await toolbarMenu(page, "overlays-menu");
     await page.locator('[data-guide="overlays-labels"]').click();
+    await page.keyboard.press("Escape");
     await expect(label).toHaveText("11");
   });
 

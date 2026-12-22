@@ -16,6 +16,7 @@ export {
   useShortcutList,
   useUndo,
 } from "./context.ts";
+export { type FollowedView, FollowViewContext, useFollowView } from "./follow.ts";
 export {
   AUTO_GRID,
   assignSeries,
@@ -95,6 +96,8 @@ export {
   ShapeRevealers,
   type ShapeSketch,
   type SketchGeometry,
+  type TracedStretch,
+  tracedWithin,
   useShapeLayer,
 } from "./shapes.ts";
 export {
@@ -122,11 +125,14 @@ export {
   maskSlice,
   sameSlice,
   sliceCounts,
+  sliceNumber,
   useViewSlice,
   type ViewSlice,
   ViewSlices,
 } from "./slices.ts";
 export {
+  LayoutOptions,
+  type LayoutOptionsProps,
   layoutLabel,
   SidePanel,
   type SidePanelProps,
@@ -137,11 +143,19 @@ export {
   viewerLayouts,
 } from "./slots.tsx";
 export {
+  KeyCaps,
+  TOOL_SET_CLASSES,
   ToolAction,
   type ToolActionProps,
   ToolButton,
   type ToolButtonProps,
+  ToolCaption,
+  type ToolDisplay,
+  ToolDisplayContext,
+  ToolPopover,
+  type ToolPopoverProps,
   ToolTip,
+  useShortcutKeys,
 } from "./ToolButton.tsx";
 export {
   type PhaseAxis,

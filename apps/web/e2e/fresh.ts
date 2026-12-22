@@ -922,7 +922,8 @@ export class FreshProject {
 
   /**
    * A processor's answer `payload` (no asset) of `task` on `target`, an annotation for a
-   * region-level task, written as `propose` writes; returns the annotation's ID.
+   * region-level task, written as `propose` writes; returns the annotation's ID. With `parameters`,
+   * the job is of a run of its own, as a member who chose other settings starts one.
    */
   async proposeAnswer(
     file: string,
@@ -930,11 +931,15 @@ export class FreshProject {
     type: string,
     target: { kind: "series" | "annotation"; id: string },
     payload: unknown,
+    parameters?: object,
   ): Promise<string> {
     const seriesId = await this.seriesOf(target);
-    const [written] = await this.runPlan(file, seriesId, [
-      { output: this.outputFor(task, type), target, payload },
-    ]);
+    const [written] = await this.runPlan(
+      file,
+      seriesId,
+      [{ output: this.outputFor(task, type), target, payload }],
+      parameters,
+    );
     if (!written) throw new Error("the processor wrote nothing");
     return written.annotationId;
   }
@@ -999,9 +1004,9 @@ export class FreshProject {
   /**
    * A job of the registered processor on `seriesId`, created as a member's client does: the
    * series' and its complete source assets' keys granted, bound to the root, and `parameters`
-   * (empty by default) sealed to the processor. Returns its ID.
+   * (empty by default) sealed to the processor, of the run `runTag`. Returns its ID.
    */
-  async createJob(seriesId: string, parameters: object = {}): Promise<string> {
+  async createJob(seriesId: string, parameters: object = {}, runTag?: string): Promise<string> {
     const processor = this.processor;
     const state = await this.replay();
     if (!this.epoch) throw new Error("the project is not keyed");
@@ -1073,6 +1078,7 @@ export class FreshProject {
           processor: processor.id,
           targets,
           grants,
+          ...(runTag !== undefined && { runTag }),
           parameters: {
             id: parametersId,
             epoch: 1,
@@ -1107,10 +1113,16 @@ export class FreshProject {
     file: string,
     seriesId: string,
     outputs: PlannedOutput[],
+    parameters?: object,
   ): Promise<{ annotationId: string; assetId?: string }[]> {
     const processor = this.processor;
     if (!processor) throw new Error("register a processor first");
-    const jobId = await this.createJob(seriesId);
+    const jobId = await this.createJob(
+      seriesId,
+      parameters,
+      // Any tag serves: the server only tells runs apart by it.
+      parameters && createHash("sha256").update(JSON.stringify(parameters)).digest("hex"),
+    );
     const state = this.state;
     if (!state) throw new Error("the log was not replayed");
     const { api } = this.admin.session;

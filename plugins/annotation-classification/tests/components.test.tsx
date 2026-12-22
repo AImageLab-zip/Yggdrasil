@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderEditor, renderInput } from "@yggdrasil/plugin-api/testing";
 import { expectNoAxeViolations } from "@yggdrasil/ui/testing";
@@ -40,6 +40,29 @@ describe("single choice input", () => {
     await user.keyboard("7{Control>}2{/Control}");
     expect(onChange).toHaveBeenCalledTimes(3);
     await expectNoAxeViolations();
+  });
+});
+
+describe("the options' number keys", () => {
+  const shownKeys = () =>
+    [...document.querySelectorAll("[data-keys] kbd")].map((key) => key.textContent);
+
+  test("show on every kind of question, a short scale included, while the digits answer it", () => {
+    renderInput(ordinalScale, { scale: [...scale] }, { takesKeys: true });
+    expect(shownKeys()).toEqual(["1", "2", "3"]);
+    cleanup();
+    renderInput(yesNo, {}, { takesKeys: true });
+    expect(shownKeys()).toEqual(["1", "2"]);
+    cleanup();
+    renderInput(singleChoice, { options: [...options] }, { takesKeys: true });
+    expect(shownKeys()).toEqual(["1", "2", "3"]);
+    cleanup();
+    // Another question takes them: hidden, unless the focus comes here.
+    renderInput(singleChoice, { options: [...options] });
+    expect(shownKeys()).toEqual([]);
+    for (const key of document.querySelectorAll("kbd")) {
+      expect(key.classList.contains("invisible")).toBe(true);
+    }
   });
 });
 

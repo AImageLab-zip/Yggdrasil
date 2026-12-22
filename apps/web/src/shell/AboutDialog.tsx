@@ -77,7 +77,7 @@ export function AboutModal({
                   href={source}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-mono text-ash-600 underline"
+                  className="font-mono text-signal-600 underline"
                   data-guide="about-source"
                 >
                   {known ? build.commit.slice(0, 12) : intl.formatMessage(messages.sourceUnknown)}
@@ -91,7 +91,7 @@ export function AboutModal({
                   href={known ? `${source}/LICENSE` : `${build.sourceUrl}/blob/main/LICENSE`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-ash-600 underline"
+                  className="text-signal-600 underline"
                 >
                   <FormattedMessage {...messages.licenceName} />
                 </a>

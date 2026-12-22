@@ -1,7 +1,9 @@
 /**
  * axe over every page of the built site (`dist/`, after `astro build`), with the WCAG 2.2 A and AA
  * rules, in the light and the dark theme, at desktop and phone widths, and checks that no page
- * scrolls sideways. The pages are served from `dist/` by a small static server on 127.0.0.1, so
+ * scrolls sideways and none has a patterned ground (DESIGN.md, the Plain Ground Rule). On windows
+ * of 1600 px and more, the home page's rendering and its pause button must end at the header's right
+ * margin. The pages are served from `dist/` by a small static server on 127.0.0.1, so
  * nothing else is needed.
  *
  * Exits with status 1 and lists every violation.
@@ -25,6 +27,9 @@ const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".webm": "video/webm",
+  ".mp4": "video/mp4",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".txt": "text/plain; charset=utf-8",
@@ -89,6 +94,14 @@ try {
       if (overflow > 0) {
         problems.push(`${route} [${variant.name}] scrolls sideways by ${overflow} px`);
       }
+      const patterned = await page.evaluate(() =>
+        [document.body, ...document.querySelectorAll("main, main > *, header, footer")]
+          .filter((el) => getComputedStyle(el).backgroundImage !== "none")
+          .map((el) => `${el.tagName.toLowerCase()}.${el.className}`),
+      );
+      if (patterned.length > 0) {
+        problems.push(`${route} [${variant.name}] has a patterned ground: ${patterned.join(", ")}`);
+      }
       for (const v of violations) {
         for (const node of v.nodes) {
           const why = node.failureSummary?.split("\n").at(-1)?.trim();
@@ -98,13 +111,26 @@ try {
     }
     await context.close();
   }
+  for (const width of [1600, 1728, 1920, 2560, 3440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(`${origin}/`);
+    const [margin, ...ends] = await page.evaluate(() =>
+      [".site-actions .button", ".hero-picture", ".hero-pause"].map((selector) =>
+        Math.round(document.querySelector(selector)?.getBoundingClientRect().right ?? -1),
+      ),
+    );
+    if (ends.some((end) => end !== margin)) {
+      problems.push(`/ [${width} px] the hero ends at ${ends.join(" and ")}, not at ${margin}`);
+    }
+    await page.close();
+  }
 } finally {
   await browser.close();
   server.close();
 }
 
 if (problems.length > 0) {
-  console.error(`${problems.length} axe violation(s):\n${problems.join("\n")}`);
+  console.error(`${problems.length} problem(s):\n${problems.join("\n")}`);
   process.exit(1);
 }
 console.log(

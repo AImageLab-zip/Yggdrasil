@@ -17,7 +17,10 @@
 /* Tailwind does not scan workspace packages on its own. */
 @source ".";
 
-/* Only token colours, radii, shadows and type sizes exist; Tailwind's defaults are dropped. */
+/*
+ * Only token colours, radii, shadows and type sizes exist; Tailwind's defaults are dropped.
+ * `rounded-full` is Tailwind's own and survives: it is for the radio button only (DESIGN.md).
+ */
 @theme inline {
   --color-*: initial;
   --color-transparent: transparent;
@@ -25,28 +28,32 @@
   --color-white: #ffffff;
   --color-black: #000000;
 
-  --color-ash-50: var(--ygg-ash-50);
-  --color-ash-100: var(--ygg-ash-100);
-  --color-ash-200: var(--ygg-ash-200);
-  --color-ash-300: var(--ygg-ash-300);
-  --color-ash-400: var(--ygg-ash-400);
-  --color-ash-500: var(--ygg-ash-500);
-  --color-ash-600: var(--ygg-ash-600);
-  --color-ash-700: var(--ygg-ash-700);
-  --color-ash-800: var(--ygg-ash-800);
-  --color-ash-900: var(--ygg-ash-900);
+  --color-signal-50: var(--ygg-signal-50);
+  --color-signal-100: var(--ygg-signal-100);
+  --color-signal-200: var(--ygg-signal-200);
+  --color-signal-300: var(--ygg-signal-300);
+  --color-signal-400: var(--ygg-signal-400);
+  --color-signal-500: var(--ygg-signal-500);
+  --color-signal-600: var(--ygg-signal-600);
+  --color-signal-700: var(--ygg-signal-700);
+  --color-signal-800: var(--ygg-signal-800);
+  --color-signal-900: var(--ygg-signal-900);
 
-  --color-bark-50: var(--ygg-bark-50);
-  --color-bark-100: var(--ygg-bark-100);
-  --color-bark-200: var(--ygg-bark-200);
-  --color-bark-300: var(--ygg-bark-300);
-  --color-bark-400: var(--ygg-bark-400);
-  --color-bark-500: var(--ygg-bark-500);
-  --color-bark-600: var(--ygg-bark-600);
-  --color-bark-700: var(--ygg-bark-700);
-  --color-bark-800: var(--ygg-bark-800);
-  --color-bark-900: var(--ygg-bark-900);
-  --color-bark-950: var(--ygg-bark-950);
+  --color-selected: var(--ygg-selected);
+  --color-selected-hover: var(--ygg-selected-hover);
+  --color-selected-fg: var(--ygg-selected-fg);
+
+  --color-ink-50: var(--ygg-ink-50);
+  --color-ink-100: var(--ygg-ink-100);
+  --color-ink-200: var(--ygg-ink-200);
+  --color-ink-300: var(--ygg-ink-300);
+  --color-ink-400: var(--ygg-ink-400);
+  --color-ink-500: var(--ygg-ink-500);
+  --color-ink-600: var(--ygg-ink-600);
+  --color-ink-700: var(--ygg-ink-700);
+  --color-ink-800: var(--ygg-ink-800);
+  --color-ink-900: var(--ygg-ink-900);
+  --color-ink-950: var(--ygg-ink-950);
 
   --color-surface: var(--ygg-surface);
   --color-canvas: var(--ygg-canvas);
@@ -68,6 +75,8 @@
   --color-warn-fg: var(--ygg-warn-fg);
   --color-error-fg: var(--ygg-error-fg);
   --color-info-fg: var(--ygg-info-fg);
+  --color-model: var(--ygg-model);
+  --color-model-fg: var(--ygg-model-fg);
 
   --color-label-1: var(--ygg-label-1);
   --color-label-2: var(--ygg-label-2);
@@ -84,10 +93,14 @@
 
   --font-sans: var(--ygg-font-sans);
   --font-mono: var(--ygg-font-mono);
+  --font-pixel: var(--ygg-font-pixel);
 
   --text-*: initial;
   --text-xs: var(--ygg-text-12);
   --text-xs--line-height: 1rem;
+  /* The Workspace's dense panel rows and worklist only; everything else is on the scale above. */
+  --text-dense: var(--ygg-text-13);
+  --text-dense--line-height: 1.25rem;
   --text-sm: var(--ygg-text-14);
   --text-sm--line-height: 1.25rem;
   --text-base: var(--ygg-text-16);
@@ -111,6 +124,9 @@
   --shadow-*: initial;
   --shadow-overlay: var(--ygg-shadow-overlay);
 
+  /* States snap: every `transition-*` utility runs on the snap step unless it names its own. */
+  --default-transition-duration: var(--ygg-snap);
+
   --animate-indeterminate: ygg-indeterminate 1.4s ease-in-out infinite;
 
   @keyframes ygg-indeterminate {
@@ -119,6 +135,18 @@
     }
     to {
       margin-inline-start: 100%;
+    }
+  }
+
+  /* The loader's cells (Spinner): lit for three beats of eight, in steps. */
+  --animate-cell: ygg-cell 0.96s steps(1, end) infinite;
+
+  @keyframes ygg-cell {
+    0% {
+      opacity: 1;
+    }
+    37.5% {
+      opacity: 0.16;
     }
   }
 
@@ -142,7 +170,72 @@
   box-shadow: 0 0 0 1px var(--ygg-focus-core);
 }
 
+/*
+ * A row of square cells: the track of a progress bar or meter. Empty cells are outlined at 3:1;
+ * the fill inside lights them, and the gaps between cells are cut out of both.
+ */
+@utility cell-track {
+  border-block: 1px solid var(--ygg-track);
+  background-color: var(--ygg-surface);
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--ygg-track) 0 1px,
+    transparent 1px 7px,
+    var(--ygg-track) 7px 8px,
+    transparent 8px 10px
+  );
+  mask-image: repeating-linear-gradient(to right, #000 0 8px, transparent 8px 10px);
+}
+
+/*
+ * Whole cells only: the widest run of 8px cells and 2px gaps that fits, so a cell track's last
+ * cell is never cut; its label row takes the same width, so a value shown at its end lines up
+ * with the last cell. Browsers without round() keep the full width.
+ */
+@utility cell-width {
+  @supports (width: round(down, 1px, 1px)) {
+    width: calc(round(down, 100% + 2px, 10px) - 2px);
+  }
+}
+
+/*
+ * The lit part of a cell track at `--cell-share` (0 to 1, set by the component, which handles 0
+ * and 1 itself): whole cells, at least one and at most all but one, so no cell is half lit and
+ * nothing reads as done before it is.
+ */
+@utility cell-fill {
+  width: calc(var(--cell-share) * 100%);
+  @supports (width: round(nearest, 1px, 1px)) {
+    width: clamp(10px, round(nearest, var(--cell-share) * (100% + 2px), 10px), 100% - 10px);
+  }
+}
+
+/* The square lattice: the ground of the app's empty states, never behind text or on the landing site. */
+@utility lattice {
+  background-image:
+    linear-gradient(to right, var(--ygg-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ygg-line) 1px, transparent 1px);
+  background-size: 1rem 1rem;
+}
+
 @layer base {
+  ::selection {
+    background-color: var(--ygg-signal-200);
+    color: var(--ygg-ink-900);
+  }
+
+  * {
+    scrollbar-color: var(--ygg-ink-400) transparent;
+    scrollbar-width: thin;
+  }
+
+  :root {
+    caret-color: var(--ygg-fg);
+    accent-color: var(--ygg-fg);
+    font-feature-settings: "tnum" 0;
+    text-underline-offset: 0.2em;
+  }
+
   /* What takes a click shows the hand, as on the web; what is disabled shows it is not. */
   button,
   summary,
@@ -166,6 +259,12 @@
     cursor: not-allowed;
   }
 
+  /* A disclosure's summary is a target: 24 px high at least (WCAG 2.5.8), its line centred. */
+  summary {
+    min-height: 1.5rem;
+    padding-block: max(0px, calc((1.5rem - 1lh) / 2));
+  }
+
   html {
     background-color: var(--ygg-canvas);
     font-family: var(--ygg-font-sans);
@@ -187,6 +286,14 @@
   kbd,
   samp {
     font-family: var(--ygg-font-mono);
+  }
+
+  /* Martian Mono is drawn wide: identifiers and measurements run narrow, to sit beside text. */
+  code,
+  kbd,
+  samp,
+  .font-mono {
+    font-stretch: 80%;
   }
 }
 
@@ -257,14 +364,14 @@
 }
 
 .ygg-guide .driver-popover-next-btn {
-  border-color: var(--ygg-ash-600);
-  background-color: var(--ygg-ash-600);
-  color: var(--ygg-on-fill);
+  border-color: var(--ygg-fg);
+  background-color: var(--ygg-fg);
+  color: var(--ygg-surface);
 }
 
 .ygg-guide .driver-popover-next-btn:hover {
-  border-color: var(--ygg-ash-700);
-  background-color: var(--ygg-ash-700);
+  border-color: var(--ygg-ink-700);
+  background-color: var(--ygg-ink-700);
 }
 
 .ygg-guide .driver-popover-close-btn {

@@ -8,6 +8,7 @@ import {
   downloadSettings,
   expectNoNestedScroll,
   expectNoSidewaysScroll,
+  openFullEditor,
   setUpKeys,
   signInWithOtp,
   uniqueEmail,
@@ -32,6 +33,7 @@ async function openWizard(browser: Browser, project: FreshProject): Promise<Page
   const card = page.locator('[data-guide="project-card"]').filter({ hasText: project.title });
   await card.locator('[data-guide="project-setup"]').click();
   await expect(page.getByRole("heading", { name: `Set up ${project.title}` })).toBeVisible();
+  await openFullEditor(page);
   return page;
 }
 

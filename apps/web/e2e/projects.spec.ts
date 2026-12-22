@@ -8,13 +8,17 @@ import {
   annotate,
   expectNoSidewaysScroll,
   expectSynced,
+  more,
   openPanel,
   operatorSql,
+  pickLayout,
   setUpKeys,
   showTask,
+  showWorklist,
   signInWithOtp,
   submitByLeaving,
   syncCloud,
+  toolbarMenu,
   uniqueEmail,
   unlockHere,
   unlockWithDeviceKey,
@@ -441,10 +445,7 @@ test("Ada browses the seed project in the workspace: worklist, viewer, focus mod
     "Coronal",
   ]);
   await expect(mpr.locator('[data-guide="volume-voi"]').first()).toHaveText("W 400 L 40");
-  await page
-    .locator('[data-guide="viewer-layouts"]')
-    .getByRole("radio", { name: "Image by image" })
-    .click();
+  await pickLayout(page, "Image by image");
 
   // The stack viewer shows the decrypted CT; pixel checks under the DICOM window
   // (centre 40, width 400). The middle image (8 of 16) is slice 7, z = −5 mm.
@@ -477,7 +478,10 @@ test("Ada browses the seed project in the workspace: worklist, viewer, focus mod
   await viewer.locator('[data-guide="stack-canvas"]').click();
   await page.keyboard.press("ArrowDown");
   await expect(viewer.locator('[data-guide="stack-position"]')).toHaveText("Image 9 of 16");
+  // The presets are the toolbar's Image entry's, each by its name.
+  await toolbarMenu(page, "stack-image-menu");
   await page.locator('[data-guide="stack-window-lung"]').click();
+  await page.keyboard.press("Escape");
   await expect(viewer.locator('[data-guide="stack-voi"]')).toHaveText("W 1500 L -600");
   await expect(page.locator('[data-guide="undo"]')).toBeEnabled();
   await viewer.locator('[data-guide="stack-canvas"]').click();
@@ -525,6 +529,7 @@ test("Ada browses the seed project in the workspace: worklist, viewer, focus mod
   // Mirror the view: right and left swap, and swap back on the second press. The button is a
   // toggle, pressed while the view is mirrored.
   const flip = page.locator('[data-guide="stack-flip"]');
+  await toolbarMenu(page, "stack-image-menu");
   await expect(flip).toHaveAttribute("aria-pressed", "false");
   await flip.click();
   await expect(viewer.locator('[data-guide="stack-orientation-left"]')).toHaveText("L");
@@ -537,9 +542,13 @@ test("Ada browses the seed project in the workspace: worklist, viewer, focus mod
   await page.locator('[data-guide="stack-fit"]').click();
   await expect(viewer.locator('[data-guide="stack-orientation-left"]')).toHaveText("L");
   await expect(flip).toHaveAttribute("aria-pressed", "true");
+  // The entry closed, the keys are the viewer's again: R resets the view, the mirror too.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("r");
   await expect(viewer.locator('[data-guide="stack-orientation-left"]')).toHaveText("R");
+  await toolbarMenu(page, "stack-image-menu");
   await expect(flip).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("w");
   // The uncompressed instances went to Cornerstone as ArrayBuffers only.
   expect(await leaks(page)).toEqual([]);
@@ -566,12 +575,13 @@ test("Ada browses the seed project in the workspace: worklist, viewer, focus mod
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 
-  // Collapsing the side zones.
-  await page.getByRole("button", { name: "Hide the worklist" }).click();
+  // The worklist is a drawer, closed while the item's tasks are on screen. Opened again, the
+  // selection is there: the CT series is still selected.
   await expect(page.locator('[data-guide="workspace-worklist"]')).toBeHidden();
   await page.getByRole("button", { name: "Show the worklist" }).click();
-  // The selection survives: the CT series is still selected.
   await expect(worklistRow(page, "Synthetic CT phantom")).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Hide the worklist" }).click();
+  await expect(page.locator('[data-guide="workspace-worklist"]')).toBeHidden();
 });
 
 test("Ada filters the worklist by clinical form answers; a reload keeps the filters", async ({
@@ -1015,6 +1025,7 @@ test("Ada draws, edits and undoes points and boxes on the CT volume and a polygo
     .poll(() => adaStatuses(["finding", ...SHAPE_TASKS]), { timeout: 30_000 })
     .toEqual(["submitted", "submitted", "submitted"]);
   // The patient's one study and one photo: the photo sits right under the patient.
+  await showWorklist(page);
   await expand(page, "SEED-002");
   await worklistRow(page, "Synthetic lesion photo").click();
   await openViewer(page);
@@ -1158,7 +1169,7 @@ test("guides: first-run offers, the project's role, and the workspace tour in th
   await expect(page.locator('[data-guide="task-section-series"]')).toBeVisible({
     timeout: 30_000,
   });
-  await page.locator('[data-guide="workspace-top-bar"] [data-guide="guide-button"]').click();
+  await more(page, "guide-button");
   const steps = await walkGuide(page);
   const texts = steps.map((step) => step.text);
   expect(steps[0]).toEqual({
@@ -1177,7 +1188,7 @@ test("guides: first-run offers, the project's role, and the workspace tour in th
   );
   // The photo's polygon task is not on screen with the CT series.
   expect(texts.some((text) => text.includes("click its corners"))).toBe(false);
-  expect(steps.at(-1)?.anchor).toBe("guide-button");
+  expect(steps.at(-1)?.anchor).toBe("workspace-more");
 
   // Guideline cards, the side bar's: the task's guideline and the option's, under its name. One
   // folding section per task: in view mode the first is unfolded, the others folded.

@@ -15,7 +15,7 @@ allowBuilds:
 # Transitive dependencies with advisories (dependency audit), moved to patched releases.
 # None is reached by the app's own code paths: dcmjs declares adm-zip but its builds never import
 # it, fflate serves vtk.js's zip and XML readers, and the DICOM image loader's build does not
-# import uuid.
+# import uuid. parse5 reads HTML only when the landing site is built and in jsdom's tests.
 overrides:
   adm-zip@<0.6.1: 0.6.1
   fflate@<0.7.5: 0.7.5
@@ -25,6 +25,8 @@ overrides:
   undici@>=8.0.0 <8.12.2: 8.12.2
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
   seroval@<1.6.11: 1.7.7
+  semver@>=7.0.0 <7.8.6: 7.8.6
+  parse5@>=7.0.0 <8.1.1: 8.1.1
 
 auditConfig:
   ignoreGhsas:
@@ -36,6 +38,16 @@ auditConfig:
     # vtk.js's Utilities/DataGenerator/convert-cli.js, a command line the app never imports, and
     # the fix is minimatch 11, whose API glob 7 cannot use.
     - GHSA-g3hv-75wg-m249
+    # glob 7 (same path: vtk.js's shelljs): an absolute `ignore` pattern is skipped when the working
+    # directory's path has braces. Only that command line the app never imports uses it, and the
+    # fix is glob 14, whose API shelljs cannot use.
+    - GHSA-c6wh-w8c3-cv3g
+    # css-what 7 (via Astro's svgo): deeply nested selectors overflow the stack, and raw
+    # delimiters pass through a selector. svgo runs only when the landing site is built, on the
+    # site's own SVG files; the fix is css-what 8, which svgo 4 does not accept yet.
+    - GHSA-4x64-245j-54h4
+    - GHSA-2xp8-p559-r942
+    - GHSA-9j36-46c5-8qff
 
 # Shared versions: packages reference these as "catalog:" so every workspace
 # package moves together.
@@ -58,8 +70,8 @@ catalog:
   # left alone, its @emnapi/runtime peer resolves to the 2.0 beta, whose teardown calls
   # bridge.deleteEnv, which core 1 lacks, and `astro check` crashes on exit.
   "@emnapi/runtime": 1.11.3
-  "@fontsource/ibm-plex-mono": 5.3.0
-  "@fontsource/ibm-plex-sans": 5.3.0
+  "@fontsource-variable/host-grotesk": 5.3.1
+  "@fontsource-variable/martian-mono": 5.3.1
   "@formatjs/cli": 6.16.32
   "@formatjs/icu-messageformat-parser": 3.5.20
   "@hpke/chacha20poly1305": 1.8.0

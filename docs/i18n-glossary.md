@@ -55,6 +55,7 @@ Dates and times follow the interface language: en-GB for English ("19 Nov 2026, 
 | site (multi-centre) | centro | |
 | slide (pathology), tile | vetrino, riquadro | |
 | timepoint, baseline | punto temporale, basale | |
+| toolbar (the workspace's tools, above the image) | barra degli strumenti | |
 | viewer (project role) | osservatore | the image viewer is *visualizzatore* |
 | CT, MR(I) | TC, RM | Italian clinical abbreviations |
 | key, project key, key epoch | chiave, chiave del progetto, epoca della chiave | Console and processor operators only; members and project admins see the plain terms below |

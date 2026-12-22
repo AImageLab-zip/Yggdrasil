@@ -18,7 +18,18 @@ import type {
   Selector,
   VolumeGeometry,
 } from "@yggdrasil/specs";
-import { add, dot, indexToWorld, norm, scaled, sub, type Vec3, worldToIndex } from "./geometry.ts";
+import { area2, ringsCross, segmentsMeet, withoutSmallLoops } from "./crossings.ts";
+import {
+  add,
+  cross,
+  dot,
+  indexToWorld,
+  norm,
+  scaled,
+  sub,
+  type Vec3,
+  worldToIndex,
+} from "./geometry.ts";
 import { isKindGeometry, kindShape, lpsCoords, pixelCoords, voxelCoords } from "./shapeKinds.ts";
 
 export type Vec2 = readonly [number, number];
@@ -65,7 +76,8 @@ export interface ViewShape {
   readonly centre: Vec3;
   /**
    * The selector without polygon vertex `index` (counted over every ring), or undefined when that
-   * is not valid: not a polygon, or the ring would keep fewer than three vertices.
+   * is not valid: not a polygon, the ring would keep fewer than three vertices, or rings that did
+   * not cross would.
    */
   removeVertex(index: number): Selector | undefined;
   /**
@@ -76,8 +88,9 @@ export interface ViewShape {
   withHole(ring: readonly Vec3[]): Selector | undefined;
   /**
    * Polygons only: the polygon with ring `index` (0 the outer ring, then its holes) replaced by
-   * `ring` (world positions on the view's plane, not closed), or undefined when that is not valid:
-   * fewer than three vertices, or rings that did not cross made to cross.
+   * `ring` (world positions on the view's plane, not closed; the small loops of a hand trace taken
+   * off), or undefined when that is not valid: fewer than three vertices, or rings that did not
+   * cross made to cross.
    */
   withRing?(index: number, ring: readonly Vec3[]): Selector | undefined;
   /** Shown but not edited in this view: an oblique cross-section of a box (no handles). */
@@ -139,30 +152,20 @@ export function axisOf(direction: Vec3): 0 | 1 | 2 | undefined {
   return index < 0 ? undefined : (index as 0 | 1 | 2);
 }
 
-/** Newell's normal of a ring; zero for a degenerate one. */
-function ringNormal(ring: readonly Vec3[]): Vec3 {
-  let x = 0;
-  let y = 0;
-  let z = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i] as Vec3;
-    const b = ring[(i + 1) % ring.length] as Vec3;
-    x += (a[1] - b[1]) * (a[2] + b[2]);
-    y += (a[2] - b[2]) * (a[0] + b[0]);
-    z += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  return [x, y, z];
-}
-
-/** Twice the signed area of a 2D ring (positive when counterclockwise). */
-function area2(ring: readonly Vec2[]): number {
-  let sum = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i] as Vec2;
-    const b = ring[(i + 1) % ring.length] as Vec2;
-    sum += a[0] * b[1] - b[0] * a[1];
-  }
-  return sum;
+/**
+ * The unit normal of the plane a ring lies in, from its two most apart directions: one crossing
+ * itself has it too, though its signed area may be zero. Undefined for points on one line.
+ */
+function ringNormal(ring: readonly Vec3[]): Vec3 | undefined {
+  const [first, ...rest] = ring;
+  if (!first) return undefined;
+  const longest = (vectors: readonly Vec3[]) =>
+    vectors.reduce<Vec3>((best, v) => (norm(v) > norm(best) ? v : best), [0, 0, 0]);
+  const offsets = rest.map((p) => sub(p, first));
+  const side = longest(offsets);
+  const normal = longest(offsets.map((p) => cross(side, p)));
+  const length = norm(normal);
+  return length > 1e-9 * norm(side) ** 2 ? scaled(normal, 1 / length) : undefined;
 }
 
 /** Whether `p` lies inside a 2D ring (even-odd rule). */
@@ -178,62 +181,8 @@ function inside(p: Vec2, ring: readonly Vec2[]): boolean {
   return within;
 }
 
-const orient = (a: Vec2, b: Vec2, c: Vec2) =>
-  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-
-/** Whether segments `ab` and `cd` cross or touch. */
-function segmentsMeet(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
-  const [d1, d2, d3, d4] = [orient(c, d, a), orient(c, d, b), orient(a, b, c), orient(a, b, d)];
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
-    return true;
-  }
-  const on = (p: Vec2, q: Vec2, r: Vec2) =>
-    Math.min(p[0], q[0]) <= r[0] &&
-    r[0] <= Math.max(p[0], q[0]) &&
-    Math.min(p[1], q[1]) <= r[1] &&
-    r[1] <= Math.max(p[1], q[1]);
-  return (
-    (d1 === 0 && on(c, d, a)) ||
-    (d2 === 0 && on(c, d, b)) ||
-    (d3 === 0 && on(a, b, c)) ||
-    (d4 === 0 && on(a, b, d))
-  );
-}
-
 const edges = (ring: readonly Vec2[]): [Vec2, Vec2][] =>
   ring.map((p, i) => [p, ring[(i + 1) % ring.length] as Vec2]);
-
-/** Whether a 2D ring crosses itself (edges that are not neighbours meet). */
-function selfCrossing(ring: readonly Vec2[]): boolean {
-  const all = edges(ring);
-  const n = all.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      const [a, b] = all[i] as [Vec2, Vec2];
-      const [c, d] = all[j] as [Vec2, Vec2];
-      if (segmentsMeet(a, b, c, d)) return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Whether a polygon's open 2D rings cross: a ring crossing itself, or two rings' edges meeting
- * (a hole touching the outer ring or another hole).
- */
-export function ringsCross(rings: readonly (readonly Vec2[])[]): boolean {
-  if (rings.some((ring) => ring.length >= 4 && selfCrossing(ring))) return true;
-  for (let i = 0; i < rings.length; i++) {
-    for (let j = i + 1; j < rings.length; j++) {
-      const others = edges(rings[j] as Vec2[]);
-      for (const [a, b] of edges(rings[i] as Vec2[])) {
-        if (others.some(([c, d]) => segmentsMeet(a, b, c, d))) return true;
-      }
-    }
-  }
-  return false;
-}
 
 /** Rings longer than this are not checked for crossing themselves when placing a label. */
 const LABEL_CROSSING_LIMIT = 400;
@@ -262,9 +211,7 @@ export function labelPoint(ring: readonly Vec2[]): Vec2 {
   const doubled = area2(points);
   const extent = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
   if (!Number.isFinite(doubled) || Math.abs(doubled) <= 1e-9 * Math.max(extent, 1)) return box;
-  if (points.length <= LABEL_CROSSING_LIMIT && points.length >= 4 && selfCrossing(points)) {
-    return box;
-  }
+  if (points.length <= LABEL_CROSSING_LIMIT && ringsCross([points])) return box;
   let cx = 0;
   let cy = 0;
   for (let i = 0; i < points.length; i++) {
@@ -277,17 +224,41 @@ export function labelPoint(ring: readonly Vec2[]): Vec2 {
   return [cx / (3 * doubled), cy / (3 * doubled)];
 }
 
+/** Points of a polygon's rings on the plane they lie in. */
+type Flat<T> = (point: T) => Vec2;
+
 /**
- * Polygon rings (closed) after a vertex moved, or undefined when the move made rings that did not
- * cross cross (a vertex dragged over an edge): the shape then stays as it was.
+ * Polygon rings (open) after an edit, or undefined when it made rings that did not cross cross (a
+ * vertex dragged over an edge): the shape then stays as it was. One that crossed already takes
+ * any edit.
  */
-function keepSimple(
-  before: readonly (readonly Vec2[])[],
-  after: number[][][],
-  flat: (ring: readonly (readonly number[])[]) => Vec2[],
-): number[][][] | undefined {
-  if (ringsCross(before)) return after;
-  return ringsCross(after.map((ring) => flat(open(ring)))) ? undefined : after;
+function keepSimple<T>(
+  before: readonly (readonly T[])[],
+  after: readonly (readonly T[])[] | undefined,
+  flat: Flat<T>,
+): readonly (readonly T[])[] | undefined {
+  const crosses = (rings: readonly (readonly T[])[]) =>
+    ringsCross(rings.map((ring) => ring.map(flat)));
+  return after && crosses(after) && !crosses(before) ? undefined : after;
+}
+
+/**
+ * `rings` with ring `index` replaced by `ring`, without the small loops it makes by crossing
+ * itself; undefined when there is no such ring, or the new one is not valid (`keepSimple`).
+ */
+function withRing<T extends readonly number[]>(
+  rings: readonly (readonly T[])[],
+  index: number,
+  ring: readonly T[],
+  flat: Flat<T>,
+): readonly (readonly T[])[] | undefined {
+  if (index < 0 || index >= rings.length || ring.length < 3) return undefined;
+  const drawn = withoutSmallLoops(ring, flat) ?? ring;
+  return keepSimple(
+    rings,
+    rings.map((r, i) => (i === index ? drawn : r)),
+    flat,
+  );
 }
 
 /**
@@ -298,7 +269,7 @@ function keepSimple(
 export function holeFits(rings: readonly (readonly Vec2[])[], hole: readonly Vec2[]): boolean {
   const [outer, ...holes] = rings;
   if (!outer || outer.length < 3 || hole.length < 3) return false;
-  if (Math.abs(area2(hole)) < 1e-9 || selfCrossing(hole)) return false;
+  if (Math.abs(area2(hole)) < 1e-9 || ringsCross([hole])) return false;
   if (!hole.every((p) => inside(p, outer))) return false;
   for (const ring of rings) {
     for (const [a, b] of edges(ring)) {
@@ -315,26 +286,21 @@ function wound<T>(hole: readonly T[], flat: readonly Vec2[], outer: readonly Vec
   return Math.sign(area2(flat)) === Math.sign(area2(outer)) ? [...hole].reverse() : [...hole];
 }
 
-/** Rings, closed, without vertex `index` (counted over every ring); undefined below three. */
-function withoutVertex<T extends readonly number[]>(
+/** Open rings without vertex `index` (counted over every ring); undefined below three. */
+function withoutVertex<T>(
   rings: readonly (readonly T[])[],
   index: number,
-): number[][][] | undefined {
+): readonly (readonly T[])[] | undefined {
   let start = 0;
-  let found = false;
-  const result: number[][][] = [];
-  for (const ring of rings) {
+  for (const [n, ring] of rings.entries()) {
     const local = index - start;
-    start += ring.length;
-    if (local < 0 || local >= ring.length) {
-      result.push(closed(ring.map((p) => [...p])));
-      continue;
+    if (local >= 0 && local < ring.length) {
+      if (ring.length - 1 < 3) return undefined;
+      return rings.map((r, i) => (i === n ? r.filter((_, k) => k !== local) : r));
     }
-    if (ring.length - 1 < 3) return undefined;
-    found = true;
-    result.push(closed(ring.filter((_, i) => i !== local).map((p) => [...p])));
+    start += ring.length;
   }
-  return found ? result : undefined;
+  return undefined;
 }
 
 /** The mean of some points (a polygon's centre handle). */
@@ -347,6 +313,10 @@ function mean(points: readonly Vec3[]): Vec3 {
 const open = <T>(ring: readonly T[]): T[] => ring.slice(0, -1);
 /** A ring closed again. */
 const closed = <T>(ring: readonly T[]): T[] => (ring.length > 0 ? [...ring, ring[0] as T] : []);
+/** Where a world position lies along a view's screen axes. */
+const onScreen =
+  (plane: ViewPlane) =>
+  (p: Vec3): Vec2 => [dot(p, plane.right), dot(p, plane.up)];
 const distance = (point: Vec3, plane: ViewPlane) =>
   Math.abs(dot(sub(point, plane.origin), plane.normal));
 
@@ -459,79 +429,55 @@ function pixelShape(geometry: PlainGeometry2D, frame: number, pixels: PixelFrame
       withHole: () => undefined,
     };
   }
-  const rings = geometry.coordinates.map((ring) => open(ring));
-  const flat = rings.flat();
-  const plain = (ring: readonly (readonly number[])[]): Vec2[] =>
-    ring.map((p) => [p[0] ?? 0, p[1] ?? 0]);
+  const rings = geometry.coordinates.map((ring) =>
+    open(ring).map((p): Vec2 => [p[0] ?? 0, p[1] ?? 0]),
+  );
+  const outer = rings[0] ?? [];
+  const flat = (p: Vec2) => p;
+  /** A selector of open rings, if any. */
+  const polygon = (after: readonly (readonly Vec2[])[]) => pixelSelector(frame, polygon2d(after));
+  const edited = (after: readonly (readonly Vec2[])[] | undefined) => after && polygon(after);
   return {
     geometry: "Polygon",
     rings: rings.map((ring) => ring.map(world)),
-    handles: flat.map(world),
-    moveHandle: (index, to) => {
-      const after = keepSimple(rings.map(plain), moveVertex(rings, index, local(to)), plain);
-      return after && pixelSelector(frame, polygon2d(after));
-    },
+    handles: rings.flat().map(world),
+    moveHandle: (index, to) => edited(keepSimple(rings, moveVertex(rings, index, local(to)), flat)),
     translate: (from, to) => {
       const move = shift(from, to);
-      return pixelSelector(
-        frame,
-        polygon2d(rings.map((ring) => closed(ring.map(move)).map((p) => [...p]))),
-      );
+      return polygon(rings.map((ring) => ring.map(move)));
     },
-    centre: world(
-      (() => {
-        const outer = plain(rings[0] ?? []);
-        const n = Math.max(outer.length, 1);
-        return [
-          outer.reduce((a, p) => a + p[0], 0) / n,
-          outer.reduce((a, p) => a + p[1], 0) / n,
-        ] as Vec2;
-      })(),
-    ),
-    removeVertex: (index) => {
-      const rest = withoutVertex(rings, index);
-      return rest && pixelSelector(frame, polygon2d(rest));
-    },
-    withRing: (index, ring) => {
-      if (index < 0 || index >= rings.length || ring.length < 3) return undefined;
-      const replaced = rings.map((r, i) =>
-        closed((i === index ? ring.map(local) : r).map((p) => [...p])),
-      );
-      const after = keepSimple(rings.map(plain), replaced, plain);
-      return after && pixelSelector(frame, polygon2d(after));
-    },
+    centre: world([
+      outer.reduce((a, p) => a + p[0], 0) / Math.max(outer.length, 1),
+      outer.reduce((a, p) => a + p[1], 0) / Math.max(outer.length, 1),
+    ]),
+    removeVertex: (index) => edited(keepSimple(rings, withoutVertex(rings, index), flat)),
+    withRing: (index, ring) => edited(withRing(rings, index, ring.map(local), flat)),
     withHole: (ring) => {
       const hole = ring.map(local);
-      if (!holeFits(rings.map(plain), hole)) return undefined;
-      const cut = wound(hole, hole, plain(rings[0] ?? []));
-      return pixelSelector(
-        frame,
-        polygon2d([
-          ...rings.map((r) => closed(r.map((p) => [...p]))),
-          closed(cut.map((p) => [...p])),
-        ]),
-      );
+      return holeFits(rings, hole) ? polygon([...rings, wound(hole, hole, outer)]) : undefined;
     },
   };
 }
 
-/** A polygon geometry from closed rings (the schema's tuple types need the cast). */
-const polygon2d = (rings: readonly (readonly number[])[][]) =>
-  ({ type: "Polygon", coordinates: rings }) as unknown as Polygon2D;
-const polygon3d = (rings: readonly (readonly number[])[][]) =>
-  ({ type: "Polygon", coordinates: rings }) as unknown as Polygon3D;
+/** A polygon geometry from open rings, closed (the schema's tuple types need the cast). */
+const polygon2d = (rings: readonly (readonly Vec2[])[]) =>
+  ({
+    type: "Polygon",
+    coordinates: rings.map((ring) => closed(ring.map((p) => [...p]))),
+  }) as unknown as Polygon2D;
+const polygon3d = (rings: readonly (readonly Vec3[])[]) =>
+  ({
+    type: "Polygon",
+    coordinates: rings.map((ring) => closed(ring.map((p) => [...p]))),
+  }) as unknown as Polygon3D;
 
-/** Rings, closed, with vertex `index` (counted over every ring) moved to `point`. */
-function moveVertex<T extends readonly number[]>(
-  rings: readonly (readonly T[])[],
-  index: number,
-  point: T,
-): number[][][] {
+/** Open rings with vertex `index` (counted over every ring) moved to `point`. */
+function moveVertex<T>(rings: readonly (readonly T[])[], index: number, point: T): T[][] {
   let start = 0;
   return rings.map((ring) => {
-    const moved = ring.map((p, i) => [...(start + i === index ? point : p)]);
+    const moved = ring.map((p, i) => (start + i === index ? point : p));
     start += ring.length;
-    return closed(moved);
+    return moved;
   });
 }
 
@@ -633,64 +579,38 @@ function spaceShape(
     return boxShape(vec3(geometry.min), vec3(geometry.max), plane, space);
   const rings = geometry.coordinates.map((ring) => open(ring.map((p) => toWorld(vec3(p)))));
   const outer = rings[0] ?? [];
-  const normal = ringNormal(outer);
-  const length = norm(normal);
-  if (length === 0 || Math.abs(dot(normal, plane.normal)) / length < ALIGNED) return undefined;
+  // Points on one line have no plane of their own: they show in any view they lie in.
+  const normal = ringNormal(outer) ?? plane.normal;
+  if (Math.abs(dot(normal, plane.normal)) < ALIGNED) return undefined;
   if (rings.some((ring) => ring.some((p) => distance(p, plane) > plane.half))) return undefined;
-  /** A polygon from closed world rings. */
-  const polygon = (closedRings: readonly (readonly number[])[][]) =>
-    make(polygon3d(closedRings.map((ring) => ring.map((p) => [...fromWorld(vec3(p))]))));
+  /** A polygon from open world rings. */
+  const polygon = (after: readonly (readonly Vec3[])[]) =>
+    make(polygon3d(after.map((ring) => ring.map(fromWorld))));
+  const edited = (after: readonly (readonly Vec3[])[] | undefined) => after && polygon(after);
+  /** A world position on the polygon's own plane, and its place on the view's screen axes. */
+  const onPlane = (p: Vec3) => sub(p, scaled(normal, dot(sub(p, outer[0] as Vec3), normal)));
+  const flat = onScreen(plane);
   return {
     geometry: "Polygon",
     rings,
     handles: rings.flat(),
-    moveHandle: (index, to) => {
-      const flat = (ring: readonly (readonly number[])[]): Vec2[] =>
-        ring.map((p) => {
-          const q = vec3(p);
-          return [dot(q, plane.right), dot(q, plane.up)];
-        });
-      const after = keepSimple(rings.map(flat), moveVertex(rings, index, to), flat);
-      return after && polygon(after);
-    },
+    moveHandle: (index, to) => edited(keepSimple(rings, moveVertex(rings, index, to), flat)),
     translate: (from, to) => {
       const d = sub(to, from);
-      return polygon(rings.map((ring) => closed(ring.map((p) => [...moved(p, d)]))));
+      return polygon(rings.map((ring) => ring.map((p) => moved(p, d))));
     },
     centre: mean(outer),
-    removeVertex: (index) => {
-      const rest = withoutVertex(rings, index);
-      return rest && polygon(rest);
-    },
-    withRing: (index, ring) => {
-      if (index < 0 || index >= rings.length || ring.length < 3) return undefined;
-      // On the polygon's own plane.
-      const unitNormal = scaled(normal, 1 / length);
-      const anchor = outer[0] as Vec3;
-      const onPlane = ring.map((p) => sub(p, scaled(unitNormal, dot(sub(p, anchor), unitNormal))));
-      const flat = (r: readonly (readonly number[])[]): Vec2[] =>
-        r.map((p) => {
-          const q = vec3(p);
-          return [dot(q, plane.right), dot(q, plane.up)];
-        });
-      const replaced = rings.map((r, i) => closed((i === index ? onPlane : r).map((p) => [...p])));
-      const after = keepSimple(rings.map(flat), replaced, flat);
-      return after && polygon(after);
-    },
+    removeVertex: (index) => edited(keepSimple(rings, withoutVertex(rings, index), flat)),
+    withRing: (index, ring) => edited(withRing(rings, index, ring.map(onPlane), flat)),
     withHole: (ring) => {
-      // On the polygon's own plane, in the view's screen axes.
-      const unitNormal = scaled(normal, 1 / length);
-      const anchor = outer[0] as Vec3;
-      const onPlane = ring.map((p) => sub(p, scaled(unitNormal, dot(sub(p, anchor), unitNormal))));
-      const flatten = (r: readonly Vec3[]): Vec2[] =>
-        r.map((p) => [dot(p, plane.right), dot(p, plane.up)]);
-      const hole = flatten(onPlane);
-      if (!holeFits(rings.map(flatten), hole)) return undefined;
-      const cut = wound(onPlane, hole, flatten(outer));
-      return polygon([
-        ...rings.map((r) => closed(r.map((p) => [...p]))),
-        closed(cut.map((p) => [...p])),
-      ]);
+      const cut = ring.map(onPlane);
+      const hole = cut.map(flat);
+      return holeFits(
+        rings.map((r) => r.map(flat)),
+        hole,
+      )
+        ? polygon([...rings, wound(cut, hole, outer.map(flat))])
+        : undefined;
     },
   };
 }
@@ -873,13 +793,23 @@ export function drawBox(draw: DrawSpace, plane: ViewPlane, from: Vec3, to: Vec3)
   return lpsSelector(draw.frameOfReference, { type: "Box", min, max });
 }
 
+/**
+ * The ring a reader closes through `vertices` (on the view's plane): without the small loops of a
+ * hand trace, or undefined when it crosses itself for real, so that no outline is saved crossing
+ * itself.
+ */
+export function closedOutline(
+  plane: ViewPlane,
+  vertices: readonly Vec3[],
+): readonly Vec3[] | undefined {
+  return withoutSmallLoops(vertices, onScreen(plane));
+}
+
 /** A polygon through `vertices` (at least three), closed. */
 export function drawPolygon(draw: DrawSpace, vertices: readonly Vec3[]): Selector {
-  if (draw.space === "pixel") {
-    const ring = closed(vertices.map((v) => [...draw.pixels.fromWorld(v)]));
-    return pixelSelector(draw.frame, polygon2d([ring]));
-  }
-  return lpsSelector(draw.frameOfReference, polygon3d([closed(vertices.map((v) => [...v]))]));
+  return draw.space === "pixel"
+    ? pixelSelector(draw.frame, polygon2d([vertices.map((v) => draw.pixels.fromWorld(v))]))
+    : lpsSelector(draw.frameOfReference, polygon3d([vertices]));
 }
 
 /** The pixel frame of an image laid out as Cornerstone's image data (index → world). */

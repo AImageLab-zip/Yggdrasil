@@ -263,7 +263,7 @@ function PackageDetails({
             href={manifest.homepage}
             target="_blank"
             rel="noreferrer noopener"
-            className="text-ash-600 underline"
+            className="text-signal-600 underline"
           >
             {manifest.homepage}
           </a>

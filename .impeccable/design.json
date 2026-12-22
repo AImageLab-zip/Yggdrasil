@@ -1,0 +1,914 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T20:41:46+00:00",
+  "title": "Design System: Yggdrasil",
+  "extensions": {
+    "colorMeta": {
+      "ink-50": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "light-dark(#f5f6f8, #0e1013)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-100": {
+        "role": "neutral",
+        "displayName": "Subtle",
+        "canonical": "light-dark(#eceef2, #16181d)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-200": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "light-dark(#dfe2e8, #21242b)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-300": {
+        "role": "neutral",
+        "displayName": "Ink 300",
+        "canonical": "light-dark(#c6cad3, #2f333c)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-400": {
+        "role": "neutral",
+        "displayName": "Ink 400",
+        "canonical": "light-dark(#9aa0ad, #484d59)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-500": {
+        "role": "neutral",
+        "displayName": "Line Strong",
+        "canonical": "light-dark(#737a88, #686e7b)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-600": {
+        "role": "neutral",
+        "displayName": "Muted Text",
+        "canonical": "light-dark(#565c69, #8d93a0)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-700": {
+        "role": "primary",
+        "displayName": "Ink Hover",
+        "canonical": "light-dark(#3d424d, #b1b6c1)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-800": {
+        "role": "neutral",
+        "displayName": "Ink 800",
+        "canonical": "light-dark(#272b33, #d1d5dd)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ink-900": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "light-dark(#0c0e12, #f2f3f6)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "image-well": {
+        "role": "neutral",
+        "displayName": "Image Well",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "light-dark(#ffffff, #15171b)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "track": {
+        "role": "neutral",
+        "displayName": "Track",
+        "canonical": "light-dark(#858b98, #636976)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "on-fill": {
+        "role": "neutral",
+        "displayName": "On Fill",
+        "canonical": "light-dark(#ffffff, #0b0c0f)",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "signal-50": {
+        "role": "secondary",
+        "displayName": "Signal Tint",
+        "canonical": "light-dark(#eef3ff, #0c1530)",
+        "tonalRamp": [
+          "#11296f",
+          "#163799",
+          "#1a45c2",
+          "#2156ea",
+          "#3a6df5",
+          "#8eadff",
+          "#b9cdff",
+          "#eef3ff"
+        ]
+      },
+      "signal-200": {
+        "role": "secondary",
+        "displayName": "Selection",
+        "canonical": "light-dark(#b9cdff, #172c66)",
+        "tonalRamp": [
+          "#11296f",
+          "#163799",
+          "#1a45c2",
+          "#2156ea",
+          "#3a6df5",
+          "#8eadff",
+          "#b9cdff",
+          "#eef3ff"
+        ]
+      },
+      "signal-600": {
+        "role": "secondary",
+        "displayName": "Signal Blue",
+        "canonical": "light-dark(#2156ea, #7198ff)",
+        "tonalRamp": [
+          "#11296f",
+          "#163799",
+          "#1a45c2",
+          "#2156ea",
+          "#3a6df5",
+          "#8eadff",
+          "#b9cdff",
+          "#eef3ff"
+        ]
+      },
+      "signal-700": {
+        "role": "secondary",
+        "displayName": "Signal Deep",
+        "canonical": "light-dark(#1a45c2, #95b3ff)",
+        "tonalRamp": [
+          "#11296f",
+          "#163799",
+          "#1a45c2",
+          "#2156ea",
+          "#3a6df5",
+          "#8eadff",
+          "#b9cdff",
+          "#eef3ff"
+        ]
+      },
+      "focus-amber": {
+        "role": "tertiary",
+        "displayName": "Guide Amber",
+        "canonical": "#ffb224",
+        "tonalRamp": [
+          "oklch(15% 0.077 75)",
+          "oklch(25% 0.119 75)",
+          "oklch(35% 0.153 75)",
+          "oklch(48% 0.170 75)",
+          "oklch(60% 0.170 75)",
+          "oklch(72% 0.136 75)",
+          "oklch(84% 0.085 75)",
+          "oklch(95% 0.034 75)"
+        ]
+      },
+      "focus-ring-light": {
+        "role": "tertiary",
+        "displayName": "Focus Ring (light)",
+        "canonical": "light-dark(#b86e00, #ffb224)",
+        "tonalRamp": [
+          "oklch(15% 0.077 75)",
+          "oklch(25% 0.119 75)",
+          "oklch(35% 0.153 75)",
+          "oklch(48% 0.170 75)",
+          "oklch(60% 0.170 75)",
+          "oklch(72% 0.136 75)",
+          "oklch(84% 0.085 75)",
+          "oklch(95% 0.034 75)"
+        ]
+      },
+      "focus-core": {
+        "role": "neutral",
+        "displayName": "Focus Core",
+        "canonical": "#0b0c0f",
+        "tonalRamp": [
+          "#0c0e12",
+          "#272b33",
+          "#3d424d",
+          "#565c69",
+          "#737a88",
+          "#9aa0ad",
+          "#c6cad3",
+          "#eceef2"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Done Green",
+        "canonical": "light-dark(#12a05c, #3ddc84)",
+        "tonalRamp": [
+          "oklch(15% 0.072 155)",
+          "oklch(25% 0.112 155)",
+          "oklch(35% 0.144 155)",
+          "oklch(48% 0.160 155)",
+          "oklch(60% 0.160 155)",
+          "oklch(72% 0.128 155)",
+          "oklch(84% 0.080 155)",
+          "oklch(95% 0.032 155)"
+        ]
+      },
+      "ok-fg": {
+        "role": "tertiary",
+        "displayName": "Done Green Text",
+        "canonical": "light-dark(#0b7a44, #5be39a)",
+        "tonalRamp": [
+          "oklch(15% 0.072 155)",
+          "oklch(25% 0.112 155)",
+          "oklch(35% 0.144 155)",
+          "oklch(48% 0.160 155)",
+          "oklch(60% 0.160 155)",
+          "oklch(72% 0.128 155)",
+          "oklch(84% 0.080 155)",
+          "oklch(95% 0.032 155)"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Warn",
+        "canonical": "light-dark(#b87503, #ffb224)",
+        "tonalRamp": [
+          "oklch(15% 0.068 70)",
+          "oklch(25% 0.105 70)",
+          "oklch(35% 0.135 70)",
+          "oklch(48% 0.150 70)",
+          "oklch(60% 0.150 70)",
+          "oklch(72% 0.120 70)",
+          "oklch(84% 0.075 70)",
+          "oklch(95% 0.030 70)"
+        ]
+      },
+      "warn-fg": {
+        "role": "tertiary",
+        "displayName": "Warn Text",
+        "canonical": "light-dark(#8a5a00, #ffc45c)",
+        "tonalRamp": [
+          "oklch(15% 0.068 70)",
+          "oklch(25% 0.105 70)",
+          "oklch(35% 0.135 70)",
+          "oklch(48% 0.150 70)",
+          "oklch(60% 0.150 70)",
+          "oklch(72% 0.120 70)",
+          "oklch(84% 0.075 70)",
+          "oklch(95% 0.030 70)"
+        ]
+      },
+      "error": {
+        "role": "tertiary",
+        "displayName": "Error Red",
+        "canonical": "light-dark(#e5392b, #ff6b5e)",
+        "tonalRamp": [
+          "oklch(15% 0.090 28)",
+          "oklch(25% 0.140 28)",
+          "oklch(35% 0.180 28)",
+          "oklch(48% 0.200 28)",
+          "oklch(60% 0.200 28)",
+          "oklch(72% 0.160 28)",
+          "oklch(84% 0.100 28)",
+          "oklch(95% 0.040 28)"
+        ]
+      },
+      "error-fg": {
+        "role": "tertiary",
+        "displayName": "Error Red Text",
+        "canonical": "light-dark(#b3261b, #ff8a80)",
+        "tonalRamp": [
+          "oklch(15% 0.090 28)",
+          "oklch(25% 0.140 28)",
+          "oklch(35% 0.180 28)",
+          "oklch(48% 0.200 28)",
+          "oklch(60% 0.200 28)",
+          "oklch(72% 0.160 28)",
+          "oklch(84% 0.100 28)",
+          "oklch(95% 0.040 28)"
+        ]
+      },
+      "info": {
+        "role": "tertiary",
+        "displayName": "Info",
+        "canonical": "light-dark(#2156ea, #7198ff)",
+        "tonalRamp": [
+          "oklch(15% 0.090 265)",
+          "oklch(25% 0.140 265)",
+          "oklch(35% 0.180 265)",
+          "oklch(48% 0.200 265)",
+          "oklch(60% 0.200 265)",
+          "oklch(72% 0.160 265)",
+          "oklch(84% 0.100 265)",
+          "oklch(95% 0.040 265)"
+        ]
+      },
+      "info-fg": {
+        "role": "tertiary",
+        "displayName": "Info Text",
+        "canonical": "light-dark(#1a45c2, #95b3ff)",
+        "tonalRamp": [
+          "oklch(15% 0.090 265)",
+          "oklch(25% 0.140 265)",
+          "oklch(35% 0.180 265)",
+          "oklch(48% 0.200 265)",
+          "oklch(60% 0.200 265)",
+          "oklch(72% 0.160 265)",
+          "oklch(84% 0.100 265)",
+          "oklch(95% 0.040 265)"
+        ]
+      },
+      "model": {
+        "role": "tertiary",
+        "displayName": "Model Violet",
+        "canonical": "light-dark(#6d4df2, #a18cff)",
+        "tonalRamp": [
+          "oklch(15% 0.099 285)",
+          "oklch(25% 0.154 285)",
+          "oklch(35% 0.198 285)",
+          "oklch(48% 0.220 285)",
+          "oklch(60% 0.220 285)",
+          "oklch(72% 0.176 285)",
+          "oklch(84% 0.110 285)",
+          "oklch(95% 0.044 285)"
+        ]
+      },
+      "model-fg": {
+        "role": "tertiary",
+        "displayName": "Model Violet Text",
+        "canonical": "light-dark(#5234d4, #b9a9ff)",
+        "tonalRamp": [
+          "oklch(15% 0.099 285)",
+          "oklch(25% 0.154 285)",
+          "oklch(35% 0.198 285)",
+          "oklch(48% 0.220 285)",
+          "oklch(60% 0.220 285)",
+          "oklch(72% 0.176 285)",
+          "oklch(84% 0.110 285)",
+          "oklch(95% 0.044 285)"
+        ]
+      },
+      "label-1": {
+        "role": "data",
+        "displayName": "Label 1",
+        "canonical": "#e5484d",
+        "tonalRamp": [
+          "oklch(15% 0.077 25)",
+          "oklch(25% 0.119 25)",
+          "oklch(35% 0.153 25)",
+          "oklch(48% 0.170 25)",
+          "oklch(60% 0.170 25)",
+          "oklch(72% 0.136 25)",
+          "oklch(84% 0.085 25)",
+          "oklch(95% 0.034 25)"
+        ]
+      },
+      "label-2": {
+        "role": "data",
+        "displayName": "Label 2",
+        "canonical": "#0091ff",
+        "tonalRamp": [
+          "oklch(15% 0.077 250)",
+          "oklch(25% 0.119 250)",
+          "oklch(35% 0.153 250)",
+          "oklch(48% 0.170 250)",
+          "oklch(60% 0.170 250)",
+          "oklch(72% 0.136 250)",
+          "oklch(84% 0.085 250)",
+          "oklch(95% 0.034 250)"
+        ]
+      },
+      "label-3": {
+        "role": "data",
+        "displayName": "Label 3",
+        "canonical": "#ffb224",
+        "tonalRamp": [
+          "oklch(15% 0.077 75)",
+          "oklch(25% 0.119 75)",
+          "oklch(35% 0.153 75)",
+          "oklch(48% 0.170 75)",
+          "oklch(60% 0.170 75)",
+          "oklch(72% 0.136 75)",
+          "oklch(84% 0.085 75)",
+          "oklch(95% 0.034 75)"
+        ]
+      },
+      "label-4": {
+        "role": "data",
+        "displayName": "Label 4",
+        "canonical": "#8e4ec6",
+        "tonalRamp": [
+          "oklch(15% 0.077 305)",
+          "oklch(25% 0.119 305)",
+          "oklch(35% 0.153 305)",
+          "oklch(48% 0.170 305)",
+          "oklch(60% 0.170 305)",
+          "oklch(72% 0.136 305)",
+          "oklch(84% 0.085 305)",
+          "oklch(95% 0.034 305)"
+        ]
+      },
+      "label-5": {
+        "role": "data",
+        "displayName": "Label 5",
+        "canonical": "#30a46c",
+        "tonalRamp": [
+          "oklch(15% 0.077 155)",
+          "oklch(25% 0.119 155)",
+          "oklch(35% 0.153 155)",
+          "oklch(48% 0.170 155)",
+          "oklch(60% 0.170 155)",
+          "oklch(72% 0.136 155)",
+          "oklch(84% 0.085 155)",
+          "oklch(95% 0.034 155)"
+        ]
+      },
+      "label-6": {
+        "role": "data",
+        "displayName": "Label 6",
+        "canonical": "#f76808",
+        "tonalRamp": [
+          "oklch(15% 0.077 45)",
+          "oklch(25% 0.119 45)",
+          "oklch(35% 0.153 45)",
+          "oklch(48% 0.170 45)",
+          "oklch(60% 0.170 45)",
+          "oklch(72% 0.136 45)",
+          "oklch(84% 0.085 45)",
+          "oklch(95% 0.034 45)"
+        ]
+      },
+      "label-7": {
+        "role": "data",
+        "displayName": "Label 7",
+        "canonical": "#e93d82",
+        "tonalRamp": [
+          "oklch(15% 0.077 0)",
+          "oklch(25% 0.119 0)",
+          "oklch(35% 0.153 0)",
+          "oklch(48% 0.170 0)",
+          "oklch(60% 0.170 0)",
+          "oklch(72% 0.136 0)",
+          "oklch(84% 0.085 0)",
+          "oklch(95% 0.034 0)"
+        ]
+      },
+      "label-8": {
+        "role": "data",
+        "displayName": "Label 8",
+        "canonical": "#12a594",
+        "tonalRamp": [
+          "oklch(15% 0.077 180)",
+          "oklch(25% 0.119 180)",
+          "oklch(35% 0.153 180)",
+          "oklch(48% 0.170 180)",
+          "oklch(60% 0.170 180)",
+          "oklch(72% 0.136 180)",
+          "oklch(84% 0.085 180)",
+          "oklch(95% 0.034 180)"
+        ]
+      },
+      "label-9": {
+        "role": "data",
+        "displayName": "Label 9",
+        "canonical": "#ffe629",
+        "tonalRamp": [
+          "oklch(15% 0.077 100)",
+          "oklch(25% 0.119 100)",
+          "oklch(35% 0.153 100)",
+          "oklch(48% 0.170 100)",
+          "oklch(60% 0.170 100)",
+          "oklch(72% 0.136 100)",
+          "oklch(84% 0.085 100)",
+          "oklch(95% 0.034 100)"
+        ]
+      },
+      "label-10": {
+        "role": "data",
+        "displayName": "Label 10",
+        "canonical": "#5eb0ef",
+        "tonalRamp": [
+          "oklch(15% 0.077 240)",
+          "oklch(25% 0.119 240)",
+          "oklch(35% 0.153 240)",
+          "oklch(48% 0.170 240)",
+          "oklch(60% 0.170 240)",
+          "oklch(72% 0.136 240)",
+          "oklch(84% 0.085 240)",
+          "oklch(95% 0.034 240)"
+        ]
+      },
+      "label-11": {
+        "role": "data",
+        "displayName": "Label 11",
+        "canonical": "#a18072",
+        "tonalRamp": [
+          "oklch(15% 0.054 45)",
+          "oklch(25% 0.084 45)",
+          "oklch(35% 0.108 45)",
+          "oklch(48% 0.120 45)",
+          "oklch(60% 0.120 45)",
+          "oklch(72% 0.096 45)",
+          "oklch(84% 0.060 45)",
+          "oklch(95% 0.024 45)"
+        ]
+      },
+      "label-12": {
+        "role": "data",
+        "displayName": "Label 12",
+        "canonical": "#7ce2fe",
+        "tonalRamp": [
+          "oklch(15% 0.077 215)",
+          "oklch(25% 0.119 215)",
+          "oklch(35% 0.153 215)",
+          "oklch(48% 0.170 215)",
+          "oklch(60% 0.170 215)",
+          "oklch(72% 0.136 215)",
+          "oklch(84% 0.085 215)",
+          "oklch(95% 0.034 215)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The landing hero headline only; fluid clamp(2.125rem, 9cqi, 4rem)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "An app page title (PageHeader)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Dialog and tour titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All interface text, buttons, navigation, menus, table cells."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, badges, help and error text, tooltips."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Identifiers, values, key caps and measurements, set at 80% width."
+      },
+      "counter": {
+        "displayName": "Counter",
+        "purpose": "Tiny counters only (slice position, task counter)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 12px 32px rgb(11 12 15 / 0.16), 0 2px 6px rgb(11 12 15 / 0.1)",
+        "purpose": "Every floating layer (popover, menu, tooltip, dialog, sheet, tour popover), nothing else."
+      }
+    ],
+    "motion": [
+      {
+        "name": "snap",
+        "value": "80ms",
+        "purpose": "State changes (hover, press, selection) snap."
+      },
+      {
+        "name": "indeterminate",
+        "value": "1.4s ease-in-out infinite",
+        "purpose": "Indeterminate progress bar slide; off under reduced motion."
+      },
+      {
+        "name": "cell",
+        "value": "0.96s steps(1, end) infinite",
+        "purpose": "The eight-cell loader: each cell lit three beats of eight."
+      },
+      {
+        "name": "quip",
+        "value": "0.4s ease-out",
+        "purpose": "A viewer loader's quip line fades in."
+      },
+      {
+        "name": "detail-linger",
+        "value": "1500ms",
+        "purpose": "How long an image-overlay detail stays after its value changes."
+      },
+      {
+        "name": "landing-capability",
+        "value": "<= 4s sequence, then hold; looped with a pause control",
+        "purpose": "Capability pictures on the landing; end state under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "landing-56",
+        "value": "56rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "frame",
+        "value": "64rem and height >= 700px"
+      },
+      {
+        "name": "landing-72",
+        "value": "72rem"
+      }
+    ],
+    "focusRing": {
+      "outline": "2px solid var(--ygg-focus-ring)",
+      "outlineOffset": "1px",
+      "boxShadow": "0 0 0 1px var(--ygg-focus-core)"
+    },
+    "density": {
+      "compact": {
+        "control": "1.75rem",
+        "control-x": "0.5rem"
+      },
+      "comfortable": {
+        "control": "2.5rem",
+        "control-x": "0.75rem"
+      },
+      "coarsePointer": "comfortable everywhere"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action: an ink cell.",
+      "html": "<button class=\"ds-btn-primary\">Release</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid; border-radius: 0; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: background-color 80ms, border-color 80ms, color 80ms; border-color: #0c0e12; background: #0c0e12; color: #ffffff; } .ds-btn-primary:hover { background: #3d424d; border-color: #3d424d; } .ds-btn-primary:active { background: #565c69; border-color: #565c69; } .ds-btn-primary:focus-visible { outline: 2px solid var(--ygg-focus-ring, #b86e00); outline-offset: 1px; box-shadow: 0 0 0 1px #0b0c0f; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default button: surface with a strong line.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid; border-radius: 0; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: background-color 80ms, border-color 80ms, color 80ms; border-color: #737a88; background: #ffffff; color: #0c0e12; } .ds-btn-secondary:hover { border-color: #0c0e12; background: #eceef2; } .ds-btn-secondary:active { background: #dfe2e8; } .ds-btn-secondary:focus-visible { outline: 2px solid var(--ygg-focus-ring, #b86e00); outline-offset: 1px; box-shadow: 0 0 0 1px #0b0c0f; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "A destructive action.",
+      "html": "<button class=\"ds-btn-danger\">Delete</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid; border-radius: 0; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: background-color 80ms, border-color 80ms, color 80ms; border-color: #b3261b; background: #b3261b; color: #ffffff; } .ds-btn-danger:hover { filter: brightness(0.95); } .ds-btn-danger:active { filter: brightness(0.9); } .ds-btn-danger:focus-visible { outline: 2px solid var(--ygg-focus-ring, #b86e00); outline-offset: 1px; box-shadow: 0 0 0 1px #0b0c0f; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "One-cell input with label and help text.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Patient ID</span><input class=\"ds-input\" placeholder=\"P-0042\"><span class=\"ds-field-help\">As it appears in the manifest.</span></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; } .ds-field-label { font-size: 12px; font-weight: 500; color: #0c0e12; } .ds-field-help { font-size: 12px; color: #565c69; } .ds-input { height: 28px; padding: 0 8px; border: 1px solid #737a88; border-radius: 0; background: #ffffff; color: #0c0e12; font: inherit; font-size: 14px; outline: none; } .ds-input::placeholder { color: #565c69; } .ds-input:hover { border-color: #0c0e12; } .ds-input:focus-visible { outline: 2px solid #b86e00; outline-offset: 1px; box-shadow: 0 0 0 1px #0b0c0f; }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab-selected",
+      "description": "Muted tabs; the selected one is ink with a 2 px signal underline.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab\" role=\"tab\" aria-selected=\"true\">Annotate</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">History</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Opinions</button></div>",
+      "css": ".ds-tabs { display: flex; gap: 4px; border-bottom: 1px solid #dfe2e8; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; } .ds-tab { margin-bottom: -1px; height: 28px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: #565c69; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-tab:hover { color: #0c0e12; } .ds-tab[aria-selected=true] { color: #0c0e12; border-bottom-color: #2156ea; } .ds-tab:active { color: #0c0e12; } .ds-tab:focus-visible { outline: 2px solid var(--ygg-focus-ring, #b86e00); outline-offset: 1px; box-shadow: 0 0 0 1px #0b0c0f; }"
+    },
+    {
+      "name": "Badges",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Square status badges with a square dot; each tone has one meaning.",
+      "html": "<span class=\"ds-badge\">Draft</span> <span class=\"ds-badge ds-ok\">Done</span> <span class=\"ds-badge ds-model\">Proposal</span> <span class=\"ds-badge ds-error\">Failed</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 1px solid #dfe2e8; border-radius: 0; background: #eceef2; color: #565c69; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 500; } .ds-ok, .ds-model, .ds-error { } .ds-ok::before, .ds-model::before, .ds-error::before { content: ''; width: 6px; height: 6px; background: currentColor; } .ds-ok { border-color: rgb(18 160 92 / .4); background: color-mix(in oklab, #12a05c 10%, #fff); color: #0b7a44; } .ds-model { border-color: rgb(109 77 242 / .4); background: color-mix(in oklab, #6d4df2 10%, #fff); color: #5234d4; } .ds-error { border-color: rgb(229 57 43 / .4); background: color-mix(in oklab, #e5392b 10%, #fff); color: #b3261b; } .ds-badge:hover { } .ds-badge:focus-visible { outline: 2px solid #b86e00; } .ds-badge:active { }"
+    },
+    {
+      "name": "Workspace Toolbar",
+      "kind": "custom",
+      "refersTo": "tool-button-selected",
+      "description": "Icon-only tools above the image; the active one is an inverse ink cell; name and key on hover.",
+      "html": "<div class=\"ds-toolbar\" data-theme=\"dark\"><button class=\"ds-tool\" aria-pressed=\"true\" title=\"Window/level (W)\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3v18\"/></svg></button><button class=\"ds-tool\" aria-pressed=\"false\" title=\"Pan (P)\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 2v20M2 12h20M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3\"/></svg></button><button class=\"ds-tool\" aria-pressed=\"false\" title=\"Brush (B)\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 20c3 0 5-2 5-5l9-9 2 2-9 9c-3 0-5 2-7 3z\"/></svg></button></div>",
+      "css": ".ds-toolbar { display: flex; gap: 2px; height: 44px; align-items: center; padding: 0 6px; background: #15171b; border-bottom: 1px solid #21242b; } .ds-tool { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 0; background: transparent; color: #8d93a0; cursor: pointer; transition: background-color 80ms, color 80ms; } .ds-tool:hover { background: #21242b; color: #f2f3f6; } .ds-tool[aria-pressed=true] { background: #f2f3f6; border-color: #f2f3f6; color: #15171b; } .ds-tool[aria-pressed=true]:hover { background: #b1b6c1; border-color: #b1b6c1; } .ds-tool:active { background: #2f333c; } .ds-tool:focus-visible { outline: 2px solid #ffb224; outline-offset: 1px; box-shadow: 0 0 0 1px #0b0c0f; }"
+    },
+    {
+      "name": "Cell Progress Bar",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "The progress track cut into square cells: the pixel accent.",
+      "html": "<div class=\"ds-progress\" role=\"progressbar\" aria-valuenow=\"62\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-label=\"Annotated\"><div class=\"ds-progress-fill\" style=\"width:62%\"></div></div>",
+      "css": ".ds-progress { height: 8px; border-block: 1px solid #858b98; background-color: #ffffff; background-image: repeating-linear-gradient(to right, #858b98 0 1px, transparent 1px 7px, #858b98 7px 8px, transparent 8px 10px); -webkit-mask-image: repeating-linear-gradient(to right, #000 0 8px, transparent 8px 10px); mask-image: repeating-linear-gradient(to right, #000 0 8px, transparent 8px 10px); } .ds-progress-fill { height: 100%; background: #2156ea; } .ds-progress:hover { } .ds-progress:focus-visible { outline: 2px solid #b86e00; } .ds-progress:active { }"
+    },
+    {
+      "name": "Tooltip",
+      "kind": "custom",
+      "refersTo": "tooltip",
+      "description": "Inverse ink label with name and key cap.",
+      "html": "<span class=\"ds-tooltip\">Brush <kbd class=\"ds-kbd\">B</kbd></span>",
+      "css": ".ds-tooltip { display: inline-flex; align-items: center; gap: 8px; max-width: 320px; padding: 4px 8px; border-radius: 0; background: #0c0e12; color: #ffffff; font-family: 'Host Grotesk Variable', ui-sans-serif, system-ui, sans-serif; font-size: 12px; box-shadow: 0 12px 32px rgb(11 12 15 / 0.16), 0 2px 6px rgb(11 12 15 / 0.1); } .ds-kbd { display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 20px; padding: 0 4px; border: 1px solid #737a88; background: #272b33; color: #ffffff; font-family: 'Martian Mono Variable', ui-monospace, monospace; font-stretch: 80%; font-size: 12px; } .ds-tooltip:hover { } .ds-tooltip:focus-visible { outline: 2px solid #b86e00; } .ds-tooltip:active { }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Tool That Works",
+    "overview": "Yggdrasil looks like an instrument, not a brochure: sharp, clear and modern. Ink neutrals carry text, lines and the main action; a handful of flat colours each have exactly one job; corners are square everywhere (radio buttons are the one round exception). Surfaces are flat and separated by 1 px lines, and only floating overlays cast a shadow. States snap rather than glide.\n\nThe image is the most important thing on any screen that shows one. The image well is true black in both themes, the Workspace is forced dark, and its chrome stays neutral because colour there belongs to the annotation labels. Text over an image is minimal and quiet; detail appears on hover, on focus or when a value changes.\n\nThe pixel/voxel style is an accent people notice, never the core: the voxel 3D rendering on the landing stage, the cell-segmented progress and meter tracks, the eight-cell loader, and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.",
+    "keyCharacteristics": [
+      "Square corners (0 px) on every control and panel; radio buttons stay round.",
+      "Primary action is an ink fill: black in light, near-white in dark. Blue means selected, current or a link, never \"press me\".",
+      "Colour roles are strict: green done, amber focus and tour, red error, violet made by a machine, label colours are data.",
+      "Flat surfaces with 1 px lines; a single overlay shadow for floating layers.",
+      "Host Grotesk for all text; Martian Mono set narrow for identifiers and measurements; a pixel cut only for tiny counters.",
+      "States snap (80 ms); no decorative motion in the app.",
+      "WCAG 2.2 AA in light and dark, with contrast pairs under test."
+    ],
+    "rules": [
+      {
+        "name": "The One Job Rule",
+        "body": "Each hue has one meaning. Blue is selection, current place and links; green is done; amber is focus and the tour; red is error; violet is machine-made. If a colour is doing a second job, it is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Action Rule",
+        "body": "The primary action is an ink fill, never a blue one. Test: no button, nav item or call to action is filled with `signal-600`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Labels Own the Colour Rule",
+        "body": "In the Workspace, chrome stays neutral and an active tool is an inverse ink cell, because every saturated colour on the reading-room screen must belong to an annotation label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Calm Scale Rule",
+        "body": "Navigation and buttons stay at normal interface size (14 px app, 15 px landing, weight 500 at most); only the landing headline is large.",
+        "section": "typography"
+      },
+      {
+        "name": "The Narrow Mono Rule",
+        "body": "Martian Mono is for things a person might copy or compare (IDs, coordinates, millimetres, keys), always at 80% width; never for prose or headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Overlays Only Rule",
+        "body": "Cards, panels, buttons and inputs never cast a shadow; a shadow means \"this floats above the page\".",
+        "section": "elevation"
+      },
+      {
+        "name": "The Square Corner Rule",
+        "body": "If it is not a radio button, it has no radius.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** fill the primary action with ink (`fg`: #0c0e12 light, #f2f3f6 dark) and hover to `ink-700`.",
+      "**Do** use `signal-600` (#2156ea / #7198ff) only for selected, current and links, and for progress fill.",
+      "**Do** keep every control and panel at 0 px radius; only radio buttons are round.",
+      "**Do** keep the image well true black (#000000) and the Workspace chrome neutral; show an active tool as an inverse ink cell.",
+      "**Do** use the amber focus ring (`focus-ring` outline, 1 px dark core) for every focusable element, and guide amber for the tour highlight.",
+      "**Do** mark machine-made work with model violet (#6d4df2 / #a18cff) and finished work with green.",
+      "**Do** keep label colours identical in both themes, taken in palette order.",
+      "**Do** set identifiers and measurements in Martian Mono at 80% width.",
+      "**Do** let states snap (80 ms) and give anything that moves on the landing a pause control and a reduced-motion end state.",
+      "**Do** use real material on the landing: real scans, real agent runs, real VTK renders.",
+      "**Do** check every new colour pair in `packages/ui/tests/tokens.test.ts`: 4.5:1 for text, 3:1 for borders, indicators and focus."
+    ],
+    "donts": [
+      "**Don't** fill a button, nav item or call to action with blue.",
+      "**Don't** add a radius, a pill or a rounded dot to a control, badge or status mark.",
+      "**Don't** use colour for Workspace chrome; colour on the reading-room screen belongs to labels.",
+      "**Don't** use the pixel font for anything but tiny counters, and don't make the pixel/voxel style the core of a surface.",
+      "**Don't** add decorative motion, easing flourishes or entrance animations in the app.",
+      "**Don't** put shadows on cards, panels, buttons or inputs.",
+      "**Don't** add arbitrary font sizes outside the 12 / 14 / 16 / 20 / 24 / 32 scale in the app.",
+      "**Don't** label tools with visible text in the Workspace toolbar; name and key go in the tooltip.",
+      "**Don't** fill the image with text; details appear on hover, focus or change.",
+      "**Don't** use generated imagery on the landing, lead with model names, or showcase limitations on marketing pages."
+    ]
+  }
+}

@@ -1,12 +1,31 @@
 /**
- * Window presets of the viewer's Image group (spec §12): a row of icons, the image's own window
- * first, the one applied pressed, and Invert beside it. Their names only, no window values: the
- * numbers tell a reader nothing (owner, 27 Nov 2026).
+ * What the toolbar's Image entry holds (spec §12): the window presets, each by its name and key,
+ * the image's own window first and the one applied pressed; Invert; and whether the texts over the
+ * image show all the time. Their names only, no window values: the numbers tell a reader nothing
+ * (owner, 27 Nov 2026).
  */
 import { utilities } from "@cornerstonejs/core";
-import { ToolButton, useShortcut } from "@yggdrasil/viewer-shell";
-import { Bone, Brain, HeartPulse, type LucideIcon, SunMedium, SunMoon, Wind } from "lucide-react";
+import {
+  TOOL_SET_CLASSES,
+  ToolButton,
+  ToolbarGroup,
+  ToolCaption,
+  ToolPopover,
+  useShell,
+  useShortcut,
+} from "@yggdrasil/viewer-shell";
+import {
+  Bone,
+  Brain,
+  HeartPulse,
+  type LucideIcon,
+  ScanText,
+  SunMedium,
+  SunMoon,
+  Wind,
+} from "lucide-react";
 import { defineMessages, type IntlShape, useIntl } from "react-intl";
+import { setViewerDetails, useViewerDetails } from "./overlayDetail.tsx";
 import type { WindowPreset } from "./stack.ts";
 
 const names = defineMessages({
@@ -17,7 +36,16 @@ const names = defineMessages({
   bone: { id: "windowPresets.bone", defaultMessage: "Bone" },
   brain: { id: "windowPresets.brain", defaultMessage: "Brain" },
   invert: { id: "windowPresets.invert", defaultMessage: "Invert" },
+  entry: { id: "windowPresets.entry", defaultMessage: "Image" },
+  details: { id: "windowPresets.details", defaultMessage: "Show image details" },
+  detailsNote: {
+    id: "windowPresets.detailsNote",
+    defaultMessage: "Off: the window, the zoom and the scale show under the pointer only.",
+  },
 });
+
+/** The Image entry's icon. */
+export const IMAGE_ICON = SunMedium;
 
 const ICONS: Record<string, LucideIcon> = {
   image: SunMedium,
@@ -73,9 +101,10 @@ export function appliedPreset(
 }
 
 /**
- * The window presets as icons of the Image group, each named by its tooltip and with its key
- * (1 the image's own window, 2 to 5 the presets), the one applied pressed. With no presets for the
- * modality, the image's own window is the one icon: it undoes a window dragged by hand.
+ * The window presets of the Image popover, each with its name and its key (1 the image's own
+ * window, 2 to 5 the presets; with Alt in annotation mode, where the digits pick labels), the one
+ * applied pressed. With no presets for the modality, the image's own window is the one choice: it
+ * undoes a window dragged by hand.
  */
 export function WindowPresetButtons({
   presets,
@@ -102,9 +131,10 @@ export function WindowPresetButtons({
   return (
     <fieldset
       aria-label={intl.formatMessage(names.group)}
-      className="m-0 flex min-w-0 shrink-0 items-center border-0 p-0"
+      className={`m-0 min-w-0 shrink-0 border-0 p-0 ${TOOL_SET_CLASSES}`}
       data-guide={`${guide}-window`}
     >
+      <ToolCaption>{intl.formatMessage(names.group)}</ToolCaption>
       {entries.map((preset, index) => {
         const id = preset?.id ?? IMAGE_WINDOW;
         return (
@@ -147,12 +177,57 @@ export function InvertButton({
   );
 }
 
+/**
+ * Whether the texts over the image show all the time (`overlayDetail.tsx`), in the Image
+ * popover: a choice of this device, the same in every viewer.
+ */
+export function DetailsButton() {
+  const intl = useIntl();
+  const shown = useViewerDetails();
+  return (
+    <ToolButton
+      icon={ScanText}
+      label={intl.formatMessage(names.details)}
+      {...(!shown && { note: intl.formatMessage(names.detailsNote) })}
+      isSelected={shown}
+      onChange={setViewerDetails}
+      data-guide="viewer-details"
+    />
+  );
+}
+
+/**
+ * The toolbar's Image entry of a viewer with no window to set (a slide): whether the texts over the
+ * image show all the time.
+ */
+export function ImageEntry({ guide }: { readonly guide: string }) {
+  const intl = useIntl();
+  const label = intl.formatMessage(names.entry);
+  return (
+    <ToolbarGroup label={label} section="view" data-guide={`${guide}-image`}>
+      <ToolPopover icon={IMAGE_ICON} label={label} data-guide={`${guide}-image-menu`}>
+        <DetailsButton />
+      </ToolPopover>
+    </ToolbarGroup>
+  );
+}
+
 /** Keys 1 to 5: the image's own window, then the presets in order. */
 const PRESET_KEYS = ["1", "2", "3", "4", "5"] as const;
 
 /**
- * The window presets' and Invert's keys (1 the image's own window, 2 to 5 the presets, I Invert),
- * listed in the shortcuts dialog. Fallbacks: a task's key on the same character wins.
+ * The key of a viewer's command whose plain key a task's tool has in annotation mode (the digits
+ * pick labels, I interpolates, S arms smart segment): there the annotation's meaning has the
+ * plain key and the viewer's moves under Alt, so each key means one thing in each mode.
+ */
+export function useViewKey(): (key: string) => string {
+  const { annotating } = useShell();
+  return (key) => (annotating ? `alt+${key}` : key);
+}
+
+/**
+ * The window presets' and Invert's keys (1 the image's own window, 2 to 5 the presets, I Invert;
+ * with Alt in annotation mode), listed in the shortcuts dialog and on the Image popover's rows.
  */
 export function useImageKeys({
   enabled,
@@ -171,6 +246,7 @@ export function useImageKeys({
   readonly invert: (() => void) | null;
 }): void {
   const intl = useIntl();
+  const viewKey = useViewKey();
   const entries = presets === null ? [] : [null, ...presets];
   const slot = (index: number) => {
     const key = PRESET_KEYS[index];
@@ -178,7 +254,7 @@ export function useImageKeys({
     if (!enabled || key === undefined || entry === undefined) return null;
     return {
       id: `window.preset-${key}`,
-      keys: key,
+      keys: viewKey(key),
       label: presetName(intl, entry?.id ?? IMAGE_WINDOW),
       group,
       run: () => onApply(entry),
@@ -194,7 +270,7 @@ export function useImageKeys({
     enabled && invert
       ? {
           id: "window.invert",
-          keys: "i",
+          keys: viewKey("i"),
           label: intl.formatMessage(names.invert),
           group,
           run: invert,

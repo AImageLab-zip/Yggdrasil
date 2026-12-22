@@ -1,0 +1,24 @@
+{
+  "manifestVersion": 1,
+  "modalities": [
+    {
+      "id": "xray",
+      "plugin": "ygg.image2d@1",
+      "name": "Radiographs",
+      "formats": ["png"]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "hka",
+      "name": "Hip-knee-ankle angle",
+      "type": "ygg.geometry.angle@1",
+      "level": "series",
+      "modality": "xray",
+      "config": {
+        "labels": [{ "id": "hka", "name": "HKA", "color": "#E5484D" }],
+        "options": [{ "id": "varus", "name": "Varus" }]
+      }
+    }
+  ]
+}

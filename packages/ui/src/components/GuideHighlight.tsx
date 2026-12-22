@@ -182,6 +182,23 @@ export function startGuide(
   return guide;
 }
 
+/**
+ * The control to give focus back to: the focused element, or, when that is an item of a menu
+ * (Help's "Guide to this page", the workspace's More), the button that opened the menu, since the
+ * item leaves the page with its menu.
+ */
+function openerOf(focused: Element | null): HTMLElement | null {
+  if (!(focused instanceof HTMLElement)) return null;
+  const menu = focused.closest('[role="menu"]');
+  if (!menu) return focused;
+  const trigger =
+    (menu.id && document.querySelector(`[aria-controls~="${CSS.escape(menu.id)}"]`)) ||
+    (menu.getAttribute("aria-labelledby") &&
+      document.getElementById(menu.getAttribute("aria-labelledby")?.split(" ")[0] ?? "")) ||
+    document.querySelector('[aria-haspopup][aria-expanded="true"]');
+  return trigger instanceof HTMLElement ? trigger : focused;
+}
+
 export interface GuideHighlightProps {
   /** The walkthrough to show, or null for none. A new array starts it again from the first step. */
   steps: readonly GuideStep[] | null;
@@ -203,7 +220,7 @@ export function GuideHighlight({ steps, labels, onClose }: GuideHighlightProps) 
     if (!steps) return;
     let closed = false;
     // Where focus was when the walkthrough started (the Help button): it goes back there.
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = openerOf(document.activeElement);
     const close = () => {
       if (closed) return;
       closed = true;

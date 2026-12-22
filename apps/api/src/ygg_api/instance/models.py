@@ -3,8 +3,10 @@
 A project request is what someone asks of the hosting operator, not project data: superadmins
 read it to decide, so it is plaintext (spec §4 lists its columns). It never holds patient data.
 A maintenance window is the operator's announcement of a deploy (`instance.maintenance`), also
-plaintext. Feedback is what a signed-in user suggests or reports from the app's Help menu
-(`instance.feedback`): plaintext by design, the dialog says so.
+plaintext. Feedback is what a signed-in user suggests or reports from the app (the rail's
+Feedback entry, `instance.feedback`): plaintext by design, the dialog says so. Installation
+settings (`instance.installation`) are what a superadmin set in the console in place of the
+environment: the LLM and speech-to-text endpoints, their API keys sealed by the server.
 """
 
 import uuid
@@ -12,7 +14,16 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ARRAY, CheckConstraint, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import (
+    ARRAY,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    LargeBinary,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -152,7 +163,7 @@ class FeedbackStatus(StrEnum):
 
 
 class Feedback(IdMixin, TimestampMixin, Base):
-    """A change a user suggests, or a problem they report, from the app's Help menu; the
+    """A change a user suggests, or a problem they report, from the app's Feedback entry; the
     superadmins' inbox in the console. Plaintext: never patient data."""
 
     __tablename__ = "feedback"
@@ -160,6 +171,7 @@ class Feedback(IdMixin, TimestampMixin, Base):
         one_of("kind", FeedbackKind),
         one_of("status", FeedbackStatus),
         CheckConstraint("char_length(text) BETWEEN 1 AND 4000", name="text_length"),
+        CheckConstraint("char_length(expected) <= 2000", name="expected_length"),
     )
 
     user_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -168,6 +180,8 @@ class Feedback(IdMixin, TimestampMixin, Base):
     """Who sent it; null once the account is deleted (the context keeps the name)."""
     kind: Mapped[FeedbackKind] = mapped_column(enum_column(FeedbackKind))
     text: Mapped[str] = mapped_column(Text)
+    expected: Mapped[str | None] = mapped_column(Text)
+    """For a problem: what the sender expected to happen instead (optional)."""
     context: Mapped[dict[str, Any]] = mapped_column(JSONB)
     """Where it was sent from: the page (route and path, never a query string), the page title,
     the app's version, locale, browser and viewport, the project's slug and title on a project
@@ -177,3 +191,31 @@ class Feedback(IdMixin, TimestampMixin, Base):
     )
     github_issue_url: Mapped[str | None] = mapped_column(String(500))
     """The GitHub issue a superadmin opened from it, pasted back."""
+
+
+class InstanceSetting(Base):
+    """A group of installation settings a superadmin set in the console, taking precedence over
+    the environment (`instance.installation`): one row per group (`llm`, `speech-to-text`),
+    applied as a whole, so an endpoint and its key always change together.
+
+    `value` null: the group is not set here (the environment, or the default, applies); a row
+    keeps the last change for one Undo (`previous`). `secret` is the group's API key sealed with
+    AES-256-GCM under a key derived from `YGG_AUTH_PEPPER` (`installation.seal`); it is never
+    returned, only whether it is set and its last four characters."""
+
+    __tablename__ = "instance_settings"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    """The group's values (no secret); null when it is not set here."""
+    secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    """The sealed API key: nonce (12 bytes) then ciphertext and tag."""
+    previous: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    """The state before the last change, for one Undo: `value`, the sealed `secret` (base64)
+    and who set it when; null when the last change cannot be undone (it replaced or removed
+    the key, or was itself an Undo)."""
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    """The superadmin who last changed it; null once that account is deleted."""
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

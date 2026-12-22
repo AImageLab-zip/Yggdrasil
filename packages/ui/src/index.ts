@@ -1,5 +1,11 @@
 export { cn, type GuideProps } from "./cn.ts";
-export { Badge, type BadgeProps, type BadgeTone } from "./components/Badge.tsx";
+export {
+  Badge,
+  type BadgeProps,
+  type BadgeTone,
+  Count,
+  type CountProps,
+} from "./components/Badge.tsx";
 export {
   Button,
   type ButtonProps,
@@ -86,6 +92,12 @@ export {
   type SpinnerProps,
 } from "./components/Spinner.tsx";
 export { Stat, type StatProps } from "./components/Stat.tsx";
+export {
+  activeCellClasses,
+  activeRowClasses,
+  selectedCellClasses,
+  selectedRowClasses,
+} from "./components/selection.ts";
 export {
   Cell,
   type CellProps,

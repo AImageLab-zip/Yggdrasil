@@ -1,7 +1,8 @@
 /**
  * Shapes over one view (spec §6, §12): the workspace's geometry annotations drawn as an SVG layer
  * on the viewport, and the drawing tools. With a tool armed, the primary button draws (a point is
- * a click, a box a drag or two clicks on opposite corners, a polygon clicks closed on its first
+ * a click, a box a drag or two clicks on opposite corners, an outline (`polygon`) corners clicked
+ * and stretches traced by dragging, mixed as the reader likes (`outline.ts`), closed on its first
  * vertex, a double click or Enter);
  * without one, the reader drags a shape's handles or body to edit it. The workspace saves, undoes
  * and deletes; this layer converts between the screen and selectors (`shapes.ts`).
@@ -15,12 +16,16 @@
  * one, and `.`/`,` move the focus with the pick), and a shape placed from the keyboard takes the
  * focus on its centre. Screen readers hear the shapes on the view as one line of text. The hole tool draws an inner ring into the selected polygon with the polygon gestures.
  *
- * With the polygon tool armed, a stroke that starts on the selected polygon's outline redraws a
+ * With the outline tool armed, a stroke that starts on the selected polygon's outline redraws a
  * stretch of it (`redraw.ts`) instead of starting a new shape: it must end on the outline too, and
  * replaces the shorter stretch between its ends. Magnetic (`ShapeLayer.magnetic`, on unless the
  * host says otherwise), the stroke follows the image's strongest nearby edge (`livewire.ts`) where
  * the view can read its image's pixels. A click there still places a vertex; Escape drops the
- * stroke.
+ * stroke. A trace of a new outline follows the hand: magnetic is for fixing an outline.
+ *
+ * No outline is saved crossing itself (`crossings.ts`): the small loops of a hand trace go when it
+ * closes or redraws; one that crosses for real stays open, and an edit that would make it cross is
+ * not applied. The view says so in a note.
  *
  * A shape in progress (a polygon's vertices, a box's first corner) is the workspace's too
  * (`ShapeLayer.sketches`), kept on the device like a finished one: it survives tool and
@@ -43,6 +48,7 @@ import {
   type ShapeLayer,
   type ShapeSketch,
   ShellContext,
+  type TracedStretch,
   useShapeLayer,
   useShortcut,
 } from "@yggdrasil/viewer-shell";
@@ -68,6 +74,7 @@ import {
   type ValueSource,
   worldShape,
 } from "./measure.ts";
+import { type Outline, stepBack, withCorner, withStretch } from "./outline.ts";
 import {
   nearestOnRing,
   pointAt,
@@ -80,6 +87,7 @@ import {
 import { drawAxes, drawBidirectional, drawLine, drawLines, selectorCoords } from "./shapeKinds.ts";
 import {
   boxesAligned,
+  closedOutline,
   type DrawSpace,
   drawBox,
   drawPoint,
@@ -100,7 +108,7 @@ const messages = defineMessages({
   group: { id: "shapes.group", defaultMessage: "Drawing" },
   finish: {
     id: "shapes.finish",
-    defaultMessage: "Close polygon or place shape",
+    defaultMessage: "Close outline or place shape",
   },
   cancel: {
     id: "shapes.cancel",
@@ -112,7 +120,7 @@ const messages = defineMessages({
   },
   back: {
     id: "shapes.back",
-    defaultMessage: "Remove last vertex or selection",
+    defaultMessage: "Remove last corner, traced stretch or selection",
   },
   left: { id: "shapes.left", defaultMessage: "Move left" },
   right: { id: "shapes.right", defaultMessage: "Move right" },
@@ -159,6 +167,15 @@ const messages = defineMessages({
     id: "shapes.redrawCrossing",
     defaultMessage: "This stroke would make the outline cross itself: it was not used.",
   },
+  editCrossing: {
+    id: "shapes.editCrossing",
+    defaultMessage: "This would make the outline cross itself: it was left as it was.",
+  },
+  outlineCrossing: {
+    id: "shapes.outlineCrossing",
+    defaultMessage:
+      "The outline crosses itself, so it stays open. Backspace takes the last part back.",
+  },
 });
 
 const handlePoint = defineMessage<{ number: number; shape: string }>({
@@ -184,6 +201,13 @@ const TOUCH_DRAG_PX = 10;
 const closePx = (event: PointerEvent) =>
   event.pointerType === "touch" ? TOUCH_CLOSE_PX : CLOSE_PX;
 const dragPx = (event: PointerEvent) => (event.pointerType === "touch" ? TOUCH_DRAG_PX : DRAG_PX);
+/**
+ * A press of the outline tool becomes a trace once it moves this far from where it went down;
+ * shorter, it is a click that places a corner. A pen's tip slides on glass as a finger does on a
+ * tap, so it gets the finger's margin: a corner tapped with a pen does not turn into a tiny trace.
+ */
+const tracePx = (event: PointerEvent) =>
+  event.pointerType === "touch" || event.pointerType === "pen" ? TOUCH_DRAG_PX : DRAG_PX;
 
 /** The image a stack view shows, with its pixel frame. */
 export interface ViewImage {
@@ -438,7 +462,15 @@ type Draft =
       /** Started by a click: the next click sets the opposite corner (no drag needed). */
       readonly pending?: boolean;
     }
-  | { readonly kind: "polygon"; readonly vertices: readonly Vec3[]; readonly hover?: Vec3 }
+  | {
+      readonly kind: "polygon";
+      readonly vertices: readonly Vec3[];
+      readonly hover?: Vec3;
+      /** Which of the vertices were traced (`outline.ts`). */
+      readonly traced?: readonly TracedStretch[];
+      /** A trace in progress after the vertices: where the pointer went since it was pressed. */
+      readonly trail?: readonly Vec3[];
+    }
   | { readonly kind: "line"; readonly vertices: readonly Vec3[]; readonly hover?: Vec3 };
 
 interface Drag {
@@ -452,6 +484,20 @@ interface Drag {
   readonly moved: boolean;
   /** The shape was selected before this press (a click on a selected point picks it). */
   readonly wasSelected: boolean;
+}
+
+/** A press of the outline tool: a corner when it lifts where it went down, else a trace. */
+interface Trace {
+  /** Where it went down, in canvas pixels, and in world positions. */
+  readonly start: [number, number];
+  readonly from: Vec3;
+  readonly event: PointerEvent;
+  /** Where the pointer went (world), from the press on. */
+  readonly points: Vec3[];
+  /** The last point taken, in canvas pixels. */
+  end: readonly [number, number];
+  /** Whether it went past `tracePx`: a trace, no longer a click. */
+  tracing: boolean;
 }
 
 /** A redraw stroke in progress over the selected polygon (`redraw.ts`). */
@@ -483,8 +529,16 @@ interface RedrawShown {
   readonly magnetic: boolean;
 }
 
-/** How long the note on a stroke that was not used stays. */
-const REDRAW_NOTICE_MS = 4000;
+/** Why an edit of a finished shape was not applied. */
+type EditRefusal = "redrawMissed" | "redrawCrossing" | "editCrossing";
+/** How long the note on it stays. */
+const EDIT_NOTICE_MS = 4000;
+
+/** Why the outline in progress did not close, and how many points it had. */
+interface CloseRefusal {
+  readonly reason: "holeInvalid" | "outlineCrossing";
+  readonly points: number;
+}
 
 /** A handle of the selected shape picked by a click: the next click on the image moves it. */
 interface Picked {
@@ -653,12 +707,14 @@ function Overlay({
   const [hover, setHover] = useState<Vec3 | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [holeRefused, setHoleRefused] = useState(false);
-  /** A freehand outline being dragged (world points), drawn until the button goes up. */
+  const [closeRefused, setCloseRefused] = useState<CloseRefusal | null>(null);
+  /** A trace of the outline tool (world points), drawn until the button goes up. */
   const [trail, setTrail] = useState<readonly Vec3[] | null>(null);
-  /** A redraw stroke over the selected polygon as drawn, and why the last one was not used. */
+  const trace = useRef<Trace | null>(null);
+  /** A redraw stroke over the selected polygon as drawn. */
   const [redraw, setRedraw] = useState<RedrawShown | null>(null);
-  const [redrawNotice, setRedrawNotice] = useState<"redrawMissed" | "redrawCrossing" | null>(null);
+  /** The last edit that was not applied: a new object each time, so its note starts over. */
+  const [editRefused, setEditRefused] = useState<{ readonly reason: EditRefusal } | null>(null);
   const redrawStroke = useRef<RedrawStroke | null>(null);
   const element = view.viewport.element;
 
@@ -777,14 +833,18 @@ function Overlay({
         )
       : undefined;
   const first = active?.points[0];
+  const outline =
+    active?.geometry === "Polygon"
+      ? { vertices: active.points.map(vec), ...(active.traced && { traced: active.traced }) }
+      : undefined;
   const draft: Draft | null = boxDrag
     ? { kind: "box", from: boxDrag.from, to: boxDrag.to }
     : trail
-      ? { kind: "polygon", vertices: trail }
+      ? { kind: "polygon", vertices: [], ...outline, trail }
       : active?.geometry === "Box" && first
         ? { kind: "box", from: vec(first), to: hover ?? vec(first), pending: true }
-        : active?.geometry === "Polygon"
-          ? { kind: "polygon", vertices: active.points.map(vec), hover: hover ?? undefined }
+        : outline
+          ? { kind: "polygon", ...outline, hover: hover ?? undefined }
           : active?.geometry === "Line"
             ? { kind: "line", vertices: active.points.map(vec), hover: hover ?? undefined }
             : null;
@@ -807,7 +867,7 @@ function Overlay({
         )
       : undefined;
   const magnetic = layer.magnetic ?? true;
-  /** The polygon tool is armed with no shape in progress: a click on another shape selects it. */
+  /** The outline tool is armed with no shape in progress: a click on another shape selects it. */
   const switches = armed !== null && !armed.hole && layer.tool?.kind === "polygon" && !draft;
   // While the keyboard is on a handle, it follows the pick (`.` and `,`); a shape placed from the
   // keyboard takes it on its centre.
@@ -890,9 +950,23 @@ function Overlay({
   };
   const kindOf = (shape: Shape): ShapeKind =>
     shape.kind ?? DEFAULT_KINDS[shape.selector.geometry?.type ?? "Point"];
-  /** Saves a shape's new selector, measured again. */
-  const changeShape = (shape: Shape, selector: Selector, how?: "nudge") =>
+  /**
+   * Saves a shape's new selector, measured again; without one (`ViewShape.moveHandle`,
+   * `withRing`, `removeVertex` found that its outline would cross itself), says why not.
+   */
+  const changeShape = (
+    shape: Shape,
+    selector: Selector | undefined,
+    refusal: EditRefusal = "editCrossing",
+    how?: "nudge",
+  ) => {
+    if (!selector) {
+      setEditRefused({ reason: refusal });
+      return;
+    }
+    setEditRefused(null);
     layer.change(shape.key, selector, measured(selector, kindOf(shape), shape.target), how);
+  };
 
   // The latest values for the native listeners and key handlers below.
   const current = useRef({
@@ -990,7 +1064,7 @@ function Overlay({
 
   /**
    * Starts a redraw stroke where the pointer went down, if that is on the outline of the
-   * selected polygon (with the polygon tool armed); false when it is not.
+   * selected polygon (with the outline tool armed); false when it is not.
    */
   const startRedraw = (event: PointerEvent, start: [number, number]): boolean => {
     const { redrawable: item, toCanvas: project, worldAt: at } = current.current;
@@ -1017,7 +1091,7 @@ function Overlay({
       pending: null,
       frame: 0,
     };
-    setRedrawNotice(null);
+    setEditRefused(null);
     return true;
   };
 
@@ -1094,7 +1168,7 @@ function Overlay({
     const a = nearestOnRing(canvasRing, project(first));
     const b = nearestOnRing(canvasRing, project(last));
     if (!a || !b || b.distance > (stroke.touch ? REDRAW_TOUCH_SNAP_PX : REDRAW_SNAP_PX)) {
-      setRedrawNotice("redrawMissed");
+      setEditRefused({ reason: "redrawMissed" });
       return true;
     }
     const from = pointAt(ring, a);
@@ -1103,22 +1177,21 @@ function Overlay({
       [from, ...stroke.path.slice(1, -1), to],
       REDRAW_TOLERANCE * pixelSizes().world,
     ).slice(1, -1);
-    const selector = item.view.withRing(stroke.ring, replaceStretch(ring, a, b, inner));
-    if (!selector) {
-      setRedrawNotice("redrawCrossing");
-      return true;
-    }
-    change(item.shape, selector);
+    change(
+      item.shape,
+      item.view.withRing(stroke.ring, replaceStretch(ring, a, b, inner)),
+      "redrawCrossing",
+    );
     return true;
   };
   const redrawing = useRef({ startRedraw, extendRedraw, finishRedraw, dropRedraw });
   redrawing.current = { startRedraw, extendRedraw, finishRedraw, dropRedraw };
-  // The note on a stroke that was not used goes after a while.
+  // The note on an edit that was not applied goes after a while.
   useEffect(() => {
-    if (!redrawNotice) return;
-    const timer = setTimeout(() => setRedrawNotice(null), REDRAW_NOTICE_MS);
+    if (!editRefused) return;
+    const timer = setTimeout(() => setEditRefused(null), EDIT_NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [redrawNotice]);
+  }, [editRefused]);
 
   // A new calibration of the image on screen measures the reader's shapes on it again.
   const calibration = image ? layer.calibration?.(image.assetId, image.frame) : undefined;
@@ -1139,28 +1212,74 @@ function Overlay({
   useEffect(() => {
     if (picked && !pick) setPicked(null);
   }, [picked, pick]);
-  // The refusal of a hole goes once the hole in progress or the tool changes.
+  // Why an outline did not close goes once it, or the tool, changes. (A trace that closed it in
+  // vain joins it in the same step: `CloseRefusal.points` counts it already.)
   const sketchPoints = active ? active.points.length : 0;
-  const holeKey = layer.tool?.hole;
-  useEffect(() => setHoleRefused(false), [sketchPoints, holeKey]);
+  const toolKey = layer.tool ? `${layer.tool.taskId}|${layer.tool.labelId}|${layer.tool.hole}` : "";
+  useEffect(() => {
+    setCloseRefused((now) => (now?.points === sketchPoints ? now : null));
+  }, [sketchPoints]);
+  useEffect(() => setCloseRefused(null), [toolKey]);
 
-  const finishPolygon = (vertices: readonly Vec3[]) => {
+  /**
+   * Closes the outline `vertices` into a shape (or a hole), without the small loops of a hand
+   * trace; false when it cannot, and the outline goes on with its `kept` points.
+   */
+  const finishPolygon = (vertices: readonly Vec3[], kept = vertices.length): boolean => {
     const { armed: now, layer: shapes } = current.current;
-    if (!now || vertices.length < 3) return;
+    const plane = planeOf(view);
+    if (!now || !plane || vertices.length < 3) return false;
+    const ring = closedOutline(plane, vertices);
+    if (!ring) {
+      setCloseRefused({ reason: "outlineCrossing", points: kept });
+      return false;
+    }
     if (now.hole) {
-      const cut = now.hole.view.withHole(vertices);
+      const cut = now.hole.view.withHole(ring);
       if (!cut) {
-        setHoleRefused(true);
-        return;
+        setCloseRefused({ reason: "holeInvalid", points: kept });
+        return false;
       }
       setHover(null);
       shapes.cut(now.hole.key, cut);
-      return;
+      return true;
     }
     setHover(null);
-    const selector = drawPolygon(now.space, vertices);
+    const selector = drawPolygon(now.space, ring);
     const kind = shapes.tool?.kind ?? "polygon";
     shapes.add(now.target, selector, current.current.measured(selector, kind, now.target));
+    return true;
+  };
+
+  /**
+   * Ends a trace of the outline tool: the pointer's path, simplified as a redraw stroke is, joins
+   * the outline in progress as one stretch. Ending near the outline's first point closes it, as a
+   * press there does; anywhere else the outline stays open, for more corners or traces.
+   */
+  const finishTrace = (path: readonly Vec3[], event: PointerEvent) => {
+    const { armed: now, draft: inProgress, layer: shapes, toCanvas: project } = current.current;
+    if (!now) return;
+    const before: Outline<Vec3> =
+      inProgress?.kind === "polygon"
+        ? { vertices: inProgress.vertices, traced: inProgress.traced ?? [] }
+        : { vertices: [], traced: [] };
+    const near = (a: Vec3 | undefined, b: Vec3 | undefined, px: number) => {
+      if (!a || !b) return false;
+      const [ax, ay] = project(a);
+      const [bx, by] = project(b);
+      return Math.hypot(ax - bx, ay - by) <= px;
+    };
+    let stretch = simplify(path, REDRAW_TOLERANCE * pixelSizes().world);
+    // A trace from the last corner goes on from it rather than doubling it.
+    if (near(stretch[0], before.vertices.at(-1), dragPx(event))) stretch = stretch.slice(1);
+    const after = withStretch(before, stretch);
+    const first = after.vertices[0];
+    const end = after.vertices.at(-1);
+    if (after.vertices.length > 3 && near(end, first, closePx(event))) {
+      // Its end lies on the first point, which closes the ring: the end itself is not kept.
+      if (finishPolygon(after.vertices.slice(0, -1), after.vertices.length)) return;
+    }
+    shapes.sketch(now.target, "Polygon", after.vertices, after.traced);
   };
 
   /** Adds the armed tool's shape `selector`, measured. */
@@ -1185,8 +1304,7 @@ function Overlay({
     const { pick: now, editable: item, changeShape: change } = current.current;
     if (!now || !item) return false;
     setPicked(null);
-    const selector = moveTo(item.view, now.handle, world);
-    if (selector) change(item.shape, selector);
+    change(item.shape, moveTo(item.view, now.handle, world));
     return true;
   };
 
@@ -1215,7 +1333,7 @@ function Overlay({
           return true;
         }
       }
-      setHoleRefused(true);
+      setCloseRefused({ reason: "holeInvalid", points: 0 });
       return true;
     }
     const [x, y] = [width / 2, height / 2];
@@ -1257,7 +1375,8 @@ function Overlay({
   };
 
   const [handle] = useState<DraftHandle>(() => ({
-    drafting: () => current.current.draft !== null || redrawStroke.current !== null,
+    drafting: () =>
+      current.current.draft !== null || redrawStroke.current !== null || trace.current !== null,
     finish: () => {
       const now = current.current.draft;
       if (now?.kind === "polygon") finishPolygon(now.vertices);
@@ -1266,6 +1385,12 @@ function Overlay({
     cancel: () => {
       if (redrawStroke.current) {
         redrawing.current.dropRedraw();
+        return;
+      }
+      // Escape during a trace drops that trace only, as it drops a redraw stroke.
+      if (trace.current) {
+        trace.current = null;
+        setTrail(null);
         return;
       }
       const { armed: now, draft: inProgress, layer: shapes } = current.current;
@@ -1281,11 +1406,13 @@ function Overlay({
     back: () => {
       const { armed: now, draft: inProgress, layer: shapes } = current.current;
       if (!now || (inProgress?.kind !== "polygon" && inProgress?.kind !== "line")) return;
-      shapes.sketch(
-        now.target,
-        inProgress.kind === "line" ? "Line" : "Polygon",
-        inProgress.vertices.slice(0, -1),
-      );
+      if (inProgress.kind === "line") {
+        shapes.sketch(now.target, "Line", inProgress.vertices.slice(0, -1));
+        return;
+      }
+      // The last corner, or the whole stretch the last trace added.
+      const back = stepBack({ vertices: inProgress.vertices, traced: inProgress.traced ?? [] });
+      shapes.sketch(now.target, "Polygon", back.vertices, back.traced);
     },
     place: () => place(),
     picking: () => current.current.pick !== null,
@@ -1300,13 +1427,18 @@ function Overlay({
       const at = current.current.canvasWorld;
       const selector = nudgeShape(item.view, target, sub(at(x + dx, y + dy), at(x, y)));
       // Nudges coalesce into one undo entry while they follow each other.
-      if (selector) change(item.shape, selector, "nudge");
+      change(item.shape, selector, "editCrossing", "nudge");
     },
     removePicked: () => {
       const { editable: item, pick: now, changeShape: change } = current.current;
       if (!item || !now || now.handle === "centre") return false;
-      // A box's corner cannot go, nor a vertex its ring needs: nothing is removed.
       const rest = item.view.removeVertex(now.handle);
+      // Refused, the vertex stays picked: Delete again must not remove the whole shape.
+      if (!rest && spare(item.view, now.handle)) {
+        change(item.shape, undefined);
+        return true;
+      }
+      // A box's corner cannot go, nor a vertex its ring needs: nothing is removed.
       setPicked(null);
       if (rest) change(item.shape, rest);
       return true;
@@ -1344,9 +1476,6 @@ function Overlay({
     let pressed: { start: [number, number]; from: Vec3 } | null = null;
     /** A finger's press that places a vertex or a corner when it lifts. */
     let tap: { start: [number, number]; from: Vec3; event: PointerEvent } | null = null;
-    /** A freehand outline being dragged, in world points. */
-    let stroke: Vec3[] | null = null;
-    let strokeEnd: [number, number] = [0, 0];
     const touches = new Set<number>();
     let gesture = false;
     const gestureNow = (): Gesture | undefined => {
@@ -1376,14 +1505,19 @@ function Overlay({
         return Math.hypot(x - start[0], y - start[1]) <= px;
       };
       if (kind === "polygon") {
-        const vertices = inProgress?.kind === "polygon" ? inProgress.vertices : [];
+        const outline: Outline<Vec3> =
+          inProgress?.kind === "polygon"
+            ? { vertices: inProgress.vertices, traced: inProgress.traced ?? [] }
+            : { vertices: [], traced: [] };
+        const { vertices } = outline;
         const first = vertices[0];
         if (vertices.length >= 3 && near(first, closePx(event))) {
           finishPolygon(vertices);
           return true;
         }
         if (near(vertices.at(-1), dragPx(event))) return true;
-        shapes.sketch(now.target, "Polygon", [...vertices, world]);
+        const next = withCorner(outline, world);
+        shapes.sketch(now.target, "Polygon", next.vertices, next.traced);
         return true;
       }
       if (kind === "line") {
@@ -1414,7 +1548,7 @@ function Overlay({
           gesture = true;
           tap = null;
           pressed = null;
-          stroke = null;
+          trace.current = null;
           setTrail(null);
           setBoxDrag(null);
           redrawing.current.dropRedraw();
@@ -1441,22 +1575,19 @@ function Overlay({
       const world = current.current.worldAt(event);
       const start = canvasPoint(event);
       const kind = gestureNow();
-      if (shapes.tool?.kind === "freehand" && !now.hole) {
-        // Freehand: a drag draws the outline; a click places a vertex, as for polygons.
-        pressed = { start, from: world };
-        stroke = [world];
-        strokeEnd = start;
-        return;
-      }
-      // A stroke from the selected polygon's outline redraws it (a click there still places).
-      if (kind === "polygon" && redrawing.current.startRedraw(event, start)) {
-        pressed = { start, from: world };
+      if (kind === "polygon") {
+        // A stroke from the selected polygon's outline redraws it (a click there still places).
+        if (redrawing.current.startRedraw(event, start)) {
+          pressed = { start, from: world };
+          return;
+        }
+        // Anywhere else the outline tool waits for the pointer: a corner where it lifts, or a
+        // trace once it moves (`tracePx`). A finger's corner thus goes down when it lifts, too.
+        trace.current = { start, from: world, event, points: [world], end: start, tracing: false };
         return;
       }
       const placing =
-        kind === "polygon" ||
-        kind === "line" ||
-        (kind === "span" && inProgress?.kind === "box" && inProgress.pending);
+        kind === "line" || (kind === "span" && inProgress?.kind === "box" && inProgress.pending);
       if (placing) {
         if (event.pointerType === "touch") tap = { start, from: world, event };
         else place(world, start, event);
@@ -1472,17 +1603,18 @@ function Overlay({
         redrawing.current.extendRedraw(event);
         return;
       }
-      if (stroke && pressed) {
+      const now = trace.current;
+      if (now) {
         const point = canvasPoint(event);
-        if (Math.hypot(point[0] - strokeEnd[0], point[1] - strokeEnd[1]) >= DRAG_PX) {
-          stroke = [...stroke, current.current.worldAt(event)];
-          strokeEnd = point;
-          if (
-            Math.hypot(point[0] - pressed.start[0], point[1] - pressed.start[1]) >= dragPx(event)
-          ) {
-            setTrail(stroke);
-          }
+        // A point per canvas pixel or so: the simplification keeps the ones the shape needs.
+        if (Math.hypot(point[0] - now.end[0], point[1] - now.end[1]) < 1) return;
+        now.points.push(current.current.worldAt(event));
+        now.end = point;
+        if (!now.tracing) {
+          now.tracing =
+            Math.hypot(point[0] - now.start[0], point[1] - now.start[1]) >= tracePx(event);
         }
+        if (now.tracing) setTrail([...now.points]);
         return;
       }
       if (inProgress?.kind === "box" && pressed) {
@@ -1501,13 +1633,30 @@ function Overlay({
         // A press the browser took over (a system gesture) places nothing.
         tap = null;
         pressed = null;
-        stroke = null;
+        trace.current = null;
         setTrail(null);
         setBoxDrag(null);
         redrawing.current.dropRedraw();
         return;
       }
       if (event.button !== 0) return;
+      const traced = trace.current;
+      if (traced) {
+        trace.current = null;
+        setTrail(null);
+        event.stopPropagation();
+        if (!traced.tracing) {
+          place(traced.from, traced.start, traced.event);
+          return;
+        }
+        const point = canvasPoint(event);
+        const path = [...traced.points];
+        if (Math.hypot(point[0] - traced.end[0], point[1] - traced.end[1]) >= 1) {
+          path.push(current.current.worldAt(event));
+        }
+        finishTrace(path, traced.event);
+        return;
+      }
       if (tap) {
         const { start, from, event: press } = tap;
         tap = null;
@@ -1531,14 +1680,6 @@ function Overlay({
       }
       const end = canvasPoint(event);
       const far = Math.hypot(end[0] - start[0], end[1] - start[1]) >= dragPx(event);
-      if (stroke) {
-        const outline = stroke;
-        stroke = null;
-        setTrail(null);
-        if (far && outline.length >= 3) finishPolygon(outline);
-        else place(from, start, event);
-        return;
-      }
       const kind = shapes.tool?.kind;
       if (kind && gestureOf(kind) === "click") {
         addShape(drawPoint(now.space, from));
@@ -1578,12 +1719,12 @@ function Overlay({
   }, [element, view]);
 
   // A tool disarmed or changed ends a drag and a pick; a shape in progress stays the workspace's.
-  const toolKey = layer.tool ? `${layer.tool.taskId}|${layer.tool.labelId}|${layer.tool.hole}` : "";
   useEffect(() => {
     setBoxDrag(null);
     setHover(null);
     setPicked(null);
     setTrail(null);
+    trace.current = null;
     redrawing.current.dropRedraw();
   }, [toolKey]);
 
@@ -1645,12 +1786,12 @@ function Overlay({
   const dragEnd = () => {
     if (!drag) return;
     setDrag(null);
-    const selector = dragged(drag);
-    if (drag.moved && selector) {
+    if (drag.moved) {
       setPicked(null);
+      const selector = dragged(drag);
       const shape = visible.find((item) => item.shape.key === drag.key)?.shape;
       if (shape) changeShape(shape, selector);
-      else layer.change(drag.key, selector);
+      else if (selector) layer.change(drag.key, selector);
       return;
     }
     // A click on a handle (or on a selected point) picks it; on the picked one, drops it.
@@ -1711,11 +1852,27 @@ function Overlay({
       }
       return <polygon points={points(corners)} fill="none" stroke={color} strokeDasharray="4 3" />;
     }
-    const path = shape.hover ? [...shape.vertices, shape.hover] : shape.vertices;
+    const trail = shape.kind === "polygon" ? shape.trail : undefined;
+    const path = trail
+      ? [...shape.vertices, ...trail]
+      : shape.hover
+        ? [...shape.vertices, shape.hover]
+        : shape.vertices;
+    // Corners show as dots; a traced stretch only at its ends, or the trace would be a string of
+    // beads.
+    const traced = shape.kind === "polygon" ? (shape.traced ?? []) : [];
+    const inside = (i: number) => traced.some(([from, to]) => i > from && i < to - 1);
     return (
       <>
-        <polyline points={points(path)} fill="none" stroke={color} strokeWidth={1.5} />
+        <polyline
+          points={points(path)}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
         {shape.vertices.map((vertex, i) => {
+          if (inside(i)) return null;
           const [x, y] = toCanvas(vertex);
           return <circle key={i} cx={x} cy={y} r={3} fill={color} />;
         })}
@@ -1759,10 +1916,10 @@ function Overlay({
           })}
         </g>
       )}
-      {(boxDrag || trail) &&
+      {(boxDrag || (trail && !(active && sketches.includes(active)))) &&
         previewOf(draft as Draft, layer.tool?.color ?? "#ffffff", layer.tool?.kind)}
       {sketches.map((sketch) => {
-        const own = sketch === active && !boxDrag && !trail;
+        const own = sketch === active && !boxDrag;
         const shape: Draft =
           own && draft
             ? draft
@@ -1775,7 +1932,11 @@ function Overlay({
                 }
               : sketch.geometry === "Line"
                 ? { kind: "line", vertices: sketch.points.map(vec) }
-                : { kind: "polygon", vertices: sketch.points.map(vec) };
+                : {
+                    kind: "polygon",
+                    vertices: sketch.points.map(vec),
+                    ...(sketch.traced && { traced: sketch.traced }),
+                  };
         return (
           <g
             key={sketch.key}
@@ -1871,7 +2032,15 @@ function Overlay({
               data-selector={testing ? JSON.stringify(shape.selector) : undefined}
             >
               <title>{shape.label}</title>
-              {item.view.open ? (
+              {shape.marker ? (
+                <ShapeMarker
+                  geometry={item.view.geometry}
+                  rings={item.view.rings.map((r) => r.map(toCanvas))}
+                  open={item.view.open === true}
+                  color={shape.color}
+                  current={shape.marker === "current"}
+                />
+              ) : item.view.open ? (
                 <>
                   <path
                     // A wide transparent stroke takes the presses a thin line would miss.
@@ -1928,12 +2097,13 @@ function Overlay({
                 <LabelOnShape
                   ring={(item.view.rings[0] ?? []).map(toCanvas)}
                   text={shape.caption}
+                  {...(handles && { clear: [cx, cy] as const })}
                 />
               )}
               {shape.pending && <PendingMark at={item.view.rings.flat().map(toCanvas)} />}
               {/* Measurements are the measuring tools' captions; a region's area and statistics
                   would only cover the image (its task's statistics count them). */}
-              {MEASURING.has(kindOf(shape)) && (
+              {!shape.marker && MEASURING.has(kindOf(shape)) && (
                 <Caption
                   at={
                     item.view.handles.length > 0
@@ -2015,34 +2185,41 @@ function Overlay({
         <g aria-hidden>{preview}</g>
       </svg>
       {drawing && !drawing.ok && (
-        <p
-          role="status"
-          className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
-          data-guide="shape-cannot-draw"
-        >
-          {intl.formatMessage(messages[drawing.reason])}
-        </p>
+        <Note guide="shape-cannot-draw">{intl.formatMessage(messages[drawing.reason])}</Note>
       )}
-      {redrawNotice && (
-        <p
-          role="status"
-          className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
-          data-guide="shape-redraw-notice"
-          data-reason={redrawNotice}
-        >
-          {intl.formatMessage(messages[redrawNotice])}
-        </p>
+      {editRefused && (
+        <Note guide="shape-edit-refused" reason={editRefused.reason}>
+          {intl.formatMessage(messages[editRefused.reason])}
+        </Note>
       )}
-      {armed?.hole && holeRefused && (
-        <p
-          role="status"
-          className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
-          data-guide="shape-hole-refused"
-        >
-          {intl.formatMessage(messages.holeInvalid)}
-        </p>
+      {armed && closeRefused && (
+        <Note guide="shape-close-refused" reason={closeRefused.reason}>
+          {intl.formatMessage(messages[closeRefused.reason])}
+        </Note>
       )}
     </>
+  );
+}
+
+/** A line over the image, at its top: why the reader cannot draw, or what was not used. */
+function Note({
+  guide,
+  reason,
+  children,
+}: {
+  guide: string;
+  reason?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute inset-x-0 top-8 px-3 text-center text-xs text-white/85 [text-shadow:0_0_2px_black]"
+      data-guide={guide}
+      data-reason={reason}
+    >
+      {children}
+    </p>
   );
 }
 
@@ -2054,6 +2231,68 @@ function keyboardFocus(element: Element): boolean {
     // An engine without the selector (jsdom): the focus counts.
     return true;
   }
+}
+
+/**
+ * A marker (`Shape.marker`, an agent replay's prompt), bold enough to read on a recording: a
+ * point is a filled dot of 13 px in a white ring and a dark one; a line (or a box's outline) is
+ * 3 px wide in a dark outline. The current one is opaque, recent ones dimmed. It takes no presses.
+ */
+export function ShapeMarker({
+  geometry,
+  rings,
+  open,
+  color,
+  current,
+}: {
+  geometry: string;
+  rings: readonly (readonly [number, number])[][];
+  open: boolean;
+  color: string;
+  current: boolean;
+}) {
+  const opacity = current ? 1 : 0.45;
+  if (geometry === "Point") {
+    const [x, y] = rings[0]?.[0] ?? [0, 0];
+    return (
+      <g opacity={opacity} style={{ pointerEvents: "none" }} data-guide="shape-marker">
+        <circle
+          cx={x}
+          cy={y}
+          r={8.5}
+          fill="none"
+          stroke="#000000"
+          strokeOpacity={0.7}
+          strokeWidth={2}
+        />
+        <circle cx={x} cy={y} r={6.5} fill={color} stroke="#ffffff" strokeWidth={2} />
+      </g>
+    );
+  }
+  const d = rings
+    .map((r) => `M${r.map(([x, y]) => `${x} ${y}`).join("L")}${open ? "" : "Z"}`)
+    .join("");
+  return (
+    <g opacity={opacity} style={{ pointerEvents: "none" }} data-guide="shape-marker">
+      <path
+        d={d}
+        fill="none"
+        stroke="#000000"
+        strokeOpacity={0.7}
+        strokeWidth={5.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
 }
 
 /** A shape's measurements, written right of its rightmost point. */
@@ -2087,6 +2326,9 @@ function Caption({ at, text }: { at: readonly [number, number][]; text: string }
   );
 }
 
+/** How far a handle reaches from its middle, with some air, in screen pixels. */
+const HANDLE_REACH = 9;
+
 /** The smallest and largest size of a label drawn on a shape, in screen pixels. */
 const LABEL_SIZE = { min: 9, max: 14 } as const;
 
@@ -2094,15 +2336,33 @@ const LABEL_SIZE = { min: 9, max: 14 } as const;
  * A shape's label at its centre (`labelPoint`: the centroid, else the bounding box's centre),
  * white with a dark halo so that it reads on photographs and grey images alike. Its size follows
  * the shape on screen within `LABEL_SIZE`, so zooming out leaves small shapes legible and zooming
- * in does not blow the text up; it takes no presses.
+ * in does not blow the text up; it takes no presses. The selected shape's move handle keeps its
+ * place (`clear`): the label goes below it, or, in a shape without that room, below the shape.
  */
-function LabelOnShape({ ring, text }: { ring: readonly [number, number][]; text: string }) {
+function LabelOnShape({
+  ring,
+  text,
+  clear,
+}: {
+  ring: readonly [number, number][];
+  text: string;
+  /** Where the shape's move handle is drawn, if it is. */
+  clear?: readonly [number, number];
+}) {
   if (ring.length === 0) return null;
-  const [x, y] = labelPoint(ring);
+  const [x, centre] = labelPoint(ring);
   const xs = ring.map((p) => p[0]);
   const ys = ring.map((p) => p[1]);
   const side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   const size = Math.min(LABEL_SIZE.max, Math.max(LABEL_SIZE.min, side * 0.4));
+  // How far apart the label's middle and a handle's must be, not to touch.
+  const apart = HANDLE_REACH + size * 0.6;
+  let y = centre;
+  if (clear && Math.abs(centre - clear[1]) < apart) {
+    const bottom = Math.max(...ys);
+    y = clear[1] + apart;
+    if (y + apart > bottom) y = bottom + apart;
+  }
   return (
     <text
       x={x}
@@ -2148,7 +2408,20 @@ function PendingMark({ at }: { at: readonly [number, number][] }) {
   );
 }
 
-/** The selector a drag in progress would save. */
+/** Whether a polygon's ring keeps enough vertices without vertex `index` (over every ring). */
+function spare({ geometry, rings }: ViewShape, index: number): boolean {
+  let start = 0;
+  const ring = rings.find((points) => {
+    start += points.length;
+    return index < start;
+  });
+  return geometry === "Polygon" && ring !== undefined && ring.length > 3;
+}
+
+/**
+ * The selector a drag in progress would save; undefined when it would make an outline cross
+ * itself.
+ */
 function dragged(drag: Drag): Selector | undefined {
   if (!drag.moved) return undefined;
   return drag.handle === undefined || drag.handle === "centre"
@@ -2165,9 +2438,10 @@ function boxCorners(a: Vec3, b: Vec3, plane: ViewPlane): Vec3[] {
 
 /**
  * The drawing keys of one viewer, while it is the open series' viewer and holds the keys: Enter
- * closes a polygon or places the armed shape at the view's centre (else it goes on), Escape
+ * closes an outline or places the armed shape at the view's centre (else it goes on), Escape
  * cancels, drops the picked handle, puts the tool down or deselects, Delete removes the picked
- * vertex or the selected shape, Backspace a polygon's last vertex (or as Delete). While the selected shape is on screen
+ * vertex or the selected shape, Backspace an outline's last corner or the whole stretch its last
+ * trace added (or as Delete). While the selected shape is on screen
  * with no tool armed, the arrow keys move it or its picked handle (Shift: ten pixels), and `.` and
  * `,` pick its handles in turn; the viewer's own arrow keys step slices otherwise.
  */

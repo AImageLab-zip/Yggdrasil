@@ -11,6 +11,9 @@ token for each active registration naming both keys that the processor does not 
 (``known``). Handing one out rotates it, so a stolen claim cannot take over a registration
 without the processor noticing its own token stop.
 
+With ``watch`` the same claim hands out nothing and answers how much work waits, so that whatever
+starts the processor on demand (a cluster's scheduler) can ask without cutting off a running one.
+
 The claim authenticates the processor to the server, never the server to the processor: a
 processor that collects a registration this way trusts that project's log on first use and pins
 it (``ygg-processor run --claim``).
@@ -23,7 +26,7 @@ from typing import Annotated
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,12 +35,16 @@ from ygg_api.auth.sessions import AppSettings
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.processors.models import (
+    Job,
+    JobStatus,
     Processor,
     ProcessorClaimTime,
     ProcessorKind,
     ProcessorStatus,
 )
 from ygg_api.processors.registration import new_token, token_hash
+from ygg_api.processors.schema import is_none
+from ygg_api.projects.models import Project, ProjectStatus
 from ygg_api.schema import ApiModel, Base64Bytes, byte_length
 from ygg_api.settings import Settings
 from yggdrasil_processor.crypto import ProcessorClaim, Ygg1Error, verify_processor_claim
@@ -57,6 +64,8 @@ class ClaimRequest(ApiModel):
     signature: Annotated[Base64Bytes, byte_length(64, 64)]
     known: Annotated[list[uuid.UUID], Field(default_factory=list, max_length=MAX_KNOWN)]
     """Registrations the processor already holds a token for: theirs are not rotated."""
+    watch: bool = False
+    """Only ask how much work waits: no token is made or rotated."""
 
 
 class ClaimedRegistration(ApiModel):
@@ -67,6 +76,15 @@ class ClaimedRegistration(ApiModel):
     """The registration's new token; the one before it stopped working."""
 
 
+class WaitingWork(ApiModel):
+    """The work a processor would be handed now, over all its registrations."""
+
+    jobs: int
+    """Queued jobs, interactive sessions apart."""
+    sessions: int
+    """Interactive sessions no processor took yet."""
+
+
 class ClaimResponse(ApiModel):
     """`urn:ygg:schema:processor:api:claim-registrations-response:1`."""
 
@@ -74,6 +92,8 @@ class ClaimResponse(ApiModel):
     """A token for each active registration of these keys not in `known`."""
     active: list[uuid.UUID]
     """Every active registration of these keys: a known one missing here was revoked."""
+    waiting: Annotated[WaitingWork | None, Field(exclude_if=is_none)] = None
+    """What waits, on a claim with `watch` only."""
 
 
 def _refused(detail: str) -> ProblemError:
@@ -116,11 +136,29 @@ async def accept_claim_time(db: AsyncSession, claim: ProcessorClaim) -> None:
     last.last_time = claim.time
 
 
+async def waiting_work(db: AsyncSession, processors: list[uuid.UUID]) -> WaitingWork:
+    """What `jobs:claim` would lease to ``processors`` now (`api._try_claim`: queued jobs of
+    active projects), sessions apart, since a processor serves either."""
+    rows = await db.execute(
+        select(Job.session, func.count())
+        .join(Project, Project.id == Job.project_id)
+        .where(
+            Job.processor_id.in_(processors),
+            Job.status == JobStatus.QUEUED,
+            Project.status == ProjectStatus.ACTIVE,
+        )
+        .group_by(Job.session)
+    )
+    counts = {session: count for session, count in rows}
+    return WaitingWork(jobs=counts.get(False, 0), sessions=counts.get(True, 0))
+
+
 @router.post("")
 async def claim_registrations(
     body: ClaimRequest, settings: AppSettings, db: Session
 ) -> ClaimResponse:
-    """Hand a processor the tokens of its registrations, against a claim signed with its key.
+    """Hand a processor the tokens of its registrations, against a claim signed with its key;
+    with `watch`, no token, only how much work waits for it.
 
     401 `invalid-claim` for a claim that does not verify, names another server, or whose time
     is too far from the server's clock or not later than the key's last accepted claim."""
@@ -141,16 +179,23 @@ async def claim_registrations(
     if not rows:
         # Nothing to hand out: store nothing either, so claims for keys without a registration
         # (anyone can make a key pair) leave no row behind (audit SEC-09).
-        return ClaimResponse(registrations=[], active=[])
+        return ClaimResponse(
+            registrations=[],
+            active=[],
+            waiting=WaitingWork(jobs=0, sessions=0) if body.watch else None,
+        )
+    # Watching too: the signature does not cover `watch`, so a claim seen once must not be
+    # accepted again without it.
     await accept_claim_time(db, claim)
 
     known = set(body.known)
     claimed = []
     now = datetime.now(UTC)
     for row in rows:
-        # The claim is the processor reaching the server: members see it as alive.
+        # The claim is the processor reaching the server: members see it as alive. So does a
+        # watching one, which starts when work waits.
         row.last_seen_at = now
-        if row.id in known:
+        if body.watch or row.id in known:
             continue
         token = new_token()
         row.token_hash = token_hash(token)
@@ -162,5 +207,7 @@ async def claim_registrations(
             project_id=row.project_id,
         )
         claimed.append(ClaimedRegistration(processor=row.id, project=row.project_id, token=token))
+    active = [row.id for row in rows]
+    waiting = await waiting_work(db, active) if body.watch else None
     await db.commit()
-    return ClaimResponse(registrations=claimed, active=[row.id for row in rows])
+    return ClaimResponse(registrations=claimed, active=active, waiting=waiting)

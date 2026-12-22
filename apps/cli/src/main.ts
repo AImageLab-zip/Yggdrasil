@@ -16,6 +16,7 @@ import {
 } from "@yggdrasil/upload/mapping";
 import { seriesName } from "@yggdrasil/upload/naming";
 import {
+  type Candidate,
   filesUnder,
   ImportPlanError,
   type ImportTargets,
@@ -34,7 +35,7 @@ import {
   writePrivate,
 } from "./config.ts";
 import { listFiles } from "./files.ts";
-import { ImportState, runImport } from "./importRun.ts";
+import { fileCount, ImportState, runImport } from "./importRun.ts";
 import { BUILT_IN, IngestHost } from "./ingest.ts";
 import {
   approveThisDevice,
@@ -78,10 +79,12 @@ Upload options:
                        from the same folder, as \`ygg annotate\` does ({source} in its patterns is
                        the name of the file each series came from)
 
-Annotate (a dataset's own masks, its ground truth; needs annotations.import, admins):
+Annotate (a dataset's own annotations, its ground truth; needs annotations.import, admins):
   --plan <file>        the import plan (JSON, as the SDK importer's): "dataset", and "outputs"
                        each with "task", "file" (a pattern under the folder: {patient},
-                       {study}, {series}, {frame}, * and ?) and "labels" (file value -> label)
+                       {study}, {series}, {seriesId}, {frame}, * and ?) and "labels" (file
+                       value -> label); for an attachment task, "files" (the same pattern: each
+                       series' files attached as they are, in one annotation) and "mediaType"
   --dry-run            match and check every mask; nothing is sent
   --restart            forget what earlier runs of this import stored and start over
   --supersede <entry>  once a target's files are imported, supersede that processor entry's
@@ -635,6 +638,12 @@ async function supersedeOn(
   return count;
 }
 
+/** A candidate's file, or the first of the files it attaches and how many more. */
+function shown(candidate: Candidate): string {
+  const more = candidate.kind === "files" ? candidate.files.length - 1 : 0;
+  return more > 0 ? `${candidate.file} (and ${plural(more, "more file")})` : candidate.file;
+}
+
 function report(matched: Matched, out: Terminal): void {
   for (const problem of matched.problems) out.info(`  ${problem}`);
   if (matched.unmatched.length > 0) {
@@ -667,7 +676,7 @@ async function annotate(
     throw error;
   }
   for (const task of plan.skipped) {
-    out.info(`Task ${task}: only masks are imported for now; its output is left out.`);
+    out.info(`Task ${task}: not imported by the command yet; its output is left out.`);
   }
   const { account, session, identity } = await signedIn(values, out);
   const project = await Project.open(
@@ -691,7 +700,10 @@ async function annotate(
   report(matched, out);
   const { candidates } = matched;
   out.info(
-    `${project.summary.slug}: ${plural(candidates.length, "file")} of ${plan.dataset} to import.`,
+    `${project.summary.slug}: ${plural(
+      candidates.reduce((sum, candidate) => sum + fileCount(candidate), 0),
+      "file",
+    )} of ${plan.dataset} to import.`,
   );
   const processor = values.supersede;
   if (values["restore-superseded"] && !processor) {
@@ -736,9 +748,9 @@ async function annotate(
         signal: controller.signal,
       },
       {
-        done: (candidate) => out.debug(`${candidate.file}: ${dryRun ? "checked" : "imported"}`),
-        already: (candidate) => out.debug(`${candidate.file}: already imported`),
-        failed: (candidate, error) => out.info(`${candidate.file}: failed: ${describe(error)}`),
+        done: (candidate) => out.debug(`${shown(candidate)}: ${dryRun ? "checked" : "imported"}`),
+        already: (candidate) => out.debug(`${shown(candidate)}: already imported`),
+        failed: (candidate, error) => out.info(`${shown(candidate)}: failed: ${describe(error)}`),
       },
     );
     if (dryRun) {

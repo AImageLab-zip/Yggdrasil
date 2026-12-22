@@ -1,0 +1,181 @@
+{
+  "format": "ygg.agent-replay@1",
+  "series": "01936b2a-5c1e-7a00-8000-0000000000a1",
+  "job": "01936b2a-5c1e-7a00-8000-0000000000b2",
+  "agent": {
+    "harness": "claude-code",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "mode": "parity"
+  },
+  "grid": {
+    "kind": "volume",
+    "shape": [4, 5, 6]
+  },
+  "window": [-160, 240],
+  "duration": 42.5,
+  "objects": [
+    {
+      "id": 1,
+      "name": "liver"
+    },
+    {
+      "id": null,
+      "name": "tumour"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "look",
+      "t": 0,
+      "tool": "load_image",
+      "args": {
+        "path": "scan.nii.gz"
+      },
+      "text": "shape [axis0, axis1, axis2] = [4, 5, 6]"
+    },
+    {
+      "kind": "say",
+      "t": 2,
+      "text": "The liver is large; I start with a scribble."
+    },
+    {
+      "kind": "view",
+      "t": 2,
+      "center": [2, 2, 3],
+      "axes": [3],
+      "size": 40,
+      "window": [-160, 240]
+    },
+    {
+      "kind": "new-object",
+      "t": 3.1,
+      "object": 0
+    },
+    {
+      "kind": "look",
+      "t": 4,
+      "tool": "scribble",
+      "args": {
+        "points": [[2, 1, 1], [2, 3, 4]],
+        "positive": true,
+        "preview": true
+      },
+      "text": "PREVIEW, not sent"
+    },
+    {
+      "kind": "prompt",
+      "t": 5.25,
+      "object": 0,
+      "tool": "scribble",
+      "positive": true,
+      "points": [[2, 1, 1], [2, 3, 4]],
+      "mask": {
+        "voxels": 4,
+        "bbox": [[1, 2], [1, 3], [0, 2]],
+        "bits": "8A=="
+      }
+    },
+    {
+      "kind": "prompt",
+      "t": 7,
+      "object": 0,
+      "tool": "point",
+      "positive": false,
+      "points": [[1, 1, 0]],
+      "mask": {
+        "voxels": 3,
+        "bbox": [[1, 2], [1, 3], [0, 2]],
+        "bits": "cA=="
+      }
+    },
+    {
+      "kind": "undo",
+      "t": 8,
+      "object": 0,
+      "mask": {
+        "voxels": 4,
+        "bbox": [[1, 2], [1, 3], [0, 2]],
+        "bits": "8A=="
+      }
+    },
+    {
+      "kind": "error",
+      "t": 9,
+      "tool": "commit",
+      "text": "AgentError: commit needs `confidence`"
+    },
+    {
+      "kind": "commit",
+      "t": 10,
+      "object": 0,
+      "id": 1,
+      "confidence": 4,
+      "notes": "Whole organ.",
+      "mask": {
+        "voxels": 4,
+        "bbox": [[1, 2], [1, 3], [0, 2]],
+        "bits": "8A=="
+      }
+    },
+    {
+      "kind": "edit",
+      "t": 11,
+      "object": 0,
+      "id": 1,
+      "mask": {
+        "voxels": 4,
+        "bbox": [[1, 2], [1, 3], [0, 2]],
+        "bits": "8A=="
+      }
+    },
+    {
+      "kind": "commit",
+      "t": 12,
+      "object": 0,
+      "id": 1,
+      "confidence": null,
+      "notes": null,
+      "mask": {
+        "voxels": 4,
+        "bbox": [[1, 2], [1, 3], [0, 2]],
+        "bits": "8A=="
+      }
+    },
+    {
+      "kind": "new-object",
+      "t": 20,
+      "object": 1
+    },
+    {
+      "kind": "prompt",
+      "t": 21,
+      "object": 1,
+      "tool": "box",
+      "positive": true,
+      "points": [[2, 0, 0], [2, 2, 2]],
+      "mask": {
+        "voxels": 1,
+        "bbox": [[2, 3], [1, 2], [1, 2]],
+        "bits": "gA=="
+      }
+    },
+    {
+      "kind": "discard",
+      "t": 22,
+      "object": 1,
+      "mask": null
+    },
+    {
+      "kind": "delete",
+      "t": 30,
+      "object": 0,
+      "id": 1
+    },
+    {
+      "kind": "say",
+      "t": 42.5,
+      "text": "Done."
+    }
+  ]
+}

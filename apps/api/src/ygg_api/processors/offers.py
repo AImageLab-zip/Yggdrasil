@@ -4,8 +4,8 @@ A processor that is run with several sets of job parameters (an agent with sever
 keeps a proposal of each on a target: of each run, the jobs with one run tag (`Job.run_tag`,
 which the triggering client computes from the parameters). Annotators are offered those of one
 run per processor entry: the one an admin chose here, else the processor's first in the project
-(``annotations.independence.offered_run``). Admins, statistics and exports read
-every run.
+(``annotations.independence.offered_run``). A member also sees the proposals of the jobs they
+started themselves. Admins, statistics and exports read every run.
 
 - ``GET /v1/projects/{project_id}/proposal-runs``: per processor entry of the manifest, its
   runs (the run tag, the newest job of it that wrote, its live proposals, when it first

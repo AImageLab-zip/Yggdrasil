@@ -51,7 +51,7 @@ The worker has no host: it can use only what the plugin bundles (`@yggdrasil/plu
 
 ## The settings preview: sample series
 
-The **Workspace preview** in the project's **Settings** shows a draft's entries on sample images, never on project data. A plugin gives its own with `previewSamples(sequences)` (plugin API 1.1.0): sample series (one per sequence, if the plugin shows sequences apart), each a list of assets with the metadata its ingest would write and a function making the bytes, synthetic and made in the page. Without it, the preview says it has no sample for the plugin.
+The **Workspace preview** in the project's **Settings** shows a draft's entries on sample images, never on project data. A plugin gives its own with `previewSamples(sequences, entry)` (plugin API 1.1.0; the entry since 1.16.0): sample series (one per sequence, if the plugin shows sequences apart), each a list of assets with the metadata its ingest would write and a function returning the bytes. The built-in plugins ship real images from public, de-identified datasets as files beside their code, fetched with `fetchSample(new URL("../samples/x", import.meta.url))` only when the preview shows them, and give each series a `credit` (title, author, licence, links) that the preview shows under the images. The entry's name picks among a plugin's samples (a mammogram for "Mammography", a fundus photo for "Fundus photo"). A plugin may still make its bytes in the page; a series without a credit is shown as synthetic. Without `previewSamples`, the preview says it has no sample for the plugin.
 
 ## Annotations on the data
 

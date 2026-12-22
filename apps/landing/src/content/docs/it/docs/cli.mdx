@@ -56,7 +56,7 @@ Il comando non compila i moduli clinici: i nuovi pazienti ricevono un modulo vuo
 
 ## Importare le annotazioni di un dataset
 
-I dataset arrivano spesso già annotati. `ygg annotate` ne importa la **ground truth** (maschere di segmentazione, poligoni e riquadri) come **annotazioni importate**: quelle del dataset, con il suo nome ("Ground truth: CholecSeg8k"), che gli annotatori vedono e da cui partono. Per importare serve il permesso **Importare annotazioni**, che hanno gli amministratori.
+I dataset arrivano spesso già annotati. `ygg annotate` ne importa la **ground truth** (maschere di segmentazione, poligoni e riquadri) e i file da allegare (referti, i replay di un agente AI) come **annotazioni importate**: quelle del dataset, con il suo nome ("Ground truth: CholecSeg8k"), che gli annotatori vedono e da cui partono. Per importare serve il permesso **Importare annotazioni**, che hanno gli amministratori.
 
 ```sh
 ygg annotate ./dataset --project my-study --plan plan.json --dry-run   # controlla, non invia nulla
@@ -72,14 +72,16 @@ Il **piano di importazione** è lo stesso JSON dell'[importatore dell'SDK](/it/d
   "outputs": [
     {"task": "anatomy", "file": "labelsTr/{patient}.nii.gz", "labels": {"1": "liver", "2": "tumour"}},
     {"task": "tools", "file": "masks/{series}/frame_{frame}.png", "labels": {"#ff0000": "grasper"}},
-    {"task": "teeth", "file": "{patient}/{series}.geojson", "labels": {"*": "*"}, "origin": "center"}
+    {"task": "teeth", "file": "{patient}/{series}.geojson", "labels": {"*": "*"}, "origin": "center"},
+    {"task": "trace", "files": "replays/{seriesId}/*.json.gz", "mediaType": "application/vnd.yggdrasil.agent-replay+gzip"}
   ]
 }
 ```
 
-- **File.** `file` è un percorso dentro la cartella, con `{patient}` (lo pseudonimo), `{study}` e `{series}` (le loro descrizioni: `--name-series` vi conserva il nome di ogni file), `{frame}` (il numero di fotogramma di un video) e, con `ygg upload --annotations`, `{source}` (il nome del file da cui è stata caricata una serie); `*` e `?` valgono dentro una cartella.
+- **File.** `file` è un percorso dentro la cartella, con `{patient}` (lo pseudonimo), `{study}` e `{series}` (le loro descrizioni: `--name-series` vi conserva il nome di ogni file), `{seriesId}` (l'ID della serie, come lo mostra l'indirizzo dell'app web), `{frame}` (il numero di fotogramma di un video) e, con `ygg upload --annotations`, `{source}` (il nome del file da cui è stata caricata una serie); `*` e `?` valgono dentro una cartella.
 - **Maschere.** Una maschera a livello di serie è un file NIfTI sulla geometria della serie; quella di un'immagine o di un fotogramma è un PNG (valori di grigio, indici di palette o colori `#rrggbb`) o un file NIfTI dei suoi pixel. `labels` fa corrispondere i valori del file agli ID delle etichette; `ignore` elenca i valori lasciati come sfondo, e qualsiasi altro valore fa fallire il file. Le maschere vengono lette e riscritte sulla tua macchina come labelmap della piattaforma, quindi nulla dell'intestazione del file viene inviato.
 - **Poligoni e riquadri** arrivano da file GeoJSON (tra cui l'export di QuPath) o LabelMe, sulle immagini. `label` indica la proprietà con la classe di ogni forma (`label` di default, `classification.name` per QuPath); `labels` fa corrispondere le classi agli ID delle etichette (`"*"` per ogni altra classe; `{"*": "*"}` tiene ogni classe come l'etichetta con lo stesso ID, che il task deve avere); `origin` dice se le coordinate partono dagli angoli dei pixel (`corner`, il default) o dai centri (`center`), e `offset` ([x, y]) viene aggiunto prima.
+- **File allegati.** In un task di allegati, `files` indica i file da allegare così come sono, con gli stessi segnaposto: ogni file preso dal modello di una serie finisce in un'unica annotazione di quella serie (o della sua immagine, in un task di immagini), quindi più esecuzioni di un agente su una serie danno un allegato con più file. `mediaType` è il tipo con cui vengono conservati (di default dall'estensione: `.json`, `.gz`, `.pdf`, …, altrimenti `application/octet-stream`), che i **Tipi di file accettati** del task devono includere; una serie con più file del suo **File per lettore e oggetto** fallisce, come un file oltre 200 MB. Ogni file viene cifrato sulla tua macchina, mai letto. Una serie che ha già l'allegato del dataset resta com'è: i file aggiunti dopo non vi vengono aggiunti.
 - **Chi le vede.** Le impostazioni di ogni task dicono quando gli annotatori vedono le annotazioni importate (**Ground truth importata**): sempre, dopo aver inviato la propria risposta, o mai. Di default, un task indipendente le mostra dopo l'invio, ogni altro task sempre. Non contano come letture: l'avanzamento e "Elemento successivo" le escludono.
 - **Partire da queste.** In un task non indipendente, le forme e le maschere del dataset sono il punto di partenza: le forme appaiono come risposte, e la tua prima modifica di una ne crea una tua copia; la tua maschera parte come copia di quella del dataset quando inizi a dipingere. L'annotazione del dataset resta com'era. In un task indipendente restano proposte, con "Usa".
 - **Sostituire le risposte di un processore.** Quando le annotazioni del dataset erano già state importate tramite un processore, `--supersede <voce del processore>` ritira le annotazioni di quel processore su ogni immagine coperta dall'importazione, una volta salvati i suoi file: restano nel progetto e negli export (contrassegnate), ma non vengono più mostrate. `--dry-run` le conta; `--supersede <voce> --restore-superseded` le riporta.

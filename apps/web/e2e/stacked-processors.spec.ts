@@ -9,7 +9,7 @@
  * - Uploading a CT starts the segmenter only; the upload page says the classifier waits.
  * - A member corrects the segmentation's proposal (starts from it, unchanged: a confirmation,
  *   submitted as theirs): the classifier's automatic job starts on that series (once), and its
- *   proposal appears in the task panel.
+ *   proposal, the answer for the volume of that segmentation, appears in the task panel.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -256,6 +256,8 @@ test("stacked processors: a confirmed segmentation starts the classifier that re
     await showAnswers(page);
     const proposal = page.locator('[data-guide="task-burden"] [data-guide="proposal"]');
     await expect(proposal).toContainText("Segmentation burden 1.0.0", { timeout: 30_000 });
+    // It read the member's submitted mask (over a millilitre), not an empty list.
+    await expect(proposal).toContainText("Large");
     await page
       .locator('[data-guide="task-burden"]')
       .screenshot({ path: testInfo.outputPath("classifier-proposal.png") });

@@ -12,7 +12,13 @@ import {
   orientationPng,
 } from "../../../scripts/seed/synthetic.ts";
 import { FreshProject } from "./fresh.ts";
-import { openPanel, signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import {
+  openPanel,
+  pickLayout,
+  signInWithOtp,
+  unlockHere,
+  unlockWithDeviceKey,
+} from "./helpers.ts";
 import { enableViewerHooks, LOCAL_SERVICES_ARGS, viewerHook } from "./viewer.ts";
 
 const MANIFEST = JSON.stringify({
@@ -262,7 +268,7 @@ test("narrow screens: pictures side by side, three planes stacked, a top bar wit
 
   await test.step("two pictures of a series side by side", async () => {
     await open(page, pair, "stack-viewer");
-    await page.locator('[data-guide="viewer-layout-side-by-side"]').click();
+    await pickLayout(page, "Side by side");
     const cells = page.locator('[data-guide="side-by-side-cell"]');
     await expect(cells).toHaveCount(2);
     for (const [index, cell] of (await cells.all()).entries()) {
@@ -282,7 +288,7 @@ test("narrow screens: pictures side by side, three planes stacked, a top bar wit
     await expect(cells.nth(0)).toHaveAttribute("data-active", "false");
     // A single picture offers no such layout.
     await open(page, photo, "stack-viewer");
-    await expect(page.locator('[data-guide="viewer-layout-side-by-side"]')).toHaveCount(0);
+    await expect(page.locator('[data-guide="viewer-layout"]')).toHaveCount(0);
   });
 
   await test.step("a tall, narrow viewer puts the axial plane across the top", async () => {

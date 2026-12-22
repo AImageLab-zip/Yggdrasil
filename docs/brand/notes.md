@@ -1,44 +1,57 @@
 # Brand notes
 
-## Logo
+The name Yggdrasil is the only fixed element; the mark, colours and faces below are the Yggdrasil 4 ones (December 2026). The full system, with every rule and token, is in [`DESIGN.md`](../../DESIGN.md); product truth is in [`PRODUCT.md`](../../PRODUCT.md). The character is "a tool that works": sharp, clear and modern.
 
-The mark is the tree of life inside an eye. `logo.png` is the original (owner, 15 October 2026); `logo.svg` is its outline traced into one filled path (potrace), on a 985 × 568 view box, in `ash-600` (#12715B; #3FB894 on dark). `Logo` in `packages/ui/src/components/Logo.tsx` draws the same path in `currentColor`, sized by its height: change both together. The favicons of the web app and the landing site serve `logo.svg`.
+## Mark
+
+The world tree, from the owner's own drawing: a trunk in two halves that part in the middle, four boughs and three roots on each side, mirrored (the owner's official choice of 22 December 2026, after versions with an eye around it). The boughs stay curved and the trunk thick so that it reads as a tree: a straight upright with two straight arms is a rune with extremist uses.
+
+One drawing, one filled path on a 64 x 64 view box:
+
+- `logo.svg`: the mark, as the landing site and the app draw it.
+- `favicon.svg`: the same tree with slightly thicker lines, for the browser tab of both sites, where the branches would fade. Any thicker and the gap in the trunk fills in.
+- `logo.png`: the same, 1000 px wide, in the light theme's green.
+- `apple-touch-icon.png`: the home-screen icon of both sites, 180 px, the mark on white.
+
+The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (`logo.svg` and `favicon.svg` switch with `prefers-color-scheme`, so the icon shows on light and dark tabs). The name beside it stays in ink. `python3 docs/brand/mark.py` draws every file here, `lockup.svg` included, and writes the path into `packages/ui/src/components/Logo.tsx` (it needs Inkscape on the PATH for the pictures); then `pnpm --filter @yggdrasil/landing og` redraws the link-preview pictures.
 
 ## Lockup
 
-"Yggdrasil by AImageLab": the mark, the wordmark "Yggdrasil" in IBM Plex Sans SemiBold, and "by AImageLab" in Plex Sans Regular at a smaller size in a muted neutral. `lockup.svg` uses live text, so it needs IBM Plex Sans installed to render exactly; outline the text before using it outside the web. In the UI, use the `Lockup` component. Its text is fixed: it is a brand mark, not translated copy.
+"Yggdrasil by AImageLab": the mark in green, the wordmark "Yggdrasil" in ink, in Host Grotesk with tight tracking (semibold in the app, bold on the landing site), and "by AImageLab" in Host Grotesk regular, smaller, in muted ink (#565c69). In the app use the `Lockup` component; its text is fixed, a brand mark rather than translated copy. `lockup.svg` uses live text and needs Host Grotesk installed; outline the text before using it outside the web.
 
-Where it appears (spec §17): landing header, hero and footer, sign-in, app footer and About dialog, docs, README, CITATION.cff and dataset cards. Inside the annotation workspace, only in the footer and About dialog.
+It appears on the landing site and docs, the signed-out pages (sign-in, request, download), the app's rail and the About dialog. The credit "Developed by AImageLab, University of Modena and Reggio Emilia" stays in every installation's footer.
+
+## Faces
+
+All self-hosted (no request leaves the origin), under the SIL Open Font License.
+
+- **Host Grotesk** (variable): every word of interface and marketing. App base 14 px, scale 12 / 14 / 16 / 20 / 24 / 32 (Tailwind `text-xs` to `text-2xl`), plus 13 px (`text-dense`) for the Workspace's dense panel rows only. Weight 600 for titles, 500 for buttons and navigation, 400 for text.
+- **Martian Mono** (variable), always set narrow (80 % width): identifiers, coordinates, measurements, key caps. Never prose or headings.
+- **Yggdrasil Pixel** (the Square pixel cut of Geist, one weight): the pixel accent, for tiny counters only, such as the slice position over an image (`45 / 89`) and the task counter. Never text, headings or buttons.
 
 ## Palette
 
-The tokens live in `packages/ui/src/tokens.css` (one `light-dark()` declaration per token).
+Tokens live in `packages/ui/src/tokens.css`, one `light-dark()` declaration each (light first, dark second); `packages/ui/tests/tokens.test.ts` checks the pairs the components use against WCAG 2.2 AA.
 
-| Token | Light | Dark | Use |
+| Token | Light | Dark | Job |
 | --- | --- | --- | --- |
-| `ash-600` | #12715B | #3FB894 | Primary actions, links, logo, selection |
-| `ash-50` … `ash-900` | #E8F5F1 … #08342A | #0D1F1A … #CFEEE4 | Tints and hover or pressed steps |
-| `bark-50` … `bark-900` | #F7F8F8 … #1A2321 | #111716 … #E6EBEA | Surfaces (50) to strongest text (900) |
-| `bark-950` | #0B0F0E | #0B0F0E | Image canvas, always dark |
-| `guide-amber` | #F5A524 | #F5A524 | Focus ring and walkthrough highlight only |
-| `ok` / `warn` / `error` / `info` | #1F9D55 / #D98E04 / #D93F3F / #2F6FDB | #4CC27F / #F2B33D / #F07070 / #6B9CF0 | Icons, borders, tints |
-| `*-fg` | #167A41 / #8A5A00 / #B42727 / #2459B8 | #5BD08D / #F5BC4F / #F58585 / #85AEF5 | Status text (4.5:1 on surfaces) |
+| `ink-900` (`fg`) | #0c0e12 | #f2f3f6 | Text, and the primary action's fill |
+| `ink-50` to `ink-800` | #f5f6f8 to #272b33 | #0e1013 to #d1d5dd | Canvas (50), wells (100), lines (200), muted text (600) |
+| `surface` | #ffffff | #15171b | Panels, cards, inputs, overlays |
+| `ink-950` | #000000 | #000000 | The image well, true black in both themes; the dark stage of the signed-out pages |
+| `signal-600` | #00775b | #36c9a1 | The accent, ash green: selected, current, link; progress fill; the mark. Never a button fill |
+| `guide-amber` / `focus-ring` | #ffb224 / #b86e00 | #ffb224 | The focus ring and the tour highlight only |
+| `ok` / `ok-fg` | #3e9d4b / #2c7837 | #62d970 / #7be085 | Done, saved, passed (a leaf green, kept apart from the accent) |
+| `warn` / `warn-fg` | #b87503 / #8a5a00 | #ffb224 / #ffc45c | Needs attention |
+| `error` / `error-fg` | #e5392b / #b3261b | #ff6b5e / #ff8a80 | Errors; `error-fg` also fills the danger button |
+| `info` / `info-fg` | #2156ea / #1a45c2 | #7198ff / #95b3ff | In progress (queued, running, pending) |
+| `model` / `model-fg` | #6d4df2 / #5234d4 | #a18cff / #b9a9ff | Anything a machine made |
 
-Semantic aliases: `surface` (panels), `canvas` (page), `subtle` (hover, wells), `line`, `line-strong` (control borders, 3:1), `fg`, `fg-muted`, `on-fill` (text on filled ash and danger backgrounds).
+Each hue has one job; if a colour does a second one, it is wrong. Annotation labels are data, identical in both themes and ordered for separation on grey-scale images: #e5484d, #0091ff, #ffb224, #8e4ec6, #30a46c, #f76808, #e93d82, #12a594, #ffe629, #5eb0ef, #a18072, #7ce2fe.
 
-The base status hues from §17 are below 4.5:1 as text on light surfaces, hence the darker `-fg` steps. The danger button fills with `error-fg` for the same reason. `tests/tokens.test.ts` checks every pair the components use.
+## Shape and accent
 
-Annotation labels, identical in both themes, ordered for separation on grey-scale images: #E5484D, #0091FF, #FFB224, #8E4EC6, #30A46C, #F76808, #E93D82, #12A594, #FFE629, #5EB0EF, #A18072, #7CE2FE.
-
-## Type
-
-IBM Plex Sans (400, 500, 600) for UI; IBM Plex Mono (400) for IDs, coordinates and measurements. Self-hosted via `@fontsource`. Base 14 px; scale 12 / 14 / 16 / 20 / 24 / 32 as Tailwind `text-xs` / `sm` / `base` / `lg` / `xl` / `2xl`.
-
-## Component cues
-
-- 4 px spacing grid, radius 4 px on controls (`rounded-control`) and 8 px on panels (`rounded-panel`), 1 px borders.
-- No shadows except floating overlays (`shadow-overlay`: popovers, menus, modals, toasts).
-- Focus ring: 2 px `guide-amber` around a 1 px near-black core, so it holds 3:1 on light and dark surfaces.
-- Compact density by default (28 px controls); `data-density="comfortable"` gives 40 px controls for touch.
-- Colour is reserved for state and annotation labels; chrome stays neutral.
-- Voice: short, literal, technical. "Upload 3 series".
+- Square corners everywhere (0 px); the radio button is the only round control. Flat surfaces, 1 px lines, one shadow for floating overlays only.
+- The cell is the recurring form: the eight-cell loader, the cell-cut progress and meter tracks, the square lattice behind the app's empty states (never on the website), square status marks in badges.
+- The pixel and voxel style is an accent people notice, never the core: the voxel rendering on the landing stage, the cell tracks and loader, the pixel counter. Everything else is plain grotesk type on flat, square surfaces.
+- Voice: short, literal, technical. "Upload 3 series", not "Let's get your data in!".

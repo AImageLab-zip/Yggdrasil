@@ -33,6 +33,18 @@ const ruleMessages: Readonly<Record<string, MessageDescriptor>> = defineMessages
     id: "wizard.problem.encryptedEpoch",
     defaultMessage: "Encrypted in a way this project can't open.",
   },
+  "video-mask-level": {
+    id: "wizard.problem.videoMaskLevel",
+    defaultMessage: "Masks of videos are painted on single frames: set the level to “Image”.",
+  },
+  "used-by-pipeline": {
+    id: "wizard.problem.usedByPipeline",
+    defaultMessage: "A step of the project's pipeline uses this. Change the pipeline first.",
+  },
+  "processors-moved": {
+    id: "wizard.problem.processorsMoved",
+    defaultMessage: "Processors are set in the project's pipeline now. Remove them here.",
+  },
 });
 
 const messages = defineMessages({
@@ -147,6 +159,21 @@ const unknownMemberMessage = defineMessage<{ member: string }>({
   defaultMessage: "The manifest has no setting “{member}” here; remove it.",
 });
 
+const configMemberMessage = defineMessage<{ member: string }>({
+  id: "wizard.problem.configMember",
+  defaultMessage: "This annotation type has no setting “{member}”; remove it.",
+});
+
+const duplicateMemberMessage = defineMessage({
+  id: "wizard.problem.duplicateMember",
+  defaultMessage: "The file names a setting twice. Keep one of them.",
+});
+
+const checkMessage = defineMessage<{ detail: string }>({
+  id: "wizard.problem.check",
+  defaultMessage: "The server's check found: {detail}",
+});
+
 const itemMessage = defineMessage<{ kind: Kind; number: number }>({
   id: "wizard.problem.item",
   defaultMessage:
@@ -214,7 +241,12 @@ function describeSchema(intl: ReturnType<typeof useIntl>, problem: DraftProblem)
   const kind = kindOf(isIndex(field) ? parts : parts.slice(0, -1));
   const limit = problem.limit ?? 0;
   if (problem.code === "additionalProperties") {
-    return intl.formatMessage(unknownMemberMessage, { member: problem.member ?? field });
+    // Inside a task's or form field's `config`: the type's own settings (contracts 1.72.0 checks
+    // every built-in type's).
+    const inConfig = parts.at(-2) === "config";
+    return intl.formatMessage(inConfig ? configMemberMessage : unknownMemberMessage, {
+      member: problem.member ?? field,
+    });
   }
   if (field === "name") return intl.formatMessage(nameMessage, { kind });
   if (field === "id") {
@@ -243,6 +275,11 @@ function describeSchema(intl: ReturnType<typeof useIntl>, problem: DraftProblem)
     const message = chosen[field];
     if (message) return intl.formatMessage(message);
     if (field === "config") return intl.formatMessage(configMessage, { kind });
+    // A type's list of options, levels, labels or terms: "Add at least one label".
+    const listed = KINDS[field];
+    if (parts.at(-2) === "config" && listed) {
+      return intl.formatMessage(atLeastOneMessage, { kind: listed });
+    }
     return intl.formatMessage(messages.missing);
   }
   switch (problem.code) {
@@ -341,8 +378,14 @@ export function describeProblem(intl: ReturnType<typeof useIntl>, problem: Draft
   if (problem.source === "uses" && problem.uses) return describeUses(intl, problem.uses);
   const rule = problem.source === "schema" ? undefined : ruleMessages[problem.code];
   if (rule) return intl.formatMessage(rule);
+  if (problem.source === "check" && problem.code === "json") {
+    // The text parses in the browser: what the server's stricter parse refuses is a member twice.
+    return intl.formatMessage(duplicateMemberMessage);
+  }
   if (problem.source === "server")
     return intl.formatMessage(serverMessage, { detail: problem.detail });
+  if (problem.source === "check")
+    return intl.formatMessage(checkMessage, { detail: problem.detail });
   return describeSchema(intl, problem);
 }
 

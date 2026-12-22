@@ -6,7 +6,7 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { draftTime, enter, type Place, reopen, watchErrors } from "./autosave.ts";
 import { FreshProject } from "./fresh.ts";
-import { annotate, expectSynced, showAnswers, syncCloud } from "./helpers.ts";
+import { annotate, expectSynced, showAnswers, showWorklist, syncCloud } from "./helpers.ts";
 
 const manifest = (version: number, tasks: readonly string[]) =>
   JSON.stringify({
@@ -111,8 +111,9 @@ test("drafts written while the server is unreachable in two items reach it witho
   await annotate(page);
   await field(page, "note", "Note").fill("first, unsaved");
   await draftTime(page);
-  // The worklist is outside annotation mode.
+  // The other item, from the worklist: a drawer, closed since the first pick.
   await page.locator('[data-guide="view-mode"]').click();
+  await showWorklist(page);
   await worklistRow(page, "SYNC-2").click();
   await expect(page.locator('[data-guide="workspace-patient"]')).toHaveText("SYNC-2");
   await annotate(page);
@@ -182,6 +183,7 @@ test("offline, an item not opened before is answered, and saved once the connect
   await enter(page, place("SYNC-5"));
   await context.setOffline(true);
   // SYNC-6 was never opened on this device: its annotation list cannot load offline.
+  await showWorklist(page);
   await worklistRow(page, "SYNC-6").click();
   await expect(page.locator('[data-guide="workspace-patient"]')).toHaveText("SYNC-6");
   await expect(page.locator('[data-guide="tasks-offline"]')).toBeVisible({ timeout: 30_000 });

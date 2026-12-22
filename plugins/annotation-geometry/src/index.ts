@@ -168,11 +168,15 @@ export const box: AnnotationTypePlugin<GeometryBoxBody, GeometryBoxConfig> = {
   ...areas,
 };
 
-/** `ygg.geometry.polygon@1`: labelled polygons. */
+/**
+ * `ygg.geometry.polygon@1`: labelled outlines, people's "Outline": drawn with the outline tool,
+ * whose clicks place corners and whose drags trace, in one outline.
+ */
 export const polygon: AnnotationTypePlugin<GeometryPolygonBody, GeometryPolygonConfig> = {
   ...labelled,
   id: "ygg.geometry.polygon",
-  name: "Polygon",
+  name: "Outline",
+  nameId: help.polygonName.id,
   ...typeHelp(help.polygon, help.polygonExample),
   body: specsSchema("urn:ygg:schema:types:ygg.geometry.polygon:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.geometry.polygon:config:1"),
@@ -273,11 +277,17 @@ export const ellipse: AnnotationTypePlugin<GeometryEllipseBody, GeometryEllipseC
   ...areas,
 };
 
-/** `ygg.geometry.freehand@1`: outlines drawn freehand, with their area and ROI statistics. */
+/**
+ * `ygg.geometry.freehand@1`: outlines drawn freehand, with their area and ROI statistics. Since
+ * the outline tool traces as well as clicks (20 December 2026), new tasks take the polygon type:
+ * this one stays for the tasks that have it, drawn with that same tool (its `freehand` kind is
+ * the polygon's, `shapeKind`).
+ */
 export const freehand: AnnotationTypePlugin<GeometryFreehandBody, GeometryFreehandConfig> = {
   ...labelled,
   id: "ygg.geometry.freehand",
   name: "Freehand",
+  supersededBy: "ygg.geometry.polygon@1",
   ...typeHelp(help.freehand, help.freehandExample),
   body: specsSchema("urn:ygg:schema:types:ygg.geometry.freehand:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.geometry.freehand:config:1"),

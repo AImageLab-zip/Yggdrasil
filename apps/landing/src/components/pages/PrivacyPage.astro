@@ -1,0 +1,72 @@
+---
+/**
+ * Privacy by design (`/privacy-by-design/`): what happens to one CT series on upload
+ * (`PrivacyFlow.astro`), the three encryption modes a project chooses from, what the design
+ * guarantees.
+ */
+import { siteUrl } from "../../config.ts";
+import { type Lang, localePath, t } from "../../i18n.ts";
+import Landing from "../../layouts/Landing.astro";
+import PrivacyFlow from "../PrivacyFlow.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = t(lang);
+const p = m.privacyPage;
+const path = (x: string) => localePath(lang, x);
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  name: p.meta.title,
+  description: p.meta.description,
+  url: `${siteUrl}${path("/privacy-by-design/")}`,
+  inLanguage: lang,
+};
+---
+
+<Landing lang={lang} title={p.meta.title} description={p.meta.description} jsonLd={jsonLd}>
+  <header class="wrap page-head">
+    <h1 class="page-title">{p.title}</h1>
+    <p class="lede">{p.lede}</p>
+  </header>
+
+  <section class="band surface" aria-label={m.flow.label}>
+    <div class="wrap">
+      <PrivacyFlow lang={lang} />
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="modes-title">
+    <div class="wrap split">
+      <div class="stack">
+        <h2 id="modes-title" class="title">{p.modesTitle}</h2>
+        <p class="muted">{p.modesNote}</p>
+      </div>
+      <dl class="terms">
+        {
+          p.modes.map((mode) => (
+            <div>
+              <dt>{mode.name}</dt>
+              <dd>{mode.text}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="band surface" aria-labelledby="guarantees-title">
+    <div class="wrap split">
+      <h2 id="guarantees-title" class="title">{p.guaranteesTitle}</h2>
+      <div class="stack">
+        <ol class="ruled numbered">
+          {p.guarantees.map((line) => <li>{line}</li>)}
+        </ol>
+        <a href={path("/docs/privacy-security/")} class="link go">{p.modelLink}</a>
+      </div>
+    </div>
+  </section>
+</Landing>

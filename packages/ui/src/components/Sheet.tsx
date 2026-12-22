@@ -22,7 +22,7 @@ export function Sheet({
     <ModalOverlay
       {...props}
       isDismissable={isDismissable}
-      className="fixed inset-0 z-50 flex items-end bg-bark-950/60"
+      className="fixed inset-0 z-50 flex items-end bg-ink-950/60"
     >
       <RACModal
         data-guide={guide}

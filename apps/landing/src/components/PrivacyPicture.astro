@@ -1,0 +1,263 @@
+---
+/**
+ * The home page's privacy section as one picture: the same CT file in the three places it passes
+ * through, on true black at one position, so the eye compares them. In the browser the patient's
+ * header fields are struck out and a pseudonym takes their place; on the server the whole file is
+ * ciphertext (the slice's own pixels, encrypted); in the project its people read it again, with
+ * their work on it. A line under them says which projects each part holds for: the first for every
+ * one, the other two when the project chooses end-to-end encryption. The patient is invented; the
+ * pictures are made by `scripts/privacy/build.py`. The detail is on `/privacy-by-design/`.
+ *
+ * It plays once as the section scrolls into view (CSS scroll-driven animations, no script); without
+ * them, or with reduced motion, it is its end state.
+ */
+import { type Lang, t } from "../i18n.ts";
+
+interface Props {
+  lang: Lang;
+}
+
+const p = t(Astro.props.lang).home.privacy;
+/** The same four fields, as the server has them: the first bytes of their ciphertext. */
+const sealed = ["9f3c 71e0 b8", "04d7 6a", "e25b 90c1 3f a8", "7be6 1d42"];
+const people = ["AC", "GM", "SK"];
+const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as const;
+---
+
+<div class="pv">
+  <div class="pv-part">
+    <figure class="pv-panel" data-place="browser">
+      <div class="pv-picture">
+        <img src="/privacy/scan.webp" alt={p.alt.browser} {...size} />
+        <div class="pv-head" aria-hidden="true">
+          <p class="pv-fields">{p.fields.map((field) => <span><s>{field}</s></span>)}</p>
+          <p class="pv-pseudonym">CHE-014</p>
+        </div>
+      </div>
+      <figcaption><strong>{p.browser.who}</strong> {p.browser.does}</figcaption>
+    </figure>
+    <p class="pv-scope">{p.every}</p>
+  </div>
+  <div class="pv-part pv-sealed">
+    <figure class="pv-panel" data-place="server">
+      <div class="pv-picture" role="img" aria-label={p.alt.server}>
+        <img src="/privacy/scan.webp" alt="" {...size} />
+        <div class="pv-cipher">
+          <p class="pv-fields">{sealed.map((bytes) => <span>{bytes}</span>)}</p>
+        </div>
+      </div>
+      <figcaption><strong>{p.server.who}</strong> {p.server.does}</figcaption>
+    </figure>
+    <figure class="pv-panel" data-place="project">
+      <div class="pv-picture">
+        <img src="/privacy/scan.webp" alt={p.alt.project} {...size} />
+        <img class="pv-labels" src="/privacy/labels.webp" alt="" {...size} />
+        <div class="pv-head" aria-hidden="true">
+          <p class="pv-pseudonym">CHE-014</p>
+          <p class="pv-people">{people.map((initials) => <span>{initials}</span>)}</p>
+        </div>
+        <div class="pv-cipher" aria-hidden="true"></div>
+      </div>
+      <figcaption><strong>{p.project.who}</strong> {p.project.does}</figcaption>
+    </figure>
+    <p class="pv-scope">{p.chosen}</p>
+  </div>
+</div>
+
+<style>
+  .pv {
+    display: grid;
+    gap: 2.5rem 0;
+    inline-size: 100%;
+  }
+  .pv-part {
+    display: grid;
+    gap: 1.25rem 0;
+    align-content: start;
+  }
+  .pv-panel {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    margin: 0;
+  }
+  .pv-picture {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 448 / 504;
+    background: #000;
+  }
+  .pv-picture img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .pv-head,
+  .pv-cipher {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    padding: 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+  .pv-cipher {
+    background: url("/privacy/cipher.webp") 0 0 / 224px 252px;
+  }
+  .pv-picture p {
+    margin: 0;
+  }
+  .pv-fields {
+    display: grid;
+    justify-items: start;
+  }
+  .pv-fields s {
+    background: linear-gradient(currentColor, currentColor) no-repeat 0 54% / 100% 2px;
+    color: var(--stage-muted);
+    text-decoration: none;
+  }
+  /* What the server has in the place of the same fields. */
+  .pv-cipher .pv-fields span {
+    padding-inline: 0.375rem;
+    background: #000;
+    color: var(--stage-muted);
+    font-family: var(--ygg-font-mono);
+    font-stretch: 80%;
+    font-size: 0.8125rem;
+    line-height: 1.675;
+  }
+  .pv-pseudonym {
+    color: var(--stage-accent);
+    font-weight: 600;
+  }
+  .pv-people {
+    display: flex;
+    gap: 0.375rem;
+  }
+  .pv-people span {
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border: 1px solid var(--stage-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .pv-panel figcaption {
+    padding-inline-end: 0.5rem;
+    color: var(--stage-muted);
+    font-size: 1.125rem;
+    line-height: 1.4;
+  }
+  .pv-panel strong {
+    color: var(--stage-fg);
+    font-weight: 600;
+  }
+  .pv-scope {
+    margin: 0;
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--stage-muted);
+    color: var(--stage-muted);
+    font-size: 0.9375rem;
+  }
+  @media (width >= 48rem) {
+    .pv {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+    .pv-part {
+      grid-template-rows: 1fr auto;
+    }
+    .pv-sealed {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pv-sealed .pv-scope {
+      grid-column: 1 / -1;
+    }
+    /* The first line stops short of the second, so they read as two spans. */
+    .pv-part:first-child .pv-scope {
+      margin-inline-end: 1.5rem;
+    }
+  }
+  @media (width >= 48rem) and (width < 80rem) {
+    .pv-head,
+    .pv-cipher {
+      font-size: 0.8125rem;
+    }
+    .pv-panel figcaption {
+      font-size: 0.9375rem;
+    }
+    .pv-people span {
+      inline-size: 1.625rem;
+      block-size: 1.625rem;
+      font-size: 0.75rem;
+    }
+  }
+
+  /* Once, as the section comes in, where the browser can: the fields are struck out, the file is
+   * encrypted from the top down, and in the project it opens the same way. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .pv {
+        view-timeline: --pv block;
+      }
+      .pv-fields s,
+      .pv-pseudonym,
+      .pv-cipher,
+      .pv-labels {
+        /* Longhands: the minifier drops a nameless shorthand. */
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: --pv;
+      }
+      .pv-fields s {
+        animation-name: pv-strike;
+        animation-range: cover 24% cover 33%;
+      }
+      [data-place="browser"] .pv-pseudonym {
+        animation-name: pv-appear;
+        animation-range: cover 31% cover 34%;
+      }
+      [data-place="server"] .pv-cipher {
+        animation-name: pv-seal;
+        animation-range: cover 32% cover 41%;
+      }
+      [data-place="project"] .pv-cipher {
+        animation-name: pv-open;
+        animation-range: cover 39% cover 47%;
+      }
+      .pv-labels {
+        animation-name: pv-appear;
+        animation-range: cover 47% cover 50%;
+      }
+    }
+  }
+  /* The end state, wherever nothing plays. */
+  [data-place="project"] .pv-cipher {
+    clip-path: inset(100% 0 0 0);
+  }
+  @keyframes pv-strike {
+    from {
+      background-size: 0 2px;
+      color: var(--stage-fg);
+    }
+  }
+  @keyframes pv-appear {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pv-seal {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+  }
+  @keyframes pv-open {
+    from {
+      clip-path: inset(0);
+    }
+  }
+</style>

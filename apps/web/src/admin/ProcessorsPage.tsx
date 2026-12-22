@@ -507,7 +507,7 @@ function EntryCard({
         <OfferedBadge />
       )}
       {entry.publicKeys && (
-        <Badge tone="info" data-guide="console-catalog-run-here">
+        <Badge data-guide="console-catalog-run-here">
           <FormattedMessage {...messages.runHere} />
         </Badge>
       )}

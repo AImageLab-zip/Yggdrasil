@@ -224,6 +224,8 @@ test("upload ultrasound stills and cine loops, play them, measure in the region,
     while ((await folders.count()) > 0) await folders.first().getByRole("button").click();
     const items = page.locator('[data-guide="worklist-series"]');
     await expect(items).toHaveCount(3);
+    // Going through every series: the worklist pinned open, as a reader who browses keeps it.
+    await page.locator('[data-guide="pin-worklist"]').click();
     for (const item of await items.all()) {
       await item.click();
       await expect(page).toHaveURL(/item=/);

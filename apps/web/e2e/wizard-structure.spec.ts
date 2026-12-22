@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { openFullEditor, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 
 // The structure, modalities and tasks steps of the setup wizard (spec §11 steps 3–5): each starter
 // template is built from an empty draft through the UI, and the exported draft equals it. Then the
@@ -23,6 +23,7 @@ async function openWizard(browser: Browser, label: string): Promise<[Page, Fresh
   const card = page.locator('[data-guide="project-card"]').filter({ hasText: project.title });
   await card.locator('[data-guide="project-setup"]').click();
   await expect(page.getByRole("heading", { name: `Set up ${project.title}` })).toBeVisible();
+  await openFullEditor(page);
   return [page, project];
 }
 
@@ -286,14 +287,20 @@ test("the workspace preview follows the draft, on sample images only", async ({ 
   const eeg = await addModality(page, "Signals (ECG, EEG)");
   await eeg.getByRole("textbox", { name: "Display name" }).fill("EEG");
   await eeg.getByRole("textbox", { name: "ID", exact: true }).first().fill("eeg");
+  // The entries are in the preview's worklist, a drawer at this width that closes on a choice.
   const entries = preview.locator('[data-guide="preview-entries"]');
-  await entries.getByText("Teeth", { exact: true }).click();
+  const choose = async (name: string) => {
+    await preview.getByRole("button", { name: "Show the worklist" }).click();
+    await entries.getByText(name, { exact: true }).click();
+    await expect(entries).toBeHidden();
+  };
+  await choose("Teeth");
   await expect(preview.locator('[data-guide="mesh-viewer"]')).toHaveAttribute(
     "data-state",
     "ready",
     { timeout: 30_000 },
   );
-  await entries.getByText("EEG", { exact: true }).click();
+  await choose("EEG");
   await expect(preview.locator('[data-guide="signal-viewer"]')).toHaveAttribute(
     "data-state",
     "ready",
@@ -310,6 +317,8 @@ test("the workspace preview follows the draft, on sample images only", async ({ 
       url.startsWith("http://127.0.0.1:3900"),
   );
   expect(projectData).toEqual([]);
+  // The samples are the app's own files, fetched when shown: the four MRI sequences.
+  expect(fetched.filter((url) => /\/samples\/brain-[a-z0-9]+\.nii\.gz/.test(url))).toHaveLength(4);
 });
 
 test("the dental CBCT template, built in the wizard", async ({ browser }) => {

@@ -35,6 +35,7 @@ import { ChevronDown, ChevronUp, Maximize, ZoomIn, ZoomOut } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
 import { startCornerstone } from "./engine.ts";
+import { OVERLAY_TEXT, OVERLAY_VIEW, OverlayDetail } from "./overlayDetail.tsx";
 import {
   Drafts,
   ShapeKeys,
@@ -61,6 +62,7 @@ import {
   zoomAt,
 } from "./slide.ts";
 import { type EncodedTile, type SlideSource, slideSource } from "./slideSource.ts";
+import { ImageEntry } from "./WindowPresets.tsx";
 
 const messages = defineMessages({
   group: { id: "slideViewer.group", defaultMessage: "Slide viewer" },
@@ -683,11 +685,13 @@ export default function SlideViewer({ target, assets, read }: ViewerProps) {
   );
 
   const bar = structure?.mpp && ready ? slideScaleBar(structure.mpp, readout.zoom, 120) : undefined;
-  const text =
-    "pointer-events-none absolute font-mono text-xs text-white/85 [text-shadow:0_0_2px_black]";
+  const zoomText = intl.formatMessage(zoomMessage, {
+    zoom: intl.formatNumber(readout.zoom, { style: "percent", maximumFractionDigits: 1 }),
+  });
   return (
     <div
-      className={cn("absolute inset-0", status.kind === "loading" && LOADING_ONLY)}
+      // Its details (`overlayDetail.tsx`) show while the pointer is over it.
+      className={cn("absolute inset-0", OVERLAY_VIEW, status.kind === "loading" && LOADING_ONLY)}
       data-guide="slide-viewer"
       data-state={status.kind}
     >
@@ -696,38 +700,47 @@ export default function SlideViewer({ target, assets, read }: ViewerProps) {
           <ToolAction
             icon={ZoomIn}
             label={intl.formatMessage(messages.zoomIn)}
+            shortcut="slide.zoom-in"
             onPress={() => view?.zoomBy(STEP)}
             data-guide="slide-zoom-in"
           />
           <ToolAction
             icon={ZoomOut}
             label={intl.formatMessage(messages.zoomOut)}
+            shortcut="slide.zoom-out"
             onPress={() => view?.zoomBy(1 / STEP)}
             data-guide="slide-zoom-out"
           />
           <ToolAction
             icon={Maximize}
             label={intl.formatMessage(messages.fit)}
+            shortcut="slide.fit"
             onPress={() => view?.fit()}
             data-guide="slide-fit"
           />
         </ToolbarGroup>
       )}
+      {controls && <ImageEntry guide="slide" />}
       {controls && planes > 1 && (
         <ToolbarGroup label={intl.formatMessage(messages.planes)} data-guide="slide-planes">
           <ToolAction
             icon={ChevronUp}
             label={intl.formatMessage(messages.previousPlane)}
+            shortcut="slide.previous-plane"
             onPress={() => stepPlane(-1)}
             isDisabled={readout.plane <= 0}
             data-guide="slide-previous-plane"
           />
-          <span className="px-1 font-mono text-xs tabular-nums" data-guide="slide-plane">
+          <span
+            className="px-1 py-0.5 text-center font-mono text-xs wrap-break-word tabular-nums"
+            data-guide="slide-plane"
+          >
             {intl.formatMessage(planeMessage, { plane: readout.plane + 1, planes })}
           </span>
           <ToolAction
             icon={ChevronDown}
             label={intl.formatMessage(messages.nextPlane)}
+            shortcut="slide.next-plane"
             onPress={() => stepPlane(1)}
             isDisabled={readout.plane >= planes - 1}
             data-guide="slide-next-plane"
@@ -753,24 +766,29 @@ export default function SlideViewer({ target, assets, read }: ViewerProps) {
       </ShapeLayerContext.Provider>
       {ready && (
         <>
-          <p className={`${text} start-2 bottom-2`} data-guide="slide-zoom">
-            {intl.formatMessage(zoomMessage, {
-              zoom: intl.formatNumber(readout.zoom, { style: "percent", maximumFractionDigits: 1 }),
-            })}
+          {/* The zoom and the scan's magnification are details: there on the pointer, for a
+              moment after a zoom, or by the reader's choice. */}
+          <OverlayDetail
+            value={zoomText}
+            className={`${OVERLAY_TEXT} start-2 bottom-2`}
+            data-guide="slide-zoom"
+          >
+            {zoomText}
             {structure?.magnification
               ? ` · ${intl.formatMessage(magnificationMessage, {
                   magnification: structure.magnification,
                 })}`
               : ""}
-          </p>
+          </OverlayDetail>
+          {/* The scale bar is a measurement a pathologist reads sizes from: always there. */}
           {bar && (
             <div
-              className={`${text} bottom-2 end-2 flex flex-col items-end gap-0.5`}
+              className={`${OVERLAY_TEXT} bottom-2 end-2 flex flex-col items-end gap-0.5`}
               data-guide="slide-scale"
             >
               <span>{intl.formatMessage(scaleMessage, { micrometres: bar.micrometres })}</span>
               <span
-                className="block h-1.5 border-x border-b border-white/85"
+                className="block h-1.5 border-x border-b border-white/85 [filter:drop-shadow(0_0_1px_black)]"
                 style={{ width: `${bar.pixels}px` }}
               />
             </div>

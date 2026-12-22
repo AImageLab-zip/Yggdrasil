@@ -56,7 +56,7 @@ Clinical forms are not filled by the command: new patients get an empty form, wh
 
 ## Import a dataset's annotations
 
-Datasets often come already annotated. `ygg annotate` brings in their **ground truth** (segmentation masks, polygons and boxes) as **imported annotations**: the dataset's own, named after it ("Ground truth: CholecSeg8k"), which annotators see and start from. Importing needs the **Import annotations** permission, which admins have.
+Datasets often come already annotated. `ygg annotate` brings in their **ground truth** (segmentation masks, polygons and boxes) and files to attach (reports, an AI agent's replays) as **imported annotations**: the dataset's own, named after it ("Ground truth: CholecSeg8k"), which annotators see and start from. Importing needs the **Import annotations** permission, which admins have.
 
 ```sh
 ygg annotate ./dataset --project my-study --plan plan.json --dry-run   # check, send nothing
@@ -72,14 +72,16 @@ The **import plan** is the same JSON as the [SDK importer's](/docs/processor-sdk
   "outputs": [
     {"task": "anatomy", "file": "labelsTr/{patient}.nii.gz", "labels": {"1": "liver", "2": "tumour"}},
     {"task": "tools", "file": "masks/{series}/frame_{frame}.png", "labels": {"#ff0000": "grasper"}},
-    {"task": "teeth", "file": "{patient}/{series}.geojson", "labels": {"*": "*"}, "origin": "center"}
+    {"task": "teeth", "file": "{patient}/{series}.geojson", "labels": {"*": "*"}, "origin": "center"},
+    {"task": "trace", "files": "replays/{seriesId}/*.json.gz", "mediaType": "application/vnd.yggdrasil.agent-replay+gzip"}
   ]
 }
 ```
 
-- **Files.** `file` is a path under the folder, with `{patient}` (the pseudonym), `{study}` and `{series}` (their descriptions: `--name-series` keeps each file's name there), `{frame}` (a video's frame number) and, with `ygg upload --annotations`, `{source}` (the name of the file a series was uploaded from); `*` and `?` match within one folder.
+- **Files.** `file` is a path under the folder, with `{patient}` (the pseudonym), `{study}` and `{series}` (their descriptions: `--name-series` keeps each file's name there), `{seriesId}` (the series' ID, as the web app's address shows it), `{frame}` (a video's frame number) and, with `ygg upload --annotations`, `{source}` (the name of the file a series was uploaded from); `*` and `?` match within one folder.
 - **Masks.** A series-level mask is a NIfTI file on the series' geometry; a picture's or a video frame's is a PNG (grey values, palette indices or `#rrggbb` colours) or a NIfTI file of its pixels. `labels` maps the file's values to label IDs; `ignore` lists values left as background, and any other value fails the file. Masks are read and written again on your machine as the platform's own labelmaps, so nothing of the file's header goes up.
 - **Polygons and boxes** come from GeoJSON (QuPath's export among them) or LabelMe files, on pictures. `label` names the property holding each shape's class (`label` by default, `classification.name` for QuPath); `labels` maps classes to label IDs (`"*"` for every other class; `{"*": "*"}` keeps each class as the label of the same ID, which the task must have); `origin` says whether coordinates count from pixel corners (`corner`, the default) or centres (`center`), and `offset` ([x, y]) is added first.
+- **Attached files.** On an attachment task, `files` names the files to attach as they are, with the same placeholders: every file a series' pattern takes goes into one annotation of that series (or of its image, on an image task), so several runs of an agent on one series make one attachment with several files. `mediaType` is what they are stored as (by default from the extension: `.json`, `.gz`, `.pdf`, …, else `application/octet-stream`), which the task's **Accepted media types** must include; a series with more files than its **Files per reader and target** fails, and so does a file over 200 MB. Each file is encrypted on your machine, never read. A series that already has the dataset's attachment is left as it is: files added later are not added to it.
 - **Who sees them.** Each task's settings say when annotators see imported annotations (**Imported ground truth**): always, after submitting their own answer, or never. By default, an independent task shows them after submitting, any other task always. They count as no reading: progress and "Next item" leave them out.
 - **Starting from them.** On a task that is not independent, the dataset's shapes and masks are the starting point: shapes show as answers, and your first change of one makes your own copy of it; your mask starts as a copy of the dataset's when you start painting. The dataset's annotation stays as it was. On an independent task they wait as proposals, with "Use".
 - **Replacing a processor's answers.** When the dataset's annotations were imported before through a processor, `--supersede <processor entry>` retires that processor's annotations on every image the import covers once its files are stored: they stay in the project and in exports (marked), but no longer show. `--dry-run` counts them; `--supersede <entry> --restore-superseded` brings them back.

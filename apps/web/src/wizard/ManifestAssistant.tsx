@@ -32,7 +32,6 @@ import {
 } from "../assistant/assistant.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { registry } from "../plugins.ts";
-import { toasts } from "../toasts.ts";
 import {
   applyTexts,
   type TextsKind,
@@ -49,8 +48,10 @@ import {
   useDescribeFormAutosave,
 } from "./describeForm.ts";
 import { manifestDiff } from "./diff.ts";
+import { normaliseContext, useEnterDraft } from "./enter.tsx";
 import { useText } from "./items.tsx";
 import { checkManifest, parseManifest } from "./manifest.ts";
+import { enterDraft } from "./normalize.ts";
 import { removedReferences } from "./orphans.ts";
 import type { WizardState } from "./parts.tsx";
 import { ManifestChanges } from "./ReviewStep.tsx";
@@ -282,7 +283,12 @@ function EditDialog({
     }
   };
 
-  const manifest = outcome?.manifest;
+  // The draft as it would enter: normalised as the steps write it (`enterDraft`).
+  const manifest =
+    outcome?.manifest === undefined
+      ? undefined
+      : enterDraft(outcome.manifest, normaliseContext(wizard)).text;
+  const enter = useEnterDraft(wizard);
   return (
     <Modal
       isOpen
@@ -337,11 +343,7 @@ function EditDialog({
                   <Button
                     variant="primary"
                     onPress={() => {
-                      wizard.setText(manifest);
-                      toasts.add(
-                        { title: intl.formatMessage(messages.used), tone: "ok" },
-                        { timeout: 3000 },
-                      );
+                      enter(manifest, messages.used);
                       onClose();
                     }}
                   >
@@ -449,6 +451,7 @@ function TextsDialog({
 }) {
   const intl = useIntl();
   const locale = useLocale();
+  const enter = useEnterDraft(wizard);
   const { project } = wizard;
   const [language, setLanguage] = useState<"en" | "it">(locale === "it" ? "en" : "it");
   const [consent, setConsent] = useState(false);
@@ -603,11 +606,7 @@ function TextsDialog({
                 <Button
                   variant="primary"
                   onPress={() => {
-                    wizard.setText(result.text);
-                    toasts.add(
-                      { title: intl.formatMessage(messages.used), tone: "ok" },
-                      { timeout: 3000 },
-                    );
+                    enter(result.text, messages.used);
                     onClose();
                   }}
                 >

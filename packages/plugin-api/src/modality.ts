@@ -44,18 +44,31 @@ export interface ModalityPlugin {
   /** Format adapters for export. Export is Phase 2; nothing implements this yet. */
   readonly exporters?: readonly never[];
   /**
-   * Synthetic sample series the wizard's workspace preview shows for an entry of this plugin
-   * (since 1.1.0), made in the page from nothing a patient gave: the preview reads no project
-   * data. `sequences` are the entry's (a volume plugin shows one series per sequence). Without it
-   * the preview says it has no sample for the plugin.
+   * Sample series the wizard's workspace preview shows for an entry of this plugin (since
+   * 1.1.0): real images from a public dataset the plugin ships (since 1.16.0; synthetic ones made
+   * in the page before), never project data. `sequences` are the entry's (a volume plugin shows
+   * one series per sequence); `entry` (1.16.0) names it, so a plugin of several kinds of images
+   * can pick the sample that fits ("Chest X-ray", "Fundus photo"). Called whenever the entry
+   * changes, so it only describes the samples: their bytes load when the preview shows them.
+   * Without it the preview says it has no sample for the plugin.
    */
-  readonly previewSamples?: (sequences: readonly PreviewSequence[]) => readonly PreviewSeries[];
+  readonly previewSamples?: (
+    sequences: readonly PreviewSequence[],
+    entry?: PreviewEntry,
+  ) => readonly PreviewSeries[];
 }
 
 /** A manifest entry's sequence, as the wizard's preview names it. */
 export interface PreviewSequence {
   readonly id: string;
   readonly name: string;
+}
+
+/** The manifest entry a preview is for (1.16.0). */
+export interface PreviewEntry {
+  readonly id: string;
+  /** Its name in the interface's language, when it has one. */
+  readonly name?: string;
 }
 
 /** A sample series of {@link ModalityPlugin.previewSamples}. */
@@ -65,14 +78,50 @@ export interface PreviewSeries {
   /** The entry's sequence it stands for, when the entry has sequences. */
   readonly sequence?: string;
   readonly assets: readonly PreviewAsset[];
+  /**
+   * Where the images come from (1.16.0): the preview credits them under the viewer, as their
+   * licence asks. Series without one are taken as made by the plugin and shown as synthetic.
+   */
+  readonly credit?: PreviewCredit;
+}
+
+/** The credit of a sample's images (1.16.0), in the words its licence asks for. */
+export interface PreviewCredit {
+  /** The dataset or work, as its source names it ("LIDC-IDRI"). */
+  readonly title: string;
+  /** Who made it ("Armato et al., TCIA"), where the licence asks to name them. */
+  readonly author?: string;
+  /** The dataset's or work's page: a DOI link where it has one. */
+  readonly url: string;
+  /** The licence's short name ("CC BY 4.0", "CC0"). */
+  readonly licence: string;
+  /** The licence's text or deed. */
+  readonly licenceUrl: string;
+  /** The images were changed (cropped, scaled, re-encoded): the credit says so. */
+  readonly adapted?: boolean;
 }
 
 /** One asset of a sample series: its metadata as ingest would write it, and its bytes. */
 export interface PreviewAsset {
-  /** Stable for the same bytes: they are made once per page and kept in memory. */
+  /** Stable for the same bytes: they are loaded once per page and kept in memory. */
   readonly key: string;
   readonly meta: AssetMeta;
-  readonly bytes: () => Uint8Array<ArrayBuffer>;
+  /**
+   * The asset's bytes: made in the page, or (since 1.16.0) a promise of them, such as
+   * {@link fetchSample} of a file the plugin ships. Called only when the preview shows the series.
+   */
+  readonly bytes: () => Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>>;
+}
+
+/**
+ * The bytes of a sample file a plugin ships with its code (1.16.0), from the app's own origin:
+ * `fetchSample(new URL("../samples/ct.nii.gz", import.meta.url))`, which bundlers resolve to the
+ * emitted file. Fails on any answer but 200. Public sample data only: never a patient's.
+ */
+export async function fetchSample(url: URL | string): Promise<Uint8Array<ArrayBuffer>> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`sample ${String(url)}: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /**

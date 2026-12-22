@@ -1,6 +1,7 @@
 /**
  * Touch on a tablet (spec §12): on a tablet-sized viewport with touch, a polygon drawn by
- * taps and a mask painted by a finger's stroke reach the drawing and painting tools and not
+ * taps, an outline whose side a finger traces, and a mask painted by a finger's stroke reach the
+ * drawing and painting tools and not
  * Cornerstone's touch tools (the picture neither pans, zooms nor changes its window), while two
  * fingers still pinch to zoom, even with the brush armed, and paint nothing. Region growing by a
  * tap fills the connected region in its range. Before any tool is armed, one finger is still the
@@ -262,6 +263,34 @@ test("touch on a tablet: taps draw a polygon, a finger paints and grows a mask, 
     await outline.locator('[data-guide="shape-label-organ"]').tap();
   });
 
+  await test.step("taps for corners, a finger traces a side, a tap on the first closes it", async () => {
+    await outline.locator('[data-guide="shape-label-organ"]').tap();
+    await fingers.tap(await at([36, 10]));
+    await fingers.tap(await at([56, 10]));
+    // From the last corner, round the right side and the base: the outline stays open.
+    await fingers.stroke(
+      await at([56, 10]),
+      await at([59, 17]),
+      await at([56, 24]),
+      await at([46, 26]),
+      await at([36, 24]),
+    );
+    const [x, y] = await at([36, 10]);
+    await fingers.tap([x + 5, y + 4]);
+    const traced = async () =>
+      (await drawnShapes(page, "stack")).shapes.filter((s) => s.task === "outline");
+    await expect.poll(async () => (await traced()).length).toBe(2);
+    const ring = (await traced())
+      .map((s) => (s.selector.geometry.coordinates as number[][][])[0] ?? [])
+      .find((points) => points.some(([px = 0]) => px > 50));
+    // Two corners and the traced stretch (simplified), where the finger went.
+    expect(ring?.length).toBeGreaterThan(5);
+    expect(Math.max(...(ring ?? []).map(([px = 0]) => px))).toBeGreaterThan(58);
+    await page.screenshot({ path: test.info().outputPath("tablet-outline-traced.png") });
+    await unmoved();
+    await outline.locator('[data-guide="shape-label-organ"]').tap();
+  });
+
   await test.step("a finger's stroke paints the mask", async () => {
     // One task at a time: the mask's page.
     await showTask(page, "Lesion mask");
@@ -300,9 +329,12 @@ test("touch on a tablet: taps draw a polygon, a finger paints and grows a mask, 
     await lesion.locator('[data-guide="labelmap-label-scar"]').tap();
     await page.locator('[data-guide="palette-brush-grow"]').tap();
     const range = lesion.locator('[data-guide="labelmap-range"]');
-    // Growing shows no brush diameter, only its tolerance until a range is on.
+    // Growing shows no brush diameter, only its tolerance (the tool's own setting, under the
+    // labels) until a range is on.
     await expect(lesion.locator('[data-guide="labelmap-size"]')).toHaveCount(0);
-    await expect(range.locator('[data-guide="labelmap-tolerance"]')).toBeVisible();
+    await expect(
+      lesion.locator('[data-guide="labelmap-settings"] [data-guide="labelmap-tolerance"]'),
+    ).toBeVisible();
     await range.locator('[data-guide="labelmap-ranged"]').tap();
     // The grey background (luma 128), not the red marker (87) or the blue one (52).
     await range.getByRole("textbox", { name: "From value" }).fill("120");
@@ -327,7 +359,7 @@ test("touch on a tablet: taps draw a polygon, a finger paints and grows a mask, 
     const shapes = (await project.annotationsOf({ task: "outline" })).filter(
       ({ row }) => row.deletedAt === null,
     );
-    expect(shapes).toHaveLength(1);
+    expect(shapes).toHaveLength(2);
     const [mask] = (await project.annotationsOf({ task: "lesion" })).filter(
       ({ row }) => row.deletedAt === null,
     );

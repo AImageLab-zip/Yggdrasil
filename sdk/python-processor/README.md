@@ -50,6 +50,7 @@ makes the keys if `processor-keys.json` does not exist, sends them with the desc
 | Registration ID | `--processor` | `YGG_PROCESSOR_ID` | required, none with `--claim` |
 | Token | `--token-file` | `YGG_PROCESSOR_TOKEN` | required, none with `--claim` |
 | Collect the registrations of the keys | `--claim` | `YGG_PROCESSOR_CLAIM=1` | off |
+| End after this many idle seconds (with `--claim`) | `--idle-exit` | `YGG_PROCESSOR_IDLE_EXIT` | never |
 | Keys file | `--keys` | `YGG_PROCESSOR_KEYS` | `processor-keys.json` |
 | Descriptor | `--descriptor` | `YGG_PROCESSOR_DESCRIPTOR` | `descriptor.json` |
 | Project root (trust anchor) | `--root` | `YGG_PROCESSOR_ROOT` | required unless `--tofu` |
@@ -77,6 +78,20 @@ Every minute it signs a claim with its Ed25519 key (YGG1 1.12 §6.6: the server'
 - No root comes with a claimed registration, so each one trusts its project's log on first use and pins it beside the tokens: the state directory must survive restarts (the Docker template's `/state`).
 - One key pair serves every project that registers it: guard it as you would every project's token.
 
+**Running it only when work waits.** With `--idle-exit SECONDS` the process ends, with status 0, once no registration has had a job or session for that long: never while one runs, and a job handed out as it decides to end still runs. What starts it again asks the server how much work waits, with the same keys and URL:
+
+```python
+from pathlib import Path
+
+from yggdrasil_processor.claiming import waiting_work
+from yggdrasil_processor.keys import ProcessorKeys
+
+waiting = waiting_work("https://ygg.example.org", ProcessorKeys.load(Path("processor-keys.json")))
+waiting.jobs, waiting.sessions  # what `run`, or `serve`, would be handed now
+```
+
+It takes no token from a worker that runs (`specs/processor/api-v1.md` §4.1, Watching), and members see the processor as online while something asks. Ask every few seconds: a reader's session waits for the worker to start.
+
 ## What the SDK checks
 
 Nothing is decrypted or sealed before these checks pass (processor API §2):
@@ -98,7 +113,7 @@ Nothing is decrypted or sealed before these checks pass (processor API §2):
   - `job.entities` maps IDs to patients, studies and series, with their `entity-meta-v1` metadata.
   - `job.assets` and `series.assets` are the decrypted files. Their names carry the format's suffix (`.nii.gz`, `.dcm`).
   - `job.annotations` are the required annotations, with their decrypted payloads.
-  - **Stacked processors** (contracts 1.34.0): give a required annotation an `id` in the descriptor and the project's manifest binds it to a task, typically the one another processor's output writes. `job.inputs("segmentation", series)` returns that input's annotations (its type and statuses, of the bound task, on the target), and `job.read_labelmap(annotation)` opens an input labelmap on its series' geometry (`InputLabelmap`: `labels`, `counts()`, `volumes_ml()`). An `on-upload` processor that reads annotations waits until each target has them (accepted by default), then runs once per target. Example: `examples/classify-from-segmentation`.
+  - **Stacked processors** (contracts 1.34.0): give a required annotation an `id` in the descriptor and the project's manifest binds it to a task, typically the one another processor's output writes. `job.inputs("segmentation", series)` returns that input's annotations (its type and statuses, of the bound task, on the target), and `job.read_labelmap(annotation)` opens an input labelmap on its series' geometry (`InputLabelmap`: `labels`, `counts()`, `volumes_ml()`). An `on-upload` processor that reads annotations waits until each target has them (submitted by default; `accepted` in a descriptor means submitted), then runs once per target. Example: `examples/classify-from-segmentation`.
   - `volumes.load_series(series, job)` reads a volume series as an `[i, j, k]` array on its canonical geometry (`specs/geometry/volume-v1.md`): a NIfTI or attached NRRD file in its own index order, or DICOM sorted along the slice normal, single-frame instances or the frames of an Enhanced CT or MR (per-frame positions from the functional groups). The geometry comes from the series' metadata, which the uploading web app writes, and each file must lie on it. A series without one (uploaded before series recorded their geometry, or a multi-frame DICOM series uploaded before multi-frame geometry was recorded) is read on the geometry its one NIfTI or NRRD file declares, or its instances make; a warning line in the job log says so. Every reader checks the header against the geometry before reading voxels, and inflates no more than it declares. These bounds are the SDK's: a processor that hands the decrypted bytes to pydicom, nibabel or another library itself gets that library's own limits only, so a crafted file can cost it memory and time; read inputs through `load_series` (or check sizes first) where that matters. A series of several volumes (echoes, temporal positions, diffusion directions, a 4D NIfTI file; `volumes.series_volumes(series)` lists their keys, volume-v1.md §7) gives `volume=n` (`load_series(series, job, volume=1)`), the first by default; its annotations lie on the series' geometry, volume 0's.
   - `meshes.read_mesh(asset.read_bytes(), str(asset.format))` reads a surface mesh (`ygg.mesh@1`: STL, PLY or OBJ) as `vertices` (N, 3) float32 and `faces` (M, 3), numbered as `mesh` selectors name vertices (`MeshAssetStructure`: STL's distinct positions in order of first appearance). A processor that writes a `VertexSet` (`ygg.geometry.mesh-region@1`) or reads one numbers vertices with it, never with a mesh library's loader, which may merge, drop or reorder them. The web app reads the same way; both check `specs/geometry/vectors/mesh-v1.json`.
   - `job.parameters` are validated against the descriptor's schema, with its top-level defaults filled in.
@@ -139,7 +154,7 @@ def handle(session: Session, message: Message) -> Message | None:
 
 - Messages both ways are sealed under the session key (YGG1 1.5 §4.4), derived from the job's parameters' key; the server relays them and cannot read them. A message that does not open ends the session.
 - The handler runs in a worker thread (or on the loop when it is a coroutine function), one message at a time; an exception answers that prompt with `error` and the session goes on. Load models and embeddings lazily into `session.state`.
-- The session ends when the member leaves, locks, signs out, idles (the server's `YGG_SESSION_IDLE_SECONDS`) or the job is cancelled; the runner then completes the job, which has no outputs. `--jobs` serves several sessions at once.
+- The session ends when the member leaves, locks, signs out, idles (the server's `YGG_SESSION_IDLE_SECONDS`), is quiet for a minute while another reader waits for the processor, or the job is cancelled; the runner then completes the job, which has no outputs. `--jobs` serves several sessions at once.
 - `examples/region-grow` is the CPU test processor of the end-to-end tests; `processors/sam-click/` describes the SAM-based one.
 
 **Live dictation** (`interaction.mode` `transcribe`; `api-v1.md` §6.3): the member's client sends `audio` (16-bit little-endian PCM, mono, 16 kHz, in chunks of about a quarter of a second, by `utterance` and `chunk`) while the reader holds push-to-talk, then `end`; the processor answers `partial` texts and one `final` text per utterance. Such a session reads nothing of the project: its lease has no objects. `transcription_handler(transcribe, partial_every=0.5)` does the bookkeeping: it gathers each utterance's samples in memory (dropped once its final text is sent), calls `transcribe(session, pcm, final)` for partials and for the final text, and refuses utterances over five minutes. The descriptor must declare `"retainsAudio": false`, and the processor must make that true: write no audio and no text anywhere. `examples/scripted-captions` is the test processor (a fixed script, a word per half second of audio); `processors/whisper-captions/` describes the Whisper one.

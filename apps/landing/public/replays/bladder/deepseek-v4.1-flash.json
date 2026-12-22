@@ -1,0 +1,154 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "DeepSeek v4.1 Flash",
+  "maker": "DeepSeek",
+  "harness": "Codex",
+  "modelId": "deepseek/deepseek-v4.1-flash-1017",
+  "effort": "medium",
+  "duration": 130,
+  "steps": 36,
+  "shown": 16,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 6081 }],
+  "frames": [
+    {
+      "n": 1,
+      "t": 0,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "I’ll load the scan, orient to the bladder, then segment the tumour as a single object and save the result."
+    },
+    {
+      "n": 3,
+      "t": 4,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "The bladder is the bright urine-filled structure; a dark, broad-based mass is visible on its right posterior wall. I’m zooming through the lesion’s extent to define its margins and exclude urine and normal wall."
+    },
+    { "n": 4, "t": 4, "kind": "view", "slice": 15, "mask": null, "view": [120, 175, 110.0] },
+    { "n": 5, "t": 5, "kind": "view", "slice": 15, "mask": null, "view": [150, 165, 100.0] },
+    {
+      "n": 10,
+      "t": 42.9,
+      "kind": "prompt",
+      "slice": 15,
+      "mask": 0,
+      "view": [150, 165, 100.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[120, 154], [117, 164], [117, 174], [123, 182]],
+      "voxels": 4991
+    },
+    {
+      "n": 11,
+      "t": 47,
+      "kind": "say",
+      "slice": 15,
+      "mask": 0,
+      "view": [150, 165, 100.0],
+      "text": "The first prediction finds one compact mass. I’m checking it slice-by-slice for missed tumour at the bladder-wall base and for any inclusion of urine or normal wall."
+    },
+    { "n": 15, "t": 60, "kind": "view", "slice": 15, "mask": 0, "view": [120, 165, 60.0] },
+    { "n": 16, "t": 60, "kind": "view", "slice": 15, "mask": 0, "view": [120, 170, 60.0] },
+    {
+      "n": 17,
+      "t": 75,
+      "kind": "say",
+      "slice": 15,
+      "mask": 0,
+      "view": [120, 170, 60.0],
+      "text": "The main mass is well covered across its central slices. I’m checking the small inferior tip and the upper edge, where the prediction tapers sharply, before committing."
+    },
+    { "n": 24, "t": 91, "kind": "view", "slice": 13, "mask": 1, "view": [120, 170, 70.0] },
+    { "n": 25, "t": 91, "kind": "view", "slice": 12, "mask": 2, "view": [120, 170, 70.0] },
+    { "n": 26, "t": 92, "kind": "view", "slice": 19, "mask": null, "view": [120, 168, 70.0] },
+    {
+      "n": 28,
+      "t": 106.5,
+      "kind": "prompt",
+      "slice": 19,
+      "mask": 3,
+      "view": [120, 168, 70.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[118, 156], [119, 165], [121, 174]],
+      "voxels": 6081
+    },
+    {
+      "n": 33,
+      "t": 127.9,
+      "kind": "say",
+      "slice": 19,
+      "mask": 3,
+      "view": [120, 168, 70.0],
+      "text": "The mass now spans the faint upper pole through the lower pole as one connected lesion, with no urine-filled lumen included. I’m committing it and saving the final map."
+    },
+    {
+      "n": 34,
+      "t": 127.9,
+      "kind": "commit",
+      "slice": 19,
+      "mask": 3,
+      "view": [120, 168, 70.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Single broad-based bladder-wall mass on the right posterolateral wall. Included the faint superior pole visible on axis0 slice 19; excluded bright urine and adjacent normal wall. Base/wall boundary is the main uncertainty.",
+      "voxels": 6081
+    },
+    {
+      "n": 36,
+      "t": 130,
+      "kind": "say",
+      "slice": 19,
+      "mask": 3,
+      "view": [120, 168, 70.0],
+      "text": "Result - tumour: segmented as one object, 6,081 voxels (10.1 mL), confidence 4/5. It covers the right posterolateral bladder-wall mass while excluding urine and most adjacent normal wall. The tumour–wall base is the main uncertainty."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 116, 5, 139, 113, 11, 140, 112, 13, 141, 111, 15, 142, 111, 15, 143, 110, 17, 144, 110,
+        17, 145, 109, 19, 146, 109, 20, 147, 109, 20, 148, 108, 21, 149, 104, 1, 149, 107, 22, 150,
+        103, 26, 151, 102, 28, 152, 102, 29, 153, 102, 30, 154, 101, 32, 155, 101, 33, 156, 101, 33,
+        157, 101, 34, 158, 102, 33, 159, 102, 33, 160, 101, 35, 161, 101, 35, 162, 101, 35, 163,
+        102, 33, 164, 102, 33, 165, 102, 33, 166, 102, 33, 167, 102, 33, 168, 102, 33, 169, 102, 33,
+        170, 102, 33, 171, 102, 33, 172, 102, 33, 173, 103, 31, 174, 103, 30, 175, 104, 28, 176,
+        105, 27, 177, 112, 20, 178, 113, 18, 179, 114, 17, 180, 115, 16, 181, 116, 14, 182, 116, 14,
+        183, 117, 11, 184, 121, 6
+      ]
+    },
+    {
+      "1": [
+        143, 114, 2, 144, 113, 4, 145, 113, 4, 146, 113, 4, 147, 112, 5, 148, 112, 6, 149, 112, 6,
+        150, 110, 9, 151, 109, 10, 152, 110, 9, 153, 112, 6, 154, 113, 6, 155, 113, 6, 156, 113, 7,
+        157, 113, 9, 157, 123, 1, 158, 113, 15, 159, 113, 17, 160, 107, 1, 160, 112, 18, 161, 106,
+        3, 161, 112, 19, 162, 106, 4, 162, 112, 19, 163, 106, 26, 164, 105, 27, 165, 105, 27, 166,
+        105, 27, 167, 105, 26, 168, 106, 25, 169, 106, 24, 170, 105, 25, 171, 105, 25, 172, 105, 25,
+        173, 106, 24, 174, 107, 23, 175, 108, 21, 176, 110, 19, 177, 111, 17, 178, 113, 5, 178, 122,
+        5, 179, 114, 4
+      ]
+    },
+    {
+      "1": [
+        163, 124, 2, 164, 118, 2, 164, 121, 1, 164, 123, 3, 165, 118, 9, 166, 117, 3, 166, 121, 6,
+        167, 117, 2, 167, 121, 6, 168, 117, 2, 168, 121, 1, 168, 123, 3, 169, 123, 3, 170, 121, 5,
+        171, 121, 5, 172, 121, 3
+      ]
+    },
+    {
+      "1": [
+        155, 121, 1, 156, 118, 5, 157, 118, 6, 158, 117, 8, 159, 115, 11, 160, 115, 11, 161, 115,
+        11, 162, 116, 10, 163, 116, 10, 164, 116, 9, 165, 116, 9, 166, 117, 8, 167, 118, 6, 168,
+        118, 6, 169, 119, 5, 170, 119, 5, 171, 119, 5, 172, 120, 3, 173, 121, 2, 174, 121, 2
+      ]
+    }
+  ]
+}

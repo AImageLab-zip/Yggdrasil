@@ -107,6 +107,13 @@ class Project(IdMixin, TimestampMixin, Base):
     """The project's banner image (spec §4): its newest complete asset of role `banner`, set
     when one is completed and cleared when it is deleted; null for none (clients draw a generated
     one)."""
+    self_created: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    """Created by its first admin on their own (``POST /v1/projects``), which counts against
+    that account's project limit; false for a superadmin's, a request's or a command's."""
+    brief: Mapped[str | None] = mapped_column(Text)
+    """Plaintext history of what was asked for: a request's own project fields, copied at
+    approval, or what a superadmin wrote creating the project. Its admins read it to start the
+    setup; the server never sends it anywhere."""
 
 
 class Site(IdMixin, TimestampMixin, Base):

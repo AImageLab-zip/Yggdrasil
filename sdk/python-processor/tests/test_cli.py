@@ -38,6 +38,7 @@ def args(**values: object) -> argparse.Namespace:
         "root",
         "tofu",
         "claim",
+        "idle_exit",
     )
     return argparse.Namespace(**{name: values.get(name) for name in names})
 
@@ -103,6 +104,18 @@ def test_claim_mode_takes_no_registration(tmp_path: Path) -> None:
     ):
         with pytest.raises(cli.ConfigError, match="--claim"):
             cli.Config.from_args(args(), {**env, **extra})
+
+
+def test_idle_exit_needs_claim_and_a_time() -> None:
+    env = {"YGG_PROCESSOR_URL": "https://ygg.example.org", "YGG_PROCESSOR_CLAIM": "1"}
+    assert cli.Config.from_args(args(), env).idle_exit is None
+    assert cli.Config.from_args(args(idle_exit=90.0), env).idle_exit == 90
+    assert cli.Config.from_args(args(), {**env, "YGG_PROCESSOR_IDLE_EXIT": "600"}).idle_exit == 600
+    for bad in ("0", "-1", "soon", "nan", "inf"):
+        with pytest.raises(cli.ConfigError, match="--idle-exit"):
+            cli.Config.from_args(args(), {**env, "YGG_PROCESSOR_IDLE_EXIT": bad})
+    with pytest.raises(cli.ConfigError, match="--claim"):
+        cli.Config.from_args(args(idle_exit=90.0), {"YGG_PROCESSOR_URL": "https://x.org"})
 
 
 def test_load_function() -> None:

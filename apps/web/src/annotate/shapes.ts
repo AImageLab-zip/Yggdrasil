@@ -645,6 +645,7 @@ export function useWorkspaceShapes({
         target: sketch.target as Target,
         geometry: sketch.geometry,
         points: sketch.points,
+        ...(sketch.traced !== undefined && { traced: sketch.traced }),
         color: label.color,
         label: label.name,
         ...(sketch.hole !== undefined && { hole: sketch.hole }),
@@ -993,9 +994,10 @@ export function useWorkspaceShapes({
   };
 
   /**
-   * Selects shape `key`. A polygon the reader may change arms the polygon tool on its task and
-   * label at once: an outline is selected to be fixed, and that tool both moves its corners and
-   * redraws a stretch of it (`ShapeOverlay`). A hole in progress keeps its tool.
+   * Selects shape `key`. An outline the reader may change (a polygon or freehand task's) arms
+   * the outline tool on its task and label at once: an outline is selected to be fixed, and that
+   * tool both moves its corners and redraws a stretch of it (`ShapeOverlay`). A hole in progress
+   * keeps its tool.
    */
   const choose = (key: string | null) => {
     setSelected(key);
@@ -1018,7 +1020,7 @@ export function useWorkspaceShapes({
     selected,
     select: choose,
     sketches,
-    sketch: (target, geometry, points) => {
+    sketch: (target, geometry, points, traced) => {
       if (!tool || !tasks.has(tool.taskId)) return;
       const current = sketchOf(tool.taskId, tool.hole);
       if (points === null || points.length === 0) {
@@ -1035,6 +1037,7 @@ export function useWorkspaceShapes({
         labelId: tool.labelId,
         geometry,
         points,
+        ...(traced !== undefined && traced.length > 0 && { traced }),
         ...(tool.hole !== undefined && { hole: tool.hole }),
       });
     },

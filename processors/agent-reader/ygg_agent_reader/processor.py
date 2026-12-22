@@ -5,7 +5,8 @@
 For each target series it writes the volume as NIfTI in the job's work directory, asks the agent
 for the labels of the task the `structures` output is bound to (their names and guidelines, as
 readers see them), and posts one labelmap proposal. Where the `trace` output is bound, the run's
-trace (cost, minutes, tool calls, effort and confidence per label) is attached to the series.
+trace (cost, minutes, tool calls, effort and confidence per label) is attached to the series, with
+its replay (agent-replay.json.gz, specs/replay/agent-v1.md) as a second file of the attachment.
 
 Settings of the machine (environment): YGG_AGENT_KEY_FILE (the provider's API key),
 YGG_AGENT_BUDGET_USD and YGG_AGENT_STATE (the spending cap over all jobs and where its ledger and
@@ -21,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from . import replay
 from .budget import Ledger
 from .run import annotate
 
@@ -60,6 +62,18 @@ def targets_of(task: dict[str, Any], only: list[str] | None) -> list[dict[str, s
         for label in labels
         if not only or label["id"] in only
     ]
+
+
+REPLAY_FILE = {"name": replay.FILE_NAME, "mediaType": replay.MEDIA_TYPE}
+
+
+def replay_file(run_dir: Path, series: str, job: str) -> bytes | str:
+    """The run's replay (agent-replay.json.gz), or why there is none: a replay that cannot be
+    built must not fail the job, whose masks and trace are made."""
+    try:
+        return replay.replay_bytes(replay.build_replay(run_dir, series=series, job=job))
+    except Exception as e:  # any failure: the job goes on without the replay
+        return f"{type(e).__name__}: {e}"
 
 
 def process(job: Any) -> None:
@@ -134,18 +148,18 @@ def process(job: Any) -> None:
         if with_trace:
             data = json.dumps(trace, indent=2).encode()
             asset = job.add_asset(series, data)
-            job.add_annotation(
-                TRACE,
-                series,
+            files = [
                 {
-                    "files": [
-                        {
-                            "asset": asset,
-                            "name": "agent-trace.json",
-                            "mediaType": "application/json",
-                            "size": len(data),
-                        }
-                    ]
-                },
-                assets=[asset],
-            )
+                    "asset": asset,
+                    "name": "agent-trace.json",
+                    "mediaType": "application/json",
+                    "size": len(data),
+                }
+            ]
+            made = replay_file(run_dir, str(series.id), str(job.id))
+            if isinstance(made, str):
+                job.log(f"series {done} of {len(series_list)}: no replay ({made})", "warning")
+            else:
+                asset = job.add_asset(series, made)
+                files.append({"asset": asset, **REPLAY_FILE, "size": len(made)})
+            job.add_annotation(TRACE, series, {"files": files}, assets=[f["asset"] for f in files])

@@ -1,0 +1,147 @@
+---
+/**
+ * The home page's first screen: one true-black stage. The headline and the actions sit at the
+ * left; beside them five public scans play in turn. Each opens as one slice in a viewer; the slice
+ * then becomes a cutting plane the anatomy grows out of, in 3D, and the dataset's reference labels
+ * fill in, one structure after another: automatically, then one step by an agent, then one reader's
+ * click (VTK renders, `scripts/render3d/scenes.py`; the files are in `public/hero3d/`, their origin
+ * in `scripts/render3d/origin.txt`). The text column, aligned with the page's container, takes about
+ * two fifths; the rendering the rest: up to the window's right edge while the page fills the window,
+ * and on wider windows up to the page's right margin, in a square framing of its own.
+ *
+ * It plays by itself (`scripts/hero.ts`), one short caption per beat, typed as it is said; the
+ * pointer is tagged with whoever draws (the agent, or the reader). The next scan is wiped in behind
+ * a line of pixels, over the one before. The tabs select a scan; a small button pauses. With reduced
+ * motion nothing plays: each scan is its final still with its last caption. The server renders the
+ * first scan's first frame, which is what its video starts on. How it was made is told on the agent
+ * page (`#how-made`); the images' credits on the credits page (`/credits/`), linked from the footer.
+ */
+import "../styles/hero.css";
+import { requestUrl } from "../config.ts";
+import { heroPosters, heroScenes, heroSrcset, heroText, heroWide } from "../data/hero.ts";
+import { type Lang, localePath, t } from "../i18n.ts";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const m = t(lang);
+const h = m.home.hero;
+const x = heroText[lang];
+const scenes = heroScenes();
+const base = "/hero3d/";
+
+// What the script needs, in the page's language.
+const data = scenes.map((scene) => ({
+  token: scene.token,
+  title: scene.title[lang],
+  tab: scene.tab[lang],
+  duration: scene.duration,
+  captions: scene.captions.map((c) => ({ t: c.t, text: c[lang] })),
+  alt: x.finalAlt[scene.token],
+}));
+const strings = { pause: x.pause, play: x.play, agent: x.who.agent, reader: x.who.reader };
+const [wide, narrow] = heroPosters as [(typeof heroPosters)[0], (typeof heroPosters)[0]];
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+---
+
+<section class="hero" data-theme="dark" aria-labelledby="hero-title">
+  <div class="hero-in" data-hero data-base={base} data-wide={heroWide} data-scenes={JSON.stringify(data)} data-strings={JSON.stringify(strings)}>
+    <div class="hero-render" id="hero-render" role="tabpanel" aria-labelledby="hero-tab-0" data-panel>
+      <div class="hero-picture" data-picture>
+        <picture>
+          <source type="image/avif" media={wide.media} srcset={heroSrcset(`${wide.base}poster`, "avif", wide.full)} sizes={wide.sizes} />
+          <source type="image/webp" media={wide.media} srcset={heroSrcset(`${wide.base}poster`, "webp", wide.full)} sizes={wide.sizes} />
+          <source type="image/avif" srcset={heroSrcset(`${narrow.base}poster`, "avif", narrow.full)} sizes={narrow.sizes} />
+          <img
+            data-poster
+            src={`${base}poster.webp`}
+            srcset={heroSrcset(`${narrow.base}poster`, "webp", narrow.full)}
+            sizes={narrow.sizes}
+            width="1440"
+            height="1200"
+            alt={x.posterAlt}
+            fetchpriority="high"
+            decoding="async"
+          />
+        </picture>
+        {/* The scene's end state (reduced motion); the script sets its source. */}
+        <img class="hero-still" data-still alt="" hidden width="1440" height="1200" decoding="async" />
+        <div class="hero-scan"><video class="hero-video" data-video muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" hidden></video></div>
+        <div class="hero-scan"><video class="hero-video" data-video muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" hidden></video></div>
+      </div>
+      <div class="hero-cursor" data-cursor aria-hidden="true" hidden>
+        <span class="hero-cursor-ring"></span>
+        <svg viewBox="0 0 26 30" width="16" height="19" focusable="false">
+          <path d="M2 2 L2 24 L8.5 18.5 L13 28 L17.5 26 L13 17 L21.5 17 Z"></path>
+        </svg>
+        <span class="hero-cursor-tag" data-cursor-tag></span>
+      </div>
+      <button type="button" class="hero-pause" data-pause aria-label={x.pause} hidden>
+        <svg class="when-playing" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1.5 0h2.5v10H1.5zM6 0h2.5v10H6z"></path></svg>
+        <svg class="when-paused" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1 0 L10 5 L1 10 Z"></path></svg>
+      </button>
+    </div>
+
+    <div class="hero-copy">
+      <h1 id="hero-title" class="hero-title">{h.line1} <span class="hero-title-accent">{h.line2}</span></h1>
+      <div class="hero-actions">
+        <a href={requestUrl} class="button inverse">{h.request}</a>
+        <a href={localePath(lang, "/docs/")} class="button outline">{h.docs}</a>
+      </div>
+    </div>
+
+    <div class="hero-console">
+      <p class="hero-caption" data-caption>
+        <span class="hero-caption-line">
+          <span class="hero-caption-sizer" data-sizer aria-hidden="true"></span>
+          <span class="hero-caption-typed" data-typed aria-hidden="true"></span>
+        </span>
+        <span class="sr-only" data-said aria-live="polite"></span>
+      </p>
+      <div class="hero-tabs" role="tablist" aria-label={x.scenes}>
+        {
+          data.map((scene, k) => (
+            <button
+              type="button"
+              class="hero-tab"
+              role="tab"
+              id={`hero-tab-${k}`}
+              data-scene={k}
+              aria-selected={k === 0 ? "true" : "false"}
+              aria-controls="hero-render"
+              tabindex={k === 0 ? 0 : -1}
+            >
+              {scene.tab}
+              <span class="hero-tab-bar" data-bar aria-hidden="true"></span>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+  {/* The animation's text alternative: the playing scene's steps, for screen readers only. */}
+  <div class="sr-only">
+    <p>{x.steps}. {x.stepsNote}</p>
+    {
+      data.map((scene, k) => (
+        <div data-steps={k} hidden={k !== 0}>
+          <p>{scene.title}</p>
+          <ol>
+            {scene.captions.map((c) => (
+              <li>
+                <span class="replay-steps-t">{clock(c.t)}</span>
+                <span class="replay-steps-text">{c.text}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<script>
+  import "../scripts/hero.ts";
+</script>

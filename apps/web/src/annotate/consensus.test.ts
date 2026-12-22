@@ -73,6 +73,7 @@ function opened(
     consensus,
     derivedFrom,
     modified = "2026-10-11T10:00:00Z",
+    updatedAt = modified,
     processor = false,
   }: {
     reader?: string;
@@ -80,6 +81,7 @@ function opened(
     consensus?: Annotation["consensus"];
     derivedFrom?: string[];
     modified?: string;
+    updatedAt?: string;
     processor?: boolean;
   } = {},
 ): OpenedAnnotation {
@@ -91,13 +93,15 @@ function opened(
     status,
     revision: 1,
     modified,
+    updatedAt,
     deletedAt: null,
     seriesId: series,
     provenance: {
       actor: processor
         ? { kind: "processor", id: "nnunet", version: "1.0.0" }
         : { kind: "user", id: reader },
-      method: "manual",
+      // As `recordConsensus` writes them: a pick is the admin's own act, a rule's result computed.
+      method: consensus && consensus !== "adjudicator" ? "automatic" : "manual",
       ...(derivedFrom && { derivedFrom }),
     },
     ...(consensus && { consensus }),
@@ -158,6 +162,37 @@ describe("opinions and their consensus", () => {
     expect(upToDate(made, [a, b, c])).toBe(false);
     const revised = { ...b, row: { ...b.row, modified: "2026-10-11T12:00:00Z" } };
     expect(upToDate(made, [a, revised])).toBe(false);
+  });
+
+  it("keeps a pick current until an opinion is added or changed after it", () => {
+    const at = (time: string) => `2026-10-11T${time}:00Z`;
+    const a = opened(grade, { choice: "low" });
+    const b = opened(grade, { choice: "high" });
+    const pick = (consensus: Annotation["consensus"]) => {
+      const made = opened(
+        grade,
+        { choice: "high" },
+        { consensus, derivedFrom: [b.row.id], modified: at("11:00") },
+      );
+      return {
+        ...made,
+        row: { ...made.row, provenance: { ...made.row.provenance, method: "manual" } },
+      } as OpenedAnnotation;
+    };
+    // The row keeps its first revision's rule when a pick replaces a computed consensus.
+    for (const picked of [pick("adjudicator"), pick("majority-vote")]) {
+      expect(upToDate(picked, [a, b])).toBe(true);
+      const revised = opened(grade, { choice: "high" }, { modified: at("12:00") });
+      expect(upToDate(picked, [a, b, revised])).toBe(false);
+      // A draft from before, submitted since: its revision's time does not say so.
+      const late = opened(grade, { choice: "low" }, { updatedAt: at("12:00") });
+      expect(upToDate(picked, [a, b, late])).toBe(false);
+      // Published since: no opinion changed.
+      const published = { ...late, row: { ...late.row, published: true } };
+      expect(upToDate(picked, [published, b])).toBe(true);
+      // The opinion it takes is gone.
+      expect(upToDate(picked, [a])).toBe(false);
+    }
   });
 
   it("gives each reader a colour, in order, and none to a consensus", () => {

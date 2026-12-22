@@ -289,10 +289,10 @@ function Choice({
   return (
     <Link
       to={to}
-      className="flex flex-col gap-1 rounded-panel border border-ash-200 bg-ash-50 p-3 outline-none transition-colors hover:border-ash-400 focus-visible:focus-ring"
+      className="flex flex-col gap-1 rounded-panel border border-line-strong bg-surface p-3 outline-none transition-colors hover:border-fg hover:bg-subtle focus-visible:focus-ring"
       data-guide={guide}
     >
-      <span className="flex items-center gap-1.5 text-sm font-semibold text-ash-800 [&_svg]:size-4">
+      <span className="flex items-center gap-1.5 text-sm font-semibold text-fg [&_svg]:size-4">
         {icon}
         {title}
       </span>

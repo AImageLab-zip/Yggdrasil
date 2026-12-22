@@ -3,8 +3,10 @@
  * refused import's problems show in a dialog. A template or import that would replace a draft
  * holding modalities or tasks asks first, and every replacement offers Undo in its toast. Start the draft from a starter
  * template, import a manifest file in YAML or JSON (refused unless it is a schema-valid manifest),
- * or export the draft as YAML or as its exact JSON. JSON import and export keep the exact text,
- * so a JSON manifest round-trips byte for byte; YAML is converted to the canonical JSON.
+ * or export the draft as YAML or as its exact JSON. Templates and imports enter through
+ * `enterDraft` (`normalize.ts`), normalised as the steps would write them; JSON import and export
+ * keep the exact text when that changes nothing, so a JSON manifest round-trips byte for byte;
+ * YAML is converted to the canonical JSON.
  *
  * The manifest is not patient data, so exporting it through a Blob URL is allowed (architecture
  * §4.7 forbids that for plaintext patient data). With the project's encrypted-text switch on, the
@@ -22,10 +24,11 @@ import {
   type MessageDescriptor,
   useIntl,
 } from "react-intl";
-import { toasts } from "../toasts.ts";
 import { DescribeButton } from "./DescribeDialog.tsx";
+import { normaliseContext, useEnterDraft } from "./enter.tsx";
 import { AssistantMenu } from "./ManifestAssistant.tsx";
 import { checkManifest, type DraftProblem } from "./manifest.ts";
+import { enterDraft } from "./normalize.ts";
 import { ProblemList } from "./ProblemList.tsx";
 import type { WizardState } from "./parts.tsx";
 import { STARTER_TEMPLATES } from "./templates.ts";
@@ -43,7 +46,6 @@ const messages = defineMessages({
   exportYaml: { id: "wizard.templates.exportYaml", defaultMessage: "YAML" },
   exportJson: { id: "wizard.templates.exportJson", defaultMessage: "JSON (exact)" },
   imported: { id: "wizard.templates.imported", defaultMessage: "Manifest imported into the draft" },
-  undo: { id: "wizard.templates.undo", defaultMessage: "Undo" },
   replaceTitle: { id: "wizard.templates.replaceTitle", defaultMessage: "Replace the draft?" },
   replaceConfirm: { id: "wizard.templates.replaceConfirm", defaultMessage: "Replace" },
   notManifest: {
@@ -145,27 +147,16 @@ export function TemplateActions({ wizard }: { wizard: WizardState }) {
   const compact = wizard.published;
   const context = { latestVersion: project.manifestVersion ?? 0, epoch: project.epoch };
 
-  const replace = (text: string) => {
-    const previous = wizard.text;
-    wizard.setText(text);
-    toasts.add(
-      {
-        title: intl.formatMessage(messages.imported),
-        tone: "ok",
-        action: {
-          label: intl.formatMessage(messages.undo),
-          onAction: () => wizard.setText(previous),
-        },
-      },
-      { timeout: 10000 },
-    );
-  };
+  const enter = useEnterDraft(wizard);
+  const replace = (text: string) => enter(text, messages.imported);
 
-  const use = (text: string) => {
-    if (notAManifest(text)) {
+  const use = (given: string) => {
+    if (notAManifest(given)) {
       setRefused("foreign");
       return;
     }
+    // Normalised as the steps would write it (`enterDraft`), then checked.
+    const text = enterDraft(given, normaliseContext(wizard)).text;
     const problems = checkManifest(text, context, wizard.base);
     if (problems.some((problem) => problem.source !== "rule")) {
       setRefused(problems);

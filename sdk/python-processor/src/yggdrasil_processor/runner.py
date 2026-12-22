@@ -1229,7 +1229,13 @@ class Runner:
         self._refreshing = asyncio.Lock()
         self._stopping = asyncio.Event()
         self._context: Context | None = None
+        self._running: set[asyncio.Task[None]] = set()
         self.jobs_done = 0
+        self.finishing = False
+        """Claim nothing more, but take the answer of the claim that waits: unlike :meth:`stop`,
+        which drops that claim, no job handed out meanwhile is lost."""
+        self.active_at = time.monotonic()
+        """When a job last ended here (or the runner was made)."""
 
     @property
     def context(self) -> Context:
@@ -1244,6 +1250,11 @@ class Runner:
     def stop(self) -> None:
         """Stop claiming; the current job, if any, finishes first."""
         self._stopping.set()
+
+    @property
+    def busy(self) -> bool:
+        """Whether a job or session runs now."""
+        return any(not task.done() for task in self._running)
 
     def _state_writable(self) -> bool:
         directory = self.state_path.parent
@@ -1325,15 +1336,19 @@ class Runner:
         return self._context
 
     async def run(self, *, max_jobs: int | None = None) -> None:
-        """Claims and runs jobs, up to ``jobs`` at once, until :meth:`stop`, or until
-        ``max_jobs`` were claimed and handled. A job that raises (a trust failure) stops
+        """Claims and runs jobs, up to ``jobs`` at once, until :meth:`stop` or ``finishing``, or
+        until ``max_jobs`` were claimed and handled. A job that raises (a trust failure) stops
         claiming; the others finish, then the error is raised."""
         await self.refresh()
         backoff = Backoff()
-        running: set[asyncio.Task[None]] = set()
+        running = self._running
         claimed = 0
         try:
-            while not self._stopping.is_set() and (max_jobs is None or claimed < max_jobs):
+            while (
+                not self._stopping.is_set()
+                and not self.finishing
+                and (max_jobs is None or claimed < max_jobs)
+            ):
                 if len(running) >= self.jobs:
                     done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
                     running -= done
@@ -1372,8 +1387,11 @@ class Runner:
                     raise errors[0]
 
     async def _handled(self, lease: dict[str, Any]) -> None:
-        await self.handle(lease)
-        self.jobs_done += 1
+        try:
+            await self.handle(lease)
+            self.jobs_done += 1
+        finally:
+            self.active_at = time.monotonic()
 
     async def _claim(self) -> dict[str, Any] | None:
         claim = asyncio.ensure_future(

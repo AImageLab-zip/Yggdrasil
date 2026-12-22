@@ -266,8 +266,9 @@ export function VideoBar({
         }
       : null,
   );
+  // A replay holds the frame (`locked`): its arrows step the run instead.
   useShortcut(
-    controls && keys
+    controls && keys && !locked
       ? {
           id: "video.previous-frame",
           keys: "arrowleft",
@@ -278,7 +279,7 @@ export function VideoBar({
       : null,
   );
   useShortcut(
-    controls && keys
+    controls && keys && !locked
       ? {
           id: "video.next-frame",
           keys: "arrowright",
@@ -359,22 +360,19 @@ export function VideoBar({
         data-guide="video-scrubber"
       >
         <SliderTrack className="relative h-5 w-full">
-          <div
-            aria-hidden
-            className="absolute top-1/2 h-0.5 w-full -translate-y-1/2 rounded-full bg-white/30"
-          />
+          <div aria-hidden className="absolute top-1/2 h-0.5 w-full -translate-y-1/2 bg-white/30" />
           {frameRate && marks.length <= MAX_MARKS && count > 1 && (
             <div aria-hidden className="absolute inset-0" data-guide="video-marks">
               {marks.map((mark) => (
                 <span
                   key={mark}
-                  className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-amber-300/80"
+                  className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-white/60"
                   style={{ left: `${(mark / (count - 1)) * 100}%` }}
                 />
               ))}
             </div>
           )}
-          <SliderThumb className="top-1/2 size-3.5 rounded-full border-2 border-white bg-ash-600 outline-none data-focus-visible:focus-ring" />
+          <SliderThumb className="top-1/2 size-3.5 border-2 border-signal-600 bg-surface outline-none data-dragging:bg-signal-600 data-focus-visible:focus-ring" />
         </SliderTrack>
       </Slider>
       <div className="flex flex-wrap items-center gap-1">
@@ -443,7 +441,7 @@ export function VideoBar({
         ))}
         <ToggleButton
           aria-label={intl.formatMessage(messages.loop)}
-          className={`${button} data-selected:bg-white/25`}
+          className={`${button} border border-transparent data-selected:border-signal-600 data-selected:bg-selected data-selected:text-selected-fg data-selected:hover:bg-selected`}
           isSelected={loop}
           onChange={(on) => playback.setLoop(on)}
           data-guide="video-loop"
@@ -511,11 +509,11 @@ export function VideoBar({
             data-guide="video-goto-field"
           >
             <Input
-              className="h-7 w-32 rounded-control border border-white/40 bg-black/40 px-2 font-mono text-xs text-white outline-none placeholder:text-white/60 focus-visible:focus-ring data-invalid:border-red-400"
+              className="h-7 w-32 rounded-control border border-white/40 bg-black/40 px-2 font-mono text-xs text-white outline-none placeholder:text-white/60 focus-visible:focus-ring data-invalid:border-error"
               placeholder="125 · 1:02.5"
             />
             {invalid && (
-              <span role="alert" className="text-xs text-red-200" data-guide="video-goto-invalid">
+              <span role="alert" className="text-xs text-error-fg" data-guide="video-goto-invalid">
                 {intl.formatMessage(messages.goToInvalid)}
               </span>
             )}
@@ -528,7 +526,7 @@ export function VideoBar({
               aria-label={intl.formatMessage(messages.nearest)}
               aria-keyshortcuts="Shift+F"
               onPress={() => void playback.seek(nearest)}
-              className={`${button} border border-amber-300/70`}
+              className={`${button} border border-white/40`}
               data-guide="video-nearest"
             >
               <LocateFixed aria-hidden className="size-4" />

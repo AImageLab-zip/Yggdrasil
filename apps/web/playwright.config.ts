@@ -3,6 +3,7 @@ import {
   API_PORT,
   apiEnv,
   EXPORT_WORKER_TOKEN,
+  LLM_STUB_PORT,
   SITE_PORT,
   SITE_URL,
   WEB_PORT,
@@ -26,6 +27,31 @@ export default defineConfig({
   use: {
     baseURL: WEB_URL,
     trace: "retain-on-failure",
+    // The suite's browsers are those of a reader who drives the workspace by hand and has opened
+    // the task panel's rows once: the workspace keeps the worklist rather than opening the next
+    // item by itself (`workspace/openNext.ts`; workspace-entry.spec.ts turns it back on), and the
+    // secondary sections of a task (`annotate/sectionsOpen.ts`) show what the specs read there.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(WEB_URL).origin,
+          localStorage: [
+            { name: "ygg-workspace-open-next", value: "off" },
+            {
+              name: "ygg-task-sections",
+              value: JSON.stringify({
+                "labelmap-display": true,
+                "labelmap-range": true,
+                "labelmap-frames": true,
+                proposals: true,
+                corrections: true,
+              }),
+            },
+          ],
+        },
+      ],
+    },
   },
   projects: [
     // `make seed` on the E2E database: the demo project `seed-demo` and its accounts.
@@ -41,6 +67,13 @@ export default defineConfig({
   ],
   // Started in order: the API migrates the database the worker needs.
   webServer: [
+    {
+      // The stand-in LLM provider every spec shares (`e2e/llm-stub.ts`).
+      name: "llm-stub",
+      command: "node e2e/llm-stub.ts",
+      url: `http://127.0.0.1:${LLM_STUB_PORT}/health`,
+      reuseExistingServer: !process.env.CI,
+    },
     {
       name: "api",
       command: `apps/web/e2e/api.sh ${API_PORT}`,

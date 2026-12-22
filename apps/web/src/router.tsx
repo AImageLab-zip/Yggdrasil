@@ -13,7 +13,7 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
-import type { ComponentType } from "react";
+import { type ComponentType, lazy, Suspense } from "react";
 import type { RepeatReading } from "./annotate/tasks.ts";
 import { safeRedirect } from "./auth/redirect.ts";
 import { meQuery } from "./auth/session.ts";
@@ -58,9 +58,14 @@ export interface RouterContext {
   queryClient: QueryClient;
 }
 
+/** The Feedback dialog, one for the tab (`feedback/store.ts`); loaded apart from the first page. */
+const FeedbackHost = lazy(() =>
+  import("./feedback/FeedbackDialog.tsx").then((module) => ({ default: module.FeedbackHost })),
+);
+
 /**
  * Every page, signed in or not, has a guide (spec §12) and the maintenance banner above it
- * (architecture §42).
+ * (architecture §42); a signed-in account has the Feedback dialog its entries open.
  */
 function Root() {
   return (
@@ -68,6 +73,9 @@ function Root() {
       <RouteTitle />
       <MaintenanceBanner />
       <Outlet />
+      <Suspense fallback={null}>
+        <FeedbackHost />
+      </Suspense>
     </GuideProvider>
   );
 }
@@ -662,6 +670,14 @@ const adminProcessorsRoute = createRoute({
   component: lazyRouteComponent(() => import("./admin/ProcessorsPage.tsx"), "AdminProcessorsPage"),
 });
 
+/** The installation's settings: the LLM and speech-to-text endpoints. */
+const adminSettingsRoute = createRoute({
+  staticData: { title: "settings" },
+  getParentRoute: () => adminRoute,
+  path: "settings",
+  component: lazyRouteComponent(() => import("./admin/SettingsPage.tsx"), "AdminSettingsPage"),
+});
+
 /** The installation's plugin catalog. */
 const adminPluginsRoute = createRoute({
   staticData: { title: "plugins" },
@@ -714,6 +730,7 @@ const routeTree = rootRoute.addChildren([
       adminUserRoute,
       adminProcessorsRoute,
       adminPluginsRoute,
+      adminSettingsRoute,
       adminStatusRoute,
       adminHealthRoute,
       adminActivityRoute,

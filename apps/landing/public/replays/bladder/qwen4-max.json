@@ -1,0 +1,160 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "Qwen 4 Max",
+  "maker": "Alibaba",
+  "harness": "Codex",
+  "modelId": "qwen/qwen4-max",
+  "effort": "medium",
+  "duration": 248,
+  "steps": 28,
+  "shown": 14,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 7217 }],
+  "frames": [
+    {
+      "n": 1,
+      "t": 0,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "I'll load the MRI and locate the bladder tumour."
+    },
+    {
+      "n": 3,
+      "t": 9,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "T2 pelvic MRI with a dark lobulated mass on the right bladder wall. Zooming in to trace it."
+    },
+    { "n": 7, "t": 29, "kind": "view", "slice": 14, "mask": null, "view": [112, 160, 320.0] },
+    {
+      "n": 8,
+      "t": 52.8,
+      "kind": "say",
+      "slice": 14,
+      "mask": null,
+      "view": [112, 160, 320.0],
+      "text": "The size parameter is broken in this build; I'll use scribble previews for zoomed views. Starting the tumour object."
+    },
+    {
+      "n": 11,
+      "t": 68.0,
+      "kind": "say",
+      "slice": 14,
+      "mask": null,
+      "view": [112, 160, 320.0],
+      "text": "Line stays inside the dark mass. Sending it."
+    },
+    {
+      "n": 12,
+      "t": 68.0,
+      "kind": "prompt",
+      "slice": 14,
+      "mask": 0,
+      "view": [112, 160, 320.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[110, 145], [108, 160], [110, 175], [112, 185]],
+      "voxels": 7217
+    },
+    { "n": 14, "t": 76, "kind": "view", "slice": 15, "mask": 1, "view": [115, 165, 320.0] },
+    {
+      "n": 15,
+      "t": 113,
+      "kind": "say",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "text": "Mask looks well-contained. Checking the superior/inferior ends and wall boundary in other planes."
+    },
+    {
+      "n": 18,
+      "t": 157,
+      "kind": "say",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "text": "The mask follows the mass well. One bright patch inside the mask at slice 15 may be a urine cleft — probing it."
+    },
+    {
+      "n": 20,
+      "t": 205,
+      "kind": "say",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "text": "The bright wedge (~545) is darker than free urine and persists across slices — likely heterogeneous tumour tissue, keeping it. Now checking the end slices."
+    },
+    {
+      "n": 23,
+      "t": 230,
+      "kind": "say",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "text": "No tumour at slices 10 or 20 — ends are correct. Quick 3D shape check, then commit."
+    },
+    {
+      "n": 25,
+      "t": 238.1,
+      "kind": "say",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "text": "Single lobulated mass, no leaks or stray pieces. Committing."
+    },
+    {
+      "n": 26,
+      "t": 238.1,
+      "kind": "commit",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Broad-based papillary mass on right bladder wall, slices 11-19. …",
+      "voxels": 7217
+    },
+    {
+      "n": 28,
+      "t": 248,
+      "kind": "say",
+      "slice": 15,
+      "mask": 1,
+      "view": [115, 165, 320.0],
+      "text": "Done. Segmented and saved the single requested structure."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 115, 7, 139, 112, 12, 140, 111, 14, 141, 110, 16, 142, 110, 16, 143, 109, 18, 144, 109,
+        18, 145, 108, 20, 146, 108, 20, 147, 107, 22, 148, 105, 24, 149, 104, 25, 150, 103, 26, 151,
+        102, 28, 152, 102, 29, 153, 102, 30, 154, 101, 32, 155, 101, 33, 156, 101, 33, 157, 101, 34,
+        158, 101, 34, 159, 101, 35, 160, 101, 35, 161, 100, 36, 162, 101, 35, 163, 101, 35, 164,
+        101, 35, 165, 101, 34, 166, 101, 34, 167, 101, 34, 168, 101, 34, 169, 101, 34, 170, 101, 34,
+        171, 101, 34, 172, 102, 33, 173, 102, 32, 174, 102, 32, 175, 102, 31, 176, 102, 31, 177,
+        103, 30, 178, 103, 30, 179, 104, 29, 180, 105, 28, 181, 106, 28, 182, 106, 27, 183, 107, 26,
+        184, 107, 26, 185, 108, 25, 186, 110, 22, 187, 112, 20, 188, 114, 15, 189, 116, 9, 190, 120,
+        2
+      ]
+    },
+    {
+      "1": [
+        138, 115, 7, 139, 113, 11, 140, 111, 14, 141, 111, 15, 142, 110, 17, 143, 110, 18, 144, 109,
+        20, 145, 109, 20, 146, 109, 21, 147, 108, 22, 148, 107, 23, 149, 104, 26, 150, 103, 28, 151,
+        102, 30, 152, 102, 31, 153, 101, 33, 154, 101, 33, 155, 101, 34, 156, 101, 35, 157, 101, 35,
+        158, 101, 35, 159, 101, 36, 160, 100, 37, 161, 100, 37, 162, 100, 37, 163, 100, 36, 164,
+        100, 36, 165, 100, 36, 166, 100, 36, 167, 100, 36, 168, 100, 36, 169, 100, 36, 170, 100, 36,
+        171, 101, 35, 172, 101, 35, 173, 101, 34, 174, 101, 33, 175, 101, 32, 176, 102, 31, 177,
+        102, 31, 178, 102, 31, 179, 104, 28, 180, 104, 28, 181, 105, 3, 181, 110, 22, 182, 106, 2,
+        182, 111, 21, 183, 106, 2, 183, 114, 18, 184, 115, 16, 185, 118, 13, 186, 128, 2
+      ]
+    }
+  ]
+}

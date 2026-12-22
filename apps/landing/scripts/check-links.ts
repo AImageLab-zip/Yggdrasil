@@ -15,6 +15,8 @@
  *   original).
  * - The legal texts (`/terms/`, `/privacy/`, in each language) exist, and carry no placeholder once
  *   the build dates them (`YGG_TERMS_DATE`, `YGG_PRIVACY_DATE`).
+ * - Every page has what a search result and a link preview need: a title, a description, a
+ *   canonical address, one `<h1>` and an `og:image` that exists.
  * - The docs name the app's pages as the app does: no page or label the app no longer has
  *   (`STALE_NAMES`).
  *
@@ -123,6 +125,14 @@ for (const file of files) {
   const lang = document.documentElement.getAttribute("lang");
   if (lang !== (italian ? "it" : "en")) {
     problems.push(`${pagePath(file)}: <html lang="${lang}">, expected ${italian ? "it" : "en"}`);
+  }
+  for (const selector of ["title", 'meta[name="description"]', 'link[rel="canonical"]', "h1"]) {
+    const found = document.querySelectorAll(selector).length;
+    if (found !== 1) problems.push(`${pagePath(file)}: ${found} ${selector}, expected 1`);
+  }
+  const preview = document.querySelector('meta[property="og:image"]')?.getAttribute("content");
+  if (!preview || !target(new URL(preview, base).pathname)) {
+    problems.push(`${pagePath(file)}: og:image ${preview ?? "missing"}`);
   }
   if (/^\/(it\/)?docs\//.test(pagePath(file))) {
     const text = document.querySelector("main")?.textContent ?? "";

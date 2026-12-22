@@ -23,6 +23,7 @@ import {
 import {
   type EntityMeta,
   type Manifest,
+  onlyConfigErrors,
   type PatientMeta,
   type SeriesMeta,
   type StudyMeta,
@@ -322,7 +323,10 @@ export class Project {
       );
     }
     const manifest = JSON.parse(text) as Manifest;
-    if (!validate(MANIFEST, manifest).ok) {
+    const checked = validate(MANIFEST, manifest);
+    // A version published before contracts 1.72.0 may hold a config the schema now refuses: it
+    // is read as it is (its next publication fixes it).
+    if (!checked.ok && !onlyConfigErrors(checked.errors)) {
       throw new ProjectError(
         "manifest-mismatch",
         "The project's settings are not valid. Ask the project's admins.",

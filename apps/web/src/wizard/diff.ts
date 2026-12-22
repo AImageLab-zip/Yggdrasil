@@ -6,7 +6,9 @@
  * encrypted names opened.
  */
 import type { Name } from "@yggdrasil/specs";
-import { parseManifest } from "./manifest.ts";
+import { parseManifest, stable } from "./canonical.ts";
+
+export { stable };
 
 export type Change = "added" | "removed" | "changed";
 
@@ -37,18 +39,6 @@ const OTHER = ["settings", "structure", "processors", "guides"] as const;
 
 const isHolder = (value: unknown): value is Holder =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** JSON with object members sorted, so member order is not a change. */
-export function stable(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
-  if (isHolder(value)) {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stable(value[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
 
 /** The items of a list that have a string `id`, by ID (the first of a duplicated ID). */
 function byId(list: unknown): Map<string, Holder> {

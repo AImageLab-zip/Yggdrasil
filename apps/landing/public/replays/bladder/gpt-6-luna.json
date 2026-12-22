@@ -1,0 +1,114 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "GPT-6 Luna",
+  "maker": "OpenAI",
+  "harness": "Codex",
+  "modelId": "gpt-6-luna",
+  "effort": "medium",
+  "duration": 70,
+  "steps": 24,
+  "shown": 11,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 5936 }],
+  "frames": [
+    {
+      "n": 1,
+      "t": 0,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "text": "I’ll use the nnInteractive segmentation workflow from the provided instructions: locate the bladder tumour, check the full 3D result, commit it with a confidence rating, then save."
+    },
+    { "n": 3, "t": 6, "kind": "view", "slice": 15, "mask": null, "view": [105, 165, 80.0] },
+    {
+      "n": 5,
+      "t": 12.8,
+      "kind": "say",
+      "slice": 15,
+      "mask": null,
+      "view": [105, 165, 80.0],
+      "text": "The lesion is visible as an irregular mass attached to the patient’s right bladder wall, extending over several adjacent slices. I’m zooming into its boundaries before placing the initial prompt so the normal wall and urine stay excluded."
+    },
+    { "n": 7, "t": 13, "kind": "view", "slice": 15, "mask": null, "view": [103, 158, 45.0] },
+    { "n": 8, "t": 18, "kind": "view", "slice": 15, "mask": null, "view": [106, 157, 68.0] },
+    {
+      "n": 10,
+      "t": 26.3,
+      "kind": "prompt",
+      "slice": 15,
+      "mask": 0,
+      "view": [106, 157, 68.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [
+        [117, 142],
+        [119, 148],
+        [123, 155],
+        [123, 162],
+        [121, 169],
+        [118, 176],
+        [116, 181]
+      ],
+      "voxels": 5936
+    },
+    { "n": 14, "t": 37, "kind": "view", "slice": 12, "mask": 1, "view": [116, 164, 60.0] },
+    { "n": 15, "t": 37, "kind": "view", "slice": 19, "mask": 2, "view": [117, 160, 60.0] },
+    {
+      "n": 20,
+      "t": 65.7,
+      "kind": "say",
+      "slice": 19,
+      "mask": 2,
+      "view": [117, 160, 60.0],
+      "text": "The mask follows the wall mass across its visible slices and excludes the bright bladder contents. The first and last slices have only a small residual cross-section, so I’m recording that edge uncertainty with a confidence of 4/5."
+    },
+    {
+      "n": 21,
+      "t": 65.7,
+      "kind": "commit",
+      "slice": 19,
+      "mask": 2,
+      "view": [117, 160, 60.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Bladder wall tumour mass, excluding normal bladder wall and urine. The small superior and inferior tip cross-sections are less certain.",
+      "voxels": 5936
+    },
+    {
+      "n": 24,
+      "t": 70,
+      "kind": "say",
+      "slice": 19,
+      "mask": 2,
+      "view": [117, 160, 60.0],
+      "text": "Segmented the bladder tumour as tumour (5,936 voxels; confidence 4/5). The small tip cross-sections are less certain."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 115, 6, 139, 113, 11, 140, 112, 13, 141, 111, 15, 142, 110, 17, 143, 109, 18, 144, 109,
+        19, 145, 108, 21, 146, 108, 21, 147, 108, 21, 148, 104, 25, 149, 103, 26, 150, 102, 28, 151,
+        102, 29, 152, 101, 31, 153, 101, 32, 154, 101, 32, 155, 101, 33, 156, 101, 33, 157, 100, 35,
+        158, 100, 35, 159, 100, 36, 160, 100, 36, 161, 100, 36, 162, 100, 36, 163, 100, 35, 164,
+        100, 35, 165, 100, 35, 166, 100, 35, 167, 100, 35, 168, 100, 35, 169, 100, 35, 170, 101, 34,
+        171, 101, 34, 172, 101, 34, 173, 102, 32, 174, 102, 32, 175, 102, 31, 176, 103, 29, 177,
+        103, 5, 177, 110, 22, 178, 103, 5, 178, 112, 20, 179, 105, 2, 179, 112, 20, 180, 113, 18,
+        181, 114, 17, 182, 115, 16, 183, 115, 15, 184, 117, 12, 185, 123, 3
+      ]
+    },
+    {
+      "1": [
+        154, 116, 1, 155, 115, 3, 156, 114, 5, 157, 114, 5, 158, 113, 8, 159, 113, 12, 160, 113, 12,
+        161, 113, 14, 162, 113, 15, 163, 112, 16, 164, 112, 17, 165, 111, 18, 166, 111, 18, 167,
+        112, 17, 168, 112, 17, 169, 112, 16, 170, 108, 1, 170, 112, 6, 170, 119, 9, 171, 112, 4,
+        171, 120, 8, 172, 112, 2, 172, 120, 6, 173, 120, 5, 174, 120, 5, 175, 120, 2
+      ]
+    },
+    { "1": [158, 117, 3, 159, 115, 6, 160, 115, 5, 161, 115, 4] }
+  ]
+}

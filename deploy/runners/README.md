@@ -54,7 +54,7 @@ Pull requests never run there, whatever their workflows say.
 | Stack | Checkout | Reached at | Updated by |
 | --- | --- | --- | --- |
 | live | `/srv/yggdrasil4` (`ygg4-deploy`) | `https://app.yggdrasil4.unimore.it` (through `caddy-proxy`) | a push to `main` |
-| dev mirror | `/srv/yggdrasil4-dev` (`ygg4-deploy`) | `https://app.ygg-dev.localhost:9443`, Mailpit on `:9025` (127.0.0.1 only: `ssh -L 9443:127.0.0.1:9443 -L 9025:127.0.0.1:9025`) | a push to `dev` |
+| dev mirror | `/srv/yggdrasil4-dev` (`ygg4-deploy`) | through `caddy-proxy`, under host names of its own for the app, the storage, the site and the Mailpit mailbox (`compose.behind-proxy.yml` and `compose.mirror-proxy.yml`); the proxy admits the university network only and asks one shared password | a push to `dev` |
 
 Each checkout's `deploy/.env` names its stack (compose project, image names `<name>:local`,
 compose files, rehearsal on or off; `deploy/upgrade.sh`). `.github/workflows/cd.yml` checks out

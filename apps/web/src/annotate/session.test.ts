@@ -719,6 +719,36 @@ describe("region answers", () => {
     ]);
   });
 
+  it("gives a mask that comes back (undo) the region answers it had, on its new annotation", async () => {
+    // A mask: one annotation per task and target.
+    session.load([info], new Map(), []);
+    session.change(KEY, { mask: "a" });
+    await vi.advanceTimersByTimeAsync(TIMING.serverMs);
+    const parent = session.get(KEY)?.server?.id ?? "";
+    session.load([region(parent)], new Map(), []);
+    session.change(slotKey("kind", parent), { value: "sharp" });
+    await vi.advanceTimersByTimeAsync(TIMING.serverMs);
+    // Cleared: the annotation goes, and its answers with it.
+    session.change(KEY, undefined);
+    await vi.advanceTimersByTimeAsync(TIMING.serverMs);
+    expect(backend.server.size).toBe(0);
+    expect(session.get(slotKey("kind", parent))).toBeUndefined();
+    // A list read before the deletion does not bring it back.
+    const stale = { id: parent, revision: 1, status: "draft", body: { mask: "a" }, updatedAt: "" };
+    session.load([info], new Map([[KEY, stale as ServerAnnotation]]), []);
+    expect(session.get(KEY)?.value).toBeUndefined();
+    // Undone: a new annotation, with the answers.
+    session.change(KEY, { mask: "a" });
+    await vi.advanceTimersByTimeAsync(TIMING.serverMs * 3);
+    const again = session.get(KEY)?.server?.id ?? "";
+    expect(again).not.toBe(parent);
+    expect(session.get(slotKey("kind", again))).toMatchObject({
+      value: { value: "sharp" },
+      dirty: false,
+    });
+    expect(backend.server.size).toBe(2);
+  });
+
   it("submits a shape before its region answers", async () => {
     const parent = uuidv7();
     const shape = session.add(box(parent), payload);
@@ -890,6 +920,24 @@ describe("shapes in progress", () => {
     // Not an answer: nothing for the session to recover as a slot.
     expect(decodeDraft(id, backend.local.get(id) ?? "")).toBeNull();
     expect(backend.calls).toEqual([]);
+  });
+
+  it("keeps which of an outline's points were traced, and only stretches that fit", async () => {
+    const id = uuidv7();
+    session.sketch({
+      ...sketch(id, [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+      ]),
+      traced: [[1, 3]],
+    });
+    await vi.advanceTimersByTimeAsync(20);
+    const kept = backend.local.get(id) ?? "";
+    expect(decodeEntry(id, kept)).toMatchObject({ kind: "sketch", sketch: { traced: [[1, 3]] } });
+    // A stretch past the points (a draft cut short elsewhere) is not trusted.
+    const edited = kept.replace('"traced":[[1,3]]', '"traced":[[1,3],[3,7]]');
+    expect(decodeEntry(id, edited)).toMatchObject({ sketch: { traced: [[1, 3]] } });
   });
 
   it("finishing it makes the shape's draft replace it under the same ID", async () => {

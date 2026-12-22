@@ -19,8 +19,9 @@ It builds on DKFZ's [nninteractive-agent](https://github.com/MIC-DKFZ/nninteract
 ## As a processor of a project
 
 `descriptor.json` describes it: series of volumes in; `structures`, a labelmap proposal on the
-bound task (one segment per label the agent segmented); and, where bound, `trace`, the run's trace
-as a JSON attachment on the series. A member starts it by hand (trigger `manual`).
+bound task (one segment per label the agent segmented); and, where bound, `trace`, an attachment on
+the series with the run's trace (`agent-trace.json`) and its replay (`agent-replay.json.gz`, below).
+A member starts it by hand (trigger `manual`).
 
 - **Targets are the task's labels**, in the task's order, with each label's name and guideline.
   The `labels` parameter keeps only the label IDs it lists. The agent is told a structure may be
@@ -38,6 +39,43 @@ as a JSON attachment on the series. A member starts it by hand (trigger `manual`
 `compose.yaml` runs it on a GPU machine beside the processors of yggdrasil4models: keys from
 `ygg-processor keygen`, the provider's API key in a file, and `--claim`, so that it collects its
 registrations itself once a superadmin has put its public keys on the catalog entry.
+
+## Replays
+
+A replay is the run step by step, for viewers to play over the images: the agent's narration,
+every view, every prompt with the mask after it, and each commit with its confidence and notes.
+Its format is `ygg.agent-replay@1` ([specs/replay/agent-v1.md](../../specs/replay/agent-v1.md)),
+gzipped JSON with the media type `application/vnd.yggdrasil.agent-replay+gzip`.
+
+- **New runs** attach it beside `agent-trace.json` when `trace` is bound. A run whose folder cannot
+  be replayed (its transcript and tool log disagree, it never loaded the image) gets no replay; the
+  job says why in its log and carries on.
+- **Past runs** are converted from their folders, for attaching by hand:
+
+  ```bash
+  python -m ygg_agent_reader.replay /state/runs/<job>/<series> --series <series> --job <job> \
+      -o <series>.agent-replay.json.gz
+  ```
+
+  It reads the tool server's log (`ws/log.jsonl`, the timeline), its actions and mask snapshots
+  (`ws/actions.jsonl`, `ws/snapshots/`), the transcript (Claude Code's stream-json or Codex's JSON
+  lines) and `trace.json`. Transcript calls are matched to the log by sequence (parallel calls,
+  calls the host rejected, a transcript cut short by the time limit); a folder whose masks cannot
+  be matched exactly to the log is refused rather than replayed wrong.
+
+  Then attach them with `ygg annotate` (an admin, on the project's attachment task). Written as
+  `-o /state/runs/<job>/<series>/agent-replay.json.gz`, the name the format gives the file, the
+  run folders themselves are the import's folder, and each series' replays (one per job) go into
+  one attachment of the dataset:
+
+  ```bash
+  ygg annotate /state/runs --project <slug> --plan replays.json
+  ```
+
+  ```json
+  {"dataset": "Agent runs", "outputs": [{"task": "trace", "files": "*/{seriesId}/agent-replay.json.gz",
+    "mediaType": "application/vnd.yggdrasil.agent-replay+gzip"}]}
+  ```
 
 ## What leaves the machine
 

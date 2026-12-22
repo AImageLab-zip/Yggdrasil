@@ -223,3 +223,11 @@ def test_object_keys_never_leave_the_directory() -> None:
         with pytest.raises(backup.BackupError):
             backup._safe_path(key)
     assert str(backup._safe_path("p/x/a/y")) == "p/x/a/y"
+
+
+def test_transfers_fit_the_connection_pool() -> None:
+    """Every connection a backup or restore opens at once fits the client's pool, so urllib3
+    neither discards connections nor warns about it."""
+    from ygg_api import backup, storage
+
+    assert backup.TRANSFERS * backup.PART_THREADS < storage.POOL_CONNECTIONS

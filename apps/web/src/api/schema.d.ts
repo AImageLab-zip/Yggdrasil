@@ -504,7 +504,8 @@ export interface paths {
         /**
          * Approve Request
          * @description Approve: create the project shell with the requester as its first admin (creating the
-         *     account if needed) and email them the invitation.
+         *     account if needed) and email them the invitation. The request's own project fields become
+         *     the project's brief, which its admins read to start the setup.
          */
         post: operations["admin_approve_request"];
         delete?: never;
@@ -549,28 +550,6 @@ export interface paths {
          * @description Decline the request and tell the requester by email.
          */
         post: operations["admin_decline_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/project-requests/{request_id}/llm/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Summarize Request
-         * @description A summary of a project request by the LLM assistant, for the superadmin deciding on it.
-         *     The provider gets the request's project fields, never the requester's name, address or
-         *     institution; the summary is not stored.
-         */
-        post: operations["admin_summarize_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -717,6 +696,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Installation Settings
+         * @description The installation settings a superadmin may change here, where each comes from, and
+         *     never a key (only whether one is set and its last four characters).
+         */
+        get: operations["admin_get_installation_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/settings/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Apply Llm Setting
+         * @description Set the LLM endpoint here, in place of the environment's; it applies at once. Presets
+         *     lock the base URL; `custom` names any OpenAI-compatible endpoint. A preset needs an API
+         *     key. Changing the address needs the key again.
+         */
+        put: operations["admin_apply_llm_setting"];
+        post?: never;
+        /**
+         * Reset Llm Setting
+         * @description Use the environment's LLM settings again (or the defaults: off).
+         */
+        delete: operations["admin_reset_llm_setting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/settings/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Llm Setting
+         * @description Call the endpoint being edited once, with a tiny prompt that must come back with one
+         *     tool call. Uses the key typed, or the one that applies now for the same address. Neither
+         *     the prompt nor the answer is stored. A few per hour.
+         */
+        post: operations["admin_test_llm_setting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/settings/llm/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Llm Setting
+         * @description Undo the last change of the LLM settings (not one that replaced or removed the key).
+         */
+        post: operations["admin_undo_llm_setting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/settings/speech-to-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Apply Speech To Text Setting
+         * @description Set the speech-to-text endpoint here (OpenAI-compatible `POST {base}/audio/
+         *     transcriptions`), in place of the environment's. Nothing uses it yet.
+         */
+        put: operations["admin_apply_speech_to_text_setting"];
+        post?: never;
+        /**
+         * Reset Speech To Text Setting
+         * @description Use the environment's speech-to-text settings again (or none).
+         */
+        delete: operations["admin_reset_speech_to_text_setting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/settings/speech-to-text/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Speech To Text Setting
+         * @description Check the speech-to-text endpoint being edited: `GET {base}/models` (no audio), then,
+         *     when that does not list the model, one second of silence to `{base}/audio/transcriptions`.
+         *     Nothing is stored. A few per hour.
+         */
+        post: operations["admin_test_speech_to_text_setting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/settings/speech-to-text/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Speech To Text Setting
+         * @description Undo the last change of the speech-to-text settings.
+         */
+        post: operations["admin_undo_speech_to_text_setting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/terms-notice": {
         parameters: {
             query?: never;
@@ -802,6 +937,29 @@ export interface paths {
          *     account stays active; its other passkeys and email codes still sign it in.
          */
         delete: operations["admin_remove_user_passkey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/project-creation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Project Creation
+         * @description Let an account create its own projects up to a limit, change that limit, or stop it.
+         *     Never a demo account (409 `demo-account`) and never a superadmin (409 `superadmin-account`:
+         *     superadmins create projects without a limit). Setting the current values changes nothing;
+         *     each change is audited in the instance chain.
+         */
+        post: operations["admin_change_project_creation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1214,27 +1372,6 @@ export interface paths {
         get: operations["llm_get_assistant"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/llm/help": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Help Turn
-         * @description One turn of in-app help: the model answers from the documentation, which the browser
-         *     reads for it. Not for demo accounts, which anyone can create. Never send patient data.
-         */
-        post: operations["llm_help_turn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1904,7 +2041,8 @@ export interface paths {
         put?: never;
         /**
          * Claim Registrations
-         * @description Hand a processor the tokens of its registrations, against a claim signed with its key.
+         * @description Hand a processor the tokens of its registrations, against a claim signed with its key;
+         *     with `watch`, no token, only how much work waits for it.
          *
          *     401 `invalid-claim` for a claim that does not verify, names another server, or whose time
          *     is too far from the server's clock or not later than the key's last accepted claim.
@@ -2467,7 +2605,15 @@ export interface paths {
          */
         get: operations["projects_list_projects"];
         put?: never;
-        post?: never;
+        /**
+         * Create Own Project
+         * @description Create a project shell with the caller as its first admin, for an account a superadmin
+         *     allowed to (403 `not-allowed-to-create`), while it has fewer than its limit of such projects
+         *     (409 `project-limit-reached`; superadmins have none). The slug comes from the title (a
+         *     number is added when another project has it) and the quotas are the installation's
+         *     defaults; the instance chain records `project.create` with the note `self`.
+         */
+        post: operations["projects_create_own_project"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3703,7 +3849,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/projects/{project_id}/llm/polish": {
+    "/v1/projects/{project_id}/llm/guide": {
         parameters: {
             query?: never;
             header?: never;
@@ -3713,11 +3859,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Polish Turn
-         * @description One turn of polishing the statistics page's methods paragraph (aggregates only): the
-         *     model answers with the paragraph.
+         * Guide Turn
+         * @description One turn of the guided project setup's assistant: typed draft operations (stated, or
+         *     proposed for the person to accept), one question or one proposal at a time. Never send
+         *     patient data. With `stream`, server-sent events instead of one JSON body.
          */
-        post: operations["llm_polish_turn"];
+        post: operations["llm_guide_turn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3783,6 +3930,30 @@ export interface paths {
          * @description Publish the next manifest version with its signed `manifest` record.
          */
         post: operations["projects_publish_manifest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/manifests/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Manifest
+         * @description The publication's checks on a draft, writing nothing: the JSON text (duplicate members
+         *     included), the schema, the rules beyond it against the latest version, the first version's
+         *     site, and what the project's pipeline needs. Not checked: the signed record and the log's
+         *     head (a race), and annotations that use what the draft removes (rule 6), which the client
+         *     surveys and migrates when it publishes.
+         */
+        post: operations["projects_check_manifest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4730,6 +4901,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/speech-to-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speech To Text
+         * @description Whether this installation has a speech-to-text endpoint, and which. Nothing uses it
+         *     yet.
+         */
+        get: operations["instance_get_speech_to_text"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users/{user_id}/public-keys": {
         parameters: {
             query?: never;
@@ -5500,6 +5692,12 @@ export interface components {
             keysUpdatedAt: string | null;
             /** Lastsigninat */
             lastSignInAt: string | null;
+            /**
+             * Maycreateprojects
+             * @description A superadmin let the account create its own projects (superadmins need not be).
+             * @default false
+             */
+            mayCreateProjects: boolean;
             /** Passkeycount */
             passkeyCount: number;
             /** @description Who the person said they are; null until given. */
@@ -5509,6 +5707,18 @@ export interface components {
              * @description Projects the account is a member of or invited to (removed memberships excluded).
              */
             projectCount: number;
+            /**
+             * Projectlimit
+             * @description How many projects it may have created on its own.
+             * @default 3
+             */
+            projectLimit: number;
+            /**
+             * Projectscreated
+             * @description Projects it created on its own that still exist.
+             * @default 0
+             */
+            projectsCreated: number;
             status: components["schemas"]["UserStatus"];
             /** Termsacceptedat */
             termsAcceptedAt?: string | null;
@@ -5550,6 +5760,12 @@ export interface components {
             keysUpdatedAt: string | null;
             /** Lastsigninat */
             lastSignInAt: string | null;
+            /**
+             * Maycreateprojects
+             * @description A superadmin let the account create its own projects (superadmins need not be).
+             * @default false
+             */
+            mayCreateProjects: boolean;
             /** Memberships */
             memberships: components["schemas"]["AdminMembership"][];
             /** Passkeycount */
@@ -5563,6 +5779,18 @@ export interface components {
              * @description Projects the account is a member of or invited to (removed memberships excluded).
              */
             projectCount: number;
+            /**
+             * Projectlimit
+             * @description How many projects it may have created on its own.
+             * @default 3
+             */
+            projectLimit: number;
+            /**
+             * Projectscreated
+             * @description Projects it created on its own that still exist.
+             * @default 0
+             */
+            projectsCreated: number;
             /**
              * Sessions
              * @description Sign-in history, newest first: open sessions and those ended in the last 30 days.
@@ -6196,7 +6424,8 @@ export interface components {
         AssistantInfo: {
             /**
              * Enabled
-             * @description Whether the assistant is on (`YGG_LLM_PROVIDER`).
+             * @description Whether the assistant is on: an endpoint set in the console's Settings, else
+             *     `YGG_LLM_PROVIDER`.
              */
             enabled: boolean;
             /**
@@ -6242,7 +6471,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.open" | "project.escrow-signer" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen";
+        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.open" | "project.escrow-signer" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
         /**
          * AuditEventOut
          * @description One audit event, with the hashes that chain it.
@@ -6500,6 +6729,14 @@ export interface components {
             /** Seq */
             seq: number;
         };
+        /** CheckManifest */
+        CheckManifest: {
+            /**
+             * Manifest
+             * @description The draft as the exact JSON text the client would publish.
+             */
+            manifest: string;
+        };
         /**
          * ClaimResponse
          * @description `urn:ygg:schema:processor:api:claim-registrations-response:1`.
@@ -6515,6 +6752,8 @@ export interface components {
              * @description A token for each active registration of these keys not in `known`.
              */
             registrations: components["schemas"]["ClaimedRegistration"][];
+            /** @description What waits, on a claim with `watch` only. */
+            waiting?: components["schemas"]["WaitingWork"] | null;
         };
         /** ClaimedRegistration */
         ClaimedRegistration: {
@@ -6588,6 +6827,41 @@ export interface components {
              * Format: uuid
              */
             lease: string;
+        };
+        /** ConnectionCheck */
+        ConnectionCheck: {
+            /**
+             * Ok
+             * @description Null: not checked, since an earlier step failed.
+             */
+            ok: boolean | null;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "reached" | "signed-in" | "model-found" | "tool-calling";
+        };
+        /**
+         * ConnectionTest
+         * @description One minimal call with the settings being edited; nothing of it is stored.
+         */
+        ConnectionTest: {
+            /** Checks */
+            checks: components["schemas"]["ConnectionCheck"][];
+            /** Latencyms */
+            latencyMs?: number | null;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Problem
+             * @description The first failing step's cause, in plain categories the console explains.
+             */
+            problem?: ("no-key" | "unreachable" | "timeout" | "unauthorized" | "model-missing" | "refused" | "busy" | "no-tool-call" | "failed") | null;
+            /**
+             * Status
+             * @description The endpoint's HTTP status, when it answered with an error.
+             */
+            status?: number | null;
         };
         /**
          * ConsensusRule
@@ -6712,6 +6986,12 @@ export interface components {
              * @description The first admin, who keys the project. Created as an account if needed.
              */
             adminEmail: string;
+            /**
+             * Brief
+             * @description What was asked for, as plain text, which the project's admins read to start the setup
+             *     (a request's approval copies the request's own project fields here). Never sent anywhere.
+             */
+            brief?: string | null;
             quotas?: components["schemas"]["Quotas"];
             /**
              * Slug
@@ -7992,7 +8272,8 @@ export interface components {
             locale: string;
             /**
              * Path
-             * @description The page's path; the server drops any query string or fragment.
+             * @description The page's path (older apps sent it; the app now sends the route only, since a path's
+             *     IDs name patients or items); the server drops any query string or fragment.
              * @default
              */
             path: string;
@@ -8003,13 +8284,13 @@ export interface components {
             project?: components["schemas"]["FeedbackProject"] | null;
             /**
              * Route
-             * @description The route pattern, for example `/p/$slug/data`.
+             * @description The route pattern, for example `/projects/$projectId/data`.
              * @default
              */
             route: string;
             /**
              * Title
-             * @description The page's title.
+             * @description The page's title (older apps only).
              * @default
              */
             title: string;
@@ -8028,6 +8309,11 @@ export interface components {
          */
         FeedbackIn: {
             context?: components["schemas"]["FeedbackContext"];
+            /**
+             * Expected
+             * @description For a problem: what the sender expected instead (optional; dropped for other kinds).
+             */
+            expected?: string | null;
             kind: components["schemas"]["FeedbackKind"];
             /** Text */
             text: string;
@@ -8045,6 +8331,11 @@ export interface components {
              * Format: date-time
              */
             createdAt: string;
+            /**
+             * Expected
+             * @description For a problem: what the sender expected instead.
+             */
+            expected: string | null;
             /** Githubissueurl */
             githubIssueUrl: string | null;
             /**
@@ -8164,6 +8455,26 @@ export interface components {
             /** Key */
             key: string;
         };
+        /** GuideConversation */
+        GuideConversation: {
+            /**
+             * Locale
+             * @description The language the model writes in (names, summaries, answers).
+             * @default en
+             * @enum {string}
+             */
+            locale: "en" | "it";
+            /** Messages */
+            messages: components["schemas"]["ConversationMessage"][];
+            /**
+             * Stream
+             * @description Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`
+             *     and `input` pieces, then `turn` (the `AssistantTurn`), or `problem` (a problem+json body)
+             *     when the provider fails on the way.
+             * @default false
+             */
+            stream: boolean;
+        };
         /**
          * GuideState
          * @description The guides the signed-in account has seen.
@@ -8280,6 +8591,11 @@ export interface components {
          */
         InputKind: "patient" | "study" | "series" | "asset" | "annotation";
         InputObject: components["schemas"]["EntityObject"] | components["schemas"]["AssetObject"] | components["schemas"]["AnnotationObject"];
+        /** InstallationSettings */
+        InstallationSettings: {
+            llm: components["schemas"]["LlmSetting"];
+            speechToText: components["schemas"]["SttSetting"];
+        };
         /**
          * InstalledFile
          * @description A file of an enabled plugin's package.
@@ -8896,6 +9212,22 @@ export interface components {
          * @enum {string}
          */
         KeyMode: "derived" | "sealed";
+        /**
+         * KeyState
+         * @description An API key, never returned: whether one is set, and its last four characters.
+         */
+        KeyState: {
+            /** Last4 */
+            last4?: string | null;
+            /** Set */
+            set: boolean;
+            /**
+             * Unreadable
+             * @description Stored, but it cannot be opened: the server's pepper changed. Enter the key again.
+             * @default false
+             */
+            unreadable: boolean;
+        };
         /** KeysIn */
         KeysIn: {
             /**
@@ -9080,6 +9412,99 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * LlmApply
+         * @description The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key set here
+         *     is kept while the base URL stays the same.
+         */
+        LlmApply: {
+            /** Apikey */
+            apiKey?: string | null;
+            /**
+             * Baseurl
+             * @description Required for `custom`; a preset's own URL (or nothing) otherwise.
+             */
+            baseUrl?: string | null;
+            limits?: components["schemas"]["LlmLimits"];
+            /** Model */
+            model?: string | null;
+            /**
+             * Provider
+             * @description Null turns the assistant off.
+             */
+            provider: ("anthropic" | "openai" | "openrouter" | "mistral" | "custom") | null;
+            /**
+             * Removeapikey
+             * @default false
+             */
+            removeApiKey: boolean;
+        };
+        /** LlmLimits */
+        LlmLimits: {
+            /**
+             * Maxtokens
+             * @description Longest answer the model may write per turn.
+             * @default 16000
+             */
+            maxTokens: number;
+            /**
+             * Maxturns
+             * @description Turns one conversation may take.
+             * @default 16
+             */
+            maxTurns: number;
+            /**
+             * Timeoutseconds
+             * @default 180
+             */
+            timeoutSeconds: number;
+            /**
+             * Tokenlimitfield
+             * @description For OpenAI-compatible endpoints: the request field carrying `maxTokens`.
+             * @default max_tokens
+             * @enum {string}
+             */
+            tokenLimitField: "max_tokens" | "max_completion_tokens";
+            /**
+             * Turnsperday
+             * @description Model calls one account may make per UTC day.
+             * @default 200
+             */
+            turnsPerDay: number;
+        };
+        /** LlmSetting */
+        LlmSetting: {
+            /** @description Set when `source` is `set-here`. */
+            changed: components["schemas"]["SettingChanged"] | null;
+            /** @description What the environment provides (null: nothing, the defaults apply when not set here). */
+            environment: components["schemas"]["LlmValues"] | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "environment" | "set-here";
+            /**
+             * Undoable
+             * @description The last change can be undone (`POST …/undo`).
+             */
+            undoable: boolean;
+            /** @description What applies now. */
+            value: components["schemas"]["LlmValues"];
+        };
+        /** LlmValues */
+        LlmValues: {
+            apiKey: components["schemas"]["KeyState"];
+            /** Baseurl */
+            baseUrl: string | null;
+            limits: components["schemas"]["LlmLimits"];
+            /** Model */
+            model: string | null;
+            /**
+             * Provider
+             * @description Null: the assistant is off.
+             */
+            provider: ("anthropic" | "openai" | "openrouter" | "mistral" | "custom") | null;
         };
         /** LocaleChange */
         LocaleChange: {
@@ -9336,6 +9761,15 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ManifestCheck */
+        ManifestCheck: {
+            /**
+             * Problems
+             * @description What publishing this text now would refuse, pointers rooted at `/manifest`; empty when
+             *     nothing (but a race, or annotations a migration must first archive) stands in the way.
+             */
+            problems: components["schemas"]["InvalidParam"][];
+        };
         /** ManifestInfo */
         ManifestInfo: {
             /**
@@ -9422,6 +9856,11 @@ export interface components {
             maintenanceDismissed?: string | null;
             /** @description Who the person is; null until given (the web app asks before anything else). */
             profile?: components["schemas"]["AccountProfile"] | null;
+            /**
+             * @description Whether the account may create its own projects and how many it has; null where it
+             *     was not counted (`GET /v1/me` always counts).
+             */
+            projectCreation?: components["schemas"]["ProjectCreation"] | null;
             /**
              * Termsacceptedat
              * @description When the account accepted the terms in force; null until it does (again, after a new
@@ -9795,6 +10234,17 @@ export interface components {
              * @description An annotation output's `task@manifestVersion`.
              */
             task?: string | null;
+        };
+        /** OwnProject */
+        OwnProject: {
+            /**
+             * Summary
+             * @description Public summary, which members see; it can be written later in the setup.
+             * @default
+             */
+            summary: string;
+            /** Title */
+            title: string;
         };
         /** PairingCompletion */
         PairingCompletion: {
@@ -10451,6 +10901,41 @@ export interface components {
             keys: components["schemas"]["PublicKeys"];
         };
         /**
+         * ProjectCreation
+         * @description Whether the account may create its own projects, and how many it has (spec §11).
+         */
+        ProjectCreation: {
+            /**
+             * Allowed
+             * @description A superadmin gave it the right (never to a demo account), or it is a superadmin.
+             */
+            allowed: boolean;
+            /**
+             * Created
+             * @description Projects it created on its own (``POST /v1/projects``) that still exist.
+             */
+            created: number;
+            /**
+             * Limit
+             * @description How many such projects it may have; null for a superadmin, who has no limit.
+             */
+            limit: number | null;
+        };
+        /** ProjectCreationChange */
+        ProjectCreationChange: {
+            /**
+             * Allowed
+             * @description `true` lets the account create its own projects; `false` stops it (the projects it
+             *     created stay).
+             */
+            allowed: boolean;
+            /**
+             * Limit
+             * @description How many projects it may have created on its own; unchanged when absent.
+             */
+            limit?: number | null;
+        };
+        /**
          * ProjectJob
          * @description A job as members list it: the contract's fields, its creator and site.
          */
@@ -10565,6 +11050,13 @@ export interface components {
              *     null for none, when clients draw a generated one.
              */
             bannerAssetId: string | null;
+            /**
+             * Brief
+             * @description For the project's admins: plaintext history of what was asked for (a request's own
+             *     project fields, or what a superadmin wrote creating it), to start the setup from; null when
+             *     there is none, and for everyone else.
+             */
+            brief?: string | null;
             /**
              * Createdat
              * Format: date-time
@@ -11489,20 +11981,6 @@ export interface components {
              */
             message: string | null;
         };
-        /** RequestSummary */
-        RequestSummary: {
-            /**
-             * Stop
-             * @enum {string}
-             */
-            stop: "end" | "max-tokens" | "refusal";
-            /**
-             * Text
-             * @description The model's summary; empty when it wrote none.
-             */
-            text: string;
-            usage: components["schemas"]["Usage"];
-        };
         /**
          * RescheduleMaintenance
          * @description Members present are changed.
@@ -12097,6 +12575,28 @@ export interface components {
              */
             id: string;
         };
+        /** SetBy */
+        SetBy: {
+            /**
+             * Id
+             * @description Null once the account is deleted.
+             */
+            id: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * SettingChanged
+         * @description Who set the group here, and when.
+         */
+        SettingChanged: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            by: components["schemas"]["SetBy"] | null;
+        };
         /**
          * SignInMethod
          * @enum {string}
@@ -12530,6 +13030,21 @@ export interface components {
              */
             statement: components["schemas"]["SignedStatement"];
         };
+        /** SpeechToTextInfo */
+        SpeechToTextInfo: {
+            /**
+             * Enabled
+             * @description Whether the installation has a speech-to-text endpoint.
+             */
+            enabled: boolean;
+            /**
+             * Host
+             * @description Where audio would go: the endpoint's host.
+             */
+            host: string | null;
+            /** Model */
+            model: string | null;
+        };
         /** Splits */
         Splits: {
             /**
@@ -12697,6 +13212,47 @@ export interface components {
             updatedAt: string;
             /** X25519 */
             x25519: string;
+        };
+        /** SttApply */
+        SttApply: {
+            /** Apikey */
+            apiKey?: string | null;
+            /**
+             * Baseurl
+             * @description Null: no speech-to-text endpoint.
+             */
+            baseUrl: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Removeapikey
+             * @default false
+             */
+            removeApiKey: boolean;
+        };
+        /** SttSetting */
+        SttSetting: {
+            changed: components["schemas"]["SettingChanged"] | null;
+            environment: components["schemas"]["SttValues"] | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "environment" | "set-here";
+            /** Undoable */
+            undoable: boolean;
+            value: components["schemas"]["SttValues"];
+        };
+        /** SttValues */
+        SttValues: {
+            apiKey: components["schemas"]["KeyState"];
+            /**
+             * Baseurl
+             * @description Null: no speech-to-text endpoint.
+             */
+            baseUrl: string | null;
+            /** Model */
+            model: string | null;
         };
         /** StudyIn */
         StudyIn: {
@@ -13263,6 +13819,22 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * WaitingWork
+         * @description The work a processor would be handed now, over all its registrations.
+         */
+        WaitingWork: {
+            /**
+             * Jobs
+             * @description Queued jobs, interactive sessions apart.
+             */
+            jobs: number;
+            /**
+             * Sessions
+             * @description Interactive sessions no processor took yet.
+             */
+            sessions: number;
+        };
         /** Work */
         Work: {
             /**
@@ -13460,6 +14032,12 @@ export interface components {
             known?: string[];
             /** Signature */
             signature: string;
+            /**
+             * Watch
+             * @description Only ask how much work waits: no token is made or rotated.
+             * @default false
+             */
+            watch: boolean;
         };
     };
     responses: never;
@@ -14704,48 +15282,6 @@ export interface operations {
             };
         };
     };
-    admin_summarize_request: {
-        parameters: {
-            query?: {
-                locale?: "en" | "it";
-            };
-            header?: never;
-            path: {
-                request_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequestSummary"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     admin_list_admin_projects: {
         parameters: {
             query?: {
@@ -15112,6 +15648,364 @@ export interface operations {
             };
         };
     };
+    admin_get_installation_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationSettings"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_apply_llm_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmSetting"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_reset_llm_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmSetting"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_test_llm_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_undo_llm_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmSetting"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_apply_speech_to_text_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SttApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SttSetting"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_reset_speech_to_text_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SttSetting"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_test_speech_to_text_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SttApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_undo_speech_to_text_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SttSetting"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_send_terms_notice: {
         parameters: {
             query?: never;
@@ -15291,6 +16185,50 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_change_project_creation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreationChange"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16113,48 +17051,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantInfo"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    llm_help_turn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Conversation"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantTurn"];
                 };
             };
             /** @description Client error */
@@ -18761,6 +19657,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    projects_create_own_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
                 };
             };
             /** @description Client error */
@@ -21708,7 +22646,7 @@ export interface operations {
             };
         };
     };
-    llm_polish_turn: {
+    llm_guide_turn: {
         parameters: {
             query?: never;
             header?: never;
@@ -21719,7 +22657,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Conversation"];
+                "application/json": components["schemas"]["GuideConversation"];
             };
         };
         responses: {
@@ -21730,6 +22668,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantTurn"];
+                    "text/event-stream": string;
                 };
             };
             /** @description Client error */
@@ -21902,6 +22841,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManifestInfo"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    projects_check_manifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckManifest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManifestCheck"];
                 };
             };
             /** @description Client error */
@@ -24713,6 +25696,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EpochWrap"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    instance_get_speech_to_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechToTextInfo"];
                 };
             };
             /** @description Client error */

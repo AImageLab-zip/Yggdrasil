@@ -1,0 +1,67 @@
+{
+  "format": "ygg.landing-replay@1",
+  "case": "C4_19",
+  "model": "Claude Fable 5.2",
+  "maker": "Anthropic",
+  "harness": "Claude Code",
+  "modelId": "claude-fable-5-2",
+  "effort": "medium",
+  "duration": 21,
+  "steps": 10,
+  "shown": 4,
+  "width": 320,
+  "height": 320,
+  "planes": 30,
+  "committed": [{ "object": "tumour", "voxels": 5238 }],
+  "frames": [
+    { "n": 2, "t": 4, "kind": "view", "slice": 15, "mask": null, "view": [125, 160, 90.0] },
+    {
+      "n": 6,
+      "t": 15.7,
+      "kind": "prompt",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 160, 90.0],
+      "tool": "scribble",
+      "positive": true,
+      "object": "tumour",
+      "points": [[118, 143], [122, 155], [125, 165], [123, 178]],
+      "voxels": 5238
+    },
+    {
+      "n": 8,
+      "t": 21.0,
+      "kind": "commit",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 160, 90.0],
+      "object": "tumour",
+      "confidence": 4,
+      "text": "Right lateral wall mass, slices 12-18. Slice 12 (bladder base, partial volume) and faint slice 19 cap uncertain.",
+      "voxels": 5238
+    },
+    {
+      "n": 10,
+      "t": 21.0,
+      "kind": "say",
+      "slice": 15,
+      "mask": 0,
+      "view": [125, 160, 90.0],
+      "text": "The bladder tumour is present and segmented as one object, tumour (id 1), and the result is saved."
+    }
+  ],
+  "masks": [
+    {
+      "1": [
+        138, 115, 6, 139, 113, 11, 140, 112, 13, 141, 111, 15, 142, 110, 16, 143, 109, 18, 144, 109,
+        19, 145, 109, 19, 146, 109, 20, 147, 108, 21, 148, 104, 2, 148, 108, 21, 149, 103, 26, 150,
+        103, 27, 151, 102, 29, 152, 102, 30, 153, 102, 31, 154, 102, 31, 155, 101, 33, 156, 102, 32,
+        157, 101, 34, 158, 102, 33, 159, 102, 33, 160, 102, 33, 161, 101, 35, 162, 101, 34, 163,
+        101, 34, 164, 101, 34, 165, 101, 34, 166, 101, 34, 167, 101, 34, 168, 101, 34, 169, 101, 34,
+        170, 102, 33, 171, 102, 32, 172, 102, 32, 173, 103, 30, 174, 103, 30, 175, 104, 28, 176,
+        108, 23, 177, 112, 19, 178, 113, 18, 179, 114, 16, 180, 115, 15, 181, 116, 13, 182, 117, 11,
+        183, 119, 7
+      ]
+    }
+  ]
+}

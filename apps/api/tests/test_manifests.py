@@ -121,6 +121,41 @@ async def test_the_first_version_needs_a_site(new_project: NewProject) -> None:
     assert published.status_code == 201, published.text
 
 
+async def test_a_dry_run_finds_what_publishing_refuses_and_writes_nothing(
+    new_project: NewProject,
+) -> None:
+    setup = await new_project(site=False)
+    check = f"{setup.url}/manifests/check"
+
+    async def problems(text: str) -> set[tuple[str, str]]:
+        answer = await setup.admin.post(check, json={"manifest": text})
+        assert answer.status_code == 200, answer.text
+        return {(p["pointer"], p["code"]) for p in answer.json()["problems"]}
+
+    # The first version needs a site, as publishing does.
+    assert await problems(json.dumps(manifest(1))) == {("/manifest", "site-required")}
+    assert (await setup.admin.post(f"{setup.url}/sites", json={"name": "Modena"})).is_success
+    assert await problems(json.dumps(manifest(1))) == set()
+    # Duplicate members, which a browser's JSON.parse lets through.
+    assert await problems('{"manifestVersion": 1, "manifestVersion": 1}') == {("/manifest", "json")}
+    # The schema: a built-in type's config (every built-in type's, since contracts 1.72.0).
+    angle = {
+        "id": "angle",
+        "name": "Angle",
+        "type": "ygg.geometry.angle@1",
+        "level": "series",
+        "modality": "mri",
+        "config": {"labels": [], "options": []},
+    }
+    found = await problems(json.dumps(manifest(1, tasks=[*BRAIN["tasks"], angle])))
+    assert ("/manifest/tasks/2/config", "additionalProperties") in found
+    # The rules, against the latest version.
+    assert await problems(json.dumps(manifest(2))) == {("/manifest/manifestVersion", "version")}
+    # Nothing was written: no log record, no version.
+    assert [e["type"] for e in (await setup.admin.get(f"{setup.url}/log")).json()] == ["genesis"]
+    assert (await setup.admin.get(f"{setup.url}/manifests")).json() == []
+
+
 async def test_publish_versions_with_exact_bytes(new_project: NewProject) -> None:
     setup = await new_project()
     # Odd whitespace and non-ASCII text survive byte for byte.

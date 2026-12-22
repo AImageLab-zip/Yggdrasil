@@ -38,6 +38,10 @@ export interface FieldProblem {
   readonly code: string;
 }
 
+/** Whether a problem is an answer to fix, rather than one missing or a type not usable here. */
+export const isInvalid = (problem: FieldProblem | undefined): boolean =>
+  problem !== undefined && problem.code !== "required" && problem.code !== "config";
+
 /** A field resolved against the registry: its type and checked config, if both are usable. */
 export interface ResolvedField {
   readonly field: Field;

@@ -1,14 +1,10 @@
-"""The assistant's smaller purposes (spec §11, §13, §20; architecture §40): each a system prompt
-and the tools the model may call, held here so that the gateway answers these purposes only.
+"""The assistant's smaller purpose (spec §11; architecture §40), beside describe and edit
+(`describe.py`): a system prompt and the tool the model may call, held here so that the gateway
+answers project definition only (owner, 2026-12-19).
 
 - **texts**: drafts the guidelines a manifest lacks, or translates its names and guidelines. The
   browser sends the draft and the fields to write (JSON pointers); the model answers by calling
   `write_texts` once, which the browser applies to those fields only.
-- **polish**: rewrites the statistics page's methods paragraph for a paper, keeping every figure.
-- **request summary**: summarizes a project request for the superadmins' inbox (the server
-  builds the message from the request, without the requester's name, address or institution).
-- **help**: answers a question about the app from its documentation, which the browser reads
-  for the model (`list_docs`, `read_doc`).
 """
 
 from typing import Literal
@@ -82,75 +78,3 @@ WRITE_TEXTS = Tool(
         "additionalProperties": False,
     },
 )
-
-POLISH = """\
-You edit the methods section of a research paper. The message is a paragraph that Yggdrasil, a \
-medical image annotation platform, generated from a project's statistics: how the data was \
-annotated, by how many readers, and the agreement between them. Rewrite it as fluent, concise \
-academic prose for a methods section.
-
-Rules:
-- Keep every fact and every number exactly as written: counts, percentages, coefficients, \
-intervals, seeds, dates and names. Do not round, convert or drop any of them, and add no fact, \
-interpretation, citation or claim that the paragraph does not make.
-- Keep the attribution to the platform.
-- Answer with the paragraph only: no title, no Markdown, no comment before or after it.
-"""
-
-
-def polish_prompt(locale: Locale) -> str:
-    return f"{POLISH}\nWrite in {LANGUAGES[locale]}.\n"
-
-
-REQUEST_SUMMARY = """\
-You help the operators of Yggdrasil, a research platform for medical image annotation, triage \
-requests for new projects. The message is one request as its form recorded it (the requester's \
-identity is left out). Write a short summary for the operator who decides on it: what the \
-project studies and needs, in two or three sentences; then, as a short list, what an operator \
-should check or ask before approving (missing or unclear information, data volume against the \
-expected storage, ethics status, anything that suggests patient data was written into the \
-request). Never repeat anything that looks like patient data. Do not decide on the request. \
-Plain text, no Markdown headings.
-"""
-
-
-def request_summary_prompt(locale: Locale) -> str:
-    return f"{REQUEST_SUMMARY}\nWrite in {LANGUAGES[locale]}.\n"
-
-
-HELP = """\
-You answer questions about using Yggdrasil, a research platform that collects, de-identifies, \
-encrypts, views, annotates and exports medical images, from its documentation. Call list_docs \
-to see the pages, then read_doc for the ones that may answer the question.
-
-Rules:
-- Answer from the documentation only. When it does not answer the question, say so and \
-suggest asking the project's admin or the operator; never guess how the app works.
-- Be short and literal: the steps or the answer, then the page or pages you used, by their \
-path in parentheses, for example (annotate).
-- You cannot see the user's projects, images or annotations, and must not ask for them. If the \
-question holds what looks like patient data, do not repeat it.
-"""
-
-
-def help_prompt(locale: Locale) -> str:
-    return f"{HELP}\nAnswer in {LANGUAGES[locale]}.\n"
-
-
-HELP_TOOLS = [
-    Tool(
-        name="list_docs",
-        description="The documentation's pages: path, title and description.",
-        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
-    ),
-    Tool(
-        name="read_doc",
-        description="One documentation page's text (Markdown), by its path from list_docs.",
-        input_schema={
-            "type": "object",
-            "properties": {"path": {"type": "string"}},
-            "required": ["path"],
-            "additionalProperties": False,
-        },
-    ),
-]

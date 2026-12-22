@@ -42,7 +42,7 @@ export function SideBySideViewer(props: ViewerProps) {
   const { view: _view, onView: _onView, ...shown } = props;
   return (
     <div
-      className="absolute inset-0 grid gap-px bg-bark-900"
+      className="absolute inset-0 grid gap-px bg-ink-900"
       style={{
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
         gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
@@ -53,7 +53,7 @@ export function SideBySideViewer(props: ViewerProps) {
         <section
           key={index}
           aria-label={intl.formatMessage(cellName, { index: index + 1, count })}
-          className="relative min-h-0 min-w-0 overflow-hidden bg-bark-950"
+          className="relative min-h-0 min-w-0 overflow-hidden bg-ink-950"
           data-guide="side-by-side-cell"
           data-active={index === active}
           onPointerDownCapture={() => setActive(index)}
@@ -65,7 +65,7 @@ export function SideBySideViewer(props: ViewerProps) {
           {index === active && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 z-10 ring-2 ring-ash-400 ring-inset"
+              className="pointer-events-none absolute inset-0 z-10 ring-2 ring-signal-400 ring-inset"
             />
           )}
         </section>

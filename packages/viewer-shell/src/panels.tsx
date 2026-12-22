@@ -35,7 +35,7 @@ export const RAIL_PANEL_WIDTH: PanelBounds = {
   max: 640,
 };
 
-/** The task panel in annotation mode, where the worklist was: wider, since it holds the tools' settings. */
+/** The work column (the task panel), at the start in view and annotation mode alike. */
 export const ANNOTATE_WIDTH: PanelBounds = {
   key: "ygg-workspace-annotate-width",
   initial: 320,
@@ -70,6 +70,39 @@ export function usePanelWidth(bounds: PanelBounds): [number, (width: number) => 
   }, [bounds.key, width]);
   return [width, useCallback((next: number) => setWidth(clamp(bounds, next)), [bounds])];
 }
+
+/**
+ * A choice among `values` this browser keeps (a panel pinned): null until the
+ * reader makes it, so its default can follow what is on screen. Layout only, never patient data.
+ */
+export function useStoredChoice<T extends string>(
+  key: string,
+  values: readonly T[],
+): [T | null, (value: T) => void] {
+  const [choice, setChoice] = useState<T | null>(() => {
+    try {
+      const stored = globalThis.localStorage?.getItem(key);
+      return values.find((value) => value === stored) ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const choose = useCallback(
+    (value: T) => {
+      setChoice(value);
+      try {
+        globalThis.localStorage?.setItem(key, value);
+      } catch {
+        // Storage refused (a private window): the choice lasts as long as the page.
+      }
+    },
+    [key],
+  );
+  return [choice, choose];
+}
+
+/** Where the reader's choice of the worklist pinned open or not is kept. */
+export const WORKLIST_PIN_KEY = "ygg-workspace-worklist-pin";
 
 export interface PanelHandleProps {
   /** The panel's side: its handle sits on the opposite (inner) edge. */
@@ -161,7 +194,7 @@ export function PanelHandle({
     >
       <div
         aria-hidden
-        className="mx-auto h-full w-0.5 bg-transparent transition-colors group-hover:bg-ash-600 group-focus-visible:bg-ash-600"
+        className="mx-auto h-full w-0.5 bg-transparent group-hover:bg-line-strong group-focus-visible:bg-fg"
       />
     </div>
   );

@@ -864,6 +864,8 @@ def test_reference_types_columns() -> None:
     meta = {"kind": "asset", "format": "attachment", "mediaType": "application/pdf"}
     assert native.asset_suffix(meta) == ".pdf"
     assert native.asset_suffix({**meta, "mediaType": "application/x-unknown"}) == ".bin"
+    replay = {**meta, "mediaType": "application/vnd.yggdrasil.agent-replay+gzip"}
+    assert native.asset_suffix(replay) == ".json.gz"  # an agent replay (specs/replay/agent-v1.md)
     assert native.asset_references({"files": [stored]}) == {a: None}
 
 

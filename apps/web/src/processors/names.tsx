@@ -12,7 +12,13 @@ import { createContext, type ReactNode, useContext } from "react";
 import { defineMessage, type IntlShape, useIntl } from "react-intl";
 import type { OpenedAnnotation } from "../annotate/api.ts";
 import { projectKeysQuery } from "../projects/data.ts";
-import { descriptorCheckQuery, type Processor, processorsQuery } from "./api.ts";
+import {
+  descriptorCheckQuery,
+  jobIdParametersQuery,
+  type Processor,
+  processorsQuery,
+} from "./api.ts";
+import { changedParameters, parseParameters, shortHash } from "./proposalRuns.ts";
 
 export const processorLabel = defineMessage<{ id: string; version: string }>({
   id: "review.processor",
@@ -38,6 +44,26 @@ const unverifiedName = defineMessage<{ entry: string }>({
   id: "processors.unverifiedName",
   defaultMessage: "Processor {entry} (unverified)",
 });
+
+const defaultParameters = defineMessage({
+  id: "processors.runs.defaultParameters",
+  defaultMessage: "Default parameters",
+});
+
+/**
+ * A run's name: its parameters that differ from the defaults of `schema` (the descriptor's
+ * `parameters`); undefined when `text`, their JSON, does not read.
+ */
+export function runName(
+  intl: IntlShape,
+  schema: Readonly<Record<string, unknown>> | undefined,
+  text: string,
+): string | undefined {
+  const parameters = parseParameters(text);
+  if (!parameters) return undefined;
+  const changed = changedParameters(schema, parameters);
+  return changed.length > 0 ? changed.join(" · ") : intl.formatMessage(defaultParameters);
+}
 
 /** The verified descriptors of a project's registrations, by registration ID. */
 export function useVerifiedDescriptors(
@@ -153,4 +179,40 @@ export function useProposerName(): (
   const verified = useContext(VerifiedDescriptors);
   const removed = useContext(RemovedProcessors);
   return (annotation) => proposerName(intl, verified, annotation, removed);
+}
+
+/**
+ * Names the runs of a processor that `proposals` (one task's on one target) holds several of, by
+ * the parameters of their jobs (`runName`); a run whose parameters do not open, by the hash its
+ * results state. Undefined for a processor with one run here, whose name says enough.
+ */
+export function useRunNames(
+  projectId: string,
+  proposals: readonly Pick<OpenedAnnotation, "row" | "signer">[],
+): (annotation: Pick<OpenedAnnotation, "row">) => string | undefined {
+  const intl = useIntl();
+  const verified = useContext(VerifiedDescriptors);
+  const byProcessor = new Map<string, Map<string, (typeof proposals)[number]>>();
+  for (const item of proposals) {
+    const { actor, job } = item.row.provenance;
+    if (actor.kind !== "processor" || !job) continue;
+    const jobs = byProcessor.get(actor.id) ?? new Map();
+    byProcessor.set(actor.id, jobs.set(job, item));
+  }
+  const several = [...byProcessor.values()].filter((jobs) => jobs.size > 1);
+  const runs = several.flatMap((jobs) => [...jobs]);
+  const opened = useQueries({
+    queries: runs.map(([job]) => ({ ...jobIdParametersQuery(projectId, job), retry: false })),
+  });
+  const names = new Map<string, string>();
+  runs.forEach(([job, { row, signer }], i) => {
+    const { data, isPending } = opened[i] ?? { isPending: true };
+    if (isPending) return;
+    const descriptor = signer === undefined ? undefined : verified.get(signer);
+    const hash = shortHash(row.provenance.parametersHash ?? "");
+    const name =
+      (data && runName(intl, descriptor?.parameters as Record<string, unknown>, data.text)) || hash;
+    if (name) names.set(job, name);
+  });
+  return ({ row }) => (row.provenance.job ? names.get(row.provenance.job) : undefined);
 }

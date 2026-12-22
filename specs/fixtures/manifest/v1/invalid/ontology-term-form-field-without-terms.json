@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "modalities": [{ "id": "forms", "plugin": "ygg.forms@1" }],
+  "structure": {
+    "clinicalForm": [
+      {
+        "id": "diagnosis",
+        "name": "Diagnosis",
+        "type": "ygg.ontology.term@1",
+        "config": {}
+      }
+    ]
+  },
+  "tasks": []
+}

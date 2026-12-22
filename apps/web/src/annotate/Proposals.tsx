@@ -35,7 +35,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
-import { useProposerName } from "../processors/names.tsx";
+import { useProposerName, useRunNames } from "../processors/names.tsx";
 import { AuthorBadge, PublishedBadge } from "./Authorship.tsx";
 import {
   authorUnverified,
@@ -46,7 +46,7 @@ import {
 } from "./api.ts";
 import { useDismissedProposals } from "./dismissed.ts";
 import { setOthersShown, shownKey, useOthersShown } from "./othersShown.ts";
-import { PanelSection } from "./PanelSection.tsx";
+import { PanelSection, type SectionDisclosure } from "./PanelSection.tsx";
 import { setProposalsHidden, useProposalsHidden } from "./proposalsHidden.ts";
 
 const messages = defineMessages({
@@ -185,7 +185,9 @@ export function processorAnswers(
 /**
  * What waits for a reader's decision: processors' proposals of a task on one target (with
  * `frame`, of that video frame). Ground truth (`isGroundTruth`: imported, or a processor's output
- * its task accepts as it is) is never among them: it shows as answers made for everyone.
+ * its task accepts as it is) is never among them: it shows as answers made for everyone. A
+ * processor's runs (each job here is another set of parameters: a run's later job replaces its
+ * earlier one's proposals) come latest first, so the one a reader just started heads the list.
  */
 export function processorProposals(
   annotations: readonly OpenedAnnotation[],
@@ -193,8 +195,15 @@ export function processorProposals(
   targetId: string,
   frame?: number,
 ): OpenedAnnotation[] {
-  return processorAnswers(annotations, taskId, targetId, frame).filter(
+  const found = processorAnswers(annotations, taskId, targetId, frame).filter(
     ({ row }) => !isGroundTruth(row),
+  );
+  const processors = [...new Set(found.map(({ row }) => row.provenance.actor.id))];
+  const place = ({ row }: OpenedAnnotation) => processors.indexOf(row.provenance.actor.id);
+  // UUIDv7: the later ID is the later job. The sort is stable within a job.
+  const job = ({ row }: OpenedAnnotation) => row.provenance.job ?? "";
+  return found.sort(
+    (a, b) => place(a) - place(b) || (job(a) < job(b) ? 1 : job(a) > job(b) ? -1 : 0),
   );
 }
 
@@ -299,11 +308,12 @@ export function othersWork(
   );
 }
 
-/** Who wrote a source: a processor's or a member's ID, kind included. */
+/** Who wrote a source: a processor's run (its job) or a member, kind included. */
 function authorOf(item: OpenedAnnotation): string {
   // A dataset's imported annotations are the dataset's, whoever imported them.
   if (isImported(item.row)) return `dataset:${item.row.dataset}`;
-  return `${item.row.provenance.actor.kind}:${item.row.provenance.actor.id}`;
+  const { actor, job } = item.row.provenance;
+  return actor.kind === "processor" ? `processor:${actor.id}:${job ?? ""}` : `user:${actor.id}`;
 }
 
 /**
@@ -344,6 +354,7 @@ export function Proposals({
 }: ProposalsProps) {
   const intl = useIntl();
   const proposer = useProposerName();
+  const runOf = useRunNames(projectId, correcting ? [] : all);
   const dismissed = useDismissedProposals(projectId);
   const [showDismissed, setShowDismissed] = useState(false);
   const othersShown = useOthersShown();
@@ -386,6 +397,20 @@ export function Proposals({
     correcting
       ? intl.formatMessage(readerLabel, { n: authors.indexOf(authorOf(item)) + 1 })
       : proposer(item);
+  const sourceName = (item: OpenedAnnotation) =>
+    [authorName(item), runOf(item)].filter(Boolean).join(" · ");
+  /** Which run of a processor with several here, under its name. */
+  const runLine = (item: OpenedAnnotation) => {
+    const run = runOf(item);
+    return run === undefined ? null : (
+      <span
+        className="block wrap-break-word text-xs font-normal text-fg-muted"
+        data-guide="proposal-run"
+      >
+        {run}
+      </span>
+    );
+  };
   const adoptable =
     onAdoptAll && withBodies && canWrite ? adoptableByAuthor(proposals, { correcting, taken }) : [];
   const useAllOf = (items: OpenedAnnotation[]) =>
@@ -395,7 +420,7 @@ export function Proposals({
         variant="primary"
         icon={ListChecks}
         label={intl.formatMessage(adoptAllMessage, {
-          author: authorName(items[0] as OpenedAnnotation),
+          author: sourceName(items[0] as OpenedAnnotation),
           count: items.length,
         })}
         onPress={() => onAdoptAll(items)}
@@ -463,11 +488,27 @@ export function Proposals({
       data-guide="proposals-dismissed"
     />
   );
+  // In the task panel the proposals are a row that opens in place; one not dealt with yet (not
+  // dismissed, not taken) needs the reader, so the row opens itself.
+  const disclosure: SectionDisclosure = {
+    id: correcting ? "corrections" : "proposals",
+    attention:
+      canWrite &&
+      !collapsed &&
+      all.some(({ row }) => !dismissed.ids.has(row.id) && !taken?.has(row.id)),
+    summary: intl.formatNumber(all.length - hidden.length),
+  };
   if (compact && shapeLabel && building) {
     // Others' work on a shape task: one line per reader, anonymous ("Reader 1"), with an eye that
     // shows their shapes on the image and "Use all" that makes them the reader's own start.
     return (
-      <PanelSection title={title} icon={PencilLine} className="pb-3" data-guide="corrections">
+      <PanelSection
+        title={title}
+        icon={PencilLine}
+        className="pb-3"
+        disclosure={disclosure}
+        data-guide="corrections"
+      >
         <div className="flex flex-col gap-1.5 px-3">
           {canWrite && (
             <p className="text-xs text-fg-muted" data-guide="others-help">
@@ -489,7 +530,7 @@ export function Proposals({
               return (
                 <li
                   key={author}
-                  className="flex min-h-control min-w-0 items-center gap-1.5 rounded-panel border border-line-strong/50 bg-bark-950/50 py-1 ps-2.5 pe-1.5 text-[0.8125rem]"
+                  className="flex min-h-control min-w-0 items-center gap-1.5 rounded-panel border border-line-strong/50 bg-ink-950/50 py-1 ps-2.5 pe-1.5 text-dense"
                   data-guide="others-reader"
                 >
                   <span className="min-w-0 flex-1 wrap-break-word">
@@ -559,6 +600,7 @@ export function Proposals({
         icon={correcting ? PencilLine : Sparkles}
         actions={headerActions}
         className={collapsed ? undefined : "pb-3"}
+        disclosure={disclosure}
         data-guide={correcting ? "corrections" : "proposals"}
       >
         <div className="flex flex-col gap-2 px-3 empty:hidden">
@@ -569,21 +611,20 @@ export function Proposals({
             return (
               <section
                 key={authorOf(first)}
-                className="flex flex-col rounded-panel border border-line-strong/50 bg-bark-950/50 py-1.5 ps-2.5 pe-1.5"
+                className="flex flex-col rounded-panel border border-line-strong/50 bg-ink-950/50 py-1.5 ps-2.5 pe-1.5"
                 data-guide="proposal-group"
               >
-                <div className="flex min-w-0 items-center gap-2 pb-1 text-[0.8125rem]">
+                <div className="flex min-w-0 items-center gap-2 pb-1 text-dense">
                   {correcting ? (
                     <PencilLine aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   ) : (
                     <Cpu aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   )}
-                  <span
-                    className="min-w-0 flex-1 wrap-break-word font-medium"
-                    title={author}
-                    data-guide="proposal-author"
-                  >
-                    {author}
+                  <span className="min-w-0 flex-1 wrap-break-word">
+                    <span className="font-medium" title={author} data-guide="proposal-author">
+                      {author}
+                    </span>
+                    {runLine(first)}
                   </span>
                   {correcting && <AuthorBadge item={first} />}
                   {group && useAllOf(group)}
@@ -597,7 +638,7 @@ export function Proposals({
                     return (
                       <li
                         key={id}
-                        className="flex min-h-control min-w-0 items-center gap-1.5 text-[0.8125rem]"
+                        className="flex min-h-control min-w-0 items-center gap-1.5 text-dense"
                         data-guide="proposal"
                         data-proposal={id}
                       >
@@ -612,7 +653,7 @@ export function Proposals({
                           <>
                             <span
                               aria-hidden
-                              className="inline-block size-2.5 shrink-0 rounded-full"
+                              className="inline-block size-2.5 shrink-0"
                               style={{ backgroundColor: label?.color }}
                             />
                             <span
@@ -654,6 +695,7 @@ export function Proposals({
         icon={correcting ? PencilLine : Sparkles}
         actions={headerActions}
         className={collapsed ? undefined : "pb-3"}
+        disclosure={disclosure}
         data-guide={correcting ? "corrections" : "proposals"}
       >
         <ul className="flex flex-col gap-2 px-3 empty:hidden">
@@ -664,22 +706,21 @@ export function Proposals({
             return (
               <li
                 key={id}
-                className="flex flex-col gap-2 rounded-panel border border-line-strong/50 bg-bark-950/50 py-2 ps-2.5 pe-2"
+                className="flex flex-col gap-2 rounded-panel border border-line-strong/50 bg-ink-950/50 py-2 ps-2.5 pe-2"
                 data-guide="proposal"
                 data-proposal={id}
               >
-                <div className="flex min-w-0 items-center gap-2 text-[0.8125rem]">
+                <div className="flex min-w-0 items-center gap-2 text-dense">
                   {correcting ? (
                     <PencilLine aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   ) : (
                     <Cpu aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
                   )}
-                  <span
-                    className="min-w-0 flex-1 wrap-break-word font-medium"
-                    title={author}
-                    data-guide="proposal-author"
-                  >
-                    {author}
+                  <span className="min-w-0 flex-1 wrap-break-word">
+                    <span className="font-medium" title={author} data-guide="proposal-author">
+                      {author}
+                    </span>
+                    {runLine(item)}
                   </span>
                   {correcting && <AuthorBadge item={item} />}
                   <PublishedBadge item={item} />
@@ -755,8 +796,9 @@ export function Proposals({
               data-proposal={id}
             >
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 wrap-break-word" data-guide="proposal-author">
-                  {authorName(item)}
+                <span className="min-w-0 flex-1 wrap-break-word">
+                  <span data-guide="proposal-author">{authorName(item)}</span>
+                  {runLine(item)}
                 </span>
                 {correcting && <AuthorBadge item={item} />}
                 <PublishedBadge item={item} />

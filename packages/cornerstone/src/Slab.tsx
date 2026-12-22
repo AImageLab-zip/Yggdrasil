@@ -53,8 +53,8 @@ export function slabOf(key: string): Slab | null {
 }
 
 /**
- * The slab dropdown: an icon in the toolbar (owner, 27 Nov 2026: no text beside it), tinted
- * while a projection shows; its name and tooltip say what is shown ("One slice", "MIP 10 mm").
+ * The slab of the Image popover: a row that says what is shown ("One slice", "MIP 10 mm") and
+ * opens the choices, a selected tool while a projection shows.
  */
 export function SlabButton({
   slab,
@@ -75,12 +75,10 @@ export function SlabButton({
     <MenuTrigger>
       <ToolAction
         icon={Layers}
-        label={`${label}: ${shown}`}
-        className={
-          slab
-            ? "border-ash-600/60 bg-ash-600/15 text-ash-600 data-hovered:bg-ash-600/25"
-            : undefined
-        }
+        label={label}
+        value={shown}
+        opens
+        active={slab !== null}
         data-guide="volume-slab"
       />
       <Menu

@@ -7,7 +7,9 @@
 import type { TaskLevel } from "@yggdrasil/plugin-api";
 import type { Condition, ConsensusRule, Name, Task, Text } from "@yggdrasil/specs";
 import { useCallback } from "react";
+import { freshId, slugOf } from "./ids.ts";
 import { editManifest, parseManifest } from "./manifest.ts";
+import { bindConfidenceTasks, repeatable, tidy } from "./normalize.ts";
 import type { WizardState } from "./parts.tsx";
 
 export interface Named {
@@ -99,116 +101,14 @@ export interface Draft {
   guides?: { intro?: Text; tasks?: Record<string, Text> };
 }
 
+export { bindConfidenceTasks, freshId, repeatable, slugOf };
+
 /** The draft text as a `Draft`; members the steps rely on default to empty lists. */
 export function readDraft(text: string): Draft {
   const draft = (parseManifest(text) ?? {}) as unknown as Draft;
   if (!Array.isArray(draft.modalities)) draft.modalities = [];
   if (!Array.isArray(draft.tasks)) draft.tasks = [];
   return draft;
-}
-
-/** Drops members that only restate a default, and empty optional lists and objects. */
-function tidy(draft: Draft): void {
-  const structure = draft.structure;
-  if (structure) {
-    for (const key of ["timepoints", "requiredSeries", "clinicalForm"] as const) {
-      if (structure[key]?.length === 0) delete structure[key];
-    }
-    if (Object.keys(structure).length === 0) delete draft.structure;
-  }
-  for (const entry of draft.modalities) {
-    if (entry.sequences?.length === 0) delete entry.sequences;
-    if (entry.deid?.options?.length === 0) delete entry.deid.options;
-  }
-  for (const item of [...draft.tasks, ...(structure?.clinicalForm ?? [])]) {
-    if (item.config && Object.keys(item.config).length === 0) delete item.config;
-    if (item.required === false) delete item.required;
-  }
-  for (const task of draft.tasks) {
-    if (task.readers === 1) delete task.readers;
-    // Review gave way to correction (contracts 1.36.0): the field is ignored, so it goes.
-    delete task.review;
-    if (
-      task.correction === false ||
-      task.level === "region" ||
-      task.type.startsWith("ygg.geometry.")
-    ) {
-      delete task.correction;
-    }
-    if (task.autoAccept === false) delete task.autoAccept;
-    if (task.assignment === "open") delete task.assignment;
-    // Community correction (contracts 1.65.0): shown work, no correction stage, not on regions.
-    if (task.derive !== "any" || task.level === "region" || task.correction === true) {
-      delete task.derive;
-    } else {
-      task.independent = false;
-    }
-    if (task.independent === true) delete task.independent;
-    if (task.knownAnswers === false || task.confidenceOf !== undefined) delete task.knownAnswers;
-    if (task.level === "region" || task.confidenceOf !== undefined) delete task.randomAssist;
-    if (!repeatable(task)) delete task.repeat;
-  }
-  bindConfidenceTasks(draft);
-  for (const processor of draft.processors ?? []) {
-    if (processor.outputs?.length === 0) delete processor.outputs;
-    if (processor.inputs?.length === 0) delete processor.inputs;
-    if (processor.name === "") delete processor.name;
-  }
-  if (draft.processors?.length === 0) delete draft.processors;
-  const guides = draft.guides;
-  if (guides) {
-    if (guides.tasks && Object.keys(guides.tasks).length === 0) delete guides.tasks;
-    if (Object.keys(guides).length === 0) delete draft.guides;
-  }
-}
-
-/**
- * Keeps each confidence task (`confidenceOf`) bound like the task it rates (manifest rule 2): its
- * level, modality entry and `regionOf`, or for a geometry task the region level of its shapes;
- * independent like it, without workflow options of its own. One whose task is gone, or rated
- * twice, goes.
- */
-export function bindConfidenceTasks(draft: Draft): void {
-  const rated = new Set<string>();
-  draft.tasks = draft.tasks.filter((task) => {
-    const of = task.confidenceOf;
-    if (of === undefined) return true;
-    const named = draft.tasks.find((other) => other.id === of);
-    if (!named || named === task || named.confidenceOf !== undefined || rated.has(of)) {
-      return false;
-    }
-    rated.add(of);
-    if (named.type.startsWith("ygg.geometry.")) {
-      task.level = "region";
-      task.regionOf = named.id;
-      delete task.modality;
-    } else {
-      task.level = named.level;
-      for (const key of ["modality", "regionOf"] as const) {
-        const value = named[key];
-        if (value === undefined) delete task[key];
-        else task[key] = value;
-      }
-    }
-    if (named.independent === false) task.independent = false;
-    else delete task.independent;
-    for (const key of [
-      "required",
-      "readers",
-      "split",
-      "correction",
-      "derive",
-      "importedVisibility",
-      "consensus",
-      "assignment",
-      "autoAccept",
-      "frameRate",
-      "showIf",
-    ] as const) {
-      delete task[key];
-    }
-    return true;
-  });
 }
 
 /**
@@ -243,27 +143,6 @@ export function useDraft(wizard: WizardState): {
 export function structureOf(draft: Draft): NonNullable<Draft["structure"]> {
   draft.structure ??= {};
   return draft.structure;
-}
-
-/** An ID not in `used`: `base`, else `base-2`, `base-3`… */
-export function freshId(base: string, used: Iterable<string>): string {
-  const taken = new Set(used);
-  if (!taken.has(base)) return base;
-  let n = 2;
-  while (taken.has(`${base}-${n}`)) n++;
-  return `${base}-${n}`;
-}
-
-/** An ID made from a name: ASCII letters and digits joined by dashes, at most 48 long. */
-export function slugOf(name: string): string {
-  return name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
-    .replace(/-+$/, "");
 }
 
 /**
@@ -400,24 +279,4 @@ export function dropRefs(draft: Draft, kind: "modality" | "timepoint" | "task", 
       processor.inputs = processor.inputs?.filter((binding) => binding.task !== id);
     }
   }
-}
-
-/** Type families never repeated: phases, intervals and signal events. */
-const UNREPEATED = /^ygg\.(temporal|signal)\./;
-
-/**
- * Whether a task may have hidden repeat items (manifest `repeat`): a required task without a
- * show-if condition, at the patient, study, series or asset level, not of a temporal or signal
- * type, and no confidence task.
- */
-export function repeatable(
-  task: Pick<DraftTask, "required" | "showIf" | "level" | "type" | "confidenceOf">,
-): boolean {
-  return (
-    task.required === true &&
-    task.showIf === undefined &&
-    task.level !== "region" &&
-    task.confidenceOf === undefined &&
-    !UNREPEATED.test(task.type)
-  );
 }

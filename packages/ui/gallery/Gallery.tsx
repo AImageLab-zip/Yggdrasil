@@ -11,6 +11,7 @@ import {
   ColorPicker,
   Column,
   ComboBox,
+  Count,
   DateField,
   Dialog,
   DialogTrigger,
@@ -75,14 +76,14 @@ const GALLERY_LOAD: LoadProgressSource = {
 
 const labels = Array.from({ length: 12 }, (_, i) => `--ygg-label-${i + 1}`);
 const swatches = [
-  "ash-600",
-  "bark-50",
-  "bark-100",
-  "bark-200",
-  "bark-400",
-  "bark-600",
-  "bark-900",
-  "bark-950",
+  "signal-600",
+  "ink-50",
+  "ink-100",
+  "ink-200",
+  "ink-400",
+  "ink-600",
+  "ink-900",
+  "ink-950",
   "guide-amber",
   "ok",
   "warn",
@@ -207,8 +208,15 @@ function Showcase() {
           <span className="text-lg font-medium">20 Series 3 of 12</span>
           <span className="text-base">16 Segment the tumour core with the brush.</span>
           <span className="text-sm">14 Upload 3 series</span>
+          <span className="text-dense">13 Tumour core (Workspace panel rows only)</span>
           <span className="text-xs text-fg-muted">12 Updated 2 min ago</span>
           <code className="text-sm">1.2.840.113619.2.55.3 · 512 × 512 × 248</code>
+          <span className="mt-2 flex items-baseline gap-3">
+            <span className="font-pixel text-sm leading-4 tabular-nums">45 / 89</span>
+            <span className="text-xs text-fg-muted">
+              The pixel accent: tiny counters only (slice position, task counter)
+            </span>
+          </span>
         </div>
       </Section>
 
@@ -533,11 +541,13 @@ function Showcase() {
 
       <Section title="Badge">
         <Badge>draft</Badge>
-        <Badge tone="ash">full access</Badge>
+        <Badge>full access</Badge>
         <Badge tone="ok">accepted</Badge>
         <Badge tone="warn">proposal</Badge>
         <Badge tone="error">rejected</Badge>
         <Badge tone="info">running</Badge>
+        <Count>4</Count>
+        <Count quiet>12</Count>
       </Section>
 
       <Section title="Kbd">
@@ -578,8 +588,8 @@ function Showcase() {
       </Section>
 
       <Section title="Viewer surface">
-        <div className="flex h-24 w-64 items-center justify-center rounded-panel bg-bark-950 text-xs text-white">
-          bark-950
+        <div className="flex h-24 w-64 items-center justify-center rounded-panel bg-ink-950 text-xs text-white">
+          ink-950
         </div>
       </Section>
     </div>
@@ -636,7 +646,7 @@ function LabelColour() {
   return (
     <PopoverTrigger>
       <Button>
-        <span aria-hidden className="size-3 rounded-full" style={{ backgroundColor: color }} />
+        <span aria-hidden className="size-3" style={{ backgroundColor: color }} />
         Nodule
       </Button>
       <Popover title="Colour of Nodule">

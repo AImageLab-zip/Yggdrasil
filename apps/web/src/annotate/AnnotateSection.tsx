@@ -16,12 +16,12 @@ import type { Name, Task, Text, ValueTextBody } from "@yggdrasil/specs";
 import { Button, cn } from "@yggdrasil/ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { type FieldContext, resolveFields } from "../fields/check.ts";
+import { type FieldContext, isInvalid, resolveFields } from "../fields/check.ts";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
 import type { AssetParent } from "../upload/sealing.ts";
 import { setAcceptNoticeRead, useAcceptNoticeRead } from "./acceptNotice.ts";
 import { itemStagesQuery, type OpenedAnnotation } from "./api.ts";
-import { maskComplete, masksComplete, shapesDone } from "./completion.ts";
+import { answersMask, maskComplete, masksComplete, shapesDone } from "./completion.ts";
 import { DictationPanel } from "./DictationPanel.tsx";
 import { useDismissedProposals } from "./dismissed.ts";
 import { LabelmapTaskField } from "./LabelmapTaskField.tsx";
@@ -263,8 +263,13 @@ export interface TaskStatus {
   /** Drawn on the image (shapes, masks), rather than answered in a form. */
   readonly drawing: boolean;
   readonly required: boolean;
-  /** Answered: a valid value, a shape, a mask. */
+  /**
+   * Answered: a valid value; a shape or a mask, with the required region tasks on each of them
+   * answered too.
+   */
   readonly done: boolean;
+  /** An answer of it, or on one of its shapes or masks, is invalid: the reader has to fix it. */
+  readonly invalid: boolean;
 }
 
 export function AnnotateSection({
@@ -394,6 +399,11 @@ export function AnnotateSection({
     ...section.tasks.flatMap((task) => slotsOfTask(task).map(([, state]) => state)),
     ...regionSlots.map(([, state]) => state),
   ];
+  /** Whether a mask of `task` is an answer (an empty one, only where that counts as one). */
+  const answersOf = (task: Task, value: unknown) => {
+    const mask = labelmaps.tasks.get(task.id);
+    return mask !== undefined && answersMask(mask, value);
+  };
   // A geometry task is answered once it has a shape: its first one stands for it.
   const values = Object.fromEntries(
     section.tasks.map((task) => [
@@ -401,7 +411,7 @@ export function AnnotateSection({
       isShape(task)
         ? (shapesOf(task)[0]?.[1].value as { body?: unknown } | undefined)?.body
         : isFramed(task)
-          ? framesOf(task).find(([, state]) => state.value !== undefined)?.[1].value
+          ? framesOf(task).find(([, state]) => answersOf(task, state.value))?.[1].value
           : slots.get(keyOf(section, task))?.value,
     ]),
   );
@@ -484,10 +494,10 @@ export function AnnotateSection({
       const task = field as Task;
       const form = !isShape(task) && !isFramed(task) && !labelmaps.tasks.has(task.id);
       if (form && problem) continue;
-      const mask = isFramed(task) ? undefined : labelmaps.tasks.get(task.id);
+      const mask = labelmaps.tasks.get(task.id);
       for (const [key, state] of slotsOfTask(task)) {
         if (state.value === undefined) continue;
-        if (mask && !maskComplete(mask, state.value)) continue;
+        if (mask && !(isFramed(task) ? answersMask : maskComplete)(mask, state.value)) continue;
         ready.add(key);
       }
     }
@@ -526,33 +536,40 @@ export function AnnotateSection({
     });
   }, [promoteKey]);
   // The switcher's view of the section: its visible tasks, drawn or answered, and which are done
-  // (a geometry task once each label has a shape, masks once they hold each label needed).
+  // (a geometry task once each label has a shape, masks once they hold each label needed, and
+  // both once nothing is missing on them: their region tasks).
   const statuses = answerable.map(({ field, problem, required }): TaskStatus => {
     const task = field as Task;
     const shape = shapes.tasks.get(task.id);
     const mask = labelmaps.tasks.get(task.id);
     const valuesOf = (own: readonly (readonly [string, SlotState])[]) =>
       own.map(([, state]) => state.value);
+    const regions = missing.filter(({ parent }) => parent.taskId === task.id);
+    const answered = shape
+      ? shapesDone(shape, [
+          ...valuesOf(shapesOf(task)),
+          // The ground truth the reader accepts as it is by submitting counts as answered.
+          ...accepting
+            .filter(({ row }) => row.task.split("@")[0] === task.id)
+            .map(({ payload }) => payload),
+        ])
+      : mask
+        ? masksComplete(mask, valuesOf(slotsOfTask(task)))
+        : values[task.id] !== undefined && !problem;
     return {
       key: keyOf(section, task),
       task,
       drawing: shape !== undefined || mask !== undefined,
       required,
-      done: shape
-        ? shapesDone(shape, [
-            ...valuesOf(shapesOf(task)),
-            // The ground truth the reader accepts as it is by submitting counts as answered.
-            ...accepting
-              .filter(({ row }) => row.task.split("@")[0] === task.id)
-              .map(({ payload }) => payload),
-          ])
-        : mask
-          ? masksComplete(mask, valuesOf(slotsOfTask(task)))
-          : values[task.id] !== undefined && !problem,
+      done: answered && regions.length === 0,
+      invalid: isInvalid(problem) || regions.some(({ invalid }) => invalid),
     };
   });
   const statusKey = statuses
-    .map(({ key, done, required }) => `${key}:${done ? 1 : 0}${required ? 1 : 0}`)
+    .map(
+      ({ key, done, required, invalid }) =>
+        `${key}:${done ? 1 : 0}${required ? 1 : 0}${invalid ? 1 : 0}`,
+    )
     .join("|");
   const report = useRef(onTasks);
   report.current = onTasks;
@@ -643,7 +660,7 @@ export function AnnotateSection({
         "relative flex flex-col"
       : cn(
           "relative flex flex-col gap-2 rounded-panel border bg-surface p-3",
-          isActive ? "border-ash-500 ring-1 ring-ash-500" : "border-line",
+          isActive ? "border-line-strong" : "border-line",
         );
 
   /**
@@ -655,7 +672,7 @@ export function AnnotateSection({
       ? "relative flex flex-col"
       : cn(
           "relative flex flex-col overflow-hidden rounded-panel border bg-surface [&>*:last-child]:border-b-0",
-          isActive ? "border-ash-500 ring-1 ring-ash-500" : "border-line",
+          isActive ? "border-line-strong" : "border-line",
         );
 
   /** A task answered as a field: its value, proposals, what it corrects and its conflict. */
@@ -670,6 +687,8 @@ export function AnnotateSection({
     const state = slots.get(key);
     const writable = canWrite && !!state && editable(state);
     const hasKeys = registry.annotationType(task.type)?.numberKeys !== undefined;
+    // The question the digits answer: it shows its keys, on a tint.
+    const takesKeys = hasKeys && writable && active === key;
     /** The question, with what a dictation shows in it (`shown`, read-only while `busy`). */
     const field = (shown: unknown, busy: boolean, placeholder: string | undefined) => (
       <FieldRenderer
@@ -681,6 +700,7 @@ export function AnnotateSection({
         proposed={{
           [task.id]: proposedAnswers(processorAnswers(annotations, task.id, targetId)),
         }}
+        {...(takesKeys && { takesKeys: task.id })}
         registry={registry}
         context={context}
         showMissing={showMissing}
@@ -700,11 +720,14 @@ export function AnnotateSection({
           nested
             ? cn(
                 "flex flex-col gap-1.5 rounded-control border-s-2 ps-2",
-                active === key ? "border-ash-500" : "border-transparent",
+                active === key ? "border-fg" : "border-transparent",
               )
             : shows
               ? // A question of the page: padded, ruled off from the next.
-                "relative flex flex-col gap-2 border-b border-line px-3 py-3"
+                cn(
+                  "relative flex flex-col gap-2 border-b border-line px-3 py-3",
+                  takesKeys && "bg-subtle",
+                )
               : taskCard(active === key)
         }
         data-guide={`task-${task.id}`}
@@ -810,7 +833,7 @@ export function AnnotateSection({
         {/* The switcher names the task; an image's section still says which image it is. */}
         {!shows && <h3 className="text-sm font-semibold">{heading}</h3>}
         {shows && section.level === "asset" && (
-          <h3 className="flex min-h-8.5 items-center py-1 wrap-break-word border-b border-line px-3 text-[0.8125rem] font-semibold">
+          <h3 className="flex min-h-8.5 items-center py-1 wrap-break-word border-b border-line px-3 text-dense font-semibold">
             {heading}
           </h3>
         )}
@@ -856,7 +879,7 @@ export function AnnotateSection({
             })}
           </p>
         )}
-        {visible.map(({ field, problem, required }) => {
+        {visible.map(({ field, problem }) => {
           const task = field as Task;
           const key = keyOf(section, task);
           const entry = shapes.tasks.get(task.id);
@@ -878,13 +901,11 @@ export function AnnotateSection({
                   states={shapesOf(task)}
                   shapes={shapes}
                   canWrite={canWrite}
-                  required={required}
                   missing={showMissing && problem?.code === "required"}
                   toolKey={toolKeys.get(task.id)}
                   active={active === key}
                   text={(name) => (typeof name === "string" ? name : "…")}
                   region={regionBlock(regionOfTask(task))}
-                  compact
                   {...(!shows && { heading: taskName(task) })}
                 />
                 {entry.type.shape.geometry === "Polygon" && (
@@ -894,7 +915,7 @@ export function AnnotateSection({
                     labels={entry.labels}
                     kind="polygon"
                     canWrite={canWrite}
-                    compact
+                    shown={!hide(key)}
                     text={(name) => (typeof name === "string" ? name : "…")}
                   />
                 )}
@@ -970,10 +991,8 @@ export function AnnotateSection({
                   labelmaps={labelmaps}
                   session={session}
                   canWrite={canWrite}
-                  required={required}
                   missing={showMissing && problem?.code === "required"}
                   active={active === key}
-                  proposals={[...proposals, ...readings]}
                   renderProposals={(extra) => (
                     <>
                       <Proposals
@@ -1002,7 +1021,6 @@ export function AnnotateSection({
                     </>
                   )}
                   text={(name) => (typeof name === "string" ? name : "…")}
-                  compact
                   {...(!shows && { heading: taskName(task) })}
                   {...(isFramed(task) && {
                     // A propagation's masks on every frame; Accept gives them to the frames
@@ -1012,22 +1030,14 @@ export function AnnotateSection({
                         const at = item.row.frame ?? 0;
                         const frameSlot = frameKey(task.id, section.target.id, at);
                         const state = slots.get(frameSlot);
-                        const held = labelmaps.store.state(frameSlot);
                         const free =
-                          state !== undefined &&
-                          state.value === undefined &&
-                          editable(state) &&
-                          !held?.dirty &&
-                          !held?.saving;
+                          state !== undefined && editable(state) && !labelmaps.holds(frameSlot);
                         return { frame: at, key: frameSlot, proposal: item, free };
                       }),
                     frame: section.frames?.get(task.id) ?? null,
-                    // Frames with a mask: saved, or strokes not saved yet.
+                    // Frames with a mask: saved, or strokes not saved yet (not one emptied).
                     frames: framesOf(task)
-                      .filter(
-                        ([frameSlot, state]) =>
-                          state.value !== undefined || labelmaps.store.state(frameSlot)?.dirty,
-                      )
+                      .filter(([frameSlot]) => labelmaps.answered(frameSlot))
                       .map(([frameSlot, state]) => ({
                         frame: state.info.frame ?? 0,
                         key: frameSlot,
@@ -1041,7 +1051,7 @@ export function AnnotateSection({
                   labels={mask.labels}
                   kind="labelmap"
                   canWrite={canWrite}
-                  compact
+                  shown={!hide(key)}
                   text={(name) => (typeof name === "string" ? name : "…")}
                 />
                 {regionBlock(regionOfTask(task))}

@@ -1,7 +1,8 @@
 /**
- * `ygg annotate` (spec §6, contracts 1.66.0): a dataset's own segmentation masks brought in as
- * imported annotations, the dataset's ground truth that annotators see as the task's
- * `importedVisibility` says, start from, and that counts as no reading.
+ * `ygg annotate` (spec §6, contracts 1.66.0): a dataset's own annotations (segmentation masks,
+ * polygons, boxes and attached files) brought in as imported annotations, the dataset's ground
+ * truth that annotators see as the task's `importedVisibility` says, start from, and that counts
+ * as no reading.
  *
  * An **import plan** (JSON) is the SDK importer's (`yggdrasil_processor.importer`), so one file
  * serves both: `dataset` names the dataset (shown as the annotations' author), and each output
@@ -13,16 +14,18 @@
  *   "dataset": "CholecSeg8k",
  *   "outputs": [
  *     {"task": "anatomy", "file": "labelsTr/{patient}.nii.gz", "labels": {"1": "liver"}},
- *     {"task": "tools", "file": "masks/{series}/frame_{frame}.png", "labels": {"#ff0000": "grasper"}}
+ *     {"task": "tools", "file": "masks/{series}/frame_{frame}.png", "labels": {"#ff0000": "grasper"}},
+ *     {"task": "trace", "files": "replays/{seriesId}/*.json.gz",
+ *      "mediaType": "application/vnd.yggdrasil.agent-replay+gzip"}
  *   ]
  * }
  * ```
  *
  * - `file`: a path under the folder with placeholders: `{patient}` (the pseudonym), `{study}` and
  *   `{series}` (their descriptions; `ygg upload --name-series` keeps each file's name there),
- *   `{source}` (with `ygg upload --annotations`: the name, without extension, of the file the
- *   series was uploaded from) and `{frame}` (a video's frame number, for its masks); `*` and `?`
- *   match as in a shell, within one folder.
+ *   `{seriesId}` (the series' ID), `{source}` (with `ygg upload --annotations`: the name, without
+ *   extension, of the file the series was uploaded from) and `{frame}` (a video's frame number,
+ *   for its masks); `*` and `?` match as in a shell, within one folder.
  * - `labels` maps the file's values to the task's label IDs: grey values or palette indices of a
  *   PNG, voxel values of a NIfTI file, or `#rrggbb` colours of a colour PNG. `ignore` lists values
  *   left as background; any other value fails the file. `0` (and `#000000`) is background unless
@@ -30,12 +33,18 @@
  * - Masks of a series-level labelmap task are NIfTI files on the series' geometry (the same
  *   dimensions, spacing, origin and axes); those of an asset-level task are PNG or NIfTI masks of
  *   the picture's or the video frame's pixels.
+ * - `files` (an attachment task, `ygg.attachment.file@1`): the pattern of files attached as they
+ *   are, never read. Every file a series' pattern takes goes into one annotation of that series
+ *   (or of its one image, for an asset-level task), at most the task's `maxFiles`; `mediaType`
+ *   is what they are stored as (by default from the file's extension, else
+ *   `application/octet-stream`), which the task's `mediaTypes` must accept.
  *
  * Masks are read, checked and written again on this machine as the platform's own labelmaps
  * (`specs/geometry/volume-v1.md` §6: a gzipped NIfTI with nothing of the file's header but its
- * geometry), encrypted as derived assets of their series, and their annotations sealed and signed
- * as the importing member's, named by the dataset. Shapes, classifications and tables of the
- * SDK's plans are not read yet: the command says which outputs it skips.
+ * geometry), attached files sent byte for byte, each encrypted as a derived asset of its series,
+ * and their annotations sealed and signed as the importing member's, named by the dataset.
+ * Classifications and tables of the SDK's plans are not read yet: the command says which outputs
+ * it skips.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -43,13 +52,27 @@ import { assetPixelGeometry, sameGeometry, writeLabelmap } from "@yggdrasil/corn
 import { pngSamples } from "@yggdrasil/cornerstone/png";
 import { readVolumeFile } from "@yggdrasil/cornerstone/volume-file";
 import { uuidv7 } from "@yggdrasil/crypto";
-import type { AssetMeta, Manifest, Task, VolumeGeometry } from "@yggdrasil/specs";
+import type {
+  AssetMeta,
+  AttachedFile,
+  AttachmentFileBody,
+  Manifest,
+  Task,
+  VolumeGeometry,
+} from "@yggdrasil/specs";
 
 export const LABELMAP = "ygg.segmentation.labelmap@1";
 export const POLYGON = "ygg.geometry.polygon@1";
 export const BOX = "ygg.geometry.box@1";
-const IMPORTED_TYPES = new Set([LABELMAP, POLYGON, BOX]);
-const PLACEHOLDER = /\{(patient|study|series|source|frame)\}/g;
+export const ATTACHMENT = "ygg.attachment.file@1";
+const IMPORTED_TYPES = new Set([LABELMAP, POLYGON, BOX, ATTACHMENT]);
+const PLACEHOLDER = /\{(patient|study|seriesId|series|source|frame)\}/g;
+/** The attachment body's media type pattern. */
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+/** The largest file attached, as in the web app: it is held whole in memory while sealed. */
+export const MAX_ATTACHMENT_BYTES = 200 * 1000 * 1000;
+/** An attachment task's `maxFiles` when its configuration sets none. */
+const MAX_FILES = 20;
 const MAX_DATASET = 120;
 
 export class ImportPlanError extends Error {
@@ -77,12 +100,16 @@ export interface PlanOutput {
   readonly origin: "corner" | "center";
   /** Shapes: added to every coordinate first, for shapes drawn on a crop. */
   readonly offset: readonly [number, number];
+  /** Files attached as they are (`"files"`, an attachment task), not masks or shapes. */
+  readonly attach?: boolean;
+  /** Attached files: the media type they are stored as (else by extension). */
+  readonly mediaType?: string;
 }
 
 export interface ImportPlan {
   readonly dataset: string;
   readonly outputs: readonly PlanOutput[];
-  /** Outputs of the plan this command does not import yet (not masks), by task. */
+  /** Outputs of the plan this command does not import yet (classifications, tables), by task. */
   readonly skipped: readonly string[];
 }
 
@@ -125,6 +152,10 @@ export function parseImportPlan(text: string, fallbackName?: string): ImportPlan
     }
     if (spec.type !== undefined && !IMPORTED_TYPES.has(String(spec.type))) {
       skipped.push(task);
+      return;
+    }
+    if (typeof spec.files === "string" || spec.type === ATTACHMENT) {
+      outputs.push(attachOutput(task, spec));
       return;
     }
     if (typeof spec.file !== "string" || !spec.file) {
@@ -176,6 +207,68 @@ export function parseImportPlan(text: string, fallbackName?: string): ImportPlan
   return { dataset, outputs, skipped };
 }
 
+/** An output of files attached as they are: `files` (or `file`) and an optional `mediaType`. */
+function attachOutput(task: string, spec: Record<string, unknown>): PlanOutput {
+  const files = spec.files ?? spec.file;
+  if (typeof files !== "string" || !files) {
+    throw new ImportPlanError(`output ${task}: name its files ("files")`);
+  }
+  if (files.includes("{frame}")) {
+    throw new ImportPlanError(`output ${task}: {frame} is for masks of video frames`);
+  }
+  let mediaType: string | undefined;
+  if (spec.mediaType !== undefined) {
+    const type = typeof spec.mediaType === "string" ? spec.mediaType.trim().toLowerCase() : "";
+    if (!MEDIA_TYPE.test(type) || type.length > 127) {
+      throw new ImportPlanError(`output ${task}: "mediaType" is a media type (type/subtype)`);
+    }
+    mediaType = type;
+  }
+  return {
+    task,
+    file: files.split(sep).join("/"),
+    labels: new Map(),
+    ignore: new Set(),
+    label: "label",
+    origin: "corner",
+    offset: [0, 0],
+    attach: true,
+    ...(mediaType !== undefined && { mediaType }),
+  };
+}
+
+const MEDIA_TYPES: readonly (readonly [RegExp, string])[] = [
+  [/\.json$/i, "application/json"],
+  [/\.(gz|tgz)$/i, "application/gzip"],
+  [/\.zip$/i, "application/zip"],
+  [/\.pdf$/i, "application/pdf"],
+  [/\.txt$/i, "text/plain"],
+  [/\.csv$/i, "text/csv"],
+  [/\.md$/i, "text/markdown"],
+  [/\.png$/i, "image/png"],
+  [/\.jpe?g$/i, "image/jpeg"],
+];
+
+/** A file's media type by its extension; `application/octet-stream` when unknown. */
+export function mediaTypeByName(name: string): string {
+  return MEDIA_TYPES.find(([pattern]) => pattern.test(name))?.[1] ?? "application/octet-stream";
+}
+
+/** Whether `mediaType` is among `accepted` (`type/subtype` or `type/*`); any when absent. */
+export function mediaTypeAccepted(mediaType: string, accepted: readonly string[] | undefined) {
+  if (!accepted) return true;
+  const [type] = mediaType.split("/");
+  return accepted.some((entry) => entry === mediaType || entry === `${type}/*`);
+}
+
+/** A file name as an attachment's body records it: no folders or control characters, ≤ 255. */
+export function attachedName(path: string): string {
+  const base = path.split(/[/\\]/).pop() ?? "";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed.
+  const clean = base.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return [...(clean || "file")].slice(0, 255).join("");
+}
+
 /** A mask's file value as a plan writes it: a number, or a lower-case `#rrggbb`. */
 function valueKey(value: unknown): string | undefined {
   const text = String(value).trim().toLowerCase();
@@ -208,21 +301,40 @@ export interface ImportTargets {
   readonly sources?: ReadonlyMap<string, string>;
 }
 
-/** One mask or shapes file and where it goes. */
-export interface Candidate {
-  /** A mask (labelmap task), or a file of shapes (polygon or box task). */
-  readonly kind: "mask" | "shapes";
-  /** Stable across runs: the output's task, the target and the frame. */
+interface CandidateBase {
+  /** Stable across runs: the output's task, the target and the frame (or the file). */
   readonly key: string;
   readonly task: Task;
   readonly target: { readonly kind: "series" | "asset"; readonly id: string };
   readonly seriesId: string;
-  /** The file, under the folder (`/`-separated). */
+  /** The file, under the folder (`/`-separated); of attached files, the first. */
   readonly file: string;
   readonly frame?: number;
-  readonly geometry: VolumeGeometry;
   readonly output: PlanOutput;
 }
+
+/** One mask or shapes file and where it goes. */
+export interface MaskCandidate extends CandidateBase {
+  /** A mask (labelmap task), or a file of shapes (polygon or box task). */
+  readonly kind: "mask" | "shapes";
+  readonly geometry: VolumeGeometry;
+}
+
+/** A file attached as it is, as an attachment's body names it, and where it is. */
+export interface FileToAttach {
+  /** Under the folder (`/`-separated). */
+  readonly path: string;
+  readonly name: string;
+  readonly mediaType: string;
+}
+
+/** The files attached to one target: one annotation of an attachment task. */
+export interface FilesCandidate extends CandidateBase {
+  readonly kind: "files";
+  readonly files: readonly FileToAttach[];
+}
+
+export type Candidate = MaskCandidate | FilesCandidate;
 
 export interface Matched {
   readonly candidates: readonly Candidate[];
@@ -308,11 +420,23 @@ export async function match(
       continue;
     }
     if (!IMPORTED_TYPES.has(task.type)) {
-      refuse(output, `task ${output.task}: only masks, polygons and boxes are imported for now`);
+      refuse(
+        output,
+        `task ${output.task}: only masks, polygons, boxes and files are imported for now`,
+      );
       continue;
     }
-    const shapes = task.type !== LABELMAP;
-    if (!shapes) {
+    if ((task.type === ATTACHMENT) !== (output.attach === true)) {
+      refuse(
+        output,
+        output.attach
+          ? `task ${output.task}: files are attached to an attachment task (${ATTACHMENT})`
+          : `task ${output.task}: an attachment task: name its files with "files"`,
+      );
+      continue;
+    }
+    const shapes = task.type === POLYGON || task.type === BOX;
+    if (task.type === LABELMAP) {
       const bad = [...output.labels.keys(), ...output.ignore].filter((v) => !valueKey(v));
       if (bad.length > 0) {
         refuse(
@@ -335,7 +459,20 @@ export async function match(
       continue;
     }
     if (task.level !== "series" && task.level !== "asset") {
-      refuse(output, `task ${output.task}: masks go on series or images only`);
+      refuse(
+        output,
+        output.attach
+          ? `task ${output.task}: files are attached to series or images only for now`
+          : `task ${output.task}: masks go on series or images only`,
+      );
+      continue;
+    }
+    const attachConfig = task.config as { mediaTypes?: string[]; maxFiles?: number } | undefined;
+    if (
+      output.mediaType !== undefined &&
+      !mediaTypeAccepted(output.mediaType, attachConfig?.mediaTypes)
+    ) {
+      refuse(output, `task ${output.task}: the task takes no ${output.mediaType} files`);
       continue;
     }
     if (shapes && (task.level !== "asset" || output.file.includes("{frame}"))) {
@@ -352,12 +489,59 @@ export async function match(
         patient: patient.pseudonym,
         study: study.description,
         series: series.description,
+        seriesId: series.id,
         source: project.sources?.get(series.id),
       });
       if (!pattern) continue;
       const found = files.filter((file) => pattern.test(file));
       if (found.length === 0) continue;
       const where = `${patient.pseudonym}${series.description ? ` / ${series.description}` : ""}`;
+      if (output.attach) {
+        let target: Candidate["target"] = { kind: "series", id: series.id };
+        if (task.level === "asset") {
+          const assets = await project.assetsOf(series.id);
+          const [asset] = assets;
+          if (assets.length !== 1 || !asset) {
+            problems.push(`${where}: files of images are attached on series of one image`);
+            continue;
+          }
+          target = { kind: "asset", id: asset.id };
+        }
+        const max = attachConfig?.maxFiles ?? MAX_FILES;
+        if (found.length > max) {
+          problems.push(
+            `${where}: ${found.length} files for task ${output.task}, which takes at most ${max}`,
+          );
+          continue;
+        }
+        const attached = found.map((path) => ({
+          path,
+          name: attachedName(path),
+          mediaType: output.mediaType ?? mediaTypeByName(path),
+        }));
+        const refusedType = attached.find(
+          ({ mediaType }) => !mediaTypeAccepted(mediaType, attachConfig?.mediaTypes),
+        );
+        if (refusedType) {
+          problems.push(
+            `${refusedType.path}: task ${output.task} takes no ${refusedType.mediaType} files`,
+          );
+          continue;
+        }
+        for (const path of found) claimed.add(path);
+        candidates.push({
+          kind: "files",
+          // The server keeps one of the dataset's attachments per task and target.
+          key: `${output.task}|${target.id}`,
+          task,
+          target,
+          seriesId: series.id,
+          file: found[0] as string,
+          files: attached,
+          output,
+        });
+        continue;
+      }
       if (task.level === "series") {
         if (framed) {
           problems.push(`task ${output.task}: {frame} is for masks of video frames`);
@@ -536,7 +720,7 @@ async function fileValues(
 export async function readMask(
   bytes: Uint8Array,
   name: string,
-  candidate: Pick<Candidate, "geometry" | "task" | "output">,
+  candidate: Pick<MaskCandidate, "geometry" | "task" | "output">,
 ): Promise<Mask> {
   const { output, task, geometry } = candidate;
   // A copy: a Node Buffer may be a view of a larger pool, which the readers would misread.
@@ -583,7 +767,7 @@ export function labelmapOf(mask: Mask, geometry: VolumeGeometry): Promise<Uint8A
 }
 
 /** The annotation payload of a mask stored as asset `assetId`. */
-export function maskPayload(candidate: Candidate, assetId: string, mask: Mask): unknown {
+export function maskPayload(candidate: MaskCandidate, assetId: string, mask: Mask): unknown {
   return {
     body: { mask: { asset: assetId, encoding: "nifti+gzip" }, segments: mask.segments },
     selector:
@@ -753,6 +937,13 @@ export function readShapes(
     );
   }
   return shapes;
+}
+
+/** The annotation payload of attached files (`ygg.attachment.file@1`: a body, no selector). */
+export function filesPayload(files: readonly AttachedFile[]): { body: AttachmentFileBody } {
+  const [first, ...rest] = files;
+  if (!first) throw new MaskError("no file to attach");
+  return { body: { files: [first, ...rest] } };
 }
 
 /** The annotation payload of one imported shape. */

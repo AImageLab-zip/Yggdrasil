@@ -180,7 +180,7 @@ describe("HangingView", () => {
       "plane viewer of s-flair at startFLAIR",
     ]);
     // No layout switch inside a protocol's cells; one set of tools, the active cell's.
-    expect(screen.queryByRole("radiogroup", { name: "Layout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Layout/ })).toBeNull();
     expect(document.querySelectorAll('[data-guide="cell-tools"]')).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Move s-t1" })).toBeDefined();
 
@@ -227,15 +227,17 @@ describe("HangingView", () => {
   test("switches protocols; the single protocol shows the first sequence alone", async () => {
     render(<Study />);
     // Without a manifest choice, the descriptor's first protocol that fills its cells.
+    const main = screen.getByRole("main");
+    expect(main.textContent).toContain("mpr viewer of s-t1 at start");
+    // Alone, the viewer keeps its layout switch and needs no cell label.
+    expect(screen.getByRole("button", { name: /^Layout/ })).toBeDefined();
+    expect(main.querySelector('[data-guide="hanging-cell-label"]')).toBeNull();
+    // The protocols are one entry of the toolbar, which opens them by name.
+    await userEvent.click(screen.getByRole("button", { name: "Hanging protocol" }));
     const protocols = screen.getByRole("radiogroup", { name: "Hanging protocol" });
     expect(
       within(protocols).getByRole("radio", { name: "One series" }).getAttribute("aria-checked"),
     ).toBe("true");
-    const main = screen.getByRole("main");
-    expect(main.textContent).toContain("mpr viewer of s-t1 at start");
-    // Alone, the viewer keeps its layout switch and needs no cell label.
-    expect(screen.getByRole("radiogroup", { name: "Layout" })).toBeDefined();
-    expect(main.querySelector('[data-guide="hanging-cell-label"]')).toBeNull();
     await userEvent.click(within(protocols).getByRole("radio", { name: /^2 × 2: / }));
     expect(main.querySelectorAll('[data-guide="hanging-cell"]')).toHaveLength(4);
   });
@@ -260,6 +262,7 @@ describe("HangingView", () => {
     ).toBe("single");
     expect(main.textContent).toContain("viewer of s-flair");
     // Chosen anyway, the grid makes the filled cell the active one.
+    fireEvent.click(screen.getByRole("button", { name: "Hanging protocol" }));
     fireEvent.click(screen.getByRole("radio", { name: /^2 × 2: / }));
     const cells = [...main.querySelectorAll<HTMLElement>('[data-guide="hanging-cell"]')];
     expect(cells.find((cell) => cell.dataset.active === "true")?.dataset.series).toBe("s-flair");
@@ -344,6 +347,7 @@ describe("HangingView", () => {
       "s-t2 in quad cell 2",
       "s-flair in quad cell 3",
     ]);
+    await userEvent.click(screen.getByRole("button", { name: "Hanging protocol" }));
     await userEvent.click(screen.getByRole("radio", { name: "One series" }));
     expect(choices).toEqual(["single"]);
     expect(main.textContent).toContain("s-t1 in single cell 0");
@@ -426,7 +430,7 @@ describe("the automatic grid", () => {
       "p-lower",
     ]);
     // No protocols to switch between.
-    expect(screen.queryByRole("radiogroup", { name: "Hanging protocol" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hanging protocol" })).toBeNull();
     const left = cells[2];
     if (!left) throw new Error("no third cell");
     fireEvent.pointerDown(left, { button: 0, clientX: 10, clientY: 10 });
