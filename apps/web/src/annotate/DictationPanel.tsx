@@ -16,6 +16,7 @@ import { Mic, Play, Square } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { selectKey } from "../i18n/index.ts";
+import { isSilent } from "../processors/pipeline.ts";
 import type { AssetParent } from "../upload/sealing.ts";
 import { type Dictation, type LevelMeter, useDictation } from "./dictation.ts";
 import { clock, type FinishedUtterance, joinText } from "./dictationTake.ts";
@@ -34,6 +35,10 @@ const messages = defineMessages({
   waiting: {
     id: "dictation.status.waiting",
     defaultMessage: "Waiting for the processor…",
+  },
+  startingProcessor: {
+    id: "dictation.status.startingProcessor",
+    defaultMessage: "Starting the processor… Keep speaking: the text follows.",
   },
   busy: {
     id: "dictation.status.busy",
@@ -182,7 +187,7 @@ export function DictationPanel({
 }
 
 /** The microphone button, and beside it the sound wave, the time, the status or the problem. */
-function DictationBar({
+export function DictationBar({
   dictation,
   refused,
   keepError,
@@ -195,6 +200,9 @@ function DictationBar({
   const { listening, finishing, status, processors, error } = dictation;
   const starting =
     listening && status !== null && status.kind !== "ready" && status.kind !== "ended";
+  // A processor may start only when a session waits for it; one not heard of for minutes will not.
+  const chosen = processors.find((p) => p.processor.id === dictation.processorId);
+  const silent = chosen !== undefined && isSilent(chosen.processor);
   // What a screen reader hears: listening, starting, finishing, stopped.
   const [announced, setAnnounced] = useState("");
   useEffect(() => {
@@ -208,7 +216,8 @@ function DictationBar({
   }, [listening, finishing, intl]);
   let line: string | null = null;
   if (starting && status?.kind === "starting") line = intl.formatMessage(messages.starting);
-  else if (starting && status?.kind === "waiting") line = intl.formatMessage(messages.waiting);
+  else if (starting && status?.kind === "waiting")
+    line = intl.formatMessage(silent ? messages.waiting : messages.startingProcessor);
   else if (starting && status?.kind === "busy") line = intl.formatMessage(messages.busy);
   else if (starting && status?.kind === "loading") line = intl.formatMessage(messages.loading);
   else if (finishing) line = intl.formatMessage(messages.finishing);

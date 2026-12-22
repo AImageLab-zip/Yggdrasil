@@ -3121,6 +3121,10 @@ export interface ClaimRegistrationsRequest {
    * @maxItems 1000
    */
   known?: Uuid[];
+  /**
+   * Since 1.74.0: only ask how much work waits. The answer has `waiting` and no `registrations`: no token is made or rotated, `known` is ignored.
+   */
+  watch?: boolean;
 }
 /**
  * Response to `POST /v1/processors/claims` (since 1.50.0).
@@ -3141,6 +3145,19 @@ export interface ClaimRegistrationsResponse {
    * Every active registration of the claim's keys: a known one missing here was revoked.
    */
   active: Uuid[];
+  /**
+   * Since 1.74.0, on a claim with `watch` only: the work the processor would be handed now, over all its active registrations in active projects.
+   */
+  waiting?: {
+    /**
+     * Queued jobs, interactive sessions apart.
+     */
+    jobs: number;
+    /**
+     * Interactive sessions no processor took yet.
+     */
+    sessions: number;
+  };
 }
 /**
  * `POST /v1/processors/{processorId}/jobs:claim`. Answered with a lease (200) or no content (204).

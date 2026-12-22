@@ -26,6 +26,19 @@ const messages = defineMessages({
   label: { id: "smartSegment.label", defaultMessage: "Label" },
   starting: { id: "smartSegment.status.starting", defaultMessage: "Starting…" },
   waiting: { id: "smartSegment.status.waiting", defaultMessage: "Waiting for the processor…" },
+  startingProcessor: {
+    id: "smartSegment.status.startingProcessor",
+    defaultMessage: "Starting the processor…",
+  },
+  slowStart: {
+    id: "smartSegment.status.slowStart",
+    defaultMessage: "Starting can take one or two minutes. Use Region grow (L) meanwhile.",
+  },
+  notStarted: {
+    id: "smartSegment.status.notStarted",
+    defaultMessage:
+      "The processor has not started yet: its machine may be busy or off. Use Region grow (L), or ask whoever runs it.",
+  },
   noProcessor: {
     id: "smartSegment.status.noProcessor",
     defaultMessage:
@@ -80,8 +93,13 @@ const errorMessage = defineMessage<{ message: string }>({
   defaultMessage: "Processor error: {message}",
 });
 
-/** How long a session may wait for its processor before the panel says none is answering. */
-const NO_PROCESSOR_MS = 12_000;
+/**
+ * How long a session waits before the panel says that starting takes a while, and before it says
+ * that the processor should have started by now. A processor may start only when a session waits
+ * for it: seconds on a machine that ran it lately, up to two minutes on one that did not.
+ */
+const SLOW_START_MS = 12_000;
+const NOT_STARTED_MS = 180_000;
 
 /** Whether `waiting` has held for `ms` without a break. */
 function useLongWait(waiting: boolean, ms: number): boolean {
@@ -120,8 +138,9 @@ export function SmartSegment({
   const intl = useIntl();
   const assist = useAssist();
   const processors = assist?.processorsFor(task.id) ?? [];
-  // A processor that does not pick the session up within a while is probably not running.
-  const waitedLong = useLongWait(assist?.status?.kind === "waiting", NO_PROCESSOR_MS);
+  const waiting = assist?.status?.kind === "waiting";
+  const slow = useLongWait(waiting, SLOW_START_MS);
+  const overdue = useLongWait(waiting, NOT_STARTED_MS);
   // Series-level tasks; on a video, its per-frame mask tasks (asset level) with frame results.
   const placed =
     target.kind === "series" ||
@@ -142,7 +161,8 @@ export function SmartSegment({
   let line: string | null = null;
   if (status) {
     if (status.kind === "starting") line = intl.formatMessage(messages.starting);
-    else if (status.kind === "waiting") line = intl.formatMessage(messages.waiting);
+    else if (status.kind === "waiting")
+      line = intl.formatMessage(silent ? messages.waiting : messages.startingProcessor);
     else if (status.kind === "busy") line = intl.formatMessage(messages.busy);
     else if (status.kind === "loading") line = intl.formatMessage(messages.loading);
     else if (status.kind === "ended")
@@ -183,10 +203,15 @@ export function SmartSegment({
           </span>
         </div>
         {ended && <p className="text-xs">{standing}</p>}
-        {(waitedLong || silent) && status?.kind === "waiting" && (
+        {waiting && (silent || overdue) && (
           <p role="status" className="text-xs text-warn-fg" data-guide="smart-segment-no-processor">
-            {chosen && silent && `${contactText(intl, chosen.processor)}. `}
-            <FormattedMessage {...messages.noProcessor} />
+            {silent && `${contactText(intl, chosen.processor)}. `}
+            <FormattedMessage {...(silent ? messages.noProcessor : messages.notStarted)} />
+          </p>
+        )}
+        {waiting && slow && !silent && !overdue && (
+          <p role="status" className="text-xs text-fg" data-guide="smart-segment-slow-start">
+            <FormattedMessage {...messages.slowStart} />
           </p>
         )}
         {status?.kind === "busy" && (

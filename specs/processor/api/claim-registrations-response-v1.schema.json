@@ -27,6 +27,24 @@
       "description": "Every active registration of the claim's keys: a known one missing here was revoked.",
       "type": "array",
       "items": { "$ref": "urn:ygg:schema:common:1#/$defs/uuid" }
+    },
+    "waiting": {
+      "description": "Since 1.74.0, on a claim with `watch` only: the work the processor would be handed now, over all its active registrations in active projects.",
+      "type": "object",
+      "required": ["jobs", "sessions"],
+      "properties": {
+        "jobs": {
+          "description": "Queued jobs, interactive sessions apart.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessions": {
+          "description": "Interactive sessions no processor took yet.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

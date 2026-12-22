@@ -28,6 +28,10 @@ signed claims (``yggdrasil_processor.claiming``), each trusting its project's lo
 Its tokens and pinned logs live in the state file's directory.
 
     ygg-processor run threshold:process --claim --url https://ygg.example.org --keys …
+
+``--idle-exit SECONDS`` (``YGG_PROCESSOR_IDLE_EXIT``) ends such a process, with status 0, once no
+registration has had a job or session for that long: for a scheduler that starts it again when
+work waits (``yggdrasil_processor.claiming.waiting_work``).
 """
 
 from __future__ import annotations
@@ -85,6 +89,8 @@ class Config:
     transfers: int = 4
     claim: bool = False
     """Collect every registration of the keys (``--claim``) instead of one configured."""
+    idle_exit: float | None = None
+    """With ``claim``: end once nothing has run for this many seconds."""
 
     @classmethod
     def from_args(
@@ -111,6 +117,10 @@ class Config:
             "1",
             "true",
         )
+        idle = setting("idle_exit")
+        idle_exit = _seconds(idle, "--idle-exit") if idle else None
+        if idle_exit is not None and not claim:
+            raise ConfigError("--idle-exit ends a process that claims its registrations: --claim")
         processor_id, token, root, tofu = (
             _claimed(setting, env, prefix) if claim else _configured(args, setting, env, prefix)
         )
@@ -136,6 +146,7 @@ class Config:
             jobs=jobs,
             transfers=transfers,
             claim=claim,
+            idle_exit=idle_exit,
         )
 
 
@@ -185,6 +196,16 @@ def _configured(
             "registration dialog); --tofu trusts the log on first use instead"
         )
     return processor_id, token, root, tofu
+
+
+def _seconds(value: str, flag: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = 0.0
+    if not 0 < seconds < float("inf"):
+        raise ConfigError(f"{flag} is a number of seconds above 0, not {value!r}")
+    return seconds
 
 
 def _count(value: str | None, default: int, maximum: int, flag: str) -> int:
@@ -275,6 +296,7 @@ def _claimer(
         make_runner=lambda registration, state: _runner(
             config, function, http, handler, registration=registration, state=state
         ),
+        idle_exit=config.idle_exit,
     )
 
 
@@ -565,6 +587,16 @@ def _connection(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _idle_exit(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--idle-exit",
+        type=float,
+        metavar="SECONDS",
+        help="with --claim: end, with status 0, once no registration has had a job or session for "
+        "this long (YGG_PROCESSOR_IDLE_EXIT; default: never)",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ygg-processor", description=__doc__.split("\n\n")[0])
     parser.add_argument("--version", action="version", version=__version__)
@@ -607,6 +639,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"downloads or uploads at once within a job (YGG_PROCESSOR_TRANSFERS; "
         f"1-{MAX_TRANSFERS}, 4)",
     )
+    _idle_exit(run)
     run.add_argument("--once", action="store_true", help="exit after one job")
 
     serve = commands.add_parser("serve", help="answer interactive sessions with module:handler")
@@ -631,6 +664,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"input downloads at once within a session (YGG_PROCESSOR_TRANSFERS; "
         f"1-{MAX_TRANSFERS}, 4)",
     )
+    _idle_exit(serve)
     serve.add_argument("--once", action="store_true", help="exit after one session")
     return parser
 

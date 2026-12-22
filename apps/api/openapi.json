@@ -3758,6 +3758,17 @@
             },
             "title": "Registrations",
             "type": "array"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitingWork"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What waits, on a claim with `watch` only."
           }
         },
         "required": [
@@ -18046,6 +18057,28 @@
         "title": "VisitManifest",
         "type": "object"
       },
+      "WaitingWork": {
+        "additionalProperties": false,
+        "description": "The work a processor would be handed now, over all its registrations.",
+        "properties": {
+          "jobs": {
+            "description": "Queued jobs, interactive sessions apart.",
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "sessions": {
+            "description": "Interactive sessions no processor took yet.",
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs",
+          "sessions"
+        ],
+        "title": "WaitingWork",
+        "type": "object"
+      },
       "Work": {
         "additionalProperties": false,
         "properties": {
@@ -18440,6 +18473,12 @@
             "contentEncoding": "base64",
             "title": "Signature",
             "type": "string"
+          },
+          "watch": {
+            "default": false,
+            "description": "Only ask how much work waits: no token is made or rotated.",
+            "title": "Watch",
+            "type": "boolean"
           }
         },
         "required": [
@@ -24641,7 +24680,7 @@
     },
     "/v1/processors/claims": {
       "post": {
-        "description": "Hand a processor the tokens of its registrations, against a claim signed with its key.\n\n401 `invalid-claim` for a claim that does not verify, names another server, or whose time\nis too far from the server's clock or not later than the key's last accepted claim.",
+        "description": "Hand a processor the tokens of its registrations, against a claim signed with its key;\nwith `watch`, no token, only how much work waits for it.\n\n401 `invalid-claim` for a claim that does not verify, names another server, or whose time\nis too far from the server's clock or not later than the key's last accepted claim.",
         "operationId": "processor_claim_registrations",
         "requestBody": {
           "content": {

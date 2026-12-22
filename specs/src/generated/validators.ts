@@ -54115,7 +54115,7 @@ return errors === 0;
 validate1086.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const v158 = validate1092;
-const schema335 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:ygg:schema:processor:api:claim-registrations-request:1","title":"ClaimRegistrationsRequest","description":"`POST /v1/processors/claims` (since 1.50.0): a processor collects the tokens of the registrations that name its keys, against a claim signed with its Ed25519 key (specs/ygg1 §6.6). Answered with a `claim-registrations-response`, or 401 `invalid-claim`.","type":"object","required":["claim","signature"],"properties":{"claim":{"description":"The encoded claim (specs/ygg1 §6.6): the server's origin, both public keys and the time.","$ref":"urn:ygg:schema:common:1#/$defs/base64"},"signature":{"description":"Its Ed25519 signature under the key it names (64 bytes).","$ref":"urn:ygg:schema:common:1#/$defs/base64"},"known":{"description":"Registrations the processor already holds a token for: theirs are not rotated.","type":"array","items":{"$ref":"urn:ygg:schema:common:1#/$defs/uuid"},"maxItems":1000,"uniqueItems":true}},"additionalProperties":false};
+const schema335 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:ygg:schema:processor:api:claim-registrations-request:1","title":"ClaimRegistrationsRequest","description":"`POST /v1/processors/claims` (since 1.50.0): a processor collects the tokens of the registrations that name its keys, against a claim signed with its Ed25519 key (specs/ygg1 §6.6). Answered with a `claim-registrations-response`, or 401 `invalid-claim`.","type":"object","required":["claim","signature"],"properties":{"claim":{"description":"The encoded claim (specs/ygg1 §6.6): the server's origin, both public keys and the time.","$ref":"urn:ygg:schema:common:1#/$defs/base64"},"signature":{"description":"Its Ed25519 signature under the key it names (64 bytes).","$ref":"urn:ygg:schema:common:1#/$defs/base64"},"known":{"description":"Registrations the processor already holds a token for: theirs are not rotated.","type":"array","items":{"$ref":"urn:ygg:schema:common:1#/$defs/uuid"},"maxItems":1000,"uniqueItems":true},"watch":{"description":"Since 1.74.0: only ask how much work waits. The answer has `waiting` and no `registrations`: no token is made or rotated, `known` is ignored.","type":"boolean","default":false}},"additionalProperties":false};
 
 function validate1092(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="urn:ygg:schema:processor:api:claim-registrations-request:1" */;
@@ -54150,7 +54150,7 @@ vErrors.push(err1);
 errors++;
 }
 for(const key0 in data){
-if(!(((key0 === "claim") || (key0 === "signature")) || (key0 === "known"))){
+if(!((((key0 === "claim") || (key0 === "signature")) || (key0 === "known")) || (key0 === "watch"))){
 const err2 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err2];
@@ -54225,14 +54225,26 @@ vErrors.push(err5);
 errors++;
 }
 }
-}
-else {
-const err6 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data.watch !== undefined){
+if(typeof data.watch !== "boolean"){
+const err6 = {instancePath:instancePath+"/watch",schemaPath:"#/properties/watch/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err6];
 }
 else {
 vErrors.push(err6);
+}
+errors++;
+}
+}
+}
+else {
+const err7 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err7];
+}
+else {
+vErrors.push(err7);
 }
 errors++;
 }
@@ -54242,7 +54254,7 @@ return errors === 0;
 validate1092.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const v159 = validate1096;
-const schema336 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:ygg:schema:processor:api:claim-registrations-response:1","title":"ClaimRegistrationsResponse","description":"Response to `POST /v1/processors/claims` (since 1.50.0).","type":"object","required":["registrations","active"],"properties":{"registrations":{"description":"A new token for each active registration of the claim's keys that `known` did not list; the token before it stopped working.","type":"array","items":{"type":"object","required":["processor","project","token"],"properties":{"processor":{"description":"The registration ID.","$ref":"urn:ygg:schema:common:1#/$defs/uuid"},"project":{"$ref":"urn:ygg:schema:common:1#/$defs/uuid"},"token":{"$ref":"urn:ygg:schema:processor:api:registration-response:1#/$defs/token"}},"additionalProperties":false}},"active":{"description":"Every active registration of the claim's keys: a known one missing here was revoked.","type":"array","items":{"$ref":"urn:ygg:schema:common:1#/$defs/uuid"}}},"additionalProperties":false};
+const schema336 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:ygg:schema:processor:api:claim-registrations-response:1","title":"ClaimRegistrationsResponse","description":"Response to `POST /v1/processors/claims` (since 1.50.0).","type":"object","required":["registrations","active"],"properties":{"registrations":{"description":"A new token for each active registration of the claim's keys that `known` did not list; the token before it stopped working.","type":"array","items":{"type":"object","required":["processor","project","token"],"properties":{"processor":{"description":"The registration ID.","$ref":"urn:ygg:schema:common:1#/$defs/uuid"},"project":{"$ref":"urn:ygg:schema:common:1#/$defs/uuid"},"token":{"$ref":"urn:ygg:schema:processor:api:registration-response:1#/$defs/token"}},"additionalProperties":false}},"active":{"description":"Every active registration of the claim's keys: a known one missing here was revoked.","type":"array","items":{"$ref":"urn:ygg:schema:common:1#/$defs/uuid"}},"waiting":{"description":"Since 1.74.0, on a claim with `watch` only: the work the processor would be handed now, over all its active registrations in active projects.","type":"object","required":["jobs","sessions"],"properties":{"jobs":{"description":"Queued jobs, interactive sessions apart.","type":"integer","minimum":0},"sessions":{"description":"Interactive sessions no processor took yet.","type":"integer","minimum":0}},"additionalProperties":false}},"additionalProperties":false};
 const schema339 = {"title":"ProcessorToken","description":"Opaque bearer token scoped to one project and one processor. Stored hashed by the server.","type":"string","minLength":32,"maxLength":256,"pattern":"^[A-Za-z0-9_-]+$(?!\\n)"};
 const pattern88 = new RegExp("^[A-Za-z0-9_-]+$(?!\\n)", "u");
 
@@ -54337,7 +54349,7 @@ vErrors.push(err1);
 errors++;
 }
 for(const key0 in data){
-if(!((key0 === "registrations") || (key0 === "active"))){
+if(!(((key0 === "registrations") || (key0 === "active")) || (key0 === "waiting"))){
 const err2 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err2];
@@ -54461,14 +54473,111 @@ vErrors.push(err9);
 errors++;
 }
 }
-}
-else {
-const err10 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data.waiting !== undefined){
+let data7 = data.waiting;
+if(data7 && typeof data7 == "object" && !Array.isArray(data7)){
+if(data7.jobs === undefined){
+const err10 = {instancePath:instancePath+"/waiting",schemaPath:"#/properties/waiting/required",keyword:"required",params:{missingProperty: "jobs"},message:"must have required property '"+"jobs"+"'"};
 if(vErrors === null){
 vErrors = [err10];
 }
 else {
 vErrors.push(err10);
+}
+errors++;
+}
+if(data7.sessions === undefined){
+const err11 = {instancePath:instancePath+"/waiting",schemaPath:"#/properties/waiting/required",keyword:"required",params:{missingProperty: "sessions"},message:"must have required property '"+"sessions"+"'"};
+if(vErrors === null){
+vErrors = [err11];
+}
+else {
+vErrors.push(err11);
+}
+errors++;
+}
+for(const key2 in data7){
+if(!((key2 === "jobs") || (key2 === "sessions"))){
+const err12 = {instancePath:instancePath+"/waiting",schemaPath:"#/properties/waiting/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err12];
+}
+else {
+vErrors.push(err12);
+}
+errors++;
+}
+}
+if(data7.jobs !== undefined){
+let data8 = data7.jobs;
+if(!(((typeof data8 == "number") && (!(data8 % 1) && !isNaN(data8))) && (isFinite(data8)))){
+const err13 = {instancePath:instancePath+"/waiting/jobs",schemaPath:"#/properties/waiting/properties/jobs/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(vErrors === null){
+vErrors = [err13];
+}
+else {
+vErrors.push(err13);
+}
+errors++;
+}
+if((typeof data8 == "number") && (isFinite(data8))){
+if(data8 < 0 || isNaN(data8)){
+const err14 = {instancePath:instancePath+"/waiting/jobs",schemaPath:"#/properties/waiting/properties/jobs/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
+if(vErrors === null){
+vErrors = [err14];
+}
+else {
+vErrors.push(err14);
+}
+errors++;
+}
+}
+}
+if(data7.sessions !== undefined){
+let data9 = data7.sessions;
+if(!(((typeof data9 == "number") && (!(data9 % 1) && !isNaN(data9))) && (isFinite(data9)))){
+const err15 = {instancePath:instancePath+"/waiting/sessions",schemaPath:"#/properties/waiting/properties/sessions/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(vErrors === null){
+vErrors = [err15];
+}
+else {
+vErrors.push(err15);
+}
+errors++;
+}
+if((typeof data9 == "number") && (isFinite(data9))){
+if(data9 < 0 || isNaN(data9)){
+const err16 = {instancePath:instancePath+"/waiting/sessions",schemaPath:"#/properties/waiting/properties/sessions/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
+if(vErrors === null){
+vErrors = [err16];
+}
+else {
+vErrors.push(err16);
+}
+errors++;
+}
+}
+}
+}
+else {
+const err17 = {instancePath:instancePath+"/waiting",schemaPath:"#/properties/waiting/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err17];
+}
+else {
+vErrors.push(err17);
+}
+errors++;
+}
+}
+}
+else {
+const err18 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err18];
+}
+else {
+vErrors.push(err18);
 }
 errors++;
 }

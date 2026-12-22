@@ -50,6 +50,7 @@ makes the keys if `processor-keys.json` does not exist, sends them with the desc
 | Registration ID | `--processor` | `YGG_PROCESSOR_ID` | required, none with `--claim` |
 | Token | `--token-file` | `YGG_PROCESSOR_TOKEN` | required, none with `--claim` |
 | Collect the registrations of the keys | `--claim` | `YGG_PROCESSOR_CLAIM=1` | off |
+| End after this many idle seconds (with `--claim`) | `--idle-exit` | `YGG_PROCESSOR_IDLE_EXIT` | never |
 | Keys file | `--keys` | `YGG_PROCESSOR_KEYS` | `processor-keys.json` |
 | Descriptor | `--descriptor` | `YGG_PROCESSOR_DESCRIPTOR` | `descriptor.json` |
 | Project root (trust anchor) | `--root` | `YGG_PROCESSOR_ROOT` | required unless `--tofu` |
@@ -76,6 +77,20 @@ Every minute it signs a claim with its Ed25519 key (YGG1 1.12 §6.6: the server'
 - `--url` is the web app's origin, which the claim names; the server refuses another.
 - No root comes with a claimed registration, so each one trusts its project's log on first use and pins it beside the tokens: the state directory must survive restarts (the Docker template's `/state`).
 - One key pair serves every project that registers it: guard it as you would every project's token.
+
+**Running it only when work waits.** With `--idle-exit SECONDS` the process ends, with status 0, once no registration has had a job or session for that long: never while one runs, and a job handed out as it decides to end still runs. What starts it again asks the server how much work waits, with the same keys and URL:
+
+```python
+from pathlib import Path
+
+from yggdrasil_processor.claiming import waiting_work
+from yggdrasil_processor.keys import ProcessorKeys
+
+waiting = waiting_work("https://ygg.example.org", ProcessorKeys.load(Path("processor-keys.json")))
+waiting.jobs, waiting.sessions  # what `run`, or `serve`, would be handed now
+```
+
+It takes no token from a worker that runs (`specs/processor/api-v1.md` §4.1, Watching), and members see the processor as online while something asks. Ask every few seconds: a reader's session waits for the worker to start.
 
 ## What the SDK checks
 

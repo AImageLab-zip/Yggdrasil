@@ -179,8 +179,10 @@ test("five questions make a project, each answer a change with Undo, then versio
       await page.getByText(/For your lab's own work/).click();
     }
     await create.click();
-    await expect(page.locator('[data-guide="project-keyed"]')).toBeVisible({ timeout: 30_000 });
-    await expect(decision(page, "privacy")).toHaveAttribute("data-state", "decided");
+    // Decided, the panel closes on its own, so its "Encryption is on." may never be seen.
+    await expect(decision(page, "privacy")).toHaveAttribute("data-state", "decided", {
+      timeout: 30_000,
+    });
   });
 
   await test.step("review in plain sentences, then create version 1", async () => {

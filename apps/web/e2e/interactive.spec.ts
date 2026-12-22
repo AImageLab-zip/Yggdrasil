@@ -19,6 +19,9 @@
  * screen has no use for the tool; the second reader is told they are next, not that the processor
  * is off; the first one's session gives way once quiet for a minute, their object stays on screen,
  * and their next click waits for its turn and adds to that object.
+ *
+ * A processor that starts only once a session waits for it (`cluster/` in yggdrasil4models): the
+ * reader reads that it is starting, never that none answers, and the tool is ready once it is.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -112,7 +115,8 @@ test.use({ launchOptions: { args: LOCAL_SERVICES_ARGS } });
 /**
  * A fresh project with the phantom, the region-grow processor serving `handler` with `descriptor`
  * (registered as the manifest's `grow`), and the series open in annotation mode, its axial plane
- * through the centre. `stop` ends the processor and attaches its log.
+ * through the centre. `stop` ends the processor and attaches its log. `onDemand`: the processor runs
+ * only once `start` is called.
  */
 async function setUp(
   page: Page,
@@ -120,6 +124,7 @@ async function setUp(
   descriptor: string,
   handler: string,
   manifest = MANIFEST,
+  { onDemand = false }: { onDemand?: boolean } = {},
 ) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -152,10 +157,9 @@ async function setUp(
     (await project.annotations(seriesId)).filter(({ row }) => row.task.startsWith(`${task}@`));
 
   let log = "";
-  const processor: ChildProcess = spawn(
-    "uv",
-    ["run", "ygg-processor", "serve", handler, "--wait", "5"],
-    {
+  let processor: ChildProcess | undefined;
+  const start = () => {
+    processor = spawn("uv", ["run", "ygg-processor", "serve", handler, "--wait", "5"], {
       cwd: EXAMPLE,
       env: {
         ...process.env,
@@ -168,16 +172,16 @@ async function setUp(
         YGG_PROCESSOR_STATE: testInfo.outputPath("processor-state.json"),
         YGG_PROCESSOR_WORK_DIR: work,
       },
-    },
-  );
-  processor.stdout?.on("data", (data: Buffer) => {
-    log += data.toString();
-  });
-  processor.stderr?.on("data", (data: Buffer) => {
-    log += data.toString();
-  });
+    });
+    for (const stream of [processor.stdout, processor.stderr]) {
+      stream?.on("data", (data: Buffer) => {
+        log += data.toString();
+      });
+    }
+  };
+  if (!onDemand) start();
   const stop = async () => {
-    processor.kill("SIGINT");
+    processor?.kill("SIGINT");
     await testInfo.attach("processor.log", { body: log, contentType: "text/plain" });
   };
   try {
@@ -188,7 +192,7 @@ async function setUp(
     await unlockWithDeviceKey(page, project.admin.device);
     const seriesId = await openSeries(page, project, true);
     await axialThroughCentre(page, seriesId);
-    return { errors, project, seriesId, jobs, saved, stop };
+    return { errors, project, seriesId, jobs, saved, start, stop };
   } catch (error) {
     await stop();
     throw error;
@@ -464,6 +468,41 @@ test("smart segment in 3D: one object across slices, undo, a lasso, Enter keeps 
         })
         .toEqual(["true:succeeded"]);
     });
+  } finally {
+    await stop();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a processor that starts on demand reads as starting until it is ready", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  const { errors, start, stop } = await setUp(
+    page,
+    testInfo,
+    DESCRIPTOR_FILE,
+    "region_grow:handle",
+    MANIFEST,
+    { onDemand: true },
+  );
+  const panel = page.locator('[data-guide="task-organ"]');
+  const status = panel.locator('[data-guide="smart-segment-status"]');
+  const slow = panel.locator('[data-guide="smart-segment-slow-start"]');
+  try {
+    await page.keyboard.press("s");
+    await expect(status).toHaveText("Starting the processor…", { timeout: 30_000 });
+    await expect(slow).toHaveText(
+      "Starting can take one or two minutes. Use Region grow (L) meanwhile.",
+      { timeout: 20_000 },
+    );
+    await expect(panel.locator('[data-guide="smart-segment-no-processor"]')).toHaveCount(0);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.screenshot({ path: testInfo.outputPath("starting.png") });
+    await expectNoViolations(page);
+    start();
+    await expect(status).toHaveText("Ready", { timeout: 60_000 });
+    await expect(slow).toHaveCount(0);
   } finally {
     await stop();
   }

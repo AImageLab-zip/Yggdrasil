@@ -2041,7 +2041,8 @@ export interface paths {
         put?: never;
         /**
          * Claim Registrations
-         * @description Hand a processor the tokens of its registrations, against a claim signed with its key.
+         * @description Hand a processor the tokens of its registrations, against a claim signed with its key;
+         *     with `watch`, no token, only how much work waits for it.
          *
          *     401 `invalid-claim` for a claim that does not verify, names another server, or whose time
          *     is too far from the server's clock or not later than the key's last accepted claim.
@@ -6751,6 +6752,8 @@ export interface components {
              * @description A token for each active registration of these keys not in `known`.
              */
             registrations: components["schemas"]["ClaimedRegistration"][];
+            /** @description What waits, on a claim with `watch` only. */
+            waiting?: components["schemas"]["WaitingWork"] | null;
         };
         /** ClaimedRegistration */
         ClaimedRegistration: {
@@ -13816,6 +13819,22 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * WaitingWork
+         * @description The work a processor would be handed now, over all its registrations.
+         */
+        WaitingWork: {
+            /**
+             * Jobs
+             * @description Queued jobs, interactive sessions apart.
+             */
+            jobs: number;
+            /**
+             * Sessions
+             * @description Interactive sessions no processor took yet.
+             */
+            sessions: number;
+        };
         /** Work */
         Work: {
             /**
@@ -14013,6 +14032,12 @@ export interface components {
             known?: string[];
             /** Signature */
             signature: string;
+            /**
+             * Watch
+             * @description Only ask how much work waits: no token is made or rotated.
+             * @default false
+             */
+            watch: boolean;
         };
     };
     responses: never;

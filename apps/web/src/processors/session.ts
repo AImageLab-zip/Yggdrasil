@@ -14,7 +14,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { keyWorker } from "../crypto/keys.ts";
 import type { SessionRef } from "../crypto/service.ts";
-import { createJob, type Processor } from "./api.ts";
+import { createJob, type Processor, processorsQuery } from "./api.ts";
 import type { JobTarget } from "./inputs.ts";
 
 /** One message: a JSON header with a `type`, and a body of bytes (`api-v1.md` §6.3). */
@@ -151,6 +151,10 @@ export class InteractiveSession {
 
   /** Creates the job and connects; failures end the session with their message. */
   async start(parameters: Readonly<Record<string, unknown>>): Promise<void> {
+    // When the processor was last heard of, as of now and not as of when the page opened: it tells
+    // one that is starting from one that is off.
+    const { queryKey } = processorsQuery(this.projectId);
+    void this.queryClient.invalidateQueries({ queryKey, exact: true });
     try {
       const created = await createJob(
         this.queryClient,

@@ -12,6 +12,10 @@ registration, and stops the runner of a registration the server no longer lists 
 No root comes with a claimed registration, so each runner trusts its project's log on first use
 and pins it in ``<registration>.trust.json`` beside the tokens (``tofu``): the state directory
 must survive restarts, or a restart would trust whatever log the server shows next.
+
+With ``idle_exit`` the process ends once nothing has run for that long, for something else to
+start it again when work waits: :func:`waiting_work` asks the server how much does, with the same
+keys, taking no token from a running worker.
 """
 
 from __future__ import annotations
@@ -38,7 +42,7 @@ from .keys import ProcessorKeys
 from .runner import Runner
 from .trust import TrustError
 
-__all__ = ["Claimer", "Registration", "origin_of"]
+__all__ = ["Claimer", "Registration", "WaitingWork", "origin_of", "waiting_work"]
 
 log = logging.getLogger("yggdrasil_processor")
 
@@ -49,6 +53,63 @@ def origin_of(url: str) -> str:
     """The origin a claim names: the API URL's scheme, host and port, lowercase."""
     parts = urlsplit(url)
     return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
+
+
+def _signed(origin: str, keys: ProcessorKeys, at: int) -> dict[str, Any]:
+    """A claim request's proof of the keys, at ``at`` (milliseconds)."""
+    data, signature = sign_processor_claim(
+        keys.ed25519_seed, ProcessorClaim(origin, keys.x25519, keys.ed25519, at)
+    )
+    return {
+        "claim": base64.b64encode(data).decode("ascii"),
+        "signature": base64.b64encode(signature).decode("ascii"),
+    }
+
+
+def _claimed(response: httpx2.Response, what: str) -> dict[str, Any]:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if response.status_code != 200 or not isinstance(body, dict):
+        raise ApiError(response.status_code, body, what)
+    return body
+
+
+@dataclass(frozen=True)
+class WaitingWork:
+    """The work the server would hand a processor now, over all its registrations."""
+
+    jobs: int
+    """Queued jobs, for ``ygg-processor run``."""
+    sessions: int
+    """Interactive sessions nothing serves yet, for ``ygg-processor serve``."""
+    registrations: int
+    """Active registrations of the keys."""
+
+
+def waiting_work(
+    url: str, keys: ProcessorKeys, *, http: httpx2.Client | None = None, timeout: float = 15.0
+) -> WaitingWork:
+    """Asks the server at ``url`` how much work waits for the processor with ``keys`` (a claim
+    with ``watch``, specs/processor/api-v1.md §4.1). Nothing is claimed and no token changes, so
+    it is safe while a worker runs; members see the processor as reachable. Raises
+    :class:`~yggdrasil_processor.client.ApiError` or ``httpx2.TransportError``; not retried."""
+    request = {**_signed(origin_of(url), keys, time.time_ns() // 1_000_000), "watch": True}
+    client = http or httpx2.Client()
+    try:
+        response = client.post(
+            f"{url.rstrip('/')}/v1/processors/claims", json=request, timeout=timeout
+        )
+    finally:
+        if http is None:
+            client.close()
+    what = "asking for waiting work"
+    body = _claimed(response, what)
+    waiting = body.get("waiting")
+    if not isinstance(waiting, dict):
+        raise ApiError(response.status_code, None, f"{what}: the server does not say")
+    return WaitingWork(int(waiting["jobs"]), int(waiting["sessions"]), len(body["active"]))
 
 
 @dataclass(frozen=True)
@@ -70,6 +131,7 @@ class Claimer:
         state: Path,
         make_runner: Callable[[Registration, Path], Runner],
         interval: float = 60.0,
+        idle_exit: float | None = None,
     ) -> None:
         self.api = api
         self.origin = origin_of(url)
@@ -77,6 +139,9 @@ class Claimer:
         self.state = state
         self.make_runner = make_runner
         self.interval = interval
+        self.idle_exit = idle_exit
+        """Seconds without a job or session, on any registration, after which :meth:`run` ends."""
+        self._active_at = time.monotonic()
         self._stopping = asyncio.Event()
         self._last_time = 0
         self.runners: dict[str, tuple[Runner, asyncio.Task[None]]] = {}
@@ -115,24 +180,13 @@ class Claimer:
         # Each claim must be later than the last one the server accepted for these keys.
         now = max(time.time_ns() // 1_000_000, self._last_time + 1)
         self._last_time = now
-        claim = ProcessorClaim(self.origin, self.keys.x25519, self.keys.ed25519, now)
-        data, signature = sign_processor_claim(self.keys.ed25519_seed, claim)
-        return {
-            "claim": base64.b64encode(data).decode("ascii"),
-            "signature": base64.b64encode(signature).decode("ascii"),
-            "known": known,
-        }
+        return {**_signed(self.origin, self.keys, now), "known": known}
 
     async def claim(self) -> tuple[list[Registration], list[str]]:
         """New registrations with their tokens, and every active registration's ID."""
         known = sorted(self.load())
         response = await self.api.post("/v1/processors/claims", json=self._claim(known))
-        try:
-            body = response.json()
-        except ValueError:
-            body = None
-        if response.status_code != 200 or not isinstance(body, dict):
-            raise ApiError(response.status_code, body, "claiming registrations")
+        body = _claimed(response, "claiming registrations")
         new = [
             Registration(str(r["processor"]), str(r["project"]), str(r["token"]))
             for r in body.get("registrations", [])
@@ -179,6 +233,9 @@ class Claimer:
         is dropped so the next claim collects a new one."""
         try:
             await runner.run()
+            # It finished for an idle exit (:meth:`_finish`): the next claim starts another, if
+            # the process goes on.
+            self.runners.pop(registration.processor, None)
         except asyncio.CancelledError:
             raise
         except TrustError as error:
@@ -208,21 +265,59 @@ class Claimer:
                 "their tokens and pinned logs there (the Docker template's /state)"
             )
 
+    def _idle(self) -> float:
+        """Seconds since a job or session last ran on any registration."""
+        now = time.monotonic()
+        for runner, _ in self.runners.values():
+            self._active_at = max(self._active_at, now if runner.busy else runner.active_at)
+        return now - self._active_at
+
+    async def _finish(self) -> bool:
+        """Lets every runner take the answer of the claim it has out, and claim no more. True
+        once all have ended; False as soon as one was handed work: the process goes on."""
+        asked = time.monotonic()
+        runners = list(self.runners.values())
+        for runner, _ in runners:
+            runner.finishing = True
+        while True:
+            pending = [task for _, task in runners if not task.done()]
+            if any(runner.busy or runner.active_at > asked for runner, _ in runners):
+                for runner, _ in runners:
+                    runner.finishing = False
+                return False
+            if not pending:
+                return True
+            await asyncio.wait(pending, timeout=0.5, return_when=asyncio.FIRST_COMPLETED)
+
     async def run(self) -> None:
-        """Claims every ``interval`` seconds until :meth:`stop`, then waits for the runners."""
+        """Claims every ``interval`` seconds until :meth:`stop`, or until nothing has run for
+        ``idle_exit`` seconds, then waits for the runners."""
         self.check_state()
         backoff = Backoff(initial=self.interval / 4, maximum=self.interval * 5)
+        due = time.monotonic()
         try:
             while not self._stopping.is_set():
-                delay = self.interval
-                try:
-                    await self.sync()
-                    backoff.reset()
-                except (ApiError, httpx2.TransportError) as error:
-                    delay = backoff.next()
-                    log.warning("claiming failed (%s); retrying in %.0f s", error, delay)
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._stopping.wait(), delay)
+                if time.monotonic() >= due:
+                    delay = self.interval
+                    try:
+                        await self.sync()
+                        backoff.reset()
+                    except (ApiError, httpx2.TransportError) as error:
+                        delay = backoff.next()
+                        log.warning("claiming failed (%s); retrying in %.0f s", error, delay)
+                    due = time.monotonic() + delay
+                pause = due - time.monotonic()
+                if self.idle_exit is not None:
+                    left = self.idle_exit - self._idle()
+                    if left <= 0:
+                        if await self._finish():
+                            log.info("nothing ran for %.0f s: ending", self.idle_exit)
+                            return
+                        due = time.monotonic()  # the runners that ended start again
+                        continue
+                    pause = min(pause, left)
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(self._stopping.wait(), max(pause, 0))
         finally:
             tasks = [task for _, task in self.runners.values()]
             if tasks:

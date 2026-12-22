@@ -1,6 +1,6 @@
 # Processor HTTP API v1
 
-Status: v1, frozen at gate G1 (`specs-v1.0.0`); interactive sessions (§6) since 1.10.0 (sharing a processor since 1.73.0); claims (§4.1) since 1.50.0. Payload schemas: [`api/`](api), `$id` `urn:ygg:schema:processor:api:<payload>:1`. Implemented by the server (`ygg_api.processors`) and by the Python SDK (`sdk/python-processor`).
+Status: v1, frozen at gate G1 (`specs-v1.0.0`); interactive sessions (§6) since 1.10.0 (sharing a processor since 1.73.0); claims (§4.1) since 1.50.0 (watching since 1.74.0). Payload schemas: [`api/`](api), `$id` `urn:ygg:schema:processor:api:<payload>:1`. Implemented by the server (`ygg_api.processors`) and by the Python SDK (`sdk/python-processor`).
 
 A processor is an annotator that runs outside the platform (spec §10). It pulls work over HTTPS, so it needs no inbound ports. It never sees plaintext it was not granted, and it encrypts everything it writes. The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -115,6 +115,8 @@ A processor that holds no token can collect the tokens of its registrations itse
 - **Checks.** The server refuses (`invalid-claim`) a claim that does not verify under the key it names, names another origin than the web app's, is more than five minutes from the server's clock, or is not later than the last claim it accepted for that key. A processor therefore claims with a fresh time each time and never sends a claim twice.
 - **Tokens.** The response lists, for each active registration whose `processor` record names both keys and that `known` does not list, its ID, its project and a new token; the token before it stops working at once, as on rotation. `active` lists every active registration of the keys, so the processor drops a known one that is missing (revoked). A processor keeps its tokens and lists them in `known`, so that a claim rotates only the tokens it does not hold.
 - **Trust.** A claim proves the processor's keys to the server, not the server to the processor. A registration collected this way comes with no root (§2, Pinning): the processor trusts that project's log on first use, pins it, and refuses any later log that does not extend it. Grants made for the real project open only under its real root (specs/ygg1 §6.1).
+
+- **Watching** (since 1.74.0). With `watch: true` the claim only asks how much work waits: `registrations` is empty, no token is made or rotated (a worker that runs meanwhile keeps its own), and `waiting` counts, over all the active registrations of the keys, the queued jobs (`jobs`) and the interactive sessions no processor took yet (`sessions`) that `jobs:claim` would lease now, so those of active projects only. This lets a scheduler start a processor when it is needed and leave nothing running otherwise. The claim is checked and used up like any other (its signature does not cover `watch`), and the server counts it as the processor reaching it: members see the processor as online, and a session that waits as starting. A scheduler SHOULD ask every few seconds, and need not ask while the worker runs.
 
 ### 4.2 Pairing codes (since 1.57.0)
 
