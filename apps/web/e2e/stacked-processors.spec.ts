@@ -127,7 +127,7 @@ function runOnce(module: string, processor: Configured, testInfo: TestInfo) {
       YGG_PROCESSOR_KEYS: processor.keys,
       YGG_PROCESSOR_DESCRIPTOR: `${processor.folder}/descriptor.json`,
       YGG_PROCESSOR_ROOT: processor.root,
-      YGG_PROCESSOR_STATE: testInfo.outputPath(`state-${module}.json`),
+      YGG_PROCESSOR_STATE: testInfo.outputPath(`state-${module.replace(":", "-")}.json`),
       YGG_PROCESSOR_WORK_DIR: work,
     },
     encoding: "utf8",

@@ -145,6 +145,8 @@ async function setUp({ config, task: more, video = false }: Setup = {}) {
     painted: Readonly<Record<number, number>>,
     row: object = {},
   ): Promise<OpenedAnnotation> => {
+    // IDs of one millisecond sort at random, and the order of the proposals is that of their IDs.
+    await new Promise((resolve) => setTimeout(resolve, 2));
     const voxels = new Uint8Array(size);
     for (const [index, value] of Object.entries(painted)) voxels[Number(index)] = value;
     const asset = uuidv7();
