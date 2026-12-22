@@ -8,12 +8,7 @@ import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
 import { ctSeries, type PixelEncoding } from "@yggdrasil/scripts/synthetic";
 import { FreshProject } from "../e2e/fresh.ts";
-import {
-  annotate,
-  signInAsSuperadmin,
-  signInWithOtp,
-  unlockWithDeviceKey,
-} from "../e2e/helpers.ts";
+import { signInAsSuperadmin, signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
 import { recordCspViolations, smoke } from "./stack.ts";
 
 const MANIFEST = JSON.stringify({
@@ -110,13 +105,7 @@ test("a CT series: DICOM ingest, the MPR viewer and the task panel", async ({ pa
   await expect(status).toHaveText("Upload complete.", { timeout: 60_000 });
 
   await page.goto(`/projects/${project.id}/workspace`);
-  const tree = page.locator('[data-guide="worklist-tree"]');
-  await expect(tree).toBeVisible();
-  for (const kind of ["patient", "study", "group"]) {
-    const collapsed = page.locator(`[data-guide="worklist-${kind}"][aria-expanded="false"]`);
-    while ((await collapsed.count()) > 0) await collapsed.first().getByRole("button").click();
-  }
-  await page.locator('[data-guide="worklist-series"]').first().click();
+  // The Workspace opens on the only item with work left, ready to annotate.
   // The three planes of the volume viewer, laid out from the decrypted, decoded instances.
   await expect(page.locator('[data-guide="volume-viewer"]')).toHaveAttribute(
     "data-loaded",
@@ -126,8 +115,9 @@ test("a CT series: DICOM ingest, the MPR viewer and the task panel", async ({ pa
   for (const plane of ["axial", "sagittal", "coronal"]) {
     await expect(page.locator(`[data-guide="volume-${plane}"]`)).toBeVisible();
   }
-  // The task panel: answer the finding, in annotation mode.
-  await annotate(page);
+  // The tour starts by itself on a first visit: leave it, then answer the finding.
+  await page.getByRole("button", { name: "Close the guide" }).click();
+  await expect(page.locator('[data-guide="workspace"][data-annotating]')).toBeVisible();
   // The radio's drawn circle covers its input; the click lands on the label either way.
   await page.getByRole("radio", { name: "Lesion" }).click({ force: true });
   await expect(page.getByRole("radio", { name: "Lesion" })).toBeChecked();
@@ -143,8 +133,13 @@ test("the setup wizard of a new project", async ({ page }) => {
   const card = page.locator('[data-guide="project-card"]').filter({ hasText: project.title });
   await card.locator('[data-guide="project-setup"]').click();
   await expect(page.getByRole("heading", { name: `Set up ${project.title}` })).toBeVisible();
-  await page.locator('[data-guide="wizard-step-structure"]').click();
-  await expect(page.getByRole("heading", { level: 2 })).toBeVisible();
+  // The tour starts by itself the first time: leave it, then the first question and its preview.
+  await expect(page.locator(".driver-popover")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator('[data-guide="guided-questions"]').click();
+  await page.locator('[data-guide="guided-option"][data-option="ygg.volume@1"]').click();
+  await page.locator('[data-guide="guided-choose"]').click();
+  await expect(page.locator('[data-guide="workspace-preview-shell"]')).toBeVisible();
   expect(violations, "CSP violations").toEqual([]);
 });
 

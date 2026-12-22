@@ -63,15 +63,8 @@ interface DrillState {
 async function openRestored(page: Page, state: DrillState): Promise<void> {
   await signInWithOtp(page, state.email);
   await unlockWithDeviceKey(page, state.device);
-  await page.getByRole("link", { name: state.title }).click();
-  await page.locator('[data-guide="project-workspace"]').click();
-  const tree = page.locator('[data-guide="worklist-tree"]');
-  await expect(tree).toBeVisible();
-  for (const kind of ["patient", "study", "group"]) {
-    const collapsed = page.locator(`[data-guide="worklist-${kind}"][aria-expanded="false"]`);
-    while ((await collapsed.count()) > 0) await collapsed.first().getByRole("button").click();
-  }
-  await page.locator('[data-guide="worklist-series"]').first().click();
+  await expect(page.getByRole("link", { name: state.title })).toBeVisible();
+  await page.goto(`/projects/${state.project}/workspace?item=${state.series}`);
   const viewer = page.locator('[data-guide="stack-viewer"]');
   await expect(viewer).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(viewer.locator('[data-guide="stack-position"]')).toHaveText("Image 1 of 1");

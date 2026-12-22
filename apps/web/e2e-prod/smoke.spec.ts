@@ -58,13 +58,7 @@ test("a member signs in, uploads a photo and views it, under the production CSP"
 
   // View it: decrypted in the browser from a presigned GET, decoded from memory.
   await page.goto(`/projects/${project.id}/workspace`);
-  const tree = page.locator('[data-guide="worklist-tree"]');
-  await expect(tree).toBeVisible();
-  for (const kind of ["patient", "study", "group"]) {
-    const collapsed = page.locator(`[data-guide="worklist-${kind}"][aria-expanded="false"]`);
-    while ((await collapsed.count()) > 0) await collapsed.first().getByRole("button").click();
-  }
-  await page.locator('[data-guide="worklist-series"]').first().click();
+  // The Workspace opens on the only item with work left.
   const viewer = page.locator('[data-guide="stack-viewer"]');
   await expect(viewer).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(viewer.locator('[data-guide="stack-position"]')).toHaveText("Image 1 of 1");
