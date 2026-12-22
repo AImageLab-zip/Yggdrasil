@@ -59,11 +59,13 @@ const en = {
     source: "Source code (AGPL-3.0)",
     credits: "Image credits",
   },
+  preview:
+    "A dental cone-beam CT in 3D: bone on the left, teeth, jaw and nerve canal coloured by their labels on the right.",
   home: {
     meta: {
       title: "Yggdrasil: collect and annotate medical imaging datasets",
       description:
-        "An open-source research platform to collect and annotate medical imaging datasets: upload de-identified and encrypted in the browser, open segmentation models and an AI agent propose, clinicians have the last word.",
+        "Open-source research platform for medical image annotation: files de-identified in the browser, open segmentation models that propose, clinicians who decide.",
     },
     hero: {
       line1: "Collect and annotate",
@@ -195,7 +197,7 @@ const en = {
     meta: {
       title: "Model hub: what Yggdrasil's models can do",
       description:
-        "Segment with a click, in 3D from a scribble or through a video; outline structures automatically; dictate; let an AI agent read the scan; bring your own model. Each ability with the models behind it, their authors and licences.",
+        "Open medical imaging models, ready to run: segment with a click, in 3D or through a video, outline anatomy, dictate, or bring your own. Authors and licences listed.",
     },
     title: "One hub, many models",
     lede: "Built on what the medical imaging community publishes: open models, ready to run on your project.",
@@ -235,7 +237,7 @@ const en = {
     meta: {
       title: "Is an AI agent a medical reader? The study and its replays",
       description:
-        "Eight unmodified AI agents and four expert annotators segment the same CT, cone-beam CT, MRI and surgical video with the same tools. Replay real agent runs on public cases, with the paper's numbers.",
+        "Eight AI agents and four expert annotators segment the same CT, CBCT, MRI and surgical video with the same tools. Read the results and replay real agent runs.",
     },
     title: "Is an AI agent a medical reader?",
     lede: "A general-purpose AI agent can operate an interactive segmentation model: it looks at rendered views, places prompts and refines the mask. We measured whether it can stand in for a human annotator.",
@@ -291,9 +293,9 @@ const en = {
   },
   privacyPage: {
     meta: {
-      title: "Private by design: de-identified in the browser, encrypted per project",
+      title: "Private by design: medical images de-identified and encrypted",
       description:
-        "Files are de-identified in the browser before upload. Each project chooses its encryption; with end-to-end encryption the server stores only ciphertext. What the design guarantees.",
+        "Medical images are de-identified in the browser before upload. With end-to-end encryption the server stores only ciphertext. What the design guarantees.",
     },
     title: "We store data we cannot read",
     lede: "Your files are de-identified in your browser before anything is uploaded. In an end-to-end encrypted project they are also encrypted there, so the server stores only ciphertext. Here is what happens to one CT series.",
@@ -410,11 +412,13 @@ const it: Dictionary = {
     source: "Codice sorgente (AGPL-3.0)",
     credits: "Crediti delle immagini",
   },
+  preview:
+    "Una CBCT dentale in 3D: osso a sinistra, denti, mandibola e canale nervoso colorati secondo le loro etichette a destra.",
   home: {
     meta: {
       title: "Yggdrasil: raccogli e annota dataset di imaging medico",
       description:
-        "Una piattaforma di ricerca open source per raccogliere e annotare dataset di imaging medico: caricamento anonimizzato e cifrato nel browser, modelli di segmentazione aperti e un agente di IA propongono, l'ultima parola spetta ai clinici.",
+        "Piattaforma di ricerca open source per annotare immagini mediche: file de-identificati nel browser, modelli aperti che propongono, clinici che decidono.",
     },
     hero: {
       line1: "Raccogli e annota",
@@ -545,7 +549,7 @@ const it: Dictionary = {
     meta: {
       title: "Hub dei modelli: cosa sanno fare i modelli di Yggdrasil",
       description:
-        "Segmenta con un clic, in 3D da un tratto o lungo un video; contorna le strutture in automatico; detta; fai leggere la scansione a un agente di IA; porta il tuo modello. Ogni capacità con i modelli che la rendono possibile, i loro autori e le licenze.",
+        "Modelli aperti per l'imaging medico, pronti all'uso: segmenta con un clic, in 3D o lungo un video, contorna l'anatomia, detta o porta il tuo. Con autori e licenze.",
     },
     title: "Un hub, molti modelli",
     lede: "Costruito su ciò che pubblica la comunità dell'imaging medico: modelli aperti, pronti da eseguire nel tuo progetto.",
@@ -583,9 +587,9 @@ const it: Dictionary = {
   },
   agent: {
     meta: {
-      title: "Un agente di IA è un lettore medico? Lo studio e le sue esecuzioni",
+      title: "Un agente di IA è un lettore medico? Lo studio",
       description:
-        "Otto agenti di IA non modificati e quattro annotatori esperti segmentano le stesse TC, CBCT, RM e video chirurgici con gli stessi strumenti. Rivedi esecuzioni reali su casi pubblici, con i numeri dell'articolo.",
+        "Otto agenti di IA e quattro annotatori esperti segmentano le stesse TC, CBCT, RM e video chirurgici con gli stessi strumenti. I risultati e le esecuzioni reali.",
     },
     title: "Un agente di IA è un lettore medico?",
     lede: "Un agente di IA generalista può usare un modello di segmentazione interattivo: guarda viste renderizzate, inserisce prompt e rifinisce la maschera. Abbiamo misurato se può sostituire un annotatore umano.",
@@ -641,9 +645,9 @@ const it: Dictionary = {
   },
   privacyPage: {
     meta: {
-      title: "Privato per progettazione: de-identificato nel browser, cifrato per progetto",
+      title: "Privato per progettazione: immagini mediche de-identificate",
       description:
-        "I file vengono de-identificati nel browser prima del caricamento. Ogni progetto sceglie la propria cifratura; con la cifratura end-to-end il server conserva solo dati cifrati. Cosa garantisce l'architettura.",
+        "Le immagini mediche sono de-identificate nel browser prima del caricamento. Con la cifratura end-to-end il server conserva solo dati cifrati. Cosa è garantito.",
     },
     title: "Conserviamo dati che non possiamo leggere",
     lede: "I tuoi file vengono de-identificati nel tuo browser prima di qualsiasi caricamento. In un progetto con cifratura end-to-end vengono anche cifrati lì, quindi il server conserva solo dati cifrati. Ecco cosa succede a una serie TC.",

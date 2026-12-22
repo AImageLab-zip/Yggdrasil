@@ -91,11 +91,11 @@ const jsonLd = {
   ...(paper.url ? { url: paper.url, sameAs: paper.url } : { url }),
   identifier: { "@type": "PropertyValue", propertyID: "arXiv", value: ARXIV_ID },
   mainEntityOfPage: url,
-  image: `${siteUrl}/og.png`,
+  image: `${siteUrl}/og-agent.png`,
 };
 ---
 
-<Landing lang={lang} title={a.meta.title} description={a.meta.description} jsonLd={jsonLd}>
+<Landing lang={lang} title={a.meta.title} description={a.meta.description} image="/og-agent.png" jsonLd={jsonLd}>
   <header class="wrap page-head">
     <h1 class="page-title">{a.title}</h1>
     <p class="lede">{a.lede}</p>

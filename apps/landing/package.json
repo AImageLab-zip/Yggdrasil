@@ -10,7 +10,7 @@
     "typecheck": "astro check",
     "test": "astro build && node scripts/pagefind-stable.ts && node scripts/check-links.ts",
     "a11y": "node scripts/check-a11y.ts",
-    "og": "node scripts/og.ts"
+    "og": "node scripts/og/draw.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "catalog:",

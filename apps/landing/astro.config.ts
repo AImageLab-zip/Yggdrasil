@@ -26,7 +26,13 @@ export default defineConfig({
       description:
         "Collect, view, annotate and process medical images, de-identified and encrypted in the browser.",
       favicon: "/favicon.svg",
-      head: [{ tag: "link", attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" } }],
+      head: [
+        { tag: "link", attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" } },
+        // The site's link preview; Starlight sets the page's other Open Graph tags.
+        { tag: "meta", attrs: { property: "og:image", content: `${siteUrl}/og.png` } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+      ],
       customCss: ["./src/styles/docs.css"],
       components: {
         SiteTitle: "./src/components/DocsSiteTitle.astro",

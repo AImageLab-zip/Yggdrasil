@@ -36,7 +36,7 @@ de-identified by its authors.
 
 | Files | Made from | Changes |
 |---|---|---|
-| `apps/landing/public/hero3d/*-maxillo*`, `apps/landing/public/hero3d/poster*`, `apps/landing/public/og.png` | ToothFairy3 | Slices windowed, and 3D renderings with VTK of the scan and of the dataset's reference labels as smoothed surfaces, encoded as images and video. Non-commercial, share-alike. Scripts for this and the next four: `apps/landing/scripts/render3d/` (details in its `origin.txt`). Here and in the next four, the same files in `hero3d/square/` too. |
+| `apps/landing/public/hero3d/*-maxillo*`, `apps/landing/public/hero3d/poster*`, `apps/landing/public/og.png`, `apps/landing/public/og-agent.png`, `apps/landing/scripts/og/jaw.webp` | ToothFairy3 | Slices windowed, and 3D renderings with VTK of the scan and of the dataset's reference labels as smoothed surfaces, encoded as images and video. Non-commercial, share-alike. Scripts for this and the next four: `apps/landing/scripts/render3d/` (details in its `origin.txt`). Here and in the next four, the same files in `hero3d/square/` too. |
 | `apps/landing/public/hero3d/*-brain*` | Mindboggle-101 | Same as above. The cortex labels are manual; the subcortical and ventricle labels are automatic (FreeSurfer), as published. |
 | `apps/landing/public/hero3d/*-spine*` | VerSe 2020 | Same as above. Shared under CC BY-SA 4.0. |
 | `apps/landing/public/hero3d/*-arteries*` | TopCoW 2024 | Same as above. Open use with the source; commercial use requires permission of the data owner. |

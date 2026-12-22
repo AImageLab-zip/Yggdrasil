@@ -38,8 +38,8 @@ export const credits: Credit[] = [
     licenceHref: CC_BY_NC_SA_4,
     cases: "ToothFairy3F_009, ToothFairy3S_0013",
     where: {
-      en: "Home page: the CBCT 3D scene, the CBCT segmentation clip, the workspace recording and the link preview picture. Models and agent pages: the dental pictures and replays.",
-      it: "Pagina iniziale: la scena 3D della CBCT, la clip della segmentazione CBCT, la registrazione dell'area di lavoro e l'immagine di anteprima dei link. Pagine dei modelli e dell'agente: le immagini e le riproduzioni dentali.",
+      en: "Home page: the CBCT 3D scene, the CBCT segmentation clip, the workspace recording and the link preview pictures. Models and agent pages: the dental pictures and replays.",
+      it: "Pagina iniziale: la scena 3D della CBCT, la clip della segmentazione CBCT, la registrazione dell'area di lavoro e le immagini di anteprima dei link. Pagine dei modelli e dell'agente: le immagini e le riproduzioni dentali.",
     },
   },
   {

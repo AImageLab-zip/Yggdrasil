@@ -13,7 +13,7 @@ One drawing, one filled path on a 64 x 64 view box:
 - `logo.png`: the same, 1000 px wide, in the light theme's green.
 - `apple-touch-icon.png`: the home-screen icon of both sites, 180 px, the mark on white.
 
-The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (`logo.svg` and `favicon.svg` switch with `prefers-color-scheme`, so the icon shows on light and dark tabs). The name beside it stays in ink. `python3 docs/brand/mark.py` draws every file here, `lockup.svg` included, and writes the path into `packages/ui/src/components/Logo.tsx` (it needs Inkscape on the PATH for the pictures); then `pnpm --filter @yggdrasil/landing og` redraws the link-preview picture.
+The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (`logo.svg` and `favicon.svg` switch with `prefers-color-scheme`, so the icon shows on light and dark tabs). The name beside it stays in ink. `python3 docs/brand/mark.py` draws every file here, `lockup.svg` included, and writes the path into `packages/ui/src/components/Logo.tsx` (it needs Inkscape on the PATH for the pictures); then `pnpm --filter @yggdrasil/landing og` redraws the link-preview pictures.
 
 ## Lockup
 

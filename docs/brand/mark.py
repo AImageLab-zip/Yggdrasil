@@ -6,7 +6,7 @@ into `packages/ui/src/components/Logo.tsx`. Each drawing is one path on a 64 x 6
 
     python3 docs/brand/mark.py
 
-The pictures need Inkscape on the PATH. `apps/landing/scripts/og.ts` redraws the link-preview
+The pictures need Inkscape on the PATH. `apps/landing/scripts/og/draw.ts` redraws the link-preview
 picture from logo.svg.
 """
 

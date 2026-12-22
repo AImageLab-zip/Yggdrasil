@@ -30,26 +30,41 @@ const path = (p: string) => localePath(lang, p);
 
 const kinds = modalities(lang);
 
+const lab = {
+  "@type": "Organization",
+  "@id": `${siteUrl}/#lab`,
+  name: "AImageLab, University of Modena and Reggio Emilia",
+  url: "https://aimagelab.unimore.it",
+};
 const jsonLd = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "Yggdrasil",
-  applicationCategory: "HealthApplication",
-  applicationSubCategory: "Medical image annotation for research",
-  operatingSystem: "Web",
-  description: h.meta.description,
-  url: `${siteUrl}${path("/")}`,
-  image: `${siteUrl}/og.png`,
-  inLanguage: lang,
-  license: "https://www.gnu.org/licenses/agpl-3.0.html",
-  codeRepository: sourceUrl,
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
-  author: {
-    "@type": "Organization",
-    name: "AImageLab, University of Modena and Reggio Emilia",
-    url: "https://aimagelab.unimore.it",
-  },
+  "@graph": [
+    lab,
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#site`,
+      name: "Yggdrasil",
+      url: `${siteUrl}/`,
+      inLanguage: ["en", "it"],
+      publisher: { "@id": lab["@id"] },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Yggdrasil",
+      applicationCategory: "HealthApplication",
+      applicationSubCategory: "Medical image annotation for research",
+      operatingSystem: "Web",
+      description: h.meta.description,
+      url: `${siteUrl}${path("/")}`,
+      image: `${siteUrl}/og.png`,
+      inLanguage: lang,
+      license: "https://www.gnu.org/licenses/agpl-3.0.html",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+      author: { "@id": lab["@id"] },
+      sameAs: sourceUrl,
+    },
+  ],
 };
 ---
 

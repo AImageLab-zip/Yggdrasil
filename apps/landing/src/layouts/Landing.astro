@@ -50,6 +50,7 @@ const others = languages
     name: languageNames[other],
     href: translatePath(Astro.url.pathname, other),
   }));
+const ogLocales: Record<Lang, string> = { en: "en_GB", it: "it_IT" };
 const imageUrl = new URL(image, Astro.site).href;
 ---
 
@@ -68,10 +69,12 @@ const imageUrl = new URL(image, Astro.site).href;
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:locale" content={lang === "it" ? "it_IT" : "en_GB"} />
+    <meta property="og:locale" content={ogLocales[lang]} />
+    {others.map((other) => <meta property="og:locale:alternate" content={ogLocales[other.lang]} />)}
     <meta property="og:image" content={imageUrl} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={m.preview} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
