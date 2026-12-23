@@ -217,6 +217,33 @@ def withdrawn_kept(previous: Json | None) -> set[tuple[str, str, str]]:
     }
 
 
+_TARGET_LEVELS = frozenset({"series", "asset"})
+_ALL_LEVELS = frozenset({"patient", "study", "series", "asset", "region"})
+_LEVELS: tuple[tuple[str, frozenset[str]], ...] = (
+    ("ygg.geometry.", _TARGET_LEVELS),
+    (MASK_PREFIX, _TARGET_LEVELS),
+    ("ygg.temporal.", _TARGET_LEVELS),
+    ("ygg.signal.", frozenset({"series"})),
+    ("ygg.attachment.", _ALL_LEVELS - {"region"}),
+)
+"""The levels of the built-in types that do not take every one (the plugins' ``levels``)."""
+
+
+def annotatable_levels(type_ref: str, descriptor: Json | None) -> frozenset[str]:
+    """The levels a task of a built-in type can be annotated at on series of a modality
+    ``descriptor``: a mask of a whole series needs a volume's voxels; on 2D images, ultrasound
+    and videos masks lie on one image or frame. The clients' copy is ``annotatableLevels``
+    (``packages/plugin-api/src/task-levels.ts``)."""
+    levels = next((taken for prefix, taken in _LEVELS if type_ref.startswith(prefix)), _ALL_LEVELS)
+    if (
+        descriptor is not None
+        and type_ref.startswith(MASK_PREFIX)
+        and "voxel" not in descriptor.get("coordinateSpaces", [])
+    ):
+        return levels - {"series"}
+    return levels
+
+
 def _plugin_ids(
     modalities: list[Json], tasks: list[Json], form: list[Json], previous: Json | None = None
 ) -> Iterator[InvalidParam]:
@@ -272,26 +299,37 @@ def _plugin_ids(
                     yield _problem(path, f"No built-in annotation type {ref}.", "unknown-plugin")
                 continue
             level = item.get("level")
+            if level is None:  # Form fields fit every modality.
+                continue
+            # Patient and study levels fit every modality.
+            entry_id: str = ""
             if level in ("series", "asset"):
                 entry_id = item["modality"]
             elif level == "region":
-                entry_id = by_id.get(item["regionOf"], {}).get("modality")
-            else:  # Patient and study levels, and form fields, fit every modality.
-                continue
+                entry_id = by_id.get(item["regionOf"], {}).get("modality", "")
             descriptor = by_entry.get(entry_id)
             if descriptor is not None and ref not in descriptor["annotationTypes"]:
                 yield _problem(path, f"{descriptor['id']} viewers cannot use {ref}.", "plugin-id")
-            elif (
-                descriptor is not None
-                and level == "series"
-                and ref.startswith(MASK_PREFIX)
-                and TIMED_SPACE in descriptor.get("coordinateSpaces", [])
+                continue
+            levels = annotatable_levels(ref, descriptor)
+            if level in levels:
+                continue
+            level_path: list[str | int] = [*list_path, index, "level"]
+            if level in annotatable_levels(ref, None) and TIMED_SPACE in (descriptor or {}).get(
+                "coordinateSpaces", []
             ):
                 # Masks of videos lie on one frame of the video asset.
                 yield _problem(
-                    [*list_path, index, "level"],
+                    level_path,
                     "Masks of videos are painted on their frames: use the asset level.",
                     "video-mask-level",
+                )
+            else:
+                taken = " or ".join(sorted(levels))
+                yield _problem(
+                    level_path,
+                    f"{ref} cannot be annotated at the {level} level here: use {taken}.",
+                    "task-level",
                 )
 
 

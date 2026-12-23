@@ -3,11 +3,12 @@
  * The privacy model as a picture (spec §16 section 4): one CT file on the uploader's
  * computer, the same file in the browser (identifying tags removed, a pseudonym, encrypted with
  * the project's key) and what the server stores. Plain HTML, so it reads without the picture; the
- * steps play as the reader scrolls (CSS scroll-driven animations, no script) where the browser
- * supports them and motion is welcome, and otherwise show their end state.
+ * steps play once as they come into view (`PlayOnce.astro`) where motion is welcome, and otherwise
+ * show their end state.
  */
 import slice from "../assets/screenshots/ct-slice.webp";
 import { type Lang, t } from "../i18n.ts";
+import PlayOnce from "./PlayOnce.astro";
 
 interface Props {
   lang: Lang;
@@ -45,7 +46,7 @@ const hex = Array.from({ length: 7 }, () =>
 ---
 
 <ol class="flow" aria-label={m.label}>
-  <li class="stage" data-stage="file">
+  <li class="stage" data-stage="file" data-play>
     <h3 class="stage-title">{m.fileTitle}</h3>
     <p class="stage-text">{m.fileText}</p>
     <div class="card" aria-hidden="true">
@@ -64,7 +65,7 @@ const hex = Array.from({ length: 7 }, () =>
       </dl>
     </div>
   </li>
-  <li class="stage" data-stage="browser">
+  <li class="stage" data-stage="browser" data-play>
     <h3 class="stage-title">{m.browserTitle}</h3>
     <p class="stage-text">{m.browserText}</p>
     <div class="card" aria-hidden="true">
@@ -78,8 +79,8 @@ const hex = Array.from({ length: 7 }, () =>
       </div>
       <dl class="tags">
         {
-          tags.map(({ tag, value, after }) => (
-            <div>
+          tags.map(({ tag, value, after }, k) => (
+            <div style={`--k: ${k}`}>
               <dt>{tag}</dt>
               <dd>
                 {after === undefined ? (
@@ -99,11 +100,11 @@ const hex = Array.from({ length: 7 }, () =>
       {m.browserSummary.map((line) => <li>{line}</li>)}
     </ul>
   </li>
-  <li class="stage" data-stage="server">
+  <li class="stage" data-stage="server" data-play>
     <h3 class="stage-title">{m.serverTitle}</h3>
     <p class="stage-text">{m.serverText}</p>
     <div class="card server" aria-hidden="true">
-      <pre class="hex">{hex.map((line) => <span>{line}</span>)}</pre>
+      <pre class="hex">{hex.map((line, k) => <span style={`--k: ${k}`}>{line}</span>)}</pre>
       <dl class="known">
         <div><dt>{m.readable}</dt><dd>{m.readableValue}</dd></div>
         <div><dt>{m.notReadable}</dt><dd>{m.notReadableValue}</dd></div>
@@ -111,6 +112,7 @@ const hex = Array.from({ length: 7 }, () =>
     </div>
   </li>
 </ol>
+<PlayOnce />
 
 <style>
   .flow {
@@ -170,8 +172,13 @@ const hex = Array.from({ length: 7 }, () =>
   }
   .stage-text {
     margin: 0;
-    min-height: 4.8em;
     color: var(--ygg-fg-muted);
+  }
+  /* Side by side, the cards start level. */
+  @media (min-width: 64rem) {
+    .stage-text {
+      min-height: 4.8em;
+    }
   }
   .card {
     display: grid;
@@ -183,8 +190,13 @@ const hex = Array.from({ length: 7 }, () =>
     border: 1px solid var(--ygg-line-strong);
     background: var(--ygg-surface);
     font-family: var(--ygg-font-mono);
-    font-size: var(--ygg-text-12);
+    font-size: 0.8125rem;
     line-height: 1.5;
+  }
+  @media (min-width: 64rem) {
+    .card {
+      font-size: var(--ygg-text-12);
+    }
   }
   [data-stage="browser"] .card {
     border-color: var(--ygg-fg);
@@ -266,42 +278,45 @@ const hex = Array.from({ length: 7 }, () =>
     gap: 0 0.5rem;
   }
 
-  /* The steps play as the diagram scrolls into view, where the browser can. */
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      .flow {
-        view-timeline: --flow block;
+  /* Once, when its stage comes into view: the tags are struck out one by one, the file is encrypted,
+   * and the server receives the ciphertext. `--from` is when a stage's part begins. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    [data-play] {
+      --clock: running;
+      --from: 0.2s;
+      --wipe: 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+    }
+    [data-play="wait"] {
+      --clock: paused;
+    }
+    :is([data-play="wait"], [data-play="run"]) {
+      & s {
+        animation: strike 0.3s ease-out calc(var(--from) + var(--k) * 0.14s) both var(--clock);
       }
-      [data-stage="browser"] s {
-        animation: strike linear both;
-        animation-timeline: --flow;
-        animation-range: entry 40% cover 45%;
+      & .note {
+        animation: appear 0.3s ease-out calc(var(--from) + var(--k) * 0.14s + 0.1s) both var(--clock);
       }
-      [data-stage="browser"] .note {
-        animation: appear linear both;
-        animation-timeline: --flow;
-        animation-range: cover 35% cover 48%;
+      & .cipher {
+        animation: encrypt var(--wipe) calc(var(--from) + 0.9s) both var(--clock);
       }
-      .cipher {
-        animation: encrypt linear both;
-        animation-timeline: --flow;
-        animation-range: cover 40% cover 55%;
+      & .lock {
+        animation: appear 0.3s ease-out calc(var(--from) + 1.6s) both var(--clock);
       }
-      .lock {
-        animation: appear linear both;
-        animation-timeline: --flow;
-        animation-range: cover 50% cover 56%;
+      & .hex span {
+        animation: type 0.4s ease-out calc(var(--from) + var(--k) * 0.07s) both var(--clock);
       }
-      .hex span {
-        animation: type linear both;
-        animation-timeline: --flow;
-        animation-range: cover 48% cover 62%;
+      &:not(:last-child)::after {
+        animation: appear 0.4s ease-out var(--from) both var(--clock);
       }
-      .stage:not(:last-child)::after {
-        animation: travel linear both;
-        animation-timeline: --flow;
-        animation-range: cover 30% cover 60%;
-      }
+    }
+  }
+  /* Side by side, the stages start together and take turns. */
+  @media (min-width: 64rem) {
+    [data-stage="server"] {
+      --from: 2.1s;
+    }
+    [data-stage="browser"]::after {
+      --from: 1.9s;
     }
   }
   @keyframes strike {
@@ -323,11 +338,6 @@ const hex = Array.from({ length: 7 }, () =>
   @keyframes type {
     from {
       clip-path: inset(0 100% 0 0);
-    }
-  }
-  @keyframes travel {
-    from {
-      opacity: 0.2;
     }
   }
 </style>

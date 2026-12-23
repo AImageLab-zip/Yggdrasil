@@ -222,6 +222,7 @@ function renderSection(
     /** Geometry tasks, and the region tasks on their shapes. */
     shapeTasks?: WorkspaceShapes["tasks"];
     regionTasks?: readonly Task[];
+    misplaced?: (task: Task) => string | null;
   } = {},
 ) {
   const shown = extra.section ?? section;
@@ -262,6 +263,7 @@ function renderSection(
         parents={regionParents(slots)}
         {...(extra.regionTasks && { regionTasks: () => extra.regionTasks ?? [] })}
         {...(extra.onTasks && { onTasks: extra.onTasks })}
+        {...(extra.misplaced && { misplaced: extra.misplaced })}
         labelmaps={noLabelmaps(session)}
         annotations={extra.annotations ?? []}
         toolKeys={new Map()}
@@ -306,6 +308,17 @@ describe("AnnotateSection", () => {
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
     expect(screen.queryByText("Submitted")).toBeNull();
     expect(api.create.mock.calls.map((call) => call[3])).toEqual(["submitted", "submitted"]);
+    session.dispose();
+  });
+
+  it("says why nobody can do a task, in place of tools that do nothing", () => {
+    const session = new AnnotationSession(backend());
+    session.load(slotsOf(manifest, [section]), new Map(), []);
+    renderSection(session, {
+      misplaced: (task) => (task.id === "finding" ? "Its level is wrong." : null),
+    });
+    expect(screen.getByText("Its level is wrong.")).toBeTruthy();
+    expect(screen.queryByRole("radiogroup", { name: "Finding" })).toBeNull();
     session.dispose();
   });
 

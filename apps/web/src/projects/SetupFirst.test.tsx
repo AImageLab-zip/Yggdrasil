@@ -22,8 +22,9 @@ vi.mock("../api/client.ts", async (original) => {
   return {
     ...actual,
     api: {
-      GET: async () => {
-        calls.count++;
+      GET: async (path: string) => {
+        // Not the reads that tell an invited account from any other (`standing.ts`).
+        if (path === "/v1/projects/{project_id}") calls.count++;
         return { error: { title: "No" }, response: new Response(null, { status: calls.status }) };
       },
     },

@@ -4,7 +4,7 @@
  * check tiles and Continue when several go together, its short typed answer, or the Privacy
  * parts. The free-text composer is the conversation's own, at its foot.
  */
-import { Button, cn, TextArea, TextField } from "@yggdrasil/ui";
+import { Badge, Button, cn, TextArea, TextField } from "@yggdrasil/ui";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -42,6 +42,7 @@ const messages = defineMessages({
     defaultMessage: "This project is archived: its setup can be read, not changed.",
   },
   several: { id: "guided.several", defaultMessage: "Choose all that apply." },
+  recommended: { id: "guided.recommended", defaultMessage: "Recommended" },
   or: { id: "guided.orInstead", defaultMessage: "Or instead" },
 });
 
@@ -92,6 +93,9 @@ function OptionTile({
       >
         <span className="text-sm font-medium">{formatSay(intl, registry, option.label)}</span>
         {help && <span className="text-xs text-fg-muted">{help}</span>}
+        {option.recommended && (
+          <Badge className="mt-1">{intl.formatMessage(messages.recommended)}</Badge>
+        )}
       </button>
     </li>
   );

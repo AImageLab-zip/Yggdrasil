@@ -1,7 +1,9 @@
 # Self-hosted runners
 
 The hosting server runs this repository's GitHub Actions runners: three sandboxed CI runners
-(label `ygg`, which `vars.RUNNER` selects) and two deploy runners, one per stack (labels
+(label `ygg`, which `vars.RUNNER` selects; since 23 December 2026 only the `deploy` workflow's, which
+builds and starts the whole stack: the repository is public, so GitHub's own runners are free for the rest,
+and the live platform keeps its machine) and two deploy runners, one per stack (labels
 `ygg-deploy-dev` and `ygg-deploy-live`). `setup.sh` installs or updates all of them.
 
 ```bash

@@ -213,3 +213,29 @@ def test_asking_how_much_work_waits() -> None:
         answer = httpx2.Response(200, json={"registrations": [], "active": []})
         with pytest.raises(ApiError, match="does not say"):
             waiting_work(URL, keys, http=http)
+
+
+def test_a_stop_during_a_claim_leaves_no_runner_behind(tmp_path: Path) -> None:
+    """The process is told to stop while it asks for its registrations: the runners that ended
+    meanwhile are not started again, which nobody would stop."""
+
+    async def scenario() -> None:
+        server = Server(1)
+        async with server.client() as http:
+            claimer = server.claimer(tmp_path, lambda job: None, http)
+            claimer.idle_exit = None
+            claimer.interval = 0.05
+            answer = claimer.collect
+
+            async def stopped_meanwhile() -> dict[str, Registration]:
+                registrations = await answer()
+                if claimer.runners:
+                    claimer.stop()
+                    await asyncio.wait([task for _, task in claimer.runners.values()])
+                return registrations
+
+            claimer.collect = stopped_meanwhile  # type: ignore[method-assign]
+            await asyncio.wait_for(claimer.run(), 10)
+        assert claimer.runners == {}
+
+    asyncio.run(scenario())

@@ -188,16 +188,37 @@ describe("each operation writes exactly its encoding", () => {
     expect(json(result).guides).toEqual({ tasks: { "who-grade": "Grade from the report." } });
   });
 
-  it("add_task: a video's mask task lands at the asset level (normaliser)", () => {
-    const start = run(EMPTY, ["add_modality", { plugin: "ygg.video@1" }]).manifest;
+  it("add_task: what is marked on a still image, or a mask of a video, is of one image", () => {
+    const level = (plugin: string, task: object) => {
+      const start = run(EMPTY, ["add_modality", { plugin }]).manifest;
+      const result = run(start, ["add_task", { name: "Cells", items: ["Glia"], ...task }]);
+      return (json(result).tasks as { level: string }[])[0]?.level;
+    };
+    const mask = "ygg.segmentation.labelmap@1";
+    // The histology project whose brush drew nothing: a mask of a series of 2D images.
+    expect(level("ygg.image2d@1", { type: mask })).toBe("asset");
+    expect(level("ygg.image2d@1", { type: mask, level: "series" })).toBe("asset");
+    expect(level("ygg.image2d@1", { type: "ygg.geometry.polygon@1" })).toBe("asset");
+    expect(level("ygg.video@1", { type: mask })).toBe("asset");
+    expect(level("ygg.volume@1", { type: mask })).toBe("series");
+    expect(level("ygg.volume@1", { type: "ygg.geometry.polygon@1" })).toBe("series");
+  });
+
+  it("update_task: outlines of a series become a mask of the image", () => {
+    const start = run(
+      EMPTY,
+      ["add_modality", { plugin: "ygg.image2d@1" }],
+      [
+        "add_task",
+        { type: "ygg.geometry.polygon@1", name: "Cells", items: ["Glia"], level: "series" },
+      ],
+    ).manifest;
     const result = run(start, [
-      "add_task",
-      { type: "ygg.segmentation.labelmap@1", name: "Tools", items: ["Grasper"] },
+      "update_task",
+      { task: "cells", type: "ygg.segmentation.labelmap@1" },
     ]);
     expect((json(result).tasks as { level: string }[])[0]?.level).toBe("asset");
-    expect(result.normalisations).toEqual([
-      { code: "video-mask-level", pointer: "/tasks/0/level" },
-    ]);
+    expect(result.normalisations).toEqual([{ code: "task-level", pointer: "/tasks/0/level" }]);
   });
 
   it("add_task: refuses a config its schema refuses, and a missing modality", () => {
@@ -260,6 +281,24 @@ describe("each operation writes exactly its encoding", () => {
     );
     expect(json(removed).tasks).toEqual([]);
     expect(json(removed).guides).toBeUndefined();
+  });
+
+  it("update_task type: only between ways to mark, and only those its images offer", () => {
+    const slide = run(
+      EMPTY,
+      ["add_modality", { plugin: "ygg.slide@1" }],
+      ["add_task", { type: "ygg.geometry.point@1", name: "Cells", items: ["Glia"] }],
+      ["add_task", { type: "ygg.value.text@1", name: "Notes" }],
+    ).manifest;
+    const change = (task: string, type: string) =>
+      applyOperation(slide, "update_task", { task, type }, context);
+    expect(json(change("cells", "ygg.geometry.box@1")).tasks).toMatchObject([
+      { id: "cells", type: "ygg.geometry.box@1", config: { labels: [{ id: "glia" }] } },
+      {},
+    ]);
+    expect(change("cells", "ygg.segmentation.labelmap@1").problems[0]?.code).toBe("modality");
+    expect(change("notes", "ygg.geometry.box@1").problems[0]?.code).toBe("type");
+    expect(change("cells", "ygg.value.text@1").problems[0]?.pointer).toBe("/input/type");
   });
 
   it("add_items, update_item, reorder_items, remove_items", () => {

@@ -150,6 +150,9 @@ class PendingMembership(ApiModel):
     role: str
     state: MembershipState
     updated_at: datetime
+    open: bool
+    """Whether the server holds the project's key: the client then speaks of access being set
+    up, not of keys or safety codes."""
     admins: list[ProjectAdmin]
     """The project's admins who hold keys: the invitee compares safety codes with one of them
     before that admin shares the project key (specs/ygg1 §15)."""
@@ -606,6 +609,7 @@ async def list_my_invitations(
             role=membership.role,
             state=membership.state,
             updated_at=membership.updated_at,
+            open=project.open,
             admins=admins.get(project.id, []),
         )
         for membership, project in pending

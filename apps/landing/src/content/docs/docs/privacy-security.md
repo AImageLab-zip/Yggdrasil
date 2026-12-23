@@ -3,7 +3,7 @@ title: Privacy and security model
 description: What Yggdrasil encrypts, who holds the keys, what the operator still sees, and the limits of the design.
 ---
 
-**Your files are de-identified and encrypted in your browser. The server stores data it cannot read.** This page explains how, and where the promise ends.
+**Your files are de-identified and encrypted in your browser before they are stored.** In an end-to-end encrypted project only its members can read them. In a server-encrypted project, the usual kind, the server holds the project's key too, so its operator is able to read them. Each project's page says which kind it is. This page explains both; where it says that only members hold a key, it speaks of end-to-end encrypted projects.
 
 ## De-identification happens on your device
 

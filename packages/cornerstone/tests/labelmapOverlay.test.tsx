@@ -8,6 +8,7 @@ import {
   PointerValue,
   type SegmentationTool,
 } from "@yggdrasil/viewer-shell";
+import { IntlProvider } from "react-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Vec3, worldToIndex } from "../src/geometry.ts";
 import {
@@ -93,6 +94,42 @@ function touch(type: string, fingers: number): Event {
 }
 
 describe("LabelmapOverlay", () => {
+  it("says why the brush paints nothing: the armed mask is one image's, not the volume's", () => {
+    const mine = {
+      key: "mine",
+      seriesId: "s",
+      labelmap: Labelmap.empty(geometry, 1),
+      segments: [{ value: 1, color: "#E5484D", label: "Core" }],
+      editable: true,
+      own: true,
+    };
+    const tool = { key: "mine", value: 1, color: "#E5484D", label: "Core", mode: "brush", size: 1 };
+    const note = (assetId?: string) => {
+      const layer = {
+        labelmaps: [{ ...mine, ...(assetId && { assetId }) }],
+        tool: { ...tool, range: {} },
+        opacity: 0.55,
+        geometry: () => {},
+        stroke: () => {},
+        disarm: () => {},
+      } as LabelmapLayer;
+      const { container } = render(
+        <IntlProvider locale="en" onError={() => {}}>
+          <LabelmapLayerContext.Provider value={layer}>
+            <LabelmapOverlay
+              view={view(document.createElement("div"))}
+              seriesId="s"
+              sample={null}
+            />
+          </LabelmapLayerContext.Provider>
+        </IntlProvider>,
+      );
+      return container.querySelector('[data-guide="labelmap-cannot-paint"]')?.textContent;
+    };
+    expect(note()).toBeUndefined();
+    expect(note("slice-3")).toBe("Masks of single images: use the stack layout.");
+  });
+
   it("commits a cancelled stroke: what it painted is kept and recorded", () => {
     const labelmap = Labelmap.empty(geometry, 1);
     const strokes: { key: string; diff: LabelmapDiff }[] = [];

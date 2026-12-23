@@ -57,3 +57,30 @@
 .sl-markdown-content :is(th, td) {
   overflow-wrap: anywhere;
 }
+
+/* On a phone the text needs the width: a narrower name column and shallower lists. */
+@media (width < 48rem) {
+  .sl-markdown-content th:first-child:nth-last-child(2) {
+    inline-size: 34%;
+  }
+  .sl-markdown-content :is(ul, ol):not(:where(.not-content *)) {
+    padding-inline-start: 1.375rem;
+  }
+}
+
+/* The phone's menu button: a flat square cell, large enough for a thumb; so are the menu's rows. */
+:root {
+  --sl-menu-button-size: 2.75rem;
+}
+.sl-menu-button {
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 1.25rem;
+}
+@media (pointer: coarse) {
+  .sidebar-content :is(a, summary) {
+    padding-block: 0.625rem;
+  }
+}

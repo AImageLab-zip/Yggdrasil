@@ -1,7 +1,7 @@
 /**
  * The tools of the guided setup's assistant (the gateway's `guide` purpose): the typed draft
  * operations (`operations.ts`), each with two more members that say whether the person stated
- * the change or the assistant infers it, and the two conversation acts, asking a question with
+ * the change or the assistant infers it (`add_task` also which ways to mark would serve), and the two conversation acts, asking a question with
  * quick answers and saying something.
  *
  * This is the one source of those definitions. `scripts/guide-gen.ts` (`make gen`) writes them to
@@ -10,7 +10,7 @@
  * does not apply in the same way.
  */
 
-import { type InputSchema, type OperationName, operationTools } from "../operations.ts";
+import { type InputSchema, MARK_TYPES, type OperationName, operationTools } from "../operations.ts";
 import { DECISIONS, type DecisionId } from "./driver.ts";
 
 /**
@@ -62,23 +62,32 @@ export interface GuideTool {
 const STATED =
   " Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).";
 
+/**
+ * `add_task`'s third member: the ways to mark that would serve, so that a type the person did not
+ * choose is asked, not applied (`assistant.ts`).
+ */
+const SHAPES =
+  " `shapes`: for a task that marks things on the image with a point, box, outline or mask, the types that would serve. Exactly one when the person said how (outline, segment, box, click, count) or only one fits the goal; otherwise every one that fits, the one you recommend first: the screen then asks the person which, and adds the task with their answer. [] for any other task.";
+
 /** The guide's tools: the operations it may use, then the two acts. */
 export function guideTools(): GuideTool[] {
   const operations = operationTools()
     .filter((tool) => !GUIDE_EXCLUDED.includes(tool.name))
     .map((tool): GuideTool => {
       const input = tool.input as Extract<InputSchema, { type: "object" }>;
+      const drawn = tool.name === "add_task";
       return {
         name: tool.name,
-        description: tool.description + STATED,
+        description: tool.description + STATED + (drawn ? SHAPES : ""),
         input_schema: {
           type: "object",
           properties: {
             ...input.properties,
             stated: { type: "boolean" },
             reason: { type: "string", minLength: 1, maxLength: 200 },
+            ...(drawn && { shapes: { type: "array", items: { enum: MARK_TYPES }, maxItems: 4 } }),
           },
-          required: [...(input.required ?? []), "stated"],
+          required: [...(input.required ?? []), "stated", ...(drawn ? ["shapes"] : [])],
         },
       };
     });

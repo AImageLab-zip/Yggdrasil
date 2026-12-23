@@ -3,10 +3,11 @@
 // suite also runs (`specs/fixtures/manifest-rules/3-*.json`).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { pluginRuleProblems } from "@yggdrasil/plugin-api";
+import { annotatableLevels, pluginRuleProblems } from "@yggdrasil/plugin-api";
 import type { Manifest } from "@yggdrasil/specs";
 import { describe, expect, it } from "vitest";
 import { registry } from "./plugins.ts";
+import { startingLevel } from "./wizard/normalize.ts";
 
 const specs = path.resolve(import.meta.dirname, "../../../specs");
 const read = (file: string) => JSON.parse(readFileSync(file, "utf8")) as unknown;
@@ -48,6 +49,24 @@ describe("built-in plugins", () => {
   it.each(fixtures)("check rule 3: $file", ({ fixture }) => {
     const found = pluginRuleProblems(fixture.manifest, registry, fixture.previous);
     expect(found.map(key).sort()).toEqual(fixture.problems.map(key).sort());
+  });
+
+  it("start every task at a level it can be annotated at, on every modality", () => {
+    for (const { descriptor } of registry.modalities()) {
+      for (const ref of descriptor.annotationTypes) {
+        const type = registry.annotationType(ref);
+        const where = `${ref} on ${descriptor.id}`;
+        if (!type) throw new Error(where);
+        const level = startingLevel(type, descriptor);
+        expect(level && annotatableLevels(type, descriptor), where).toContain(level);
+        const manifest = {
+          manifestVersion: 1,
+          modalities: [{ id: "images", plugin: `${descriptor.id}@1` }],
+          tasks: [{ id: "task", name: "Task", type: ref, level, modality: "images" }],
+        } as Manifest;
+        expect(pluginRuleProblems(manifest, registry), where).toEqual([]);
+      }
+    }
   });
 
   it("accept the starter templates", () => {

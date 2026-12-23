@@ -99,7 +99,7 @@ async def cancel_idle_sessions(
 
 
 @jobs.app.periodic(cron="* * * * *")
-@jobs.app.task(name="processors.expire_leases", queueing_lock="processors.expire_leases")
+@jobs.app.task(name="processors.expire_leases", **jobs.alone("processors.expire_leases"))
 async def expire_leases_task(timestamp: int) -> None:
     del timestamp  # the scheduled time; expiry is relative to now
     async with jobs.session() as db:

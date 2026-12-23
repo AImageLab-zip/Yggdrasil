@@ -51,7 +51,7 @@ Yggdrasil is a research platform for medical images. Research use only: it is no
 - `ygg.geometry.probe@1` Probe. The image value at one point. For example: Hounsfield units inside a cyst. Levels: series, asset.
 - `ygg.geometry.oriented-box@1` Oriented box. Labelled boxes at any orientation. For example: A tilted tooth or an implant on a dental scan. Levels: series, asset.
 - `ygg.geometry.mesh-region@1` Mesh region. Labelled regions painted on a surface mesh. For example: Teeth and gums on an intraoral scan. Levels: series, asset.
-- `ygg.segmentation.labelmap@1` Labelmap. A mask that gives every pixel or voxel one of the labels you define. For example: Tumour core and oedema on T1c and FLAIR. Levels: series, asset.
+- `ygg.segmentation.labelmap@1` Labelmap. A mask that gives every pixel or voxel one of the labels you define. For example: Tumour core and oedema on T1c and FLAIR. Levels: series, asset. On `ygg.image2d@1`, `ygg.video@1`, `ygg.ultrasound@1`: asset only.
 - `ygg.ontology.term@1` Ontology term. Terms from a list of coded concepts, such as SNOMED CT or RadLex. For example: The anatomical site of a finding, as a SNOMED CT code. Levels: patient, study, series, asset, region.
 - `ygg.attachment.file@1` Attachment. Files attached to the item, encrypted like the images. For example: A pathology report as a PDF. Levels: patient, study, series, asset.
 - `ygg.temporal.interval@1` Interval. Labelled time intervals of a video. For example: Surgical phases in a procedure video. Levels: series, asset.
@@ -64,7 +64,7 @@ Yggdrasil is a research platform for medical images. Research use only: it is no
 
 The manifest can say several things in more than one way. A project created or changed by the setup assistant, and by any client that uses the draft operations (`apps/web/src/wizard/operations.ts`), writes each intent in exactly one way: the encoding below. Other encodings stay valid; this page says which one new drafts use, and why.
 
-Every draft that enters from outside the hand editor (an assistant's result, a starter template, an imported file) also passes the normaliser (`apps/web/src/wizard/normalize.ts`), which leaves out members that only restate a default, binds confidence tasks like the task they rate, puts a video's mask task at the asset level, and drops the deprecated members (`review` of a task, since 1.36.0; the manifest's `processors`, which the project's pipeline holds since 1.63.0). IDs of existing items never change.
+Every draft that enters from outside the hand editor (an assistant's result, a starter template, an imported file) also passes the normaliser (`apps/web/src/wizard/normalize.ts`), which leaves out members that only restate a default, binds confidence tasks like the task they rate, puts a mask task on 2D images or videos at the asset level, and drops the deprecated members (`review` of a task, since 1.36.0; the manifest's `processors`, which the project's pipeline holds since 1.63.0). IDs of existing items never change.
 
 ### Intents and their members
 
@@ -76,7 +76,7 @@ Every draft that enters from outside the hand editor (an assistant's result, a s
 | Unordered categories | `ygg.classification.single@1` (`options`), or `multi` when several may hold | `add_task` with `items` | Agreement is nominal (Cohen's and Fleiss' kappa, Krippendorff's alpha); consensus is a majority vote. |
 | Ordered grades or scores (WHO grade, BI-RADS, Likert) | `ygg.classification.ordinal@1` (`scale`, lowest first) | `add_task` with `items` | Agreement is then ordinal (Krippendorff's ordinal alpha counts near misses as near), and a confidence task (`confidenceOf`) must be ordinal. A single choice would lose the order. |
 | A measured number | `ygg.value.number@1` with `unit` (UCUM), `minimum`, `maximum`, `integer` | `add_task` / `add_form_field` with `unit`… | Agreement on numbers is interval (ICC, Krippendorff's interval alpha); consensus is the median. |
-| A region drawn on the image | `ygg.geometry.*@1` (box, polygon, …) or `ygg.segmentation.labelmap@1`, labels with palette colours in order | `add_task` with `items` | Label colours come from the 12-colour palette (spec §17) in order, so tasks look alike across projects. |
+| A region drawn on the image | `ygg.geometry.*@1` (box, polygon, …) or `ygg.segmentation.labelmap@1`, labels with palette colours in order | `add_task` with `items`; `update_task` `type` changes between point, box, polygon and labelmap | Geometry keeps each object apart (a point for counts, a box for position, a polygon for each one's shape); a labelmap gives each pixel a label, so touching objects of one label merge. Which one is the person's choice when they have not said it. Label colours come from the 12-colour palette (spec §17) in order, so tasks look alike across projects. |
 | Phases a video or recording is split into, one at a time, covering it | `ygg.temporal.phases@1` | `add_task` | Phases split the timeline: each phase is a track of its own on the timeline. |
 | Events or intervals that may overlap (an instrument in use, a bleeding) | `ygg.temporal.interval@1` | `add_task` | Intervals may overlap and need not cover the video. |
 | Single frames tagged (best frame, critical view) | `ygg.temporal.frame-tag@1` | `add_task` | A tag is an instant, not an interval. |

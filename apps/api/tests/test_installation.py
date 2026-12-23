@@ -120,6 +120,16 @@ def custom(endpoint: Endpoint, **overrides: Any) -> dict[str, Any]:
     return body
 
 
+def key_state(**overrides: Any) -> dict[str, Any]:
+    state: dict[str, Any] = {
+        "set": True,
+        "last4": "wxyz",
+        "unreadable": False,
+        "fromEnvironment": False,
+    }
+    return {**state, **overrides}
+
+
 FIRST = {"role": "user", "content": [{"type": "text", "text": "A glioma MRI study."}]}
 
 
@@ -157,7 +167,7 @@ async def test_an_environment_only_installation_is_unchanged(
     assert llm["source"] == "environment"
     assert llm["changed"] is None
     assert llm["value"]["provider"] == "openrouter"
-    assert llm["value"]["apiKey"] == {"set": True, "last4": "wxyz", "unreadable": False}
+    assert llm["value"]["apiKey"] == key_state(fromEnvironment=True)
     assert llm["value"]["limits"]["turnsPerDay"] == 7
     assert llm["environment"] == llm["value"]
     assert KEY not in json.dumps(page)
@@ -187,7 +197,7 @@ async def test_a_setting_made_here_takes_precedence_and_applies_at_once(
     assert setting["source"] == "set-here"
     assert setting["value"]["provider"] == "custom"
     assert setting["value"]["baseUrl"] == endpoint.url
-    assert setting["value"]["apiKey"] == {"set": True, "last4": "wxyz", "unreadable": False}
+    assert setting["value"]["apiKey"] == key_state()
     assert setting["environment"]["provider"] == "anthropic"
     assert setting["changed"]["by"]["name"]
     assert setting["undoable"] is False  # the key was replaced
@@ -250,12 +260,157 @@ async def test_keys_are_kept_only_for_their_address_and_never_returned(
     removed = await superadmin.put(
         "/v1/admin/settings/llm", json=custom(endpoint, apiKey=None, removeApiKey=True)
     )
-    assert removed.json()["value"]["apiKey"] == {"set": False, "last4": None, "unreadable": False}
+    assert removed.json()["value"]["apiKey"] == key_state(set=False, last4=None)
     assert removed.json()["undoable"] is False
 
     everything = (await superadmin.get("/v1/admin/settings")).text
     assert KEY not in everything
     assert KEY not in caplog.text
+
+
+def model_only(url: str, model: str = "new-model", **overrides: Any) -> dict[str, Any]:
+    """What the page sends when only the model changed: no key, and nothing said about it."""
+    return {"provider": "custom", "baseUrl": url, "model": model, **overrides}
+
+
+async def test_the_environments_key_is_kept_where_it_is_when_the_model_changes(
+    new_project: NewProject,
+    superadmin: httpx2.AsyncClient,
+    environment: Any,
+    endpoint: Endpoint,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    project = await new_project()
+
+    async def turn_key() -> str | None:
+        endpoint.replies.append((200, tool_call_reply()))
+        turn = await project.admin.post(f"{project.url}/llm/describe", json={"messages": [FIRST]})
+        assert turn.status_code == 200, turn.text
+        return endpoint.requests[-1][2].get("authorization")
+
+    env = {
+        "llm_provider": "openai",
+        "llm_base_url": endpoint.url,
+        "llm_model": "env-model",
+        "llm_api_key": SecretStr(KEY),
+    }
+    environment(**env)
+    # The connection test of the draft uses it too.
+    endpoint.replies.append((200, tool_call_reply()))
+    tested = await superadmin.post("/v1/admin/settings/llm/test", json=model_only(endpoint.url))
+    assert tested.json()["ok"] is True
+    assert endpoint.requests[-1][2]["authorization"] == f"Bearer {KEY}"
+
+    applied = await superadmin.put("/v1/admin/settings/llm", json=model_only(endpoint.url))
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["source"] == "set-here"
+    assert applied.json()["value"]["model"] == "new-model"
+    assert applied.json()["value"]["apiKey"] == key_state(fromEnvironment=True)
+    assert applied.json()["undoable"] is True
+    assert await turn_key() == f"Bearer {KEY}"
+    async with sessionmaker() as db:
+        row = await db.get(InstanceSetting, "llm")
+        assert row is not None and row.secret is None
+        assert KEY not in json.dumps(row.value)
+
+    # Again, and the limits: still nothing to enter.
+    limits = {"maxTokens": 9000, "turnsPerDay": 3}
+    again = await superadmin.put(
+        "/v1/admin/settings/llm", json=model_only(endpoint.url, "newer-model", limits=limits)
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["value"]["limits"]["turnsPerDay"] == 3
+
+    # A key rotated in the environment applies here.
+    environment(**{**env, "llm_api_key": SecretStr(OTHER_KEY)})
+    assert await turn_key() == f"Bearer {OTHER_KEY}"
+    page = (await superadmin.get("/v1/admin/settings")).json()
+    assert page["llm"]["value"]["apiKey"]["last4"] == "abcd"
+
+    # Off, then the environment's endpoint again: its key still applies.
+    await superadmin.put("/v1/admin/settings/llm", json={"provider": None})
+    on = await superadmin.put("/v1/admin/settings/llm", json=model_only(endpoint.url))
+    assert on.json()["value"]["apiKey"]["fromEnvironment"] is True
+
+    async with sessionmaker() as db:
+        notes = (
+            await db.scalars(select(AuditEvent.note).where(AuditEvent.action == "setting.apply"))
+        ).all()
+    assert notes[0] == "llm: custom · new-model · the environment's key"
+    assert KEY not in caplog.text and OTHER_KEY not in caplog.text
+
+
+async def test_the_environments_key_never_goes_to_another_address(
+    superadmin: httpx2.AsyncClient, environment: Any, endpoint: Endpoint
+) -> None:
+    env = {
+        "llm_provider": "openai",
+        "llm_base_url": "https://gateway.example/v1",
+        "llm_model": "env-model",
+        "llm_api_key": SecretStr(KEY),
+    }
+    environment(**env)
+    moved = await superadmin.put("/v1/admin/settings/llm", json=model_only(endpoint.url))
+    assert moved.status_code == 422 and problem_type(moved) == "api-key-needed"
+    preset = await superadmin.put(
+        "/v1/admin/settings/llm", json={"provider": "openai", "model": "gpt-5"}
+    )
+    assert preset.status_code == 422 and problem_type(preset) == "api-key-needed"
+    endpoint.replies.append((200, tool_call_reply()))
+    await superadmin.post("/v1/admin/settings/llm/test", json=model_only(endpoint.url))
+    assert "authorization" not in endpoint.requests[-1][2]
+
+    # Kept for its address, then the environment moves elsewhere: the key does not follow.
+    environment(**{**env, "llm_base_url": endpoint.url})
+    await superadmin.put("/v1/admin/settings/llm", json=model_only(endpoint.url))
+    environment(**env)
+    page = (await superadmin.get("/v1/admin/settings")).json()
+    assert page["llm"]["value"]["baseUrl"] == endpoint.url
+    assert page["llm"]["value"]["apiKey"] == key_state(set=False, last4=None, fromEnvironment=True)
+    endpoint.replies.append((200, tool_call_reply()))
+    await superadmin.post("/v1/admin/settings/llm/test", json=model_only(endpoint.url))
+    assert "authorization" not in endpoint.requests[-1][2]
+    gone = await superadmin.put("/v1/admin/settings/llm", json=model_only(endpoint.url, "m2"))
+    assert gone.status_code == 422 and problem_type(gone) == "api-key-needed"
+
+
+async def test_a_preset_keeps_its_key_and_its_gateway_when_the_model_changes(
+    superadmin: httpx2.AsyncClient, environment: Any
+) -> None:
+    # Production's case: Anthropic, configured by the environment.
+    environment(llm_provider="anthropic", llm_model="claude-sonnet-5-5", llm_api_key=SecretStr(KEY))
+    changed = {"provider": "anthropic", "model": "claude-opus-5-5"}
+    applied = await superadmin.put("/v1/admin/settings/llm", json=changed)
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["value"]["model"] == "claude-opus-5-5"
+    assert applied.json()["value"]["apiKey"] == key_state(fromEnvironment=True)
+    await superadmin.delete("/v1/admin/settings/llm")
+
+    # The environment may name a gateway for Anthropic: the model still changes alone.
+    gateway = "https://gateway.example/anthropic"
+    environment(
+        llm_provider="anthropic",
+        llm_base_url=gateway,
+        llm_model="claude-sonnet-5-5",
+        llm_api_key=SecretStr(KEY),
+    )
+    for model in ("claude-opus-5-5", "claude-haiku-5-5"):
+        kept = await superadmin.put(
+            "/v1/admin/settings/llm", json={**changed, "baseUrl": gateway, "model": model}
+        )
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["value"]["baseUrl"] == gateway
+        assert kept.json()["value"]["apiKey"]["fromEnvironment"] is True
+    # The provider's own address is another one: the gateway's key does not go there.
+    direct = await superadmin.put("/v1/admin/settings/llm", json=changed)
+    assert direct.status_code == 422 and problem_type(direct) == "api-key-needed"
+    # Nor may a page name any other address for a preset.
+    other = await superadmin.put(
+        "/v1/admin/settings/llm", json={**changed, "baseUrl": "https://elsewhere.example"}
+    )
+    assert other.status_code == 422 and problem_type(other) == "preset-url"
 
 
 async def test_addresses_are_checked(superadmin: httpx2.AsyncClient, endpoint: Endpoint) -> None:
@@ -336,7 +491,7 @@ async def test_a_changed_pepper_makes_a_stored_key_unreadable(
     await superadmin.put("/v1/admin/settings/llm", json=custom(endpoint))
     environment(auth_pepper=SecretStr("q" * 40))
     page = (await superadmin.get("/v1/admin/settings")).json()
-    assert page["llm"]["value"]["apiKey"] == {"set": True, "last4": None, "unreadable": True}
+    assert page["llm"]["value"]["apiKey"] == key_state(last4=None, unreadable=True)
     kept = await superadmin.put("/v1/admin/settings/llm", json=custom(endpoint, apiKey=None))
     assert kept.status_code == 422 and problem_type(kept) == "api-key-needed"
 

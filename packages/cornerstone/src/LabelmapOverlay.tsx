@@ -42,10 +42,24 @@ import {
   type ValueRange,
 } from "@yggdrasil/viewer-shell";
 import { type RefObject, useEffect, useRef } from "react";
+import { defineMessages, useIntl } from "react-intl";
 import { add, dot, indexToWorld, norm, scaled, sub, type Vec3, worldToIndex } from "./geometry.ts";
-import type { ShapeView, ViewImage } from "./ShapeOverlay.tsx";
+import { Note, type ShapeView, type ViewImage } from "./ShapeOverlay.tsx";
 import { exposeLabelmapCanvas } from "./testHooks.ts";
 import { StrokePressure, useTouchGuard } from "./touch.ts";
+
+const messages = defineMessages({
+  imageOnly: {
+    id: "labelmap.imageOnly",
+    defaultMessage: "Masks of single images: use the stack layout.",
+  },
+});
+
+/** Why the armed brush paints nothing on this view. */
+function ImageOnly() {
+  const intl = useIntl();
+  return <Note guide="labelmap-cannot-paint">{intl.formatMessage(messages.imageOnly)}</Note>;
+}
 
 /** Others' masks (review, proposals) are drawn this much less opaque than the reader's own. */
 const OTHERS = 0.8;
@@ -1179,6 +1193,11 @@ function Overlay({
     ? shown.find((item) => item.key === layer.tool?.key && item.editable && item.labelmap)
     : undefined;
   const armed = target && layer.tool ? { tool: layer.tool, target } : null;
+  // A mask of one image is painted on that image, in the stack: never on a volume's planes.
+  const elsewhere = layer.labelmaps.some(
+    (item) =>
+      item.seriesId === seriesId && item.assetId !== undefined && item.key === layer.tool?.key,
+  );
 
   // The latest values for the native listeners below.
   const current = useRef({ shown, armed, layer, sample, onStroke });
@@ -1267,6 +1286,7 @@ function Overlay({
           data-guide="labelmap-fill-outline"
         />
       </svg>
+      {elsewhere && <ImageOnly />}
     </>
   );
 }

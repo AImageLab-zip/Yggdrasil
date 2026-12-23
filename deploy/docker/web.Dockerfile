@@ -20,7 +20,7 @@ ARG CADDY_IMAGE=caddy:2.11-alpine@sha256:1a81ac3d1a49b2b385a5bfafb8bd39fb40fa1d7
 # The static files are the same on every platform, so they are built on the build machine's
 # (no emulation for a linux/arm64 image) and every platform's image serves the same files.
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
-ARG PNPM_VERSION=12.8.1
+ARG PNPM_VERSION=12.10.1
 RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
 WORKDIR /src
 # Dependencies first: `pnpm fetch` needs only the lockfile, so this layer survives code changes.

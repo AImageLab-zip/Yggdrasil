@@ -6,16 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import {
-  ready,
-  replayLog,
-  type SignedRecordBytes,
-  signRecord,
-  unlockBundle,
-  uuidv7,
-} from "@yggdrasil/crypto";
-import { fromBase64, ok, Session, toBase64 } from "../../../scripts/seed/client.ts";
-import { importDeviceKey } from "../../../scripts/seed/project.ts";
+import { ok, Session } from "../../../scripts/seed/client.ts";
 import { API_PORT, SEED_DIR, WEB_URL } from "./env.ts";
 import { type DeviceKey, signInWithDevice } from "./helpers.ts";
 
@@ -48,26 +39,11 @@ export async function signInSeeded(page: Page, email: string): Promise<void> {
   await signInWithDevice(page, email, seededDevice(email));
 }
 
-/** An API session of Ada, the seed project's admin, with her unlocked identity. */
+/** An API session of Ada, the seed project's admin. */
 async function adminClient() {
-  await ready();
   const session = new Session(`http://127.0.0.1:${API_PORT}`, WEB_URL);
   const me = await session.signIn(ADA);
-  const keys = ok(await session.api.GET("/v1/me/keys"), "reading the keys");
-  const device = seededDevice(ADA);
-  const slot = keys.slots.find((s) => s.id === device.deviceSlot);
-  if (!slot) throw new Error("the seeded admin has no device slot");
-  const { identity } = await unlockBundle(
-    {
-      userId: me.id,
-      publicKeys: { x25519: fromBase64(keys.x25519), ed25519: fromBase64(keys.ed25519) },
-      sealed: fromBase64(keys.bundle),
-      slots: keys.slots.map((s) => ({ kind: s.kind, id: s.id, wrapped: fromBase64(s.wrapped) })),
-    },
-    slot.id,
-    { kind: "device", key: await importDeviceKey(fromBase64(device.deviceKey)) },
-  );
-  return { session, userId: me.id, identity };
+  return { session, userId: me.id };
 }
 
 async function projectId(session: Session): Promise<string> {
@@ -75,42 +51,6 @@ async function projectId(session: Session): Promise<string> {
   const project = projects.find((p) => p.slug === SEED_SLUG);
   if (!project) throw new Error(`no project ${SEED_SLUG}`);
   return project.id;
-}
-
-/** Ada invites `email` to `seed-demo` (which creates the account) with a signed invitation. */
-export async function inviteToSeed(email: string, role = "viewer"): Promise<string> {
-  const { session, userId, identity } = await adminClient();
-  const id = await projectId(session);
-  const params = { path: { project_id: id } };
-  const entries = ok(
-    await session.api.GET("/v1/projects/{project_id}/log", { params }),
-    "reading the log",
-  );
-  const signed: SignedRecordBytes[] = entries.map((e) => ({
-    record: fromBase64(e.record),
-    signature: fromBase64(e.signature),
-  }));
-  const state = await replayLog(id, signed);
-  const { record, signature } = signRecord(identity.ed25519.privateKey, {
-    type: "invitation",
-    invitationId: uuidv7(),
-    email,
-    role,
-    projectId: id,
-    seq: state.head.seq + 1,
-    previous: state.head.hash,
-    signer: userId,
-  });
-  ok(
-    await session.api.POST("/v1/projects/{project_id}/invitations", {
-      params,
-      body: {
-        record: { record: toBase64(record), signature: toBase64(signature), signer: userId },
-      },
-    }),
-    `inviting ${email}`,
-  );
-  return id;
 }
 
 /**

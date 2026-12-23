@@ -3,15 +3,20 @@
 Tasks are declared on the module-level ``app`` (``@app.task``). Enqueue them with ``defer`` so
 the job row is written in the caller's transaction: a job whose transaction rolls back never
 exists, so it never runs.
+
+``ygg-worker`` runs two workers in one process (``run_workers``): the housekeeping that may take
+long (`PURGE_QUEUE`) has its own, so that it never holds back an email or the leases' expiry.
+Several jobs therefore run at once: a task that must not overlap itself takes ``**alone(name)``.
 """
 
 import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, TypedDict
 
 import procrastinate
+from procrastinate import signals
 from procrastinate.tasks import Task
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,6 +51,25 @@ TASK_MODULES = [
 ]
 
 app = procrastinate.App(connector=procrastinate.PsycopgConnector(), import_paths=TASK_MODULES)
+
+PURGE_QUEUE = "purge"
+"""The queue of sweeps, purges and retention, whose time grows with the data they go through."""
+WORKERS = {"default": 4, PURGE_QUEUE: 1}
+"""Each queue's worker, and how many of its jobs run at once: a slow mail server holds one place,
+not the queue. With a listening connection per worker and one per job, well within the pool's
+default size (``database_pool_max_size``, 10)."""
+
+
+class Alone(TypedDict):
+    lock: str
+    queueing_lock: str
+
+
+def alone(name: str) -> Alone:
+    """Options of a periodic task that never runs twice at once (`lock`), nor waits twice
+    (`queueing_lock`). A job whose worker was killed keeps its lock until
+    ``instance.purge.recover_jobs`` ends it."""
+    return {"lock": name, "queueing_lock": name}
 
 
 @asynccontextmanager
@@ -93,9 +117,45 @@ async def defer(
     ).defer_async(**kwargs)
 
 
+async def run_workers(bound: procrastinate.App) -> None:
+    """Run every queue's worker (`WORKERS`) until a signal, or until one of them stops by itself:
+    the others then finish their jobs and stop too, so that whoever started the process sees
+    it end and starts it again."""
+    workers = [
+        asyncio.create_task(
+            bound.run_worker_async(
+                queues=[queue],
+                name=queue,
+                concurrency=concurrency,
+                install_signal_handlers=False,
+                worker_middleware=[telemetry.job_middleware],
+            )
+        )
+        for queue, concurrency in WORKERS.items()
+    ]
+    stopping = asyncio.Event()
+
+    def stop() -> None:
+        # Once: a worker cancelled again would leave the jobs it is finishing.
+        if not stopping.is_set():
+            stopping.set()
+            for worker in workers:
+                worker.cancel()
+
+    with signals.on_stop(stop):
+        try:
+            await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            stop()
+            ended = await asyncio.gather(*workers, return_exceptions=True)
+    for outcome in ended:
+        if isinstance(outcome, Exception):  # not the cancellation of a requested stop
+            raise outcome
+
+
 async def _run_worker() -> None:
     async with db.open_database(get_settings()) as pool, open_jobs(pool) as bound:
-        await bound.run_worker_async(worker_middleware=[telemetry.job_middleware])
+        await run_workers(bound)
 
 
 def main() -> None:

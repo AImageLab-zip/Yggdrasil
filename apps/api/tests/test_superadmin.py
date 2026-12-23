@@ -520,7 +520,7 @@ async def test_deletion_shreds_keys_then_purges_objects(
     assert queued[1] > datetime.now(UTC) + timedelta(seconds=settings.s3_presign_expiry_seconds)
 
     await jobs.app.run_worker_async(
-        queues=[purge.PURGE_QUEUE], wait=False, install_signal_handlers=False, listen_notify=False
+        queues=[jobs.PURGE_QUEUE], wait=False, install_signal_handlers=False, listen_notify=False
     )
     assert objects_under(storage, prefix) == []
     assert await storage.list_multipart_uploads(prefix) == []

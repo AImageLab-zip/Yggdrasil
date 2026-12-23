@@ -47,7 +47,7 @@ export const messages = defineMessages({
   },
   autoAccess: {
     id: "members.autoAccess",
-    defaultMessage: "Access is granted when an admin opens the app or this page.",
+    defaultMessage: "Access is granted while an admin has the app open.",
   },
   needsYouTitle: { id: "members.needsYou.title", defaultMessage: "Needs you" },
   needsYouText: {
@@ -84,7 +84,8 @@ export const messages = defineMessages({
   },
   openAdmin: {
     id: "members.openAdmin",
-    defaultMessage: "Admins wait for an admin to let them in. Invite as annotator to admit now.",
+    defaultMessage:
+      "An admin who has an account gets in at once; a new one, while an admin has Yggdrasil open.",
   },
   showSafetyCode: { id: "members.showSafetyCode", defaultMessage: "Numbers to compare" },
   codeTitle: { id: "members.codeTitle", defaultMessage: "Numbers to compare" },

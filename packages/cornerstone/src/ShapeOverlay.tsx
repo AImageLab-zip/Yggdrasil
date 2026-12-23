@@ -157,7 +157,8 @@ const messages = defineMessages({
   },
   noSpace: {
     id: "shapes.noSpace",
-    defaultMessage: "No patient coordinates: shapes can't be placed.",
+    defaultMessage:
+      "Several images without shared coordinates: a project admin has to set this task’s level to “Image”.",
   },
   redrawMissed: {
     id: "shapes.redrawMissed",
@@ -2202,7 +2203,7 @@ function Overlay({
 }
 
 /** A line over the image, at its top: why the reader cannot draw, or what was not used. */
-function Note({
+export function Note({
   guide,
   reason,
   children,

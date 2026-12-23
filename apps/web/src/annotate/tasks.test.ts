@@ -7,6 +7,7 @@ import {
   frameSlotsOf,
   hasAssetTasks,
   keyOf,
+  misplacedTask,
   newShapeInfo,
   pathOf,
   regionSlotsOf,
@@ -43,6 +44,25 @@ const manifest = {
 const patient = { id: "p" } as PatientEntry;
 const study = { id: "s" } as StudyEntry;
 const ct = { id: "c", modality: "ct" } as SeriesEntry;
+
+it("finds the tasks published at a level nobody can annotate them at", () => {
+  const published = {
+    ...manifest,
+    modalities: [
+      { id: "histology", plugin: "ygg.image2d@1" },
+      { id: "ct", plugin: "ygg.volume@1" },
+    ],
+  } as Manifest;
+  const mask = (level: Task["level"], modality: string) =>
+    misplacedTask(published, registry, {
+      ...task("cells", level, modality),
+      type: "ygg.segmentation.labelmap@1",
+    });
+  expect(mask("series", "histology")).toEqual(["asset"]);
+  expect(mask("asset", "histology")).toBeNull();
+  expect(mask("series", "ct")).toBeNull();
+  expect(misplacedTask(published, registry, task("finding", "series", "ct"))).toBeNull();
+});
 
 it("lists the tasks of each level on the open item's path, for the series' modality", () => {
   const ids = (item: Parameters<typeof sectionsOf>[2]) =>

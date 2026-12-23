@@ -2,7 +2,8 @@
 /**
  * The header of the landing site's own pages: the mark and name, the main links, the language
  * switch, "Sign in" and "Request a project". Its own component so it can be replaced on its own
- * (its styles are the `.site-header*` rules of `styles/landing.css`).
+ * (its styles are the `.site-header*` and `.site-menu*` rules of `styles/landing.css`). On a phone
+ * the links are a menu under the header: a native popover, so it needs no script.
  */
 import { appUrl, requestUrl } from "../config.ts";
 import { type Lang, languageNames, languages, localePath, t, translatePath } from "../i18n.ts";
@@ -32,20 +33,20 @@ const others = languages
     <a href={path("/")} class="site-home" aria-label={m.layout.home}>
       <Lockup />
     </a>
-    <nav aria-label={m.layout.mainNav} class="site-nav">
-      <ul>
-        {
-          nav.map((item) => (
-            <li>
-              <a href={item.href} aria-current={here === item.href ? "page" : undefined}>
-                {item.label}
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </nav>
-    <div class="site-actions">
+    <div id="site-menu" class="site-menu" popover>
+      <nav aria-label={m.layout.mainNav} class="site-nav">
+        <ul>
+          {
+            nav.map((item) => (
+              <li>
+                <a href={item.href} aria-current={here === item.href ? "page" : undefined}>
+                  {item.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
       {
         others.map((other) => (
           <a href={other.href} hreflang={other.lang} lang={other.lang} class="site-lang">
@@ -54,7 +55,15 @@ const others = languages
         ))
       }
       <a href={appUrl} class="site-signin">{m.layout.signIn}</a>
+    </div>
+    <div class="site-actions">
       <a href={requestUrl} class="button">{m.layout.request}</a>
+      <button type="button" class="site-menu-toggle" popovertarget="site-menu" aria-label={m.layout.menu}>
+        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+          <path class="when-closed" d="M2 5.5h16M2 10h16M2 14.5h16"></path>
+          <path class="when-open" d="m4 4 12 12M16 4 4 16"></path>
+        </svg>
+      </button>
     </div>
   </div>
 </header>

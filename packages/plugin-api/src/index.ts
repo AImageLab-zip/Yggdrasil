@@ -137,3 +137,4 @@ export {
   type ShowIfItem,
   type TargetPath,
 } from "./show-if.ts";
+export { annotatableLevels } from "./task-levels.ts";

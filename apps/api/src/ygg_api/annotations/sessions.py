@@ -800,7 +800,7 @@ async def close_idle(db: AsyncSession, now: datetime | None = None) -> int:
 
 
 @jobs.app.periodic(cron="*/5 * * * *")
-@jobs.app.task(name="annotations.close_idle_sessions", queueing_lock="annotations.close_idle")
+@jobs.app.task(name="annotations.close_idle_sessions", **jobs.alone("annotations.close_idle"))
 async def close_idle_sessions(timestamp: int) -> None:
     del timestamp  # the scheduled time; ages are relative to now
     async with jobs.session() as db:

@@ -532,7 +532,7 @@ async def run_project(db: AsyncSession, settings: Settings, project: Project) ->
 
 
 @jobs.app.periodic(cron="* * * * *")
-@jobs.app.task(name=TASK, queueing_lock=TASK)
+@jobs.app.task(name=TASK, **jobs.alone(TASK))
 async def autorun_task(timestamp: int) -> None:
     """The server's pass over every active open project, each in its own transaction."""
     del timestamp

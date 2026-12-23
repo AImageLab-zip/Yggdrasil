@@ -27,11 +27,13 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          cache-dependency-glob: uv.lock
       - name: Migrations already on main are unchanged
         if: github.event_name == 'pull_request'
         run: |
@@ -65,11 +67,13 @@ jobs:
   # self-hoster's external S3 service would be (install guide, "External S3"). Provider
   # differences are recorded in docs/architecture.md §8.
   s3-compat:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          cache-dependency-glob: uv.lock
       - run: uv sync --all-packages --locked
       - run: make dev-up
       - run: make test-s3
@@ -77,11 +81,13 @@ jobs:
   # The same tests against Garage, still supported as the bundled store with
   # deploy/compose.garage.yml (owner decision of 22 Oct 2026), its admin API provisioning included.
   garage:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          cache-dependency-glob: uv.lock
       - run: uv sync --all-packages --locked
       - run: make dev-up
       - run: make test-garage

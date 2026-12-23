@@ -305,6 +305,9 @@ async def test_the_server_admits_invitees_of_an_open_project(
     admin = await invited(ring, sign_in, role="admin")
     await run_jobs()
     assert await state_of(ring, admin.id) == "awaiting_key"
+    # Their page speaks of access being set up, not of keys, since the server holds this one.
+    [waiting] = (await admin.http.get("/v1/me/invitations")).json()
+    assert waiting["open"] is True
 
     # Never a key change: a member who starts over waits for an admin and a safety code.
     keys = (await later.http.get("/v1/me/keys")).json()

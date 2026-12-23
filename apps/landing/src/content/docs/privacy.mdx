@@ -23,7 +23,12 @@ This notice explains how personal data is processed by the Yggdrasil service tha
 
 ## What is processed
 
-**Encrypted project content the operator cannot read.** Files, pseudonyms, clinical values, descriptions, annotation content, processor parameters and logs, and free-text reasons are encrypted in the members' browsers with keys only they hold. The operator stores them but cannot read them. Before upload, the browser removes identifying metadata from the files; identifiers burned into the pixels are the uploader's responsibility.
+**Encrypted project content.** Files, pseudonyms, clinical values, descriptions, annotation content, processor parameters and logs, and free-text reasons are encrypted in the members' browsers before they are stored. Who can read them depends on the project, and each project's page says which kind it is:
+
+- **Server encrypted** (the usual kind): the service holds the project's key, so **the operator is able to read the project's content**. The service uses the key to let members in and to run the project's automatic processing.
+- **End-to-end encrypted:** only the members' devices hold the key. The operator stores the content but cannot read it, except what the project's admins have the service's own export worker package (below).
+
+Before upload, the browser removes identifying metadata from the files; identifiers burned into the pixels are the uploader's responsibility.
 
 **Readable metadata.** To route data, enforce permissions and report usage, the service keeps some metadata readable. The [privacy and security model](/docs/privacy-security/) and the platform specification (section 4) list it in full. In short:
 
@@ -71,17 +76,17 @@ No decision about you is made by automated means. The operator does not sell dat
 - **Hosting:** the service runs on {privacy.hosting}, in the European Union.
 - **Email:** sign-in codes, invitations and replies to requests are sent through {privacy.emailProvider}, which sees the recipient's address and the message.
 - **AI models:** the service may use AI models to help with some tasks, such as setting up a project or translating its texts. What you type to its assistant and the text it works on go to the model's provider{llmProviderName ? ` (${llmProviderName})` : ""}, never images, annotations or keys.
-- **Processors a project chooses:** a project's admins may register processing services, which receive the keys of only the data each job needs. They act for the operator.
+- **Processors a project chooses:** a project's admins may register processing services, which receive the keys of only the data each job needs. They act for the operator. Some of them, such as the AI agents that read images, send part of what they work on (for example pictures of a scan's slices) to an outside AI provider; whoever starts one is asked to allow it first.
 - **Whoever holds an export link:** a project's admins decide whom they give an export's link (and its code, if they protect it with one); anyone holding it can download the archive until it expires.
 - **Authorities**, when the law requires it.
 
-Data stays in the European Union.
+Project data is stored in the European Union. What goes to an AI provider, as described above, may be processed outside it.
 
 ## Your rights
 
 You have the right to access your data, to have it corrected or deleted, to restrict or object to its processing, and to data portability, within the limits the GDPR sets. Where processing is based on consent, you may withdraw it at any time.
 
-- For **project data**, write to the operator or the DPO. The operator answers, but cannot read the encrypted content: the project's members can.
+- For **project data**, write to the operator or the DPO. The operator answers. In an end-to-end encrypted project it cannot read the content: the project's members can.
 - For **account, sign-in and request data**, write to <OperatorEmail /> or the DPO.
 
 You also have the right to lodge a complaint with a supervisory authority: the one where you live or work, or where the operator is established.

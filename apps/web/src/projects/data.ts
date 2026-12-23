@@ -54,13 +54,16 @@ export const projectsQuery = queryOptions({
 export const isVisitor = (project: Pick<Project, "membership">): boolean =>
   project.membership?.role === "visitor";
 
+export async function readProject(projectId: string): Promise<Project> {
+  return unwrap(
+    await api.GET("/v1/projects/{project_id}", { params: { path: { project_id: projectId } } }),
+  );
+}
+
 export const projectQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["projects", projectId],
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/v1/projects/{project_id}", { params: { path: { project_id: projectId } } }),
-      ),
+    queryFn: () => readProject(projectId),
   });
 
 /** Projects the user was invited to and cannot open yet. */

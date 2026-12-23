@@ -1,14 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { buttonClasses, PageState } from "@yggdrasil/ui";
-import { ArrowLeft, Lock } from "lucide-react";
-import type { ReactNode } from "react";
-import { defineMessages, FormattedMessage } from "react-intl";
+import { ArrowLeft, Hourglass, Lock } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
+import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError } from "../api/client.ts";
-import { isVisitor, type Project, projectsQuery } from "./data.ts";
+import { meQuery } from "../auth/session.ts";
+import { isVisitor, type Project, projectQuery, projectsQuery } from "./data.ts";
 import { JoinRequestButton } from "./demo.tsx";
+import { type Invitation, InvitationCodes } from "./InvitationCodes.tsx";
 import { ProjectForgotten } from "./ProjectForgotten.tsx";
 import { StatusText } from "./StatusNotice.tsx";
+import { standingQuery } from "./standing.ts";
 
 const messages = defineMessages({
   missingTitle: { id: "projectState.missingTitle", defaultMessage: "No access to this project" },
@@ -17,6 +20,17 @@ const messages = defineMessages({
     defaultMessage:
       "It does not exist, or you are not in it. Ask a project admin for an invitation.",
   },
+  waiting: {
+    id: "projectState.waiting",
+    defaultMessage:
+      "You are invited. An admin has to let you in: their app does it by itself while they have Yggdrasil open. This page then opens the project.",
+  },
+  settingUp: {
+    id: "projectState.settingUp",
+    defaultMessage:
+      "You are invited. Your access is being set up: this page opens the project when it is ready.",
+  },
+  checking: { id: "projectState.checking", defaultMessage: "Loading project…" },
   restricted: {
     id: "projectState.restricted",
     defaultMessage: "Ask a project admin if you need it.",
@@ -28,6 +42,22 @@ const messages = defineMessages({
   suspendedTitle: { id: "projectState.suspendedTitle", defaultMessage: "Project suspended" },
   projects: { id: "projectState.projects", defaultMessage: "Back to projects" },
   overview: { id: "projectState.overview", defaultMessage: "Back to the overview" },
+});
+
+const waitingTitle = defineMessage<{ project: string }>({
+  id: "projectState.waitingTitle",
+  defaultMessage: "Waiting for access to {project}",
+});
+
+const whoMessage = defineMessage<{ admins: string }>({
+  id: "projectState.waitingAdmins",
+  defaultMessage: "Admins who can let you in: {admins}",
+});
+
+const accountMessage = defineMessage<{ email: string }>({
+  id: "projectState.account",
+  defaultMessage:
+    "You are signed in as {email}. If the invitation went to another address, sign in with that one.",
 });
 
 /** Whether a project read was refused because the project is suspended (nothing opens). */
@@ -60,12 +90,7 @@ function ProjectSuspended({ projectId }: { projectId: string }) {
           project={{ status: "suspended", statusChange: project?.statusChange ?? null }}
         />
       }
-      action={
-        <Link to="/" className={back}>
-          <ArrowLeft aria-hidden />
-          <FormattedMessage {...messages.projects} />
-        </Link>
-      }
+      action={backToProjects}
       data-guide="project-suspended"
     />
   );
@@ -73,29 +98,110 @@ function ProjectSuspended({ projectId }: { projectId: string }) {
 
 const back = `${buttonClasses("secondary")} hover:bg-subtle focus-visible:focus-ring`;
 
+const backToProjects = (
+  <Link to="/" className={back}>
+    <ArrowLeft aria-hidden />
+    <FormattedMessage {...messages.projects} />
+  </Link>
+);
+
 /**
- * Every project route's "you cannot see this project" state: the page's heading, why, who can
- * help, and the way back to the projects. After a 404 the browser also forgets what it kept for
- * the project, and says so.
+ * An invited account's state until it is let in. In an end-to-end encrypted project: what it waits
+ * for, and for whom. Where the server holds the key (`open`) that is nothing to know about.
  */
-export function ProjectUnavailable({ projectId, error }: { projectId: string; error?: unknown }) {
-  if (projectSuspended(error)) return <ProjectSuspended projectId={projectId} />;
-  const removed = error instanceof ApiError && error.status === 404;
+function ProjectWaiting({ invitation }: { invitation: Invitation }) {
+  const intl = useIntl();
+  const admins = invitation.admins.map((admin) => admin.email);
+  return (
+    <PageState
+      icon={Hourglass}
+      title={<FormattedMessage {...waitingTitle} values={{ project: invitation.title }} />}
+      description={
+        <FormattedMessage {...(invitation.open ? messages.settingUp : messages.waiting)} />
+      }
+      action={backToProjects}
+      details={
+        !invitation.open &&
+        admins.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <p className="wrap-anywhere text-sm">
+              <FormattedMessage
+                {...whoMessage}
+                values={{ admins: intl.formatList(admins, { type: "unit" }) }}
+              />
+            </p>
+            <InvitationCodes invitation={invitation} />
+          </div>
+        )
+      }
+      data-guide="project-waiting"
+    />
+  );
+}
+
+/** A project that does not exist, or that the account is neither in nor invited to: the server
+ * does not say which. `forget`: the browser also forgets what it kept for it, and says so. */
+function ProjectMissing({ projectId, forget }: { projectId: string; forget: boolean }) {
+  const { data: me } = useQuery(meQuery);
   return (
     <PageState
       icon={Lock}
       title={<FormattedMessage {...messages.missingTitle} />}
       description={<FormattedMessage {...messages.missing} />}
-      action={
-        <Link to="/" className={back}>
-          <ArrowLeft aria-hidden />
-          <FormattedMessage {...messages.projects} />
-        </Link>
+      action={backToProjects}
+      details={
+        <div className="flex flex-col gap-2 text-center text-sm text-fg-muted">
+          {me && (
+            <p className="wrap-anywhere" data-guide="project-account">
+              <FormattedMessage {...accountMessage} values={{ email: me.email }} />
+            </p>
+          )}
+          {forget && <ProjectForgotten projectId={projectId} />}
+        </div>
       }
-      details={removed && <ProjectForgotten projectId={projectId} />}
       data-guide="project-not-found"
     />
   );
+}
+
+/**
+ * After a 404: whether the account is invited (then it waits here, and the project opens by
+ * itself), was let in meanwhile, or has nothing to do with the project.
+ */
+function ProjectNotFound({ projectId }: { projectId: string }) {
+  const queryClient = useQueryClient();
+  const standing = useQuery(standingQuery(projectId));
+  const project = standing.data?.kind === "member" ? standing.data.project : null;
+  useEffect(() => {
+    if (!project) return;
+    // The page above reads this query: it opens with it.
+    queryClient.setQueryData(projectQuery(projectId).queryKey, project);
+    void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey, exact: true });
+  }, [project, projectId, queryClient]);
+  if (standing.isPending || project) {
+    return (
+      <p role="status" className="mx-auto max-w-3xl text-sm text-fg-muted">
+        <FormattedMessage {...messages.checking} />
+      </p>
+    );
+  }
+  if (standing.data?.kind === "invited") {
+    return <ProjectWaiting invitation={standing.data.invitation} />;
+  }
+  // Without an answer (`standing` failed) nothing is forgotten: the account may be invited.
+  return <ProjectMissing projectId={projectId} forget={standing.isSuccess} />;
+}
+
+/**
+ * Every project route's "you cannot see this project" state: the page's heading, why, who can
+ * help, and the way back to the projects.
+ */
+export function ProjectUnavailable({ projectId, error }: { projectId: string; error?: unknown }) {
+  if (projectSuspended(error)) return <ProjectSuspended projectId={projectId} />;
+  if (error instanceof ApiError && error.status === 404) {
+    return <ProjectNotFound projectId={projectId} />;
+  }
+  return <ProjectMissing projectId={projectId} forget={false} />;
 }
 
 /**

@@ -6,6 +6,7 @@
  */
 import type { Manifest, ModalityDescriptor } from "@yggdrasil/specs";
 import type { PluginRegistry } from "./registry.ts";
+import { annotatableLevels } from "./task-levels.ts";
 
 export interface PluginRuleProblem {
   /** JSON pointer into the manifest. */
@@ -13,17 +14,17 @@ export interface PluginRuleProblem {
   /**
    * `plugin-id`: an ID the descriptor lacks; `unknown-plugin`: a `ygg` ref with no built-in;
    * `video-mask-level` (since 1.72.0 in clients, the server's check since 1.12.0): a mask task on
-   * a video entry at the series level, where masks lie on single frames of the asset.
+   * a video entry at the series level, where masks lie on single frames of the asset;
+   * `task-level` (since 1.75.0): any other task at a level nobody can annotate it at
+   * (`annotatableLevels`), such as a mask of a series of 2D images, or a box of a patient.
    */
-  readonly code: "plugin-id" | "unknown-plugin" | "video-mask-level";
+  readonly code: "plugin-id" | "unknown-plugin" | "video-mask-level" | "task-level";
   /** English detail for logs; UIs map `code` to their own text. */
   readonly detail: string;
 }
 
 /** The reserved namespace of built-in plugins: the registry must know every ref in it. */
 const BUILTIN = "ygg.";
-/** Mask types, which a video entry takes at the asset level only (`video-mask-level`). */
-const MASK_PREFIX = "ygg.segmentation.";
 /** The coordinate space of videos (and other timed series). */
 const TIMED_SPACE = "media-time";
 
@@ -33,9 +34,9 @@ const pointer = (path: readonly (string | number)[]): string =>
 /**
  * Rule 3 for a schema-valid `manifest`: a modality entry's formats, de-identification profile and
  * options, layout and hanging protocol come from its descriptor; series-, asset- and region-level
- * tasks use types their modality's descriptor lists, and a mask task on a video entry is at the
- * asset level (`video-mask-level`, as the server checks it). Plugins and types outside the `ygg`
- * namespace are left to their authors.
+ * tasks use types their modality's descriptor lists, and every task is at a level it can be
+ * annotated at (`task-level`; a mask of a video at the series level: `video-mask-level`), as the
+ * server checks them. Plugins and types outside the `ygg` namespace are left to their authors.
  *
  * `previous` is the project's latest published version (1.5.0): a task or clinical form field it
  * already had with the same ID and type keeps a built-in type withdrawn since
@@ -100,17 +101,24 @@ export function pluginRuleProblems(
     const descriptor = entry === undefined ? undefined : byEntry.get(entry);
     if (descriptor && !descriptor.annotationTypes.includes(task.type)) {
       add(path, "plugin-id", `${descriptor.id} viewers cannot use ${task.type}.`);
-    } else if (
-      descriptor &&
-      task.level === "series" &&
-      task.type.startsWith(MASK_PREFIX) &&
-      descriptor.coordinateSpaces.includes(TIMED_SPACE)
-    ) {
+      continue;
+    }
+    const type = registry.annotationType(task.type);
+    const levels = type ? annotatableLevels(type, descriptor) : [];
+    if (levels.includes(task.level)) continue;
+    const level = ["tasks", index, "level"];
+    if (type?.levels.includes(task.level) && descriptor?.coordinateSpaces.includes(TIMED_SPACE)) {
       // Masks of videos lie on one frame of the video asset.
       add(
-        ["tasks", index, "level"],
+        level,
         "video-mask-level",
         "Masks of videos are painted on their frames: use the asset level.",
+      );
+    } else {
+      add(
+        level,
+        "task-level",
+        `${task.type} cannot be annotated at the ${task.level} level here: use ${levels.join(" or ")}.`,
       );
     }
   }

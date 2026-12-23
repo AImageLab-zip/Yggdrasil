@@ -34,12 +34,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import ColumnElement, CursorResult, and_, delete, exists, false, func, or_, select
-from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
-from ygg_api.annotations.models import Annotation, AnnotationRevision
+from ygg_api.annotations.models import Annotation
+from ygg_api.annotations.service import named_assets
 from ygg_api.auth.models import AccountTier, Session, User, UserStatus
 from ygg_api.data.models import Asset, Patient, Series, Study
 from ygg_api.instance.models import ProjectRequest, RequestStatus
@@ -86,6 +86,7 @@ async def purge_tombstones(db: AsyncSession, cutoff: datetime) -> Purged:
             )
         )
     )
+    named = named_assets()
     assets = _count(
         await db.execute(
             delete(Asset).where(
@@ -93,7 +94,7 @@ async def purge_tombstones(db: AsyncSession, cutoff: datetime) -> Purged:
                 Asset.deleted_at < cutoff,
                 Asset.purged_at.is_not(None),
                 ~exists().where(Annotation.asset_id == Asset.id),
-                ~exists().where(AnnotationRevision.assets.contains(array([Asset.id]))),
+                ~exists().where(named.c.id == Asset.id),
             )
         )
     )
@@ -233,7 +234,11 @@ async def apply_retention(
 
 
 @jobs.app.periodic(cron="41 3 * * *")
-@jobs.app.task(name="instance.retention_sweep", queueing_lock="instance.retention_sweep")
+@jobs.app.task(
+    name="instance.retention_sweep",
+    queue=jobs.PURGE_QUEUE,
+    **jobs.alone("instance.retention_sweep"),
+)
 async def retention_sweep(timestamp: int) -> None:
     del timestamp  # the scheduled time; ages are relative to now
     async with jobs.session() as db:

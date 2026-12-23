@@ -18,18 +18,18 @@
       ]
     },
     {
-      "anchor": "settings-environment",
-      "body": [
-        {
-          "message": "guide.console.settings.environment"
-        }
-      ]
-    },
-    {
       "anchor": "settings-provider",
       "body": [
         {
           "message": "guide.console.settings.provider"
+        }
+      ]
+    },
+    {
+      "anchor": "settings-model",
+      "body": [
+        {
+          "message": "guide.console.settings.model"
         }
       ]
     },

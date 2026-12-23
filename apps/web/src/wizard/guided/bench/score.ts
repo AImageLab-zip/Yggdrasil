@@ -93,6 +93,9 @@ export function scoreTurn(guideCase: GuideCase, turn: TurnSummary): CaseScore {
   if (guideCase.asksOrProposes && questions + pending === 0)
     failures.push("neither asks nor proposes");
   if (guideCase.asks && questions === 0) failures.push("asks nothing");
+  const asksShape = asked.some((entry) => entry.question.key === "marks.shape");
+  if (guideCase.asksShape && !asksShape) failures.push("does not ask how to mark");
+  if (!guideCase.asksShape && asksShape) failures.push("asks how to mark");
   if (guideCase.noChanges && applied.length + proposed.length > 0)
     failures.push("changed the draft");
   if (guideCase.replies && !said && questions === 0) failures.push("says nothing");

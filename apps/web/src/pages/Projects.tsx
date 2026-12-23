@@ -24,17 +24,11 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import type { Schemas } from "../api/client.ts";
-import { KEYED, keyWorker } from "../crypto/keys.ts";
+import { keyWorker } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
-import {
-  invitationLogQuery,
-  invitationsQuery,
-  type Project,
-  projectsQuery,
-} from "../projects/data.ts";
+import { invitationsQuery, type Project, projectsQuery } from "../projects/data.ts";
 import { DemoBadge } from "../projects/demo.tsx";
 import {
   filterProjects,
@@ -47,6 +41,7 @@ import {
   sortParam,
   sortProjects,
 } from "../projects/home.ts";
+import { type Invitation, InvitationCodes, WAITING_POLL_MS } from "../projects/InvitationCodes.tsx";
 import { NeedItem } from "../projects/NeedItem.tsx";
 import { NewProjectAction, useProjectCreation } from "../projects/NewProject.tsx";
 import { canSetUp, NEEDS_SHOWN, sortNeeds, useNeeds } from "../projects/needs.ts";
@@ -95,13 +90,12 @@ const messages = defineMessages({
   awaitingKeyText: {
     id: "projects.awaitingKeyShort",
     defaultMessage:
-      "Waiting for an admin to let you in: it happens when an admin next opens Yggdrasil. This page updates by itself.",
+      "Waiting for an admin to let you in: it happens while an admin has Yggdrasil open. This page updates by itself.",
   },
-  safetyCodes: {
-    id: "projects.safetyCodes",
-    defaultMessage: "If an admin calls, these numbers must match:",
+  settingUpText: {
+    id: "projects.settingUpText",
+    defaultMessage: "Your access is being set up. This page updates by itself.",
   },
-  verifyByPhone: { id: "projects.verifyByPhone", defaultMessage: "An admin is calling you?" },
   waiting: { id: "projects.waiting", defaultMessage: "Waiting" },
 });
 
@@ -135,49 +129,6 @@ const showingOf = defineMessage<{ shown: number; total: number }>({
   id: "projects.showingOf",
   defaultMessage: "Showing {shown, number} of {total, number}",
 });
-
-type ProjectAdmin = Schemas["ProjectAdmin"];
-
-/**
- * The project safety code of this user's keys and an admin's (specs/ygg1 §15.1): over the root
- * of the project's log, which this browser verifies and pins first, and with the admin's keys as
- * that log names them. A forged history, even one listing the real admin's real keys, gives
- * another code than the admin's app shows (review finding G2-H1).
- */
-function SafetyCode({ projectId, admin }: { projectId: string; admin: ProjectAdmin }) {
-  const code = useQuery({
-    queryKey: [...KEYED, projectId, "safety-code", admin.keys.userId, admin.keys.fingerprint],
-    queryFn: async ({ client }) => {
-      // A log alert, or a log that does not name this admin, fails here: no code is shown.
-      await client.ensureQueryData(invitationLogQuery(projectId));
-      return keyWorker().memberSafetyCode(projectId, admin.keys.userId, { admin: true });
-    },
-    retry: false,
-  });
-  const intl = useIntl();
-  return (
-    <li
-      className="flex flex-wrap items-baseline gap-x-2 text-xs"
-      data-guide="invitation-safety-code"
-    >
-      <span>{admin.email}</span>
-      {code.isError ? (
-        <span role="alert" className="text-error-fg">
-          {errorMessage(intl, code.error)}
-        </span>
-      ) : (
-        <span className="font-mono" translate="no">
-          {code.data ?? "…"}
-        </span>
-      )}
-    </li>
-  );
-}
-
-/** While a key is awaited, how often the invitations are read again (the admins' app shares it). */
-const WAITING_POLL_MS = 15_000;
-
-type Invitation = Schemas["PendingMembership"];
 
 function useInvitations() {
   const queryClient = useQueryClient();
@@ -220,23 +171,16 @@ function InvitationItem({ invitation, card = false }: { invitation: Invitation; 
         </Badge>
       </div>
       <p className="text-xs text-fg-muted">
-        <FormattedMessage {...(awaiting ? messages.awaitingKeyText : messages.invitedText)} />
+        <FormattedMessage
+          {...(!awaiting
+            ? messages.invitedText
+            : invitation.open
+              ? messages.settingUpText
+              : messages.awaitingKeyText)}
+        />
       </p>
-      {awaiting && invitation.admins.length > 0 && (
-        // The codes matter only when an admin calls: folded until then.
-        <details className="text-xs" data-guide="invitation-codes">
-          <summary className="cursor-pointer rounded-control text-fg-muted outline-none select-none hover:text-fg focus-visible:focus-ring">
-            <FormattedMessage {...messages.verifyByPhone} />
-          </summary>
-          <p className="mt-1 text-fg-muted">
-            <FormattedMessage {...messages.safetyCodes} />
-          </p>
-          <ul className="flex flex-col gap-0.5">
-            {invitation.admins.map((admin) => (
-              <SafetyCode key={admin.keys.userId} projectId={invitation.projectId} admin={admin} />
-            ))}
-          </ul>
-        </details>
+      {awaiting && !invitation.open && invitation.admins.length > 0 && (
+        <InvitationCodes invitation={invitation} />
       )}
     </li>
   );

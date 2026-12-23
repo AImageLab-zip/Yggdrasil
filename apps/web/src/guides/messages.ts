@@ -675,22 +675,22 @@ const pageTours = defineMessages({
   "guide.console.settings.glance": {
     id: "guide.console.settings.glance",
     defaultMessage:
-      "What applies now: off, or the provider and model, and where it comes from: set here, the server's environment, or the default.",
+      "What applies now: off, or the provider and model, and where it comes from: set here, the server's environment, or the default. Once something is set here, Use the environment's value goes back to it.",
   },
   "guide.console.settings.leaves": {
     id: "guide.console.settings.leaves",
     defaultMessage:
       "What leaves the installation when the assistant is on: what project admins give it to set up a project. Never images, annotations or keys.",
   },
-  "guide.console.settings.environment": {
-    id: "guide.console.settings.environment",
-    defaultMessage:
-      "Set in the server's environment. Override here to change it in the app; Use the environment's value goes back to it.",
-  },
   "guide.console.settings.provider": {
     id: "guide.console.settings.provider",
     defaultMessage:
       "Choose where the assistant's text goes. A preset fills in the address; Custom takes any OpenAI-compatible endpoint, such as a server of your own.",
+  },
+  "guide.console.settings.model": {
+    id: "guide.console.settings.model",
+    defaultMessage:
+      "To change the model, type its ID here and press Apply. The API key stays as it is, as long as the address does.",
   },
   "guide.console.settings.key": {
     id: "guide.console.settings.key",

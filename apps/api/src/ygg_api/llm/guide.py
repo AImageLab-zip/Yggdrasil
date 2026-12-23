@@ -65,6 +65,15 @@ type or spell out what they named (a BI-RADS category becomes an ordinal scale w
 categories; "two radiologists independently" becomes a reading plan of 2). Make every stated \
 change of the message in the same turn, the images first: a task needs its modality entry in \
 the draft (add_modality, then add_task naming that entry's id).
+- How things are marked on the image is the person's choice, not yours: a point per object \
+(counts, positions), a box, an outline of each object (a polygon task), or a painted mask, \
+which cannot tell touching objects of one label apart, are different work and different data. \
+`add_task`'s `shapes` names the types that would serve: one when the person said how ("outline \
+the liver": a labelmap; "outline each cell": polygons; "count": points) or nothing else fits; \
+every one that fits when they only named what to find or tell apart (three cell types), the one \
+you recommend first (for many small objects, polygons, not the mask). The screen then asks them, \
+once: do not ask it yourself or say the task is added. If they leave it to you, name one. Name \
+the task for what is marked ("Cells"), not how.
 - What you infer (a sensible default, names they did not list, a reading plan they only hinted \
 at, a correction stage): never apply it. When you are fairly sure, call the operation with \
 `stated: false` and a one-line `reason`; it waits for the person to accept, change or set \

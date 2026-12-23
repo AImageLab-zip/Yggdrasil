@@ -61,6 +61,8 @@ export function memberProfile(member: Pick<Member, "givenName" | "familyName" | 
 }
 export type MemberFlags = Schemas["MemberFlags"];
 
+const ADMISSIONS_KEY = [...KEYED, "admissions"] as const;
+
 /** The built-in roles an admin assigns (spec §2). */
 export const ROLES = ["admin", "annotator", "viewer"] as const;
 
@@ -155,7 +157,10 @@ export async function onLatestLog<T>(
   }
 }
 
-/** Drops what a membership change makes stale: members, the project, its keys and audit. */
+/**
+ * Drops what a membership change makes stale: members, the project, its keys and audit, and who
+ * waits to be let in, so that the app shares the key at once with an invitee who has keys.
+ */
 export async function refreshMembers(queryClient: QueryClient, projectId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["projects", projectId] }),
@@ -163,6 +168,7 @@ export async function refreshMembers(queryClient: QueryClient, projectId: string
     queryClient.invalidateQueries({ queryKey: invitationsQuery.queryKey }),
     queryClient.invalidateQueries({ queryKey: projectKeysQuery(projectId).queryKey }),
     queryClient.invalidateQueries({ queryKey: [...KEYED, projectId, "review"] }),
+    queryClient.invalidateQueries({ queryKey: ADMISSIONS_KEY }),
   ]);
 }
 
@@ -178,11 +184,15 @@ export interface Invitation {
   readonly siteId: string | null;
 }
 
-/** Invites someone with a signed `invitation` record; the server emails them. */
-export function invite(queryClient: QueryClient, projectId: string, invitation: Invitation) {
+/**
+ * Invites someone with a signed `invitation` record; the server emails them. Someone who has
+ * keys already is let in before this ends, as `autoAdmit` would: the emailed link then opens the
+ * project. The invitation stands if that fails, and the app tries again (`admissionsQuery`).
+ */
+export async function invite(queryClient: QueryClient, projectId: string, invitation: Invitation) {
   // The record must carry the address as the server normalizes it.
   const email = invitation.email.trim().toLowerCase();
-  return onLatestLog(queryClient, projectId, async () => {
+  const member = await onLatestLog(queryClient, projectId, async () => {
     const record = await keyWorker().signLogRecord(projectId, {
       type: "invitation",
       invitationId: uuidv7(),
@@ -196,6 +206,10 @@ export function invite(queryClient: QueryClient, projectId: string, invitation: 
       }),
     );
   });
+  if (member.state === "awaiting_key" && member.keys) {
+    await autoAdmitInTurn(queryClient, projectId, [member]).catch(() => undefined);
+  }
+  return member;
 }
 
 export function changeRole(
@@ -373,29 +387,64 @@ async function autoAdmit(
   return admitted;
 }
 
+/** The shares under way, by project: two at once would only race for the head of its log. */
+const sharing = new Map<string, Promise<unknown>>();
+
+/** `autoAdmit` after the project's earlier ones: it finds admitted whom they let in. */
+function autoAdmitInTurn(
+  queryClient: QueryClient,
+  projectId: string,
+  listed?: readonly Member[],
+): Promise<string[]> {
+  const turn = (sharing.get(projectId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => autoAdmit(queryClient, projectId, listed));
+  sharing.set(projectId, turn);
+  const done = () => {
+    if (sharing.get(projectId) === turn) sharing.delete(projectId);
+  };
+  turn.then(done, done);
+  return turn;
+}
+
 /**
- * `autoAdmit` as a query, once per unlock of the keys: the app runs it when it opens for each
- * project where the server says someone waits (`admissionsQuery`, with those people), and the
- * members page again whenever it opens (listing them itself).
+ * `autoAdmit` as a query, once per set of people waiting (each invitation with its keys): the
+ * app runs it for each project where the server says someone waits (`admissionsQuery`, with
+ * those people), and the members page whenever it opens (listing them itself). Someone else
+ * waiting, or the same person with other keys, is another query, so it runs again; those left
+ * to an admin's confirmation are not tried again.
  */
 export const autoAdmitQuery = (projectId: string, waiting?: readonly Member[]) =>
   queryOptions({
-    queryKey: [...KEYED, projectId, "auto-admit"],
-    queryFn: ({ client }) => autoAdmit(client, projectId, waiting),
+    queryKey: [
+      ...KEYED,
+      projectId,
+      "auto-admit",
+      waiting?.map((member) => [member.userId, member.invitationId, member.keys?.fingerprint]) ??
+        null,
+    ],
+    queryFn: ({ client }) => autoAdmitInTurn(client, projectId, waiting),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
 
 export type PendingAdmissions = Schemas["PendingAdmissions"];
 
+/** How often an admin's visible app asks who waits, and tries a share that failed again. */
+export const ADMISSIONS_POLL_MS = 45_000;
+
 /**
  * Who waits for the project key in each project the user manages (`GET /v1/me/admissions`),
- * once per unlock: the server lists them from plaintext membership rows, so the app opens only
- * the projects where someone waits. Their keys are still reviewed by the worker before a wrap.
+ * asked again while the app is visible and when it becomes so: the server lists them from
+ * plaintext membership rows, so the app opens only the projects where someone waits. Their keys
+ * are still reviewed by the worker before a wrap.
  */
 export const admissionsQuery = queryOptions({
-  queryKey: [...KEYED, "admissions"],
+  queryKey: ADMISSIONS_KEY,
   queryFn: async (): Promise<PendingAdmissions[]> => unwrap(await api.GET("/v1/me/admissions")),
-  staleTime: Number.POSITIVE_INFINITY,
+  staleTime: ADMISSIONS_POLL_MS,
+  // Not while the page is hidden (`refetchIntervalInBackground` is off).
+  refetchInterval: ADMISSIONS_POLL_MS,
+  refetchOnWindowFocus: true,
   retry: false,
 });

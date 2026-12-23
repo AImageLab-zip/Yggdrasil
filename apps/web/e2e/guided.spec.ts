@@ -188,7 +188,7 @@ test("five questions make a project, each answer a change with Undo, then versio
   await test.step("review in plain sentences, then create version 1", async () => {
     await page.locator('[data-guide="guided-review-open"]').click();
     const sentences = page.locator('[data-guide="guided-review-sentences"]');
-    await expect(sentences).toContainText("Readers outline Liver, Tumour and Portal vein");
+    await expect(sentences).toContainText("Readers paint Liver, Tumour and Portal vein");
     await expect(sentences).toContainText("Each item is read by 2 readers, independently.");
     await expect(page.locator('[data-guide="guided-review-ready"]')).toBeVisible();
     await expectNoViolations(page);
@@ -351,4 +351,40 @@ test("with the assistant, a sentence becomes accepted changes and one proposal",
     "The person wrote: <person>Abdominal CT. Outline the liver and the tumours.</person>",
   );
   expect(chats[1]?.messages.filter((message) => message.role === "tool")).toHaveLength(3);
+});
+
+test("the assistant asks how to mark cells once, and the choice can change later", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const project = await FreshProject.createShell("guided-cells");
+  const page = await openSetup(browser, project, { assistant: true });
+  await page
+    .locator(".driver-popover")
+    .waitFor({ timeout: 3000 })
+    .catch(() => undefined);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("textbox", { name: "Your project in your own words" })
+    .fill("Histology crops, PNG and JPEG. Three types of cells: pyramidal, interneuron and glia.");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  const accepted = page.locator('[data-guide="guided-accepted"]');
+  await expect(page.locator('[data-guide="guided-question"]')).toContainText(
+    "Pyramidal, Interneuron and Glia: how should they be marked?",
+  );
+  // The images are in; the task waits for the answer. One way is recommended.
+  await expect(accepted).toHaveCount(1);
+  await expect(decision(page, "marks")).toHaveAttribute("data-state", "open");
+  await expect(page.locator('[data-guide="guided-option"]')).toHaveCount(3);
+  await expect(option(page, "ygg.geometry.polygon@1")).toContainText("Recommended");
+  await expectNoViolations(page);
+  await option(page, "ygg.geometry.point@1").click();
+  await expect(accepted.nth(1)).toContainText("Task “Cells”: mark points");
+  await expect(decision(page, "marks")).toHaveAttribute("data-state", "decided");
+  // Changed from the decisions: the task stays, marked another way.
+  await decision(page, "marks").click();
+  await option(page, "shape:cells").click();
+  await expectNoViolations(page);
+  await option(page, "ygg.geometry.box@1").click();
+  await expect(accepted.nth(2)).toContainText("Task “Cells”, now: draw boxes");
 });

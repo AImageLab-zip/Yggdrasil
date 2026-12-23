@@ -7,7 +7,7 @@ import { sourceFile } from "../../../../config.ts";
 
 Gli amministratori del progetto rilasciano una parte scelta dei dati del proprio progetto dalla pagina **Rilasci** del progetto. Un **rilascio** è un'esportazione: un job che procede da solo, confeziona i dati come zip in chiaro e li tiene dietro un link fino alla scadenza. La pagina ha tre schede: **Rilasci** (un nuovo rilascio, i rilasci fatti finora e i worker di esportazione), **Snapshot** (versioni del dataset congelate e citabili) e **Archivio**. Solo gli amministratori vedono le prime due; nella navigazione degli altri membri compare invece **Archivio**, le annotazioni archiviate dalle modifiche del manifest, in sola lettura. Annotatori e osservatori non possono esportare.
 
-I dati sono cifrati nei browser dei membri, e il server non può leggerli. Un rilascio è l'unico punto in cui escono da questa cifratura: un **worker di esportazione**, un programma di cui il progetto si fida, decifra esattamente ciò che l'amministratore ha scelto e scrive l'archivio.
+I dati sono cifrati nei browser dei membri e conservati cifrati. Un rilascio è l'unico punto in cui escono da questa cifratura: un **worker di esportazione**, un programma di cui il progetto si fida, decifra esattamente ciò che l'amministratore ha scelto e scrive l'archivio.
 
 ## 1. Scegli un worker di esportazione
 

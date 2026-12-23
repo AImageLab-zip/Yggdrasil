@@ -126,9 +126,6 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   const second = await newPage(browser);
   await signInWithOtp(second, email);
   await setUpKeys(second);
-  await expect(
-    second.locator('[data-guide="invitation"]').filter({ hasText: project.title }),
-  ).toContainText("Waiting for access");
 
   await page.reload();
   await expect(memberRow(page, email)).toContainText("Has access");

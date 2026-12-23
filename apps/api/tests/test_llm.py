@@ -513,6 +513,8 @@ def test_the_guide_tools_and_knowledge_come_from_the_generated_files() -> None:
     for tool in guide.TOOLS:
         if tool.name not in ("ask_question", "say"):
             assert "stated" in tool.input_schema["required"]
+        # How things are marked on the image is asked of the person, not chosen for them.
+        assert ("shapes" in tool.input_schema.get("required", [])) == (tool.name == "add_task")
     prompt = guide.system_prompt("it")
     assert "Italian" in prompt and "ygg.segmentation.labelmap@1" in prompt
     assert "Canonical encodings" in prompt and "<person>" in prompt

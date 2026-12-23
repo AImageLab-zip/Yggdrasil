@@ -19,6 +19,7 @@ const m = defineMessages({
   images: { id: "guided.op.images", defaultMessage: "Images: {kind}" },
   imagesNamed: { id: "guided.op.imagesNamed", defaultMessage: "Images: {name} ({kind})" },
   task: { id: "guided.op.task", defaultMessage: "Task “{name}”: {what}" },
+  shape: { id: "guided.op.shape", defaultMessage: "Task “{name}”, now: {what}" },
   plan: { id: "guided.op.plan", defaultMessage: "Reading: {plan}" },
   correction: {
     id: "guided.op.correction",
@@ -143,6 +144,16 @@ export function proposalText(
         }),
         ...(items.length > 0 && { detail: list(items) }),
         ...(typeof input.unit === "string" && { detail: input.unit }),
+      };
+    }
+    case "update_task": {
+      const task = draft.tasks.find((candidate) => candidate.id === input.task);
+      if (!task || typeof input.type !== "string") return undefined;
+      return {
+        title: formatValues(intl, m.shape, {
+          name: nameOf(task.name, task.id),
+          what: taskWhat({ ...task, type: input.type }, registry, intl),
+        }),
       };
     }
     case "set_reading_plan": {

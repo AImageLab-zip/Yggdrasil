@@ -53,7 +53,6 @@ from ygg_api.settings import Settings, get_settings
 from ygg_api.storage import EXPORT_MAX_DAYS, EXPORT_PREFIX, Storage
 
 EXPORT_KEY = re.compile(r"^exports/([0-9a-f-]{36})/([0-9a-f-]{36})/")
-PURGE_QUEUE = "purge"
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +125,7 @@ async def purge_export(db: AsyncSession, storage: Storage, export_id: uuid.UUID)
 
 @jobs.app.task(
     name="exports.purge_export",
-    queue=PURGE_QUEUE,
+    queue=jobs.PURGE_QUEUE,
     retry=RetryStrategy(max_attempts=10, wait=60),
 )
 async def purge_export_task(export_id: str) -> None:
@@ -345,7 +344,7 @@ async def sweep(
 
 
 @jobs.app.periodic(cron="*/15 * * * *")
-@jobs.app.task(name="exports.sweep", queue=PURGE_QUEUE, queueing_lock="exports.sweep")
+@jobs.app.task(name="exports.sweep", queue=jobs.PURGE_QUEUE, **jobs.alone("exports.sweep"))
 async def sweep_task(timestamp: int) -> None:
     del timestamp  # the scheduled time; ages are relative to now
     settings = get_settings()

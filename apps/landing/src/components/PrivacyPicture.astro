@@ -8,10 +8,12 @@
  * one, the other two when the project chooses end-to-end encryption. The patient is invented; the
  * pictures are made by `scripts/privacy/build.py`. The detail is on `/privacy-by-design/`.
  *
- * It plays once as the section scrolls into view (CSS scroll-driven animations, no script); without
- * them, or with reduced motion, it is its end state.
+ * Each panel plays once when it comes into view (`PlayOnce.astro`): side by side, one after the
+ * other in under 3 s; stacked on a phone, each as the reader reaches it. Without script, with
+ * reduced motion or in print, it is its end state.
  */
 import { type Lang, t } from "../i18n.ts";
+import PlayOnce from "./PlayOnce.astro";
 
 interface Props {
   lang: Lang;
@@ -26,11 +28,11 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
 
 <div class="pv">
   <div class="pv-part">
-    <figure class="pv-panel" data-place="browser">
+    <figure class="pv-panel" data-place="browser" data-play>
       <div class="pv-picture">
         <img src="/privacy/scan.webp" alt={p.alt.browser} {...size} />
         <div class="pv-head" aria-hidden="true">
-          <p class="pv-fields">{p.fields.map((field) => <span><s>{field}</s></span>)}</p>
+          <p class="pv-fields">{p.fields.map((field, k) => <span><s style={`--k: ${k}`}>{field}</s></span>)}</p>
           <p class="pv-pseudonym">CHE-014</p>
         </div>
       </div>
@@ -39,7 +41,7 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
     <p class="pv-scope">{p.every}</p>
   </div>
   <div class="pv-part pv-sealed">
-    <figure class="pv-panel" data-place="server">
+    <figure class="pv-panel" data-place="server" data-play>
       <div class="pv-picture" role="img" aria-label={p.alt.server}>
         <img src="/privacy/scan.webp" alt="" {...size} />
         <div class="pv-cipher">
@@ -48,7 +50,7 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
       </div>
       <figcaption><strong>{p.server.who}</strong> {p.server.does}</figcaption>
     </figure>
-    <figure class="pv-panel" data-place="project">
+    <figure class="pv-panel" data-place="project" data-play>
       <div class="pv-picture">
         <img src="/privacy/scan.webp" alt={p.alt.project} {...size} />
         <img class="pv-labels" src="/privacy/labels.webp" alt="" {...size} />
@@ -63,6 +65,7 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
     <p class="pv-scope">{p.chosen}</p>
   </div>
 </div>
+<PlayOnce />
 
 <style>
   .pv {
@@ -164,6 +167,12 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
     color: var(--stage-muted);
     font-size: 0.9375rem;
   }
+  @media (width < 48rem) {
+    /* Black on black: only the gap says which caption goes with which picture. */
+    .pv-sealed .pv-panel + .pv-panel {
+      margin-block-start: 1.75rem;
+    }
+  }
   @media (width >= 48rem) {
     .pv {
       grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -182,6 +191,11 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
       margin-inline-end: 1.5rem;
     }
   }
+  @media (48rem <= width < 64rem) {
+    .pv-panel figcaption {
+      padding-inline-end: 1rem;
+    }
+  }
   @media (width >= 48rem) and (width < 80rem) {
     .pv-head,
     .pv-cipher {
@@ -197,42 +211,42 @@ const size = { width: 448, height: 504, loading: "lazy", decoding: "async" } as 
     }
   }
 
-  /* Once, as the section comes in, where the browser can: the fields are struck out, the file is
-   * encrypted from the top down, and in the project it opens the same way. */
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      .pv {
-        view-timeline: --pv block;
+  /* Once, when its panel comes into view: the fields are struck out, the file is encrypted from the
+   * top down, and in the project it opens the same way. `--from` is when a panel's part begins. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    [data-play] {
+      --clock: running;
+      --from: 0.2s;
+      --wipe: 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+    }
+    [data-play="wait"] {
+      --clock: paused;
+    }
+    :is([data-play="wait"], [data-play="run"]) {
+      & .pv-fields s {
+        animation: pv-strike 0.35s ease-out calc(var(--from) + var(--k) * 0.12s) both var(--clock);
       }
-      .pv-fields s,
-      .pv-pseudonym,
-      .pv-cipher,
-      .pv-labels {
-        /* Longhands: the minifier drops a nameless shorthand. */
-        animation-timing-function: linear;
-        animation-fill-mode: both;
-        animation-timeline: --pv;
+      &[data-place="browser"] .pv-pseudonym {
+        animation: pv-appear 0.3s ease-out calc(var(--from) + 0.6s) both var(--clock);
       }
-      .pv-fields s {
-        animation-name: pv-strike;
-        animation-range: cover 24% cover 33%;
+      &[data-place="server"] .pv-cipher {
+        animation: pv-seal var(--wipe) var(--from) both var(--clock);
       }
-      [data-place="browser"] .pv-pseudonym {
-        animation-name: pv-appear;
-        animation-range: cover 31% cover 34%;
+      &[data-place="project"] .pv-cipher {
+        animation: pv-open var(--wipe) var(--from) both var(--clock);
       }
-      [data-place="server"] .pv-cipher {
-        animation-name: pv-seal;
-        animation-range: cover 32% cover 41%;
+      & .pv-labels {
+        animation: pv-appear 0.3s ease-out calc(var(--from) + 0.7s) both var(--clock);
       }
-      [data-place="project"] .pv-cipher {
-        animation-name: pv-open;
-        animation-range: cover 39% cover 47%;
-      }
-      .pv-labels {
-        animation-name: pv-appear;
-        animation-range: cover 47% cover 50%;
-      }
+    }
+  }
+  /* Side by side, the panels start together and take turns. */
+  @media (width >= 48rem) {
+    [data-place="server"] {
+      --from: 1s;
+    }
+    [data-place="project"] {
+      --from: 1.8s;
     }
   }
   /* The end state, wherever nothing plays. */
