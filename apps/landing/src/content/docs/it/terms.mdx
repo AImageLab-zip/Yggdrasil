@@ -29,10 +29,11 @@ Accedendo, inviando una richiesta di progetto o usando un progetto sul servizio,
 
 ## 3. Cifratura, chiavi e dati non recuperabili
 
-- I file e i dati descrittivi sono cifrati nel tuo browser con chiavi che possiedono solo i membri del progetto. Il gestore non può leggerli e non può ripristinarne l'accesso.
+- I file e i dati descrittivi sono cifrati nel tuo browser prima di essere conservati. La pagina di ogni progetto dice che tipo di cifratura ha.
+- **In un progetto cifrato lato server, il tipo abituale, il servizio possiede la chiave del progetto.** Il gestore è in grado di leggere i dati del progetto e può ripristinarne l'accesso. Basta un amministratore.
+- **In un progetto cifrato end-to-end, solo i dispositivi dei membri possiedono la chiave.** Il gestore non può leggere i dati e non può ripristinarne l'accesso, tranne ciò che il worker di esportazione del servizio prepara (vedi Esportazioni, sotto).
 - **Se tutti gli amministratori di un progetto cifrato end-to-end perdono l'accesso alle proprie chiavi, i dati del progetto non possono essere recuperati da nessuno, gestore compreso.** Un progetto così ha almeno due amministratori. Tieni un secondo dispositivo attendibile o registra una passkey.
-- **In un progetto aperto (cifrato lato server), il server conserva una copia della chiave del progetto**, quindi i suoi dati restano recuperabili se tutti gli amministratori perdono l'accesso, e basta un amministratore.
-- **L'eliminazione è definitiva.** Pazienti, studi, serie, file e annotazioni eliminati, e progetti eliminati, non possono essere ripristinati dal gestore. I backup cifrati non cambiano questa situazione: sono inutilizzabili senza le chiavi dei membri.
+- **L'eliminazione è definitiva.** Pazienti, studi, serie, file e annotazioni eliminati, e progetti eliminati, non possono essere ripristinati dal gestore. I backup servono a ripristinare l'intero servizio, non singoli elementi.
 - Il servizio conserva alcuni dati in forma leggibile per poter funzionare: dimensioni, conteggi, orari, ruoli e gli altri metadati elencati nell'[informativa sulla privacy](/it/privacy/). Le esportazioni che un amministratore del progetto chiede al servizio di preparare sono leggibili sul server finché il loro link non scade.
 
 ### Esportazioni

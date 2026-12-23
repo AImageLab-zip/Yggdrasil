@@ -3,7 +3,7 @@ title: Modello di privacy e sicurezza
 description: Che cosa cifra Yggdrasil, chi detiene le chiavi, che cosa vede ancora il gestore e quali sono i limiti del progetto.
 ---
 
-**I tuoi file vengono de-identificati e cifrati nel tuo browser. Il server conserva dati che non può leggere.** Questa pagina spiega come, e dove finisce la promessa.
+**I tuoi file vengono de-identificati e cifrati nel tuo browser prima di essere conservati.** In un progetto cifrato end-to-end solo i suoi membri possono leggerli. In un progetto cifrato lato server, il tipo abituale, anche il server possiede la chiave del progetto, quindi il suo gestore è in grado di leggerli. La pagina di ogni progetto dice di che tipo è. Questa pagina spiega entrambi; dove dice che solo i membri possiedono una chiave, parla dei progetti cifrati end-to-end.
 
 ## La de-identificazione avviene sul tuo dispositivo
 

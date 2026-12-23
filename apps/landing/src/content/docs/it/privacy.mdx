@@ -27,7 +27,12 @@ Questa informativa spiega come sono trattati i dati personali dal servizio Yggdr
 
 ## Quali dati sono trattati
 
-**Contenuti cifrati dei progetti, che il gestore non può leggere.** File, pseudonimi, valori clinici, descrizioni, contenuto delle annotazioni, parametri e log dei processori e motivazioni in testo libero sono cifrati nei browser dei membri con chiavi che solo loro possiedono. Il gestore li conserva ma non può leggerli. Prima del caricamento, il browser rimuove dai file i metadati identificativi; gli identificativi impressi nei pixel sono responsabilità di chi carica.
+**Contenuti cifrati dei progetti.** File, pseudonimi, valori clinici, descrizioni, contenuto delle annotazioni, parametri e log dei processori e motivazioni in testo libero sono cifrati nei browser dei membri prima di essere conservati. Chi può leggerli dipende dal progetto, e la pagina di ogni progetto dice di che tipo è:
+
+- **Cifrato lato server** (il tipo abituale): il servizio possiede la chiave del progetto, quindi **il gestore è in grado di leggere i contenuti del progetto**. Il servizio usa la chiave per far entrare i membri e per eseguire le elaborazioni automatiche del progetto.
+- **Cifrato end-to-end:** solo i dispositivi dei membri possiedono la chiave. Il gestore conserva i contenuti ma non può leggerli, tranne ciò che gli amministratori del progetto fanno preparare al worker di esportazione del servizio (vedi sotto).
+
+Prima del caricamento, il browser rimuove dai file i metadati identificativi; gli identificativi impressi nei pixel sono responsabilità di chi carica.
 
 **Metadati leggibili.** Per instradare i dati, applicare i permessi e rendicontare l'utilizzo, il servizio mantiene leggibili alcuni metadati. Il [modello di privacy e sicurezza](/it/docs/privacy-security/) e la specifica della piattaforma (sezione 4) li elencano per intero. In breve:
 
@@ -75,17 +80,17 @@ Nessuna decisione che ti riguarda è presa con mezzi automatizzati. Il gestore n
 - **Hosting:** il servizio è ospitato su {privacy.hosting}, nell'Unione europea.
 - **Email:** i codici di accesso, gli inviti e le risposte alle richieste sono inviati tramite {privacy.emailProvider}, che vede l'indirizzo del destinatario e il messaggio.
 - **Modelli di IA:** il servizio può usare modelli di intelligenza artificiale per aiutare in alcune attività, come configurare un progetto o tradurne i testi. Ciò che scrivi al suo assistente e il testo su cui lavora vanno al fornitore del modello{llmProviderName ? ` (${llmProviderName})` : ""}, mai immagini, annotazioni o chiavi.
-- **Processori scelti da un progetto:** gli amministratori di un progetto possono registrare servizi di elaborazione, che ricevono le chiavi dei soli dati necessari a ciascuna attività. Agiscono per conto del gestore.
+- **Processori scelti da un progetto:** gli amministratori di un progetto possono registrare servizi di elaborazione, che ricevono le chiavi dei soli dati necessari a ciascuna attività. Agiscono per conto del gestore. Alcuni, come gli agenti di IA che leggono le immagini, inviano parte di ciò su cui lavorano (per esempio immagini delle sezioni di un esame) a un fornitore di IA esterno; a chi ne avvia uno viene chiesto prima di consentirlo.
 - **Chiunque possieda un link di esportazione:** gli amministratori di un progetto decidono a chi dare il link di un'esportazione (e il suo codice, se lo proteggono con uno); chiunque lo possieda può scaricare l'archivio fino alla sua scadenza.
 - **Autorità**, quando la legge lo richiede.
 
-I dati restano nell'Unione europea.
+I dati dei progetti sono conservati nell'Unione europea. Ciò che va a un fornitore di IA, come descritto sopra, può essere elaborato al di fuori.
 
 ## I tuoi diritti
 
 Hai il diritto di accedere ai tuoi dati, di ottenerne la rettifica o la cancellazione, di chiedere la limitazione del trattamento o di opporti ad esso, e alla portabilità dei dati, nei limiti previsti dal GDPR. Quando il trattamento si basa sul consenso, puoi revocarlo in qualsiasi momento.
 
-- Per i **dati dei progetti**, scrivi al gestore o all'RPD. Il gestore risponde, ma non può leggere il contenuto cifrato: i membri del progetto sì.
+- Per i **dati dei progetti**, scrivi al gestore o all'RPD. Il gestore risponde. In un progetto cifrato end-to-end non può leggere i contenuti: i membri del progetto sì.
 - Per i **dati di account, di accesso e delle richieste**, scrivi a <OperatorEmail /> o all'RPD.
 
 Hai inoltre il diritto di proporre reclamo a un'autorità di controllo: quella del luogo in cui vivi o lavori, o del luogo in cui è stabilito il gestore.

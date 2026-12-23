@@ -641,7 +641,7 @@ The first release of export (Phase 1b) writes the Yggdrasil Native Export in eve
 1. Hero: one sentence on what Yggdrasil does, a real screenshot of the viewer, and two buttons: "Request a hosted project" and "Self-host it"; on an installation that takes sign-ups (section 9), also "Try the demo".
 2. How it works: Collect, View, Annotate, Process, Export.
 3. Modalities and annotation types, as a compact grid.
-4. Privacy model in plain language: "Your files are anonymized and encrypted in your browser. We store data we cannot read."
+4. Privacy model in plain language, true for both kinds of project: files are de-identified and encrypted in the browser; the operator can read those of a server-encrypted project, never those of an end-to-end encrypted one (owner, 23 December 2026).
 5. Open source: AGPL-3.0, GitHub link, specs, plugin and processor SDK docs, and the licensing notice (below).
 6. **Request a project** form: name, institution, email (verified by OTP), project summary, modalities, estimated data volume, number of annotators, ethics approval status, expected duration, hosted or on-prem support. Submissions land in the superadmin requests inbox, and AImageLab replies by email to discuss terms.
 7. Publications and how to cite (CITATION.cff, DOI).

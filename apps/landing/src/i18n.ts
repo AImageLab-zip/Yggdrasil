@@ -298,7 +298,7 @@ const en = {
       description:
         "Medical images are de-identified in the browser before upload. With end-to-end encryption the server stores only ciphertext. What the design guarantees.",
     },
-    title: "We store data we cannot read",
+    title: "Encrypted before it leaves your browser",
     lede: "Your files are de-identified in your browser before anything is uploaded. In an end-to-end encrypted project they are also encrypted there, so the server stores only ciphertext. Here is what happens to one CT series.",
     modesTitle: "Encryption is chosen per project",
     modes: [
@@ -651,7 +651,7 @@ const it: Dictionary = {
       description:
         "Le immagini mediche sono de-identificate nel browser prima del caricamento. Con la cifratura end-to-end il server conserva solo dati cifrati. Cosa è garantito.",
     },
-    title: "Conserviamo dati che non possiamo leggere",
+    title: "Cifrati prima di lasciare il tuo browser",
     lede: "I tuoi file vengono de-identificati nel tuo browser prima di qualsiasi caricamento. In un progetto con cifratura end-to-end vengono anche cifrati lì, quindi il server conserva solo dati cifrati. Ecco cosa succede a una serie TC.",
     modesTitle: "La cifratura si sceglie per progetto",
     modes: [

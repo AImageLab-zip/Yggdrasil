@@ -7,7 +7,7 @@ import { sourceFile } from "../../../config.ts";
 
 Project admins release a chosen part of their project's data from the project's **Releases** page. A **release** is an export: a job that runs on its own, packages the data as a plain zip and keeps it behind a link until it expires. The page has three tabs: **Releases** (a new release, the releases so far and the export workers), **Snapshots** (frozen, citable versions of the dataset) and **Archive**. Only admins see the first two; the other members' navigation shows **Archive** instead, the annotations that manifest edits archived, read-only. Annotators and viewers cannot export.
 
-The data is encrypted in members' browsers, and the server cannot read it. A release is the one place where it leaves that encryption: an **export worker**, a program the project trusts, decrypts exactly what the admin chose and writes the archive.
+The data is encrypted in members' browsers and stored encrypted. A release is the one place where it leaves that encryption: an **export worker**, a program the project trusts, decrypts exactly what the admin chose and writes the archive.
 
 ## 1. Choose an export worker
 

@@ -25,10 +25,11 @@ By signing in, sending a project request or using a project on the service, you 
 
 ## 3. Encryption, keys and data that cannot be recovered
 
-- Files and descriptive data are encrypted in your browser with keys that only the project's members hold. The operator cannot read them, and cannot restore access to them.
+- Files and descriptive data are encrypted in your browser before they are stored. Each project's page says which kind of encryption it has.
+- **In a server-encrypted project, the usual kind, the service holds the project's key.** The operator is able to read the project's data and can restore access to it. One admin is enough.
+- **In an end-to-end encrypted project, only the members' devices hold the key.** The operator cannot read the data and cannot restore access to it, except what the service's export worker packages (see Exports below).
 - **If every admin of an end-to-end encrypted project loses access to their keys, the project's data cannot be recovered by anyone, the operator included.** Such a project has at least two admins. Keep a second trusted device or register a passkey.
-- **In an open (server-encrypted) project, the server keeps a copy of the project key**, so its data stays recoverable if every admin loses access, and one admin is enough.
-- **Deletion is final.** Deleted patients, studies, series, files and annotations, and deleted projects, cannot be restored by the operator. Encrypted backups do not change this: they are useless without the members' keys.
+- **Deletion is final.** Deleted patients, studies, series, files and annotations, and deleted projects, cannot be restored by the operator. Backups are kept to restore the whole service, not single items.
 - The service stores some data in readable form so that it can work: sizes, counts, times, roles and the other metadata listed in the [privacy notice](/privacy/). Exports that a project admin asks the service to package are readable on the server until their link expires.
 
 ### Exports
