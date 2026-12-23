@@ -87,6 +87,12 @@ const guide = (page: Page, name: string) => page.locator(`[data-guide="${name}"]
 const option = (page: Page, id: string) =>
   page.locator(`[data-guide="guided-option"][data-option="${id}"]`);
 
+/** The preview's sample volume is on screen: its loader's fading words are not checked by axe. */
+const previewLoaded = (page: Page) =>
+  expect(
+    page.locator('[data-guide="workspace-preview-shell"] [data-guide="volume-viewer"]'),
+  ).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+
 const latest = async (project: FreshProject) => {
   const { data } = await project.admin.session.api.GET("/v1/projects/{project_id}", {
     params: { path: { project_id: project.id } },
@@ -121,6 +127,7 @@ test("a label added in conversation is listed, taken back, edited by hand and pu
     await expect(guide(page, "guided-decision-marks")).toContainText("1 change");
     await expect(guide(page, "preview-task-lesions")).toContainText("Necrosis");
     await expect(guide(page, "guided-question").last()).toContainText("Anything else to change?");
+    await previewLoaded(page);
     await expectNoViolations(page);
   });
 
@@ -163,6 +170,7 @@ test("a label added in conversation is listed, taken back, edited by hand and pu
     await expect(review).toContainText("No saved annotation uses what these changes take away.");
     await expect(review).toContainText("The other person in the project moves to version 2");
     await expect(guide(page, "guided-review-ready")).toBeVisible();
+    await previewLoaded(page);
     await expectNoViolations(page);
     await guide(page, "guided-publish").click();
     await expect(guide(page, "manifest-published")).toContainText("Version 2 is live", {
@@ -211,6 +219,7 @@ test("removing a task with saved annotations asks what to do with them, then doe
     // Focus is on the question: no answer looks chosen.
     await expect(guide(page, "guided-answers")).toBeFocused();
     await expect(guide(page, "guided-change-existing")).toHaveText("1 saved annotation: to decide");
+    await previewLoaded(page);
     await expectNoViolations(page);
   });
 
@@ -228,6 +237,7 @@ test("removing a task with saved annotations asks what to do with them, then doe
     await option(page, "review").click();
     await expect(guide(page, "guided-existing")).toContainText("1 saved annotation: archived");
     await expect(guide(page, "guided-review-ready")).toBeVisible();
+    await previewLoaded(page);
     await expectNoViolations(page);
     await guide(page, "guided-publish").click();
     await expect(guide(page, "manifest-published")).toContainText("Version 2 is live", {

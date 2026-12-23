@@ -21,6 +21,7 @@ import { cn } from "@yggdrasil/ui";
 import {
   LOADING_ONLY,
   releaseFocus,
+  type Shape,
   type ShapeLayer,
   ShapeLayerContext,
   SizeObserver,
@@ -249,6 +250,13 @@ class SlideView {
 
   panBy(dx: number, dy: number): void {
     this.set(pan(this.camera, this.structure, dx, dy));
+  }
+
+  /** Brings a canvas point to the centre, zoomed by `factor`. */
+  centreOn(point: readonly [number, number], factor: number): void {
+    const [cx, cy] = canvasToImage(this.camera, this.size, point);
+    const { min, max } = this.bounds();
+    this.set({ cx, cy, zoom: Math.min(max, Math.max(min, this.camera.zoom * factor)) });
   }
 
   panPart(x: number, y: number): void {
@@ -491,6 +499,8 @@ export function slideLayer(outer: ShapeLayer, seriesId: string, assetId: string)
           ...(selector.geometry && { geometry: selector.geometry }),
         }
       : selector;
+  const shown = <T extends Pick<Shape, "target" | "selector">>(shape: T): T =>
+    ours(shape.target) ? { ...shape, selector: toPixel(shape.selector) } : shape;
   const targetOf = (key: string) => outer.shapes.find((shape) => shape.key === key)?.target;
   const back = (key: string, selector: Selector) => {
     const target = targetOf(key);
@@ -498,9 +508,8 @@ export function slideLayer(outer: ShapeLayer, seriesId: string, assetId: string)
   };
   return {
     ...outer,
-    shapes: outer.shapes.map((shape) =>
-      ours(shape.target) ? { ...shape, selector: toPixel(shape.selector) } : shape,
-    ),
+    shapes: outer.shapes.map(shown),
+    ...(outer.area && { area: { ...outer.area, shapes: outer.area.shapes.map(shown) } }),
     add: (target, selector, measurements) =>
       outer.add(target, ours(target) ? toSlide(selector) : selector, measurements),
     change: (key, selector, measurements) => outer.change(key, back(key, selector), measurements),
@@ -619,6 +628,7 @@ export default function SlideViewer({ target, assets, read }: ViewerProps) {
         name: "slide",
         viewport: slideView,
         half: () => Number.POSITIVE_INFINITY,
+        centreOn: (point, factor) => slideView.centreOn(point, factor),
         patient: false,
         seriesImage: true,
         image: () => ({

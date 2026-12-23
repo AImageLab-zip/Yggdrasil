@@ -13,7 +13,7 @@ afterEach(cleanup);
 const status = (
   key: string,
   drawing: boolean,
-  { required = false, done = false, invalid = false } = {},
+  { required = false, done = false, invalid = false, others = false } = {},
 ): TaskStatus => ({
   key,
   task: { id: key.split("|")[0] ?? key, name: key } as Task,
@@ -21,6 +21,7 @@ const status = (
   required,
   done,
   invalid,
+  others,
 });
 
 const name = ({ task }: TaskStatus) => String(task.name);
@@ -70,6 +71,34 @@ describe("the task switcher's pages", () => {
     expect(pages.map(({ name }) => name)).toEqual(["Questions · patient", "Questions · series"]);
     // With nothing required, a page is done once any of its tasks is.
     expect(pages.every(({ done }) => !done)).toBe(true);
+  });
+});
+
+describe("other people's tasks", () => {
+  it("come last, on pages of their own when drawn, and are no part of the questions' state", () => {
+    const pages = taskPages(
+      [
+        {
+          key: "series-s1",
+          level: "series",
+          tasks: [
+            status("lesion|s1", true, { others: true }),
+            status("outline|s1", true),
+            status("grade|s1", false, { others: true }),
+            status("note|s1", false, { done: true }),
+          ],
+        },
+        { key: "patient-p1", level: "patient", tasks: [status("age|p1", false, { others: true })] },
+      ],
+      name,
+      () => "Questions",
+    );
+    expect(pages.map(({ id, done, others }) => [id, done, others])).toEqual([
+      ["outline|s1", false, false],
+      ["questions|series-s1", true, false],
+      ["lesion|s1", false, true],
+      ["questions|patient-p1", false, true],
+    ]);
   });
 });
 

@@ -404,9 +404,14 @@ function taskInfoOf(manifest: Manifest | undefined): TaskInfo[] {
   });
 }
 
-/** The export workers new exports may use: active, not stale, descriptor verified. */
-function usableWorkers(workers: readonly ExportWorker[]): ExportWorker[] {
-  return workers.filter((w) => w.status === "active" && !w.stale);
+/**
+ * The export workers new exports may use: active, not stale, descriptor verified. Of the hosting
+ * server's, the latest registration: an earlier one only finishes its releases.
+ */
+export function usableWorkers(workers: readonly ExportWorker[]): ExportWorker[] {
+  const usable = workers.filter((w) => w.status === "active" && !w.stale);
+  const own = usable.findLast((w) => w.deployment === "bundled");
+  return usable.filter((w) => w.deployment !== "bundled" || w === own);
 }
 
 const registeredOnMessage = defineMessage<{ name: string; date: string }>({

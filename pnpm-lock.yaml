@@ -257,9 +257,6 @@ catalogs:
     '@tanstack/react-router':
       specifier: 1.170.41
       version: 1.170.41
-    '@tesseract.js-data/eng':
-      specifier: 1.0.0
-      version: 1.0.0
     '@testing-library/dom':
       specifier: 10.4.2
       version: 10.4.2
@@ -353,9 +350,6 @@ catalogs:
     tailwindcss:
       specifier: 4.3.3
       version: 4.3.3
-    tesseract.js-core:
-      specifier: 6.1.2
-      version: 6.1.2
     typescript:
       specifier: 7.0.2
       version: 7.0.2
@@ -533,9 +527,6 @@ importers:
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@tesseract.js-data/eng':
-        specifier: 'catalog:'
-        version: 1.0.0
       '@yggdrasil/annotation-classification':
         specifier: workspace:*
         version: link:../../plugins/annotation-classification
@@ -623,9 +614,6 @@ importers:
       react-intl:
         specifier: 'catalog:'
         version: 12.1.3(@types/react@19.3.0)(react@19.3.0)
-      tesseract.js-core:
-        specifier: 'catalog:'
-        version: 6.1.2
       uqr:
         specifier: 'catalog:'
         version: 0.1.3
@@ -900,6 +888,9 @@ importers:
 
   packages/ingest:
     dependencies:
+      '@yggdrasil/cornerstone':
+        specifier: workspace:*
+        version: link:../cornerstone
       '@yggdrasil/deid':
         specifier: workspace:*
         version: link:../deid
@@ -913,9 +904,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
-      '@yggdrasil/cornerstone':
-        specifier: workspace:*
-        version: link:../cornerstone
       '@yggdrasil/scripts':
         specifier: workspace:*
         version: link:../../scripts
@@ -3179,9 +3167,6 @@ packages:
   '@tanstack/store@0.11.2':
     resolution: {integrity: sha512-sJ4mjol8uQsHV0gOJzzjwXfh2Fwm+Sz0+8deqiTm4jGbMdjzNSW+xZCFm0kUa870uhd8yi+DpKnZb5Kc4apa0Q==}
 
-  '@tesseract.js-data/eng@1.0.0':
-    resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
-
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
     engines: {node: '>=18'}
@@ -5137,9 +5122,6 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tesseract.js-core@6.1.2:
-    resolution: {integrity: sha512-pv4GjmramjdObhDyR1q85Td8X60Puu/lGQn7Kw2id05LLgHhAcWgnz6xSdMCSxBMWjQDmMyDXPTC2aqADdpiow==}
-
   tiny-inflate@1.0.3:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
 
@@ -6962,8 +6944,6 @@ snapshots:
       seroval-plugins: 1.6.8(seroval@1.7.7)
 
   '@tanstack/store@0.11.2': {}
-
-  '@tesseract.js-data/eng@1.0.0': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:
@@ -9412,8 +9392,6 @@ snapshots:
   tailwindcss@4.3.3: {}
 
   tapable@2.3.3: {}
-
-  tesseract.js-core@6.1.2: {}
 
   tiny-inflate@1.0.3: {}
 

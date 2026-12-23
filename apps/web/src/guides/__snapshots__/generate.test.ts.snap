@@ -2,17 +2,8 @@
 
 exports[`the brain-tumour-mri template > generates the upload tour > upload brain-tumour-mri 1`] = `
 [
-  "upload-drop | Drop files or folders here, or choose them. Nothing is sent before you review it. DICOM files can come in any layout; other formats need one folder per patient, named with the patient's ID, and a word of each file name picks the sequence (P001_t1ce.nii.gz is T1c). | Brain MRI: DICOM and NIfTI. | Brain MRI sequences: T1, T1 post-contrast, T2, and FLAIR. | A bar counts the files as they are scanned.",
-  "upload-pseudonym | A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  "upload-import-mapping | Import a mapping file of real IDs and pseudonyms to fill in known patients. It stays on this device.",
-  "upload-form | The clinical form: Age at diagnosis and IDH status.",
-  "upload-timepoint | Each study's timepoint: Baseline and Follow-up.",
-  "upload-study | Each study needs Brain MRI T1, Brain MRI T1 post-contrast, Brain MRI T2, and Brain MRI FLAIR.",
-  "upload-series-modality | Each series' modality and sequence, guessed from its files. Change them if the guess is wrong.",
-  "upload-review | Review lists what de-identification removes from each series before anything is sent.",
-  "upload-review-pixels | Check pixels: find text burned into an image, then mask it. Masks black out rectangles in every image of the series before it is encrypted; compressed files must be converted first.",
-  "upload-start | Upload encrypts every file in this browser, then sends it.",
-  "upload-resume | An upload that stopped before it was complete (a reload, a crash, a sign-out) opens here stopped. Choose the same files again, then Resume; Discard drops it.",
+  "upload-drop | Drop files or a folder: the upload starts at once, and the page asks only what the files do not say. DICOM folders go as they are. For other files, use one folder per patient. | Brain MRI: DICOM and NIfTI. | Brain MRI sequences: T1, T1 post-contrast, T2, and FLAIR.",
+  "upload-options | For a few uploads: check the patients first, or give their pseudonyms in a mapping file.",
 ]
 `;
 
@@ -54,16 +45,8 @@ exports[`the brain-tumour-mri template > generates the workspace tour > workspac
 
 exports[`the dental-cbct template > generates the upload tour > upload dental-cbct 1`] = `
 [
-  "upload-drop | Drop files or folders here, or choose them. Nothing is sent before you review it. DICOM files can come in any layout; other formats need one folder per patient, named with the patient's ID, and a word of each file name picks the sequence (P001_t1ce.nii.gz is T1c). | CBCT: DICOM. | A bar counts the files as they are scanned.",
-  "upload-pseudonym | A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  "upload-import-mapping | Import a mapping file of real IDs and pseudonyms to fill in known patients. It stays on this device.",
-  "upload-timepoint | Each study's timepoint: Pre-operative and Post-operative.",
-  "upload-study | Each study needs CBCT.",
-  "upload-series-modality | Each series' modality and sequence, guessed from its files. Change them if the guess is wrong.",
-  "upload-review | Review lists what de-identification removes from each series before anything is sent.",
-  "upload-review-pixels | Check pixels: find text burned into an image, then mask it. Masks black out rectangles in every image of the series before it is encrypted; compressed files must be converted first.",
-  "upload-start | Upload encrypts every file in this browser, then sends it.",
-  "upload-resume | An upload that stopped before it was complete (a reload, a crash, a sign-out) opens here stopped. Choose the same files again, then Resume; Discard drops it.",
+  "upload-drop | Drop files or a folder: the upload starts at once, and the page asks only what the files do not say. DICOM folders go as they are. For other files, use one folder per patient. | CBCT: DICOM.",
+  "upload-options | For a few uploads: check the patients first, or give their pseudonyms in a mapping file.",
 ]
 `;
 
@@ -108,14 +91,8 @@ exports[`the dental-cbct template > generates the workspace tour > workspace den
 
 exports[`the dermatology-photo template > generates the upload tour > upload dermatology-photo 1`] = `
 [
-  "upload-drop | Drop files or folders here, or choose them. Nothing is sent before you review it. DICOM files can come in any layout; other formats need one folder per patient, named with the patient's ID, and a word of each file name picks the sequence (P001_t1ce.nii.gz is T1c). | Clinical photo: PNG, JPEG, and HEIC. | A bar counts the files as they are scanned.",
-  "upload-pseudonym | A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  "upload-import-mapping | Import a mapping file of real IDs and pseudonyms to fill in known patients. It stays on this device.",
-  "upload-series-modality | Each series' modality and sequence, guessed from its files. Change them if the guess is wrong.",
-  "upload-review | Review lists what de-identification removes from each series before anything is sent.",
-  "upload-review-pixels | Check pixels: find text burned into an image, then mask it. Masks black out rectangles in every image of the series before it is encrypted; compressed files must be converted first.",
-  "upload-start | Upload encrypts every file in this browser, then sends it.",
-  "upload-resume | An upload that stopped before it was complete (a reload, a crash, a sign-out) opens here stopped. Choose the same files again, then Resume; Discard drops it.",
+  "upload-drop | Drop files or a folder: the upload starts at once, and the page asks only what the files do not say. DICOM folders go as they are. For other files, use one folder per patient. | Clinical photo: PNG, JPEG, and HEIC.",
+  "upload-options | For a few uploads: check the patients first, or give their pseudonyms in a mapping file.",
 ]
 `;
 
@@ -153,11 +130,6 @@ exports[`the dermatology-photo template > generates the workspace tour > workspa
 exports[`the forms-only template > generates the upload tour > upload forms-only 1`] = `
 [
   "upload-add-patient | Add a patient for each record to enter.",
-  "upload-pseudonym | A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  "upload-import-mapping | Import a mapping file of real IDs and pseudonyms to fill in known patients. It stays on this device.",
-  "upload-form | The clinical form: Age, Smoker, and Pack-years.",
-  "upload-timepoint | Each study's timepoint: Enrolment and 6 months.",
-  "upload-start | Upload encrypts every file in this browser, then sends it.",
 ]
 `;
 
@@ -192,14 +164,8 @@ exports[`the forms-only template > generates the workspace tour > workspace form
 
 exports[`the surgical-phase-recognition template > generates the upload tour > upload surgical-phase-recognition 1`] = `
 [
-  "upload-drop | Drop files or folders here, or choose them. Nothing is sent before you review it. DICOM files can come in any layout; other formats need one folder per patient, named with the patient's ID, and a word of each file name picks the sequence (P001_t1ce.nii.gz is T1c). | Laparoscopic video: MP4 and WebM. | A bar counts the files as they are scanned.",
-  "upload-pseudonym | A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  "upload-import-mapping | Import a mapping file of real IDs and pseudonyms to fill in known patients. It stays on this device.",
-  "upload-series-modality | Each series' modality and sequence, guessed from its files. Change them if the guess is wrong.",
-  "upload-review | Review lists what de-identification removes from each series before anything is sent.",
-  "upload-review-pixels | Check pixels: find text burned into an image, then mask it. Masks black out rectangles in every image of the series before it is encrypted; compressed files must be converted first.",
-  "upload-start | Upload encrypts every file in this browser, then sends it.",
-  "upload-resume | An upload that stopped before it was complete (a reload, a crash, a sign-out) opens here stopped. Choose the same files again, then Resume; Discard drops it.",
+  "upload-drop | Drop files or a folder: the upload starts at once, and the page asks only what the files do not say. DICOM folders go as they are. For other files, use one folder per patient. | Laparoscopic video: MP4 and WebM.",
+  "upload-options | For a few uploads: check the patients first, or give their pseudonyms in a mapping file.",
 ]
 `;
 

@@ -81,6 +81,7 @@ export function useGuidedDraft(project: Project): GuidedDraft {
   const [refused, setRefused] = useState<{ text: string; problems: readonly DraftProblem[] }>();
   // A controlled field must re-render with its new text within the keystroke's event.
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const dictation = !stored?.noDictation;
   const failed = (title: MessageDescriptor) => (error: unknown) => {
     toasts.add({
       title: intl.formatMessage(title),
@@ -88,12 +89,17 @@ export function useGuidedDraft(project: Project): GuidedDraft {
       tone: "error",
     });
   };
-  const save = (manifest: string, encrypt: boolean, nextNote = note) => {
+  const save = (
+    manifest: string,
+    encrypt: boolean,
+    { note: nextNote = note, dictation: dictate = dictation } = {},
+  ) => {
     if (readOnly) return Promise.resolve();
     const write = saveDraft(queryClient, project.id, remote, {
       manifest,
       encryptText: encrypt,
       ...(nextNote && { note: nextNote }),
+      ...(!dictate && { noDictation: true }),
     });
     rerender();
     return write.catch(failed(messages.saveFailed));
@@ -108,7 +114,9 @@ export function useGuidedDraft(project: Project): GuidedDraft {
     encryptText,
     setEncryptText: (on) => void save(text, on),
     note,
-    setNote: (next) => void save(text, encryptText, next),
+    setNote: (next) => void save(text, encryptText, { note: next }),
+    dictation,
+    setDictation: (on) => void save(text, encryptText, { dictation: on }),
     problems,
     shown: problems,
     touch: () => {},

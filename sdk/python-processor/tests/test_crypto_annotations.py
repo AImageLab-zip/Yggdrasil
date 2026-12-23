@@ -63,12 +63,22 @@ def test_replay_retires_replaced_and_removed_keys() -> None:
     assert people["alice"]["userId"] not in STATE.retired_keys
 
 
+def test_replay_keeps_former_admins() -> None:
+    alice, bob = LOG["people"]["alice"], LOG["people"]["bob"]
+    assert dict(STATE.former_admins) == {
+        person["userId"]: (crypto.FormerAdmin(bytes.fromhex(person["ed25519"]), 2, 2),)
+        for person in (alice, bob)
+    }
+
+
 @pytest.mark.parametrize("v", V["positive"], ids=_ids(V["positive"]))
 def test_positive(v: dict[str, Any]) -> None:
     a = _signed(v["fields"])
     assert crypto.annotation_message(a).hex() == v["message"]
     assert crypto.sign_annotation(bytes.fromhex(v["seed"]), a).hex() == v["signature"]
-    assert crypto.verify_annotation(STATE, a, bytes.fromhex(v["signature"])) is v["current"]
+    signature = bytes.fromhex(v["signature"])
+    assert crypto.verify_annotation(STATE, a, signature) is v["current"]
+    assert crypto.annotation_signer(STATE, a, signature).admin is v["admin"]
 
 
 @pytest.mark.parametrize("n", V["negative"], ids=_ids(V["negative"]))

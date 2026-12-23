@@ -21,6 +21,7 @@ import type { OpenedAnnotation, Target } from "./api.ts";
 import type { RepeatReading } from "./tasks.ts";
 
 const SPAN = 1n << 64n;
+const NO_AREAS: ReadonlySet<string> = new Set();
 
 /**
  * Whether AI help with `task` is offered on `targetId` (always, unless it is randomised): the
@@ -103,17 +104,20 @@ export function slotInReading(
 /**
  * The annotations the workspace shows: outside a second reading, every one but the second
  * readings; in one (`repeat`), the reader's own second readings of its tasks and target, and
- * processors' annotations, so that neither their first reading nor the others' show.
+ * processors' annotations, so that neither their first reading nor the others' show. The area to
+ * annotate (the shapes of `areas`' tasks) is no reading: it shows in both.
  */
 export function inReading(
   rows: readonly OpenedAnnotation[],
   repeat: RepeatReading | undefined,
   userId: string,
+  areas: ReadonlySet<string> = NO_AREAS,
 ): OpenedAnnotation[] {
   if (!repeat) return rows.filter(({ row }) => !isSecondReading(row));
   return rows.filter(({ row }) => {
     const actor = row.provenance.actor;
     if (actor.kind !== "user") return true;
+    if (areas.has(row.task.split("@")[0] ?? "")) return !isSecondReading(row);
     return (
       isSecondReading(row) &&
       actor.id === userId &&

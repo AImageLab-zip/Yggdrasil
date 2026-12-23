@@ -107,17 +107,6 @@ for (const how of ["reload", "crash"] as const) {
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
     await choose(page, paths);
-    await expect(page.locator('[data-guide="upload-scan"]')).toContainText(
-      `${TOTAL} files: 3 series of 1 patient.`,
-    );
-    await page.getByRole("textbox", { name: "Pseudonym" }).fill("RES-001");
-    await page.locator('[data-guide="upload-review"]').click();
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveCount(3);
-    for (const series of await reviewed.all()) {
-      await expect(series).toHaveAttribute("data-state", "done");
-    }
-    await page.locator('[data-guide="upload-start"]').click();
     await expect.poll(() => held.length, { timeout: 60_000 }).toBeGreaterThan(0);
     const { api } = project.admin.session;
     const params = { params: { path: { project_id: project.id } } };
@@ -141,13 +130,10 @@ for (const how of ["reload", "crash"] as const) {
     for (const route of held) await route.abort().catch(() => {});
     stage = "after";
     await unlockHere(next);
-    await expect(next.locator('[data-guide="upload-notice"]')).toContainText(
-      "Kept in this browser only.",
-    );
+    // The page says what to choose again, and has nothing else to press but giving it up.
+    await expect(next.locator('[data-guide="upload-kept"]')).toContainText(`(${TOTAL} files)`);
     const status = next.locator('[data-guide="upload-status"]');
     await expect(status).toHaveAttribute("data-phase", "stopped");
-    const resume = next.locator('[data-guide="upload-resume"]');
-    await expect(resume).toBeDisabled();
     // What the server holds complete now; nothing more completes until the upload resumes.
     const completeBefore = (
       (await api.GET("/v1/projects/{project_id}/assets", assetParams)).data?.items ?? []
@@ -166,9 +152,14 @@ for (const how of ["reload", "crash"] as const) {
     const thumbnailsBefore = (await thumbnails()).length;
 
     await choose(next, paths);
-    await expect(resume).toBeEnabled();
-    await resume.click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
+
+    // Complete means every file: the summary, no bar left, and the patient's row say the same.
+    await expect(next.locator('[data-guide="upload-done-summary"]')).toHaveText(
+      `1 patient · ${TOTAL} files · Modena`,
+    );
+    await expect(next.locator('[data-guide="upload-progress-overall"]')).toHaveCount(0);
+    await expect(next.locator('[data-guide="upload-progress-patient"]')).toHaveText([/Done$/]);
 
     // Only the missing assets were uploaded (and the thumbnails), into the same series rows.
     const thumbnailsAfter = await thumbnails();
@@ -192,7 +183,7 @@ for (const how of ["reload", "crash"] as const) {
     await next.reload();
     await unlockHere(next);
     await expect(next.locator('[data-guide="upload-choose-files"]')).toBeVisible();
-    await expect(next.locator('[data-guide="upload-notice"]')).toHaveCount(0);
+    await expect(next.locator('[data-guide="upload-kept"]')).toHaveCount(0);
   });
 }
 
@@ -232,17 +223,17 @@ test("a re-upload without the kept upload goes into the series the server holds"
     },
   );
 
-  const upload = async (paths: string[], summary: string) => {
+  const mapping = testInfo.outputPath("mapping.csv");
+  writeFileSync(mapping, "real_id,pseudonym\r\nMRN-A,ADO-001\r\n");
+  const upload = async (paths: string[]) => {
     await page.locator('[data-guide="project-upload"]').click();
+    // The mapping file files both uploads under one patient.
+    await page.locator('[data-guide="upload-options"] > summary').click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator('[data-guide="upload-import-mapping"]').click();
+    await (await chooser).setFiles([mapping]);
     await choose(page, paths);
-    await expect(page.locator('[data-guide="upload-scan"]')).toContainText(summary);
-    await page.getByRole("textbox", { name: "Pseudonym" }).fill("ADO-001");
-    await page.locator('[data-guide="upload-review"]').click();
-    for (const series of await page.locator('[data-guide="upload-review-series"]').all()) {
-      await expect(series).toHaveAttribute("data-state", "done");
-    }
-    await page.locator('[data-guide="upload-start"]').click();
-    await expect(page.locator('[data-guide="upload-status"]')).toHaveText("Upload complete.", {
+    await expect(page.locator('[data-guide="upload-status"]')).toHaveText("Upload complete", {
       timeout: 120_000,
     });
   };
@@ -251,7 +242,7 @@ test("a re-upload without the kept upload goes into the series the server holds"
   await signInWithDevice(page, email, device);
   await page.getByRole("link", { name: project.title }).click();
   // First: half of T1. Its kept upload goes once complete, as on another device.
-  await upload(t1Paths.slice(0, 6), "6 files: 1 series of 1 patient.");
+  await upload(t1Paths.slice(0, 6));
   const { api } = project.admin.session;
   const params = { params: { path: { project_id: project.id } } };
   const rows = async () =>
@@ -267,7 +258,7 @@ test("a re-upload without the kept upload goes into the series the server holds"
   await unlockHere(page);
   await page.goto(`/projects/${project.id}`);
   puts = 0;
-  await upload([...t1Paths, ...t2Paths], "24 files: 2 series of 1 patient.");
+  await upload([...t1Paths, ...t2Paths]);
   const after = await rows();
   expect(after).toHaveLength(2);
   const again = after.find((row) => row.id === first?.id);

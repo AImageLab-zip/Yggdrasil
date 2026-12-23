@@ -21,9 +21,10 @@ here reads plaintext columns only.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import exists, select, tuple_
+from sqlalchemy import ColumnElement, and_, exists, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.annotations.models import (
@@ -188,12 +189,14 @@ async def ready_targets(
     entry: dict[str, Any],
     after: uuid.UUID | None,
     limit: int,
+    since: datetime | None = None,
 ) -> list[JobTarget]:
     """Targets an automatic (on-upload) processor whose descriptor requires annotations can run
     on now (architecture §12, "Stacked processors"): live targets at its level (series of its
     modalities) that have, for every requirement, an annotation of the bound task (or of the
     type) in its statuses that the processor did not write itself, and no on-upload job of
-    this processor yet. Plaintext columns only; ordered by ID, after ``after``."""
+    this processor yet. With ``since``, only targets with a series that arrived since
+    (``arrived_since``). Plaintext columns only; ordered by ID, after ``after``."""
     descriptor = processor.descriptor
     required = descriptor["inputs"].get("annotations", [])
     if not required or transcribes(descriptor):
@@ -222,10 +225,34 @@ async def ready_targets(
             Job.trigger_target_id == model.id,
         )
     )
+    if since is not None:
+        column = {"series": Series.id, "study": Series.study_id, "patient": Study.patient_id}
+        arrived = (
+            select(column[level])
+            .select_from(Series)
+            .join(Study, Study.id == Series.study_id)
+            .where(
+                Series.project_id == access.project.id,
+                Series.deleted_at.is_(None),
+                Series.pending.is_(False),
+                arrived_since(since),
+            )
+            .correlate(None)
+        )
+        query = query.where(model.id.in_(arrived))
     if after is not None:
         query = query.where(model.id > after)
     rows = await db.scalars(query.order_by(model.id).limit(limit))
     return [JobTarget(kind=level, id=row.id) for row in rows]
+
+
+def arrived_since(moment: datetime) -> ColumnElement[bool]:
+    """Series that arrived since ``moment``: uploaded since, or, for a derived series, written by
+    a job started since (one started before still reads what was there before)."""
+    return and_(
+        Series.created_at >= moment,
+        Series.job_id.is_(None) | exists().where(Job.id == Series.job_id, Job.created_at >= moment),
+    )
 
 
 def within_column(level: str) -> Any:

@@ -550,6 +550,7 @@ describe("a change's card in the log", () => {
       remove_items: { task: "lesions", items: ["nodule", "cyst"] },
       reorder_items: { task: "lesions", order: ["cyst", "nodule"] },
       set_reading_plan: { task: "lesions", plan: { kind: "everyone" } },
+      set_area: { task: "lesions", limited: true },
       set_show_if: { task: "finding", condition: null },
       add_form_field: { type: "ygg.value.number@1", name: "Age" },
       update_form_field: { field: "age", required: true },

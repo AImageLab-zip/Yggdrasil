@@ -426,6 +426,7 @@ async def seal_snapshot(
             consensus=snapshot.consensus,
             entries=digest,
             notes=crypto.statement_hash(notes.enc),
+            current=True,
         )
     except crypto.Ygg1Error as error:
         raise _problem(

@@ -25,7 +25,7 @@ import {
 } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
 import { volumeLoaded } from "./phantom.ts";
 import {
   enableViewerHooks,
@@ -168,6 +168,7 @@ test("multi-volume series: a dual-echo MR and a 4D NIfTI, one volume at a time",
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles(paths);
@@ -178,15 +179,8 @@ test("multi-volume series: a dual-echo MR and a 4D NIfTI, one volume at a time",
       await card.getByRole("textbox", { name: "Pseudonym" }).fill(`MV-00${index + 1}`);
     }
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveCount(2);
-    await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-      timeout: 60_000,
-    });
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 90_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 90_000 });
   });
 
   await page.goto("/");
@@ -383,6 +377,7 @@ test("multi-volume series: a cine series by Trigger Time and a 4D NRRD", async (
   await unlockWithDeviceKey(page, project.admin.device);
   await page.getByRole("link", { name: project.title }).click();
   await page.locator('[data-guide="project-upload"]').click();
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles(paths);
@@ -393,14 +388,8 @@ test("multi-volume series: a cine series by Trigger Time and a 4D NRRD", async (
     await card.getByRole("textbox", { name: "Pseudonym" }).fill(`MW-00${index + 1}`);
   }
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  await expect(reviewed).toHaveCount(2);
-  await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-    timeout: 60_000,
-  });
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 90_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 90_000 });
 
   await page.goto("/");
   await unlockWithDeviceKey(page, project.admin.device);

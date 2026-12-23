@@ -8,7 +8,12 @@ import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
 import { ctSeries, type PixelEncoding } from "@yggdrasil/scripts/synthetic";
 import { FreshProject } from "../e2e/fresh.ts";
-import { signInAsSuperadmin, signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
+import {
+  checkPatientsFirst,
+  signInAsSuperadmin,
+  signInWithOtp,
+  unlockWithDeviceKey,
+} from "../e2e/helpers.ts";
 import { recordCspViolations, smoke } from "./stack.ts";
 
 const MANIFEST = JSON.stringify({
@@ -89,20 +94,15 @@ test("a CT series: DICOM ingest, the MPR viewer and the task panel", async ({ pa
   await unlockWithDeviceKey(page, project.admin.device);
   await page.getByRole("link", { name: project.title }).click();
   await page.locator('[data-guide="project-upload"]').click();
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles(paths);
   await expect(page.locator('[data-guide="upload-scan"]')).toContainText("8 files");
   await page.getByRole("textbox", { name: "Pseudonym" }).fill("CSP-001");
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  await expect(status).toHaveAttribute("data-phase", "review");
-  await expect(page.locator('[data-guide="upload-review-series"]')).toHaveAttribute(
-    "data-state",
-    "done",
-  );
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 60_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 60_000 });
 
   await page.goto(`/projects/${project.id}/workspace`);
   // The Workspace opens on the only item with work left, ready to annotate.

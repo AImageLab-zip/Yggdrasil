@@ -6,7 +6,8 @@
  * reader's colour, and records the consensus the majority vote gives; it names its two inputs.
  * The export (the hosting server's worker) holds the two opinions and the consensus, the
  * consensus's document and table row naming its rule and inputs. Last, with the task made
- * `assigned`, the admin assigns an annotator on the People page (sent at once). Then the task
+ * `assigned`, the admin assigns an annotator on the People page (sent at once), and the other
+ * sees it read-only, with a line that says who it is for and no tools. Then the task
  * splits its items (balanced, one reader each): the server gives each new patient one of the two
  * annotators, the queue offers each only theirs, and the People page lists the items per
  * annotator.
@@ -65,6 +66,7 @@ test.describe.configure({ mode: "serial" });
 
 let project: FreshProject;
 let patientId = "";
+let seriesId = "";
 let siteId = "";
 let first: Account;
 let second: Account;
@@ -74,7 +76,12 @@ test.beforeAll(async () => {
   const created = await FreshProject.createActive("readers", MANIFEST, ["Modena"]);
   project = created.project;
   siteId = created.sites.get("Modena") ?? "";
-  ({ patient: patientId } = await project.createSeries(siteId, "READ-001", "ct", "ygg.volume@1"));
+  ({ patient: patientId, series: seriesId } = await project.createSeries(
+    siteId,
+    "READ-001",
+    "ct",
+    "ygg.volume@1",
+  ));
   first = await Account.create(uniqueEmail("reader-1"));
   second = await Account.create(uniqueEmail("reader-2"));
   await project.admit(first, "annotator");
@@ -272,6 +279,16 @@ test("an admin assigns a task's annotators on the People page", async ({ browser
   const assigned = JSON.parse(MANIFEST);
   assigned.manifestVersion = 2;
   assigned.tasks[0].assignment = "assigned";
+  // Drawn, and nobody is assigned to it.
+  assigned.tasks.push({
+    id: "lesion",
+    name: "Lesion",
+    type: "ygg.geometry.polygon@1",
+    level: "series",
+    modality: "ct",
+    assignment: "assigned",
+    config: { labels: [{ id: "lesion", name: "Lesion", color: "#E5484D" }] },
+  });
   await project.publish(JSON.stringify(assigned), 2);
   const page = await (await browser.newContext()).newPage();
   await signInWithOtp(page, project.admin.email);
@@ -304,6 +321,27 @@ test("an admin assigns a task's annotators on the People page", async ({ browser
   );
   expect(next.item).toBeNull();
   await page.context().close();
+
+  // On the item itself both tasks are there to read: a line says who they are for, and nothing
+  // is offered that the server would refuse.
+  const reader = await openItem(browser, second);
+  const line = (task: string) =>
+    reader.locator(`[data-guide="task-${task}"] [data-guide="task-assigned"]`);
+  await expect(line("grade")).toHaveText(
+    "For the annotators assigned to this task. You can look at it, but not change it.",
+  );
+  await expect(grade(reader).getByRole("radio")).toHaveCount(0);
+  await reader.goto(annotating(`/projects/${project.id}/workspace?item=${seriesId}&task=lesion`));
+  await unlockHere(reader);
+  await expect(line("lesion")).toHaveText(
+    "Nobody is assigned to this task yet. You can look at it, but not change it.",
+    { timeout: 30_000 },
+  );
+  await expect(reader.locator('[data-guide="palette-shapes"] button')).toHaveCount(0);
+  // Nor is it counted as work of theirs.
+  await expect(reader.locator('[data-guide="task-progress"]')).toHaveCount(0);
+  await expectNoViolations(reader);
+  await reader.context().close();
 });
 
 test("a split task gives each item its reader, listed on the People page", async ({ browser }) => {

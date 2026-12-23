@@ -9,7 +9,8 @@ without an anchor is only the operator's explicit opt-in (``tofu``).
 
 Every sync pins the root and the head it reached, in a small state file next to the keys. A later
 sync must keep the root, and must pass through the pinned head: a server that rewrites or rolls
-back the log is refused, as is one that changes the processor's registration. A pinned root that
+back the log is refused, except in an open project (YGG1 1.15), as is one that changes the
+processor's registration. A pinned root that
 differs from the configured one is an error, never a reason to re-pin.
 """
 
@@ -33,9 +34,9 @@ from .crypto import (
     Output,
     ProcessorEntry,
     Ygg1Error,
+    annotation_signer,
     record_hash,
     replay_log,
-    verify_annotation,
     verify_epoch_record,
     verify_output,
 )
@@ -141,9 +142,9 @@ def check_member_signature(
     state: LogState, project: str, obj: dict[str, Any], *, key_epoch: int
 ) -> None:
     """A member's annotation revision must carry the annotation signature (YGG1 1.7 §6.5) of who
-    the envelope says wrote it (``migratedBy``, an admin of the log, else the author; anyone for
-    a consensus), verified against the replayed log, so the server cannot pass one member's
-    annotation off as another's, or one of its own making as a member's."""
+    the envelope says wrote it (``migratedBy``, an admin of the log when they signed (1.15), else
+    the author; anyone for a consensus), verified against the replayed log, so the server cannot
+    pass one member's annotation off as another's, or one of its own making as a member's."""
     envelope = obj["envelope"]
     annotation_id = str(envelope["id"])
     signed = obj.get("signedBy")
@@ -158,11 +159,9 @@ def check_member_signature(
         raise TrustError(
             f"annotation {annotation_id} is signed by {signer}, not by its writer {expected}"
         )
-    if migrated_by is not None and signer not in state.admins():
-        raise TrustError(f"annotation {annotation_id} was migrated by someone not an admin")
     target = envelope["target"]
     try:
-        verify_annotation(
+        verified = annotation_signer(
             state,
             AnnotationSignature(
                 state.root,
@@ -184,6 +183,8 @@ def check_member_signature(
         raise TrustError(
             f"the signature of annotation {annotation_id} does not verify ({error.code})"
         ) from None
+    if migrated_by is not None and not verified.admin:
+        raise TrustError(f"annotation {annotation_id} was migrated by someone not an admin then")
 
 
 @dataclass(frozen=True)
@@ -301,14 +302,21 @@ def sync_log(
                     project,
                 )
         else:
-            if len(pairs) < pin.head_seq:
-                raise TrustError(
-                    f"the log was rolled back: {len(pairs)} records, {pin.head_seq} seen before"
-                )
             known = replay_log(project, pairs[: pin.head_seq], root=pin.root)
-            if known.head_hash != pin.head_hash:
-                raise TrustError(f"the log was rewritten before seq {pin.head_seq}")
             state = replay_log(project, pairs[pin.head_seq :], state=known)
+            if len(pairs) < pin.head_seq:
+                changed = f"rolled back: {len(pairs)} records, {pin.head_seq} seen before"
+            elif known.head_hash != pin.head_hash:
+                changed = f"rewritten before seq {pin.head_seq}"
+            else:
+                changed = None
+            if changed is not None:
+                # An open project after a restore from a backup (YGG1 1.15 §14.2): the server
+                # holds its key and answers for its history. Its own admin said so before the
+                # first epoch, which no server can add to an end-to-end encrypted log.
+                if state.escrow is None:
+                    raise TrustError(f"the log was {changed}")
+                log.warning("the log of open project %s was %s: pinned again", project, changed)
     except Ygg1Error as error:
         raise TrustError(f"the log does not verify: {error}") from None
     return state, Pin(project, state.root, state.head_seq, state.head_hash)

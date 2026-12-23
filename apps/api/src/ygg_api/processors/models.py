@@ -371,6 +371,9 @@ class CatalogEntry(IdMixin, TimestampMixin, Base):
     )
     """Offered to this project only (a project-specific processor, which a superadmin adds);
     null for every project of the installation."""
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the processor holding the entry's keys last asked for its registrations, whether or
+    not a project has any: the console says whether it runs before a project uses it."""
 
 
 class ProcessorClaimTime(Base):

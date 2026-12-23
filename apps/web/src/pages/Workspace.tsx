@@ -71,6 +71,8 @@ import {
   patientAnnotationsQuery,
   taskIdOf,
 } from "../annotate/api.ts";
+import { areaTasks, useWorkspaceArea } from "../annotate/area.ts";
+import { useOthersTasks } from "../annotate/assigned.ts";
 import { useAiAssist } from "../annotate/assist.ts";
 import { apiBackend, syncIo } from "../annotate/backend.ts";
 import { calibrationOf, storeCalibration } from "../annotate/calibration.ts";
@@ -1217,8 +1219,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   const patientId = located.patient?.id;
   // A second reading shows none of the first readings (`inReading`).
   const inView = useCallback(
-    (rows: OpenedAnnotation[]) => inReading(rows, open.repeat, userId),
-    [open.repeat, userId],
+    (rows: OpenedAnnotation[]) => inReading(rows, open.repeat, userId, areaTasks(manifest)),
+    [open.repeat, userId, manifest],
   );
   const annotations = useQuery({
     ...patientAnnotationsQuery(project.id, patientId ?? ""),
@@ -1425,6 +1427,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }, [located, index.data, manifest, entries, studyEntry]);
   // Labels drawn on closed shapes: the reader's choice of this browser, else each task's default.
   const readerLabels = useReaderLabelsOnShapes();
+  // Tasks assigned to other people: their cards say so, and nothing of theirs changes here.
+  const others = useOthersTasks(project, manifest, userId);
   const shapes = useWorkspaceShapes({
     session,
     manifest,
@@ -1434,6 +1438,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     userId,
     opinions: mode === "opinions",
     canWrite: annotating,
+    others,
     seriesId: series?.id,
     image: series ? asset : undefined,
     onImage,
@@ -1535,6 +1540,16 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     preview: previewed,
     ...(masks && { io: masks }),
     ...(open.repeat && { repeat: open.repeat }),
+  });
+  // The area to annotate of the task on screen, which the viewers show and its card names.
+  const area = useWorkspaceArea({
+    manifest,
+    modality: series?.modality,
+    annotations: annotations.data,
+    session,
+    annotating,
+    taskPage,
+    image: screen,
   });
   // Smart segment: an interactive processor as a segmentation tool on the open series' tasks.
   const assist = useAiAssist({
@@ -1664,12 +1679,14 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     series !== undefined &&
     (replaying ||
       shownMasks.some(({ seriesId }) => seriesId === series.id) ||
+      area.taskId !== undefined ||
       shownShapes.length > 0);
   // The open series' closed shape tasks: the Overlays group's "Labels on shapes" switch.
   const closedTasks = (manifest?.tasks ?? []).filter(
     (task) => series !== undefined && task.modality === series.modality && closedShapeTask(task),
   );
   const labelsShown = readerLabels ?? closedTasks.some(labelsOnShapesByDefault);
+  const shownArea = area.taskId !== undefined && overlaysShown;
   const labelmapLayer = replaying
     ? { ...labelmaps.layer, labelmaps: overlaysShown ? replay.labelmaps : [], tool: null }
     : !overlaysShown
@@ -1691,6 +1708,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       : assist.shownShape
         ? { ...shapes.layer, shapes: shownShapes }
         : shapes.layer;
+  const areaLayer =
+    replaying || !shownArea ? shapeLayer : area.shapeLayer(shapeLayer, mode === "opinions");
+  const paintLayer = replaying ? labelmapLayer : area.labelmapLayer(labelmapLayer);
   // Recordings: the signal tasks' marks in the waveform viewer, its cursor for the panel.
   const signals = useWorkspaceSignals({
     session,
@@ -1698,6 +1718,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     seriesId: series?.id,
     modality: series?.modality,
     canWrite: annotating,
+    others,
     undo,
   });
   // The time axis the panel's temporal fields mark: the video player, or the waveform viewer.
@@ -1721,6 +1742,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     modality: series?.modality,
     player,
     canWrite: annotating,
+    others,
     undo,
   });
   const frameRate = annotationFrameRate(
@@ -2100,11 +2122,11 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }
 
   return (
-    <ShapeLayerContext.Provider value={shapeLayer}>
+    <ShapeLayerContext.Provider value={areaLayer}>
       <SignalLayerContext.Provider value={signals.layer}>
         <TimelineLayerContext.Provider value={timeline}>
           <VideoLayerContext.Provider value={videoLayer}>
-            <LabelmapLayerContext.Provider value={labelmapLayer}>
+            <LabelmapLayerContext.Provider value={paintLayer}>
               <AssistLayerContext.Provider value={assist.layer}>
                 <AssistProvider assist={assist} leaving={leaving}>
                   <DictationContext.Provider value={dictation}>
@@ -2237,6 +2259,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                 void navigate({ search: { item, asset: id, volume } })
                               }
                               shapes={shapes}
+                              area={area}
+                              others={others}
                               labelmaps={labelmaps}
                               media={media}
                               signal={signals.services}

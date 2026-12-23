@@ -82,6 +82,29 @@ def test_positive(vector: dict[str, Any]) -> None:
     assert verified.signer == vector["fields"]["signer"]
 
 
+@pytest.mark.parametrize(
+    "name", ["signer-demoted-since", "signer-replaced-the-key-since", "opinions"]
+)
+def test_a_server_takes_a_new_snapshot_only_under_the_keys_of_now(name: str) -> None:
+    vector = by_name(V["positive"], name)
+    f = vector["fields"]
+
+    def verify() -> None:
+        crypto.verify_snapshot_statement(
+            STATE,
+            bytes.fromhex(vector["statement"]),
+            bytes.fromhex(vector["signature"]),
+            snapshot_id=f["snapshotId"],
+            manifest_version=f["manifestVersion"],
+            consensus=f["consensus"],
+            entries=_digest(f["entries"]),
+            notes=bytes.fromhex(f["notes"]),
+            current=True,
+        )
+
+    assert (_error(verify) == "no error") is (name == "opinions")
+
+
 @pytest.mark.parametrize("vector", V["negative"], ids=_ids(V["negative"]))
 def test_negative(vector: dict[str, Any]) -> None:
     base = by_name(V["positive"], vector["base"])

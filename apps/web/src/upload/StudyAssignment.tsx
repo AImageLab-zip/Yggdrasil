@@ -22,8 +22,10 @@ const messages = defineMessages({
   modality: { id: "upload.study.modality", defaultMessage: "Modality" },
   sequence: { id: "upload.study.sequence", defaultMessage: "Sequence" },
   noSequence: { id: "upload.study.noSequence", defaultMessage: "None" },
-  flagged: { id: "upload.study.flagged", defaultMessage: "Check the pixels" },
-  excluded: { id: "upload.study.excluded", defaultMessage: "Left out" },
+  chooseModality: { id: "upload.study.chooseModality", defaultMessage: "Choose" },
+  excluded: { id: "upload.state.leftOut", defaultMessage: "Left out" },
+  exclude: { id: "upload.study.exclude", defaultMessage: "Leave out" },
+  include: { id: "upload.study.include", defaultMessage: "Put back" },
   merge: { id: "upload.study.merge", defaultMessage: "Merge" },
   mergeMenu: { id: "upload.study.mergeMenu", defaultMessage: "Merge with" },
   split: { id: "upload.study.split", defaultMessage: "Split" },
@@ -273,11 +275,6 @@ export function StudyAssignment({
             >
               <span className="min-w-48 flex-1">
                 {seriesText(intl, entries, series)}
-                {series.scanned.riskFlags.length > 0 && !series.excluded && (
-                  <Badge tone="warn" className="ms-2">
-                    <FormattedMessage {...messages.flagged} />
-                  </Badge>
-                )}
                 {series.excluded && (
                   <Badge className="ms-2">
                     <FormattedMessage {...messages.excluded} />
@@ -289,10 +286,12 @@ export function StudyAssignment({
                   className="w-40"
                   label={intl.formatMessage(messages.modality)}
                   hideLabel
-                  selectedKey={series.modality}
+                  placeholder={intl.formatMessage(messages.chooseModality)}
+                  isInvalid={series.unsure === true && !series.excluded}
+                  selectedKey={series.unsure ? null : series.modality}
                   onSelectionChange={(key) =>
                     setSeries(series.key, (current) => {
-                      const { sequence: _, ...rest } = current;
+                      const { sequence: _, unsure: __, ...rest } = current;
                       return { ...rest, modality: String(key) };
                     })
                   }
@@ -334,6 +333,15 @@ export function StudyAssignment({
                 onChange={onChange}
                 onPatientChange={onPatientChange}
               />
+              <Button
+                variant="ghost"
+                onPress={() =>
+                  setSeries(series.key, (current) => ({ ...current, excluded: !current.excluded }))
+                }
+                data-guide="upload-series-exclude"
+              >
+                <FormattedMessage {...(series.excluded ? messages.include : messages.exclude)} />
+              </Button>
             </li>
           );
         })}

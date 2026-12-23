@@ -48,6 +48,15 @@ const m = defineMessages({
   ethics: { id: "guided.op.ethics", defaultMessage: "Ethics approval reference {reference}" },
   ethicsOff: { id: "guided.op.ethicsOff", defaultMessage: "No ethics approval reference" },
   settings: { id: "guided.op.settings", defaultMessage: "Settings: {list}" },
+  area: {
+    id: "guided.op.area",
+    defaultMessage: "“{task}”: only inside an area marked on each image",
+  },
+  areaDetail: {
+    id: "guided.op.areaDetail",
+    defaultMessage: "You mark it, or the people you assign. An image waits until it has one.",
+  },
+  areaOff: { id: "guided.op.areaOff", defaultMessage: "“{task}”: on the whole image" },
   removeModality: { id: "guided.op.removeModality", defaultMessage: "Remove the images {name}" },
   removeTask: { id: "guided.op.removeTask", defaultMessage: "Remove the task “{name}”" },
   items: { id: "guided.op.items", defaultMessage: "Add {names} to “{task}”" },
@@ -260,6 +269,12 @@ export function proposalText(
         }),
       };
     }
+    case "set_area": {
+      const task = holderName(String(input.task));
+      return input.limited === true
+        ? { title: formatValues(intl, m.area, { task }), detail: formatValues(intl, m.areaDetail) }
+        : { title: formatValues(intl, m.areaOff, { task }) };
+    }
     case "add_form_field": {
       const items = Array.isArray(input.items) ? (input.items as string[]) : [];
       return {
@@ -372,6 +387,8 @@ export function refusalText(problems: readonly OperationProblem[], intl: IntlSha
         return formatValues(intl, m.refusedGone);
       case "modality":
         return formatValues(intl, m.refusedModality);
+      case "inapplicable":
+        return formatValues(intl, m.refusedInapplicable);
       default:
         return formatValues(intl, m.refusedInput);
     }

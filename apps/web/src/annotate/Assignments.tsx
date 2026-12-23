@@ -65,6 +65,10 @@ const messages = defineMessages({
     id: "assignments.noAnnotators",
     defaultMessage: "No annotators yet.",
   },
+  areaAdmins: {
+    id: "assignments.areaAdmins",
+    defaultMessage: "Nobody yet: the project's admins draw the areas.",
+  },
   saving: { id: "assignments.saving", defaultMessage: "Saving…" },
 });
 
@@ -103,9 +107,12 @@ function TaskAssignment({
   task,
   annotators,
   assigned,
+  drawsArea,
 }: {
   projectId: string;
   task: Task;
+  /** It draws the area another task is annotated in (`within`). */
+  drawsArea: boolean;
   annotators: readonly Member[];
   assigned: readonly string[];
 }) {
@@ -125,7 +132,11 @@ function TaskAssignment({
     <div className="flex flex-col gap-1" data-guide="assignment-task" data-task={task.id}>
       <CheckboxGroup
         label={name}
-        description={intl.formatMessage(readersMessage, { readers: task.readers ?? 1 })}
+        description={
+          drawsArea && value.length === 0
+            ? intl.formatMessage(messages.areaAdmins)
+            : intl.formatMessage(readersMessage, { readers: task.readers ?? 1 })
+        }
         value={value}
         onChange={(userIds) => change.mutate(userIds)}
       >
@@ -254,6 +265,7 @@ export function TaskAssignments({
             task={task}
             annotators={annotators}
             assigned={byTask.get(task.id) ?? []}
+            drawsArea={parsed?.tasks?.some(({ within }) => within === task.id) ?? false}
           />
         ))
       )}

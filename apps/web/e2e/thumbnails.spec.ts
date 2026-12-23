@@ -14,6 +14,7 @@ import { photoPng } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
 import {
+  checkPatientsFirst,
   openPanel,
   showWorklist,
   signInWithOtp,
@@ -106,18 +107,15 @@ test("uploads make thumbnails, and guideline cards show example images", async (
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
     await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("SK-001");
-    await page.locator('[data-guide="upload-review"]').click();
     const status = page.locator('[data-guide="upload-status"]');
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const card = page.locator('[data-guide="upload-review-series"]');
-    await expect(card).toHaveAttribute("data-state", "done", { timeout: 60_000 });
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
 
     [{ id: series = "" } = { id: "" }] = await project.seriesList();
     // The source asset is the picture alone; the thumbnail is filed beside it.

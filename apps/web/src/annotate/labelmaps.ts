@@ -25,9 +25,9 @@ import {
   assetPixelGeometry,
   assetPixelSpacing,
   type LabelmapData,
+  packLabelmap,
   readLabelmapInWorker,
   sameGeometry,
-  writeLabelmap,
 } from "@yggdrasil/cornerstone/labelmap";
 import { uuidv7 } from "@yggdrasil/crypto";
 import type {
@@ -178,8 +178,26 @@ export function framedTask(
   return plugin?.descriptor.coordinateSpaces.includes("media-time") ?? false;
 }
 
-/** Brush diameters the panel offers, in millimetres. */
+/** Brush diameters the panel offers, in millimetres; on a picture, in pixels, at least these. */
 export const BRUSH_SIZES = { min: 1, max: 100, initial: 10 } as const;
+
+/** The brush's diameter on a mask, and the largest offered there. */
+export interface BrushSize {
+  readonly size: number;
+  readonly max: number;
+}
+
+/**
+ * The brush on a picture whose longer side is `side` pixels: the reader's own share of it
+ * (`BrushSettings.share`), a hundredth until they choose, up to a tenth. Ten pixels are a dot on a
+ * photo and not to be seen on a histology crop of 12,000.
+ */
+export function brushOnPicture(side: number, share: number | undefined): BrushSize {
+  const { min, max, initial } = BRUSH_SIZES;
+  const most = Math.max(max, Math.round(side / 10));
+  const size = share === undefined ? Math.max(initial, side / 100) : share * side;
+  return { size: Math.min(most, Math.max(min, Math.round(size))), max: most };
+}
 
 /** How far growing in 3D reaches from the voxel pressed, in millimetres. */
 export const GROW_REACH = { min: 5, max: 200, initial: 30 } as const;
@@ -1099,7 +1117,7 @@ export class LabelmapStore {
       const assetId = held.pending;
       // Undone while an upload is under way: what is kept is that nothing is left.
       const { labelmap } = held;
-      const written = writeLabelmap(held.start ? Labelmap.empty(labelmap.geometry) : labelmap);
+      const written = packLabelmap(held.start ? Labelmap.empty(labelmap.geometry) : labelmap);
       held.draftId ??= state.id;
       const header: LabelmapDraftHeader = {
         task: state.info.taskId,
@@ -1227,7 +1245,7 @@ export class LabelmapStore {
         });
         // The device draft's file when it holds every edit, else the copy written now.
         const kept = held.draftFile;
-        const plaintext = kept?.edits === held.edits ? kept.bytes : await writeLabelmap(labelmap);
+        const plaintext = kept?.edits === held.edits ? kept.bytes : await packLabelmap(labelmap);
         return this.io.write(held.seriesId, assetId, plaintext);
       });
       // Dropped or replaced meanwhile (a proposal accepted, a conflict settled): not this one.
@@ -1388,7 +1406,10 @@ export interface ArmedSegmentation {
 
 export interface BrushSettings {
   readonly mode: BrushMode;
+  /** The brush's diameter in millimetres. */
   readonly size: number;
+  /** On pictures without a pixel spacing: as a share of their longer side, once chosen. */
+  readonly share?: number | undefined;
   /**
    * "Only within a value range": the brush paints, and region growing grows, only over image
    * values in `range` (spec §12). Off, the brush paints every voxel and growing takes the value
@@ -1601,6 +1622,9 @@ export interface WorkspaceLabelmaps {
    * pixel spacing; on other images (pictures) it is in pixels.
    */
   millimetres(target: Target): boolean;
+  /** The brush's diameter on masks of `target`, in millimetres or pixels (`millimetres`). */
+  brushSize(target: Target): BrushSize;
+  setBrushSize(target: Target, size: number): void;
 }
 
 export interface LabelmapsOptions {
@@ -1683,6 +1707,7 @@ export function storedBrush(): BrushSettings {
     return {
       mode,
       size: within(value?.size, BRUSH_SIZES) ?? defaults.size,
+      share: within(value?.share, { min: 0, max: 1 }),
       ranged: threshold || value?.ranged === true,
       range: orderedRange({ lower, upper }),
       tolerance: within(value?.tolerance, GROW_TOLERANCE) ?? defaults.tolerance,
@@ -1869,6 +1894,17 @@ export function useWorkspaceLabelmaps({
     if (target.kind === "series") return target.id === seriesId ? geometry : undefined;
     if (target.kind === "asset") return grids.get(target.id);
     return undefined;
+  };
+  const millimetres = (target: Target) =>
+    target.kind !== "asset" || spacings.get(target.id) === true;
+  /** The longer side in pixels of a picture the brush is sized in pixels on. */
+  const pictureSide = (target: Target): number | undefined => {
+    const grid = millimetres(target) ? undefined : geometryOf(target);
+    return grid ? Math.max(grid.dimensions[0], grid.dimensions[1]) : undefined;
+  };
+  const brushSizeOn = (target: Target): BrushSize => {
+    const side = pictureSide(target);
+    return side ? brushOnPicture(side, brush.share) : { size: brush.size, max: BRUSH_SIZES.max };
   };
   /** The image a 2D mask lies on, as the layer names it. */
   const placeOf = (target: Target) => (target.kind === "asset" ? { assetId: target.id } : {});
@@ -2228,6 +2264,7 @@ export function useWorkspaceLabelmaps({
   );
 
   const armedPaintOver = armed ? paintOverOf(armed.task.id).on : false;
+  const armedSize = armedState ? brushSizeOn(armedState.info.target).size : brush.size;
   const segmentationTool = useMemo((): SegmentationTool | null => {
     if (!tool || !armed || !armedKey || !painting) return null;
     const value = valueOfLabel(armed, tool.labelId);
@@ -2239,7 +2276,7 @@ export function useWorkspaceLabelmaps({
       color: label.color,
       label: nameOf(label.name),
       mode: brush.mode,
-      size: brush.size,
+      size: armedSize,
       range: brush.ranged && (brush.mode === "brush" || brush.mode === "grow") ? brush.range : null,
       tolerance: brush.tolerance,
       toleranceShare: brush.toleranceShare,
@@ -2249,7 +2286,7 @@ export function useWorkspaceLabelmaps({
       follow: brush.follow,
       paintOver: armedPaintOver,
     };
-  }, [tool, armed, armedKey, painting, brush, picking, armedPaintOver]);
+  }, [tool, armed, armedKey, painting, brush, armedSize, picking, armedPaintOver]);
   // A pick ends with the tool: put down, or another mode.
   const pickable = segmentationTool !== null && (brush.mode === "brush" || brush.mode === "grow");
   useEffect(() => {
@@ -2574,7 +2611,12 @@ export function useWorkspaceLabelmaps({
       passOver(key);
       await store.start(key, seriesId, entry, from, on);
     },
-    millimetres: (target) => target.kind !== "asset" || spacings.get(target.id) === true,
+    millimetres,
+    brushSize: brushSizeOn,
+    setBrushSize: (target, size) => {
+      const side = pictureSide(target);
+      setBrushState((previous) => ({ ...previous, ...(side ? { share: size / side } : { size }) }));
+    },
     interpolateFrames: async (key, from, label) => {
       const now = segmentationTool;
       const state = session.get(key);
@@ -2717,7 +2759,7 @@ export function useWorkspaceLabelmaps({
         }
         const diff = changeOf(key, edit);
         if (!diff) continue;
-        labelmap.changed();
+        labelmap.changed(true);
         changes.push({ key, diff });
       }
       if (changes.length === 0) return locked > 0 ? "locked" : "unchanged";
@@ -2762,7 +2804,7 @@ export function useWorkspaceLabelmaps({
       }
       const diff = edit.finish();
       if (!diff) return "unchanged";
-      working.changed();
+      working.changed(true);
       record(key, label, diff, "copy");
       setVisible(key, true);
       return "painted";
@@ -2787,7 +2829,7 @@ export function useWorkspaceLabelmaps({
       }
       const diff = edit.finish();
       if (!diff) return "unchanged";
-      working.changed();
+      working.changed(true);
       record(key, label, diff, "clear");
       return "painted";
     },
@@ -2817,7 +2859,7 @@ export function useWorkspaceLabelmaps({
       for (const index of indices) edit.set(index, value);
       const diff = changeOf(key, edit);
       if (!diff) return "unchanged";
-      labelmap.changed();
+      labelmap.changed(true);
       record(key, label, diff, "assist");
       setVisible(key, true);
       return "painted";

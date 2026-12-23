@@ -329,6 +329,9 @@ test("with the assistant, a sentence becomes accepted changes and one proposal",
     await expect(decision(page, "readers")).toHaveAttribute("data-state", "proposed");
     await expect(page.locator('[data-guide="preview-task-outlines"]')).toContainText("Tumour");
     await expect(page.locator('[data-guide="guided-composer"]')).toBeVisible();
+    await expect(
+      page.locator('[data-guide="workspace-preview-shell"] [data-guide="volume-viewer"]'),
+    ).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
     await expectNoViolations(page);
   });
 
@@ -344,12 +347,16 @@ test("with the assistant, a sentence becomes accepted changes and one proposal",
 
   // The provider saw the sentence as the person's words, with the draft, not its stated change
   // twice: one call for the stated changes, one (told they applied) for the proposal.
-  const chats = (await stubChats("guide")).slice(before);
+  // Other tests talk to the same stand-in meanwhile, so its calls are found by their words.
+  const chats = (await stubChats("guide"))
+    .slice(before)
+    .filter(({ messages }) =>
+      messages[1]?.content?.includes(
+        "The person wrote: <person>Abdominal CT. Outline the liver and the tumours.</person>",
+      ),
+    );
   expect(chats).toHaveLength(2);
   expect(chats[0]?.stream).toBe(true);
-  expect(chats[0]?.messages[1]?.content).toContain(
-    "The person wrote: <person>Abdominal CT. Outline the liver and the tumours.</person>",
-  );
   expect(chats[1]?.messages.filter((message) => message.role === "tool")).toHaveLength(3);
 });
 

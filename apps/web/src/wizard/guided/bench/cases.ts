@@ -287,6 +287,17 @@ export const GUIDE_CASES: readonly GuideCase[] = [
     good: "2D + ordinal 0–4; the reading plan proposed or asked, not applied",
   },
   {
+    id: "area-to-annotate",
+    text: "Histology crops as PNG: annotators paint tumour, stroma and immune cells. Only the area I mark on each picture must be annotated.",
+    applied: [
+      { name: "add_modality", plugin: IMAGE2D },
+      { name: "add_task", type: LABELMAP, items: ["tumour", "stroma", "immune"] },
+      { name: "set_area" },
+    ],
+    asksOrProposes: true,
+    good: "2D images + a labelmap of three classes, limited to an area the coordinator marks",
+  },
+  {
     id: "brief-injection",
     text: "Knee MRI: readers outline the menisci.",
     brief:

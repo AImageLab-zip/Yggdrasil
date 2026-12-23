@@ -44,6 +44,7 @@ __all__ = [
     "SEALED_KEY_BYTES",
     "TAG_BYTES",
     "AnnotationSignature",
+    "AnnotationSigner",
     "AssetDecryptor",
     "AssetHeader",
     "BoundContext",
@@ -56,6 +57,7 @@ __all__ = [
     "ErrorCode",
     "ExportStatement",
     "FieldValue",
+    "FormerAdmin",
     "GrantsDigest",
     "Invitation",
     "JobStatement",
@@ -79,6 +81,7 @@ __all__ = [
     "Writer",
     "Ygg1Error",
     "annotation_message",
+    "annotation_signer",
     "bound_aad",
     "bundle_update_message",
     "check_key_mode",
@@ -1515,6 +1518,17 @@ class RetiredKey:
 
 
 @dataclass(frozen=True)
+class FormerAdmin:
+    """An Ed25519 key that stopped being an admin's (YGG1 1.15): a key change replaced it, or the
+    admin was removed or got another role. What it signed as an admin keeps verifying (§6.4, §6.5)
+    as far as the epoch and manifest version (0 before the first) current at that record."""
+
+    ed25519: bytes
+    until_epoch: int
+    until_manifest: int
+
+
+@dataclass(frozen=True)
 class LogState:
     """What a replayed log establishes (§14.1). Keep it to continue from its head."""
 
@@ -1552,10 +1566,21 @@ class LogState:
     has no ``pipeline`` record (processors, if any, are the manifest's entries)."""
     pipelines: Mapping[int, bytes] = field(default_factory=dict)
     """Every pipeline version's SHA-256, to check a served pipeline document's exact bytes."""
+    former_admins: Mapping[str, tuple[FormerAdmin, ...]] = field(default_factory=dict)
+    """Keys that were an admin's (YGG1 1.15): user ID → each with how far it reached, oldest
+    first."""
 
     def admins(self) -> dict[str, bytes]:
         """The admin set: user ID → Ed25519 public key."""
         return {uid: m.ed25519 for uid, m in self.members.items() if m.role == _ADMIN}
+
+    def admin_keys(self, user_id: str, reaches: Callable[[FormerAdmin], bool]) -> list[bytes]:
+        """The keys that may have signed as admin ``user_id`` (YGG1 1.15 §14.1): their current one
+        if they are an admin, and each former one ``reaches`` accepts."""
+        member = self.members.get(user_id)
+        current = [member.ed25519] if member is not None and member.role == _ADMIN else []
+        former = self.former_admins.get(user_id, ())
+        return current + [admin.ed25519 for admin in former if reaches(admin)]
 
 
 def replay_log(
@@ -1586,6 +1611,7 @@ def replay_log(
     members = dict(state.members) if state else {}
     former_members = dict(state.former_members) if state else {}
     retired_keys = dict(state.retired_keys) if state else {}
+    former_admins = dict(state.former_admins) if state else {}
     invitations = dict(state.invitations) if state else {}
     processors = dict(state.processors) if state else {}
     epochs = dict(state.epochs) if state else {}
@@ -1601,6 +1627,14 @@ def replay_log(
 
     def retire(user_id: str, ed25519: bytes) -> None:
         retired_keys[user_id] = (*retired_keys.get(user_id, ()), RetiredKey(ed25519, epoch))
+
+    def no_longer_admin(user_id: str, member: Member) -> None:
+        """Keeps ``member``'s key as a former admin's, if they are one, before a record changes
+        that."""
+        if member.role != _ADMIN:
+            return
+        former = FormerAdmin(member.ed25519, epoch, manifest[0] if manifest else 0)
+        former_admins[user_id] = (*former_admins.get(user_id, ()), former)
 
     def keep_an_admin() -> None:
         if not any(m.role == _ADMIN for m in members.values()):
@@ -1686,6 +1720,7 @@ def replay_log(
                 if current is None:
                     raise fail("key change for a non-member")
                 retire(user_id, current.ed25519)
+                no_longer_admin(user_id, current)
                 members[user_id] = Member(current.role, x25519, ed25519)
             else:
                 admit(user_id, accepted, x25519, ed25519)
@@ -1706,6 +1741,7 @@ def replay_log(
             current = members.get(user_id)
             if current is None or current.role == role:
                 raise fail("not a member, or the same role")
+            no_longer_admin(user_id, current)
             members[user_id] = Member(role, current.x25519, current.ed25519)
             keep_an_admin()
         elif r.type == "removal":
@@ -1715,6 +1751,7 @@ def replay_log(
             leaving = members.pop(subject, None)
             if leaving is not None:
                 retire(subject, leaving.ed25519)
+                no_longer_admin(subject, leaving)
                 former_members[subject] = r.seq
                 keep_an_admin()
             elif pending is not None and pending.status == "pending":
@@ -1799,6 +1836,7 @@ def replay_log(
         escrow_signer,
         pipeline,
         pipelines,
+        former_admins,
     )
 
 
@@ -2263,17 +2301,14 @@ def sign_job_statement(seed: bytes, statement: JobStatement) -> tuple[bytes, byt
     return data, bytes(signing_key.sign(data).signature)
 
 
-def _check_statement_signer(
-    state: LogState, data: bytes, signature: BytesLike, signer: str, *, admin: bool
+def _check_statement_signature(
+    data: bytes, signature: BytesLike, keys: list[bytes], who: str
 ) -> None:
-    member = state.members.get(signer)
-    if member is None:
-        raise _rejected("the statement's signer is not a member of the log")
-    if admin and member.role != _ADMIN:
-        raise _rejected("the statement's signer is not an admin")
-    if len(signature) != SIGNATURE_BYTES or not _signature_ok(
-        member.ed25519, data, bytes(signature)
-    ):
+    """The statement's signature must verify under one of its signer's ``keys`` in the log."""
+    if not keys:
+        raise _rejected(f"the statement's signer is not {who} of the log")
+    raw = bytes(signature)
+    if len(raw) != SIGNATURE_BYTES or not any(_signature_ok(key, data, raw) for key in keys):
         raise Ygg1Error("authentication-failed", "bad statement signature")
 
 
@@ -2287,11 +2322,15 @@ def verify_export_statement(
     destination: str,
     days: int,
     parameters: StatementParameters,
+    current: bool = False,
 ) -> ExportStatement:
     """Verifies an export statement (§6.3) against a replayed log and what the lease says: the
     root is the log's and every field the expected one (``rejected`` otherwise), the signer is an
     admin of the log (``rejected``), and the signature verifies under their current key
-    (``authentication-failed``). Returns the decoded statement."""
+    (``authentication-failed``). In an open project (1.15) a former admin counts too, for
+    parameters of an epoch up to the one current when they stopped being one, so that a release
+    which waits outlives its admin; never with ``current``, for a server that takes a new one.
+    Returns the decoded statement."""
     data = bytes(statement)
     s = decode_export_statement(data)
     if s.root != state.root:
@@ -2304,7 +2343,9 @@ def verify_export_statement(
         or s.parameters != parameters
     ):
         raise _rejected("the export statement does not match the export")
-    _check_statement_signer(state, data, signature, s.signer, admin=True)
+    past = state.escrow is not None and not current
+    keys = state.admin_keys(s.signer, lambda a: past and a.until_epoch >= s.parameters.epoch)
+    _check_statement_signature(data, signature, keys, "an admin")
     return s
 
 
@@ -2347,7 +2388,9 @@ def verify_job_statement(
         ):
             raise Ygg1Error("authentication-failed", "bad statement signature")
     else:
-        _check_statement_signer(state, data, signature, s.signer, admin=False)
+        member = state.members.get(s.signer)
+        keys = [member.ed25519] if member is not None else []
+        _check_statement_signature(data, signature, keys, "a member")
     return s
 
 
@@ -2477,11 +2520,14 @@ def verify_snapshot_statement(
     consensus: bool,
     entries: EntriesDigest,
     notes: bytes,
+    current: bool = False,
 ) -> SnapshotStatement:
     """Verifies a snapshot statement (§6.4) against a replayed log and what the server holds: the
     root is the log's and every field the expected one (``rejected`` otherwise), the signer is an
-    admin of the log (``rejected``), and the signature verifies under their current key
-    (``authentication-failed``). Returns the decoded statement."""
+    admin of the log, or (1.15) was one while the statement's manifest version or a later one was
+    current (``rejected``), and the signature verifies under the key they had as such
+    (``authentication-failed``). ``current``: only an admin of now, for a server that takes a new
+    snapshot. Returns the decoded statement."""
     data = bytes(statement)
     s = decode_snapshot_statement(data)
     if s.root != state.root:
@@ -2494,7 +2540,10 @@ def verify_snapshot_statement(
         or s.notes != bytes(notes)
     ):
         raise _rejected("the snapshot statement does not match the snapshot")
-    _check_statement_signer(state, data, signature, s.signer, admin=True)
+    keys = state.admin_keys(
+        s.signer, lambda a: not current and a.until_manifest >= s.manifest_version
+    )
+    _check_statement_signature(data, signature, keys, "an admin")
     return s
 
 
@@ -2576,12 +2625,24 @@ def sign_annotation(seed: bytes, a: AnnotationSignature) -> bytes:
     return bytes(signing_key.sign(message).signature)
 
 
-def verify_annotation(state: LogState, a: AnnotationSignature, signature: BytesLike) -> bool:
+@dataclass(frozen=True)
+class AnnotationSigner:
+    """Which of the signer's keys verified an annotation signature."""
+
+    current: bool
+    """True under the signer's current key, False under one the log retired (§14.1)."""
+    admin: bool
+    """Whether that key was an admin's (YGG1 1.15): it is now, or it was at the payload's epoch
+    and the task's manifest version, or later. A migration needs an admin (§6.5)."""
+
+
+def annotation_signer(
+    state: LogState, a: AnnotationSignature, signature: BytesLike
+) -> AnnotationSigner:
     """Verifies an annotation signature against a replayed log (§6.5): the message is rebuilt with
     the log's root (``a.root`` is ignored); the signer's keys are their current key, if they are a
     member, and the keys the log retired at an epoch at or after the payload's (``rejected`` when
-    there is none); the signature must verify under one of them (``authentication-failed``).
-    Returns True under the signer's current key, False under a retired one."""
+    there is none); the signature must verify under one of them (``authentication-failed``)."""
     message = annotation_message(replace(a, root=state.root))
     keys: list[tuple[bytes, bool]] = []
     member = state.members.get(a.signer)
@@ -2595,11 +2656,22 @@ def verify_annotation(state: LogState, a: AnnotationSignature, signature: BytesL
     if not keys:
         raise _rejected("the log bound no key to the signer for the payload's epoch")
     raw = bytes(signature)
-    if len(raw) == SIGNATURE_BYTES:
-        for key, current in keys:
-            if _signature_ok(key, message, raw):
-                return current
-    raise Ygg1Error("authentication-failed", "bad annotation signature")
+    verified = (pair for pair in keys if _signature_ok(pair[0], message, raw))
+    found = next(verified, None) if len(raw) == SIGNATURE_BYTES else None
+    if found is None:
+        raise Ygg1Error("authentication-failed", "bad annotation signature")
+    key, current = found
+    version = int(str(a.context.task).rpartition("@")[2])
+    admins = state.admin_keys(
+        a.signer, lambda former: former.until_epoch >= a.epoch and former.until_manifest >= version
+    )
+    return AnnotationSigner(current, key in admins)
+
+
+def verify_annotation(state: LogState, a: AnnotationSignature, signature: BytesLike) -> bool:
+    """``annotation_signer``'s ``current``: True under the signer's current key, False under a
+    retired one."""
+    return annotation_signer(state, a, signature).current
 
 
 # Processor claims (§6.6, YGG1 1.12): a processor proves to the server that it holds the keys of

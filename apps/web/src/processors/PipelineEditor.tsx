@@ -714,7 +714,7 @@ export function StepPanel({
       {(step.outputs ?? []).map((binding, index) => {
         if (binding.task === undefined) {
           return (
-            <div key={binding.output} className="flex flex-col gap-1">
+            <div key={`${index}:${binding.output}`} className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-fg-muted uppercase">
                 <FormattedMessage {...messages.writesInto} />
               </span>
@@ -726,7 +726,8 @@ export function StepPanel({
         const from = descriptor ? outputLabels(descriptor, binding.output) : [];
         const to = taskLabels(manifest, binding.task);
         return (
-          <div key={binding.output} className="flex flex-col gap-1.5">
+          // One output may write several tasks (a dictated text).
+          <div key={`${index}:${binding.output}`} className="flex flex-col gap-1.5">
             <Select
               label={intl.formatMessage(messages.writesInto)}
               value={binding.task}

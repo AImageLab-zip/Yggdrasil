@@ -60,6 +60,11 @@ const m = defineMessages({
     id: "guided.changed.planCorrection",
     defaultMessage: "Reading of “{name}”: {plan}, then a correction stage",
   },
+  area: {
+    id: "guided.changed.area",
+    defaultMessage:
+      "“{name}” is now annotated {limited, select, yes {only inside an area marked on each image} other {on the whole image}}",
+  },
   order: {
     id: "guided.changed.order",
     defaultMessage: "Changed the order inside “{name}”",
@@ -185,6 +190,11 @@ export function changeText(
           const corrected = after?.correction === true;
           return formatValues(intl, corrected ? m.planCorrection : m.plan, { name, plan });
         }
+        case "area":
+          return formatValues(intl, m.area, {
+            name,
+            limited: after?.within === undefined ? "no" : "yes",
+          });
         case "order":
           return formatValues(intl, m.order, { name });
         default:

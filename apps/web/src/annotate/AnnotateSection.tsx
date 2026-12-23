@@ -21,6 +21,7 @@ import { FieldRenderer } from "../fields/FieldRenderer.tsx";
 import type { AssetParent } from "../upload/sealing.ts";
 import { setAcceptNoticeRead, useAcceptNoticeRead } from "./acceptNotice.ts";
 import { itemStagesQuery, type OpenedAnnotation } from "./api.ts";
+import type { AssignedTo } from "./assigned.ts";
 import { answersMask, maskComplete, masksComplete, shapesDone } from "./completion.ts";
 import { DictationPanel } from "./DictationPanel.tsx";
 import { useDismissedProposals } from "./dismissed.ts";
@@ -77,6 +78,15 @@ const messages = defineMessages({
   conflictDeleted: {
     id: "annotate.conflict.deleted",
     defaultMessage: "Deleted elsewhere.",
+  },
+  forPeople: {
+    id: "annotate.assigned.people",
+    defaultMessage:
+      "For the annotators assigned to this task. You can look at it, but not change it.",
+  },
+  forNobody: {
+    id: "annotate.assigned.nobody",
+    defaultMessage: "Nobody is assigned to this task yet. You can look at it, but not change it.",
   },
   keepMine: { id: "annotate.keepMine", defaultMessage: "Keep my answer" },
   useSaved: { id: "annotate.useSaved", defaultMessage: "Use server version" },
@@ -221,6 +231,10 @@ export interface AnnotateSectionProps {
   toolKeys: ReadonlyMap<string, string>;
   /** Why nobody can do a task as it is set up, said in its card in place of its tools. */
   misplaced?: (task: Task) => string | null;
+  /** What a drawn task's card says first about the area to annotate, if anything. */
+  area?: (task: Task) => ReactNode;
+  /** Who annotates a task that is not the reader's (`assigned.ts`): it shows read-only. */
+  assignedTo?: (task: Task) => AssignedTo | undefined;
   /** Labelmap tasks, the brush and the reader's masks. */
   labelmaps: WorkspaceLabelmaps;
   /** The patient's annotations, opened (processor proposals, readers' annotations to correct). */
@@ -273,6 +287,8 @@ export interface TaskStatus {
   readonly done: boolean;
   /** An answer of it, or on one of its shapes or masks, is invalid: the reader has to fix it. */
   readonly invalid: boolean;
+  /** Only other people annotate it (`assigned.ts`): it is here to look at. */
+  readonly others?: boolean;
 }
 
 export function AnnotateSection({
@@ -294,6 +310,8 @@ export function AnnotateSection({
   shapes,
   toolKeys,
   misplaced,
+  area,
+  assignedTo = () => undefined,
   labelmaps,
   annotations,
   children,
@@ -398,7 +416,9 @@ export function AnnotateSection({
         return state ? [[key, state]] : [];
       }),
   );
-  const missing = missingRegions(regionTasks, registry, slots, parents, context);
+  const missing = missingRegions(regionTasks, registry, slots, parents, context).filter(
+    ({ task }) => !assignedTo(task),
+  );
   const states = [
     ...section.tasks.flatMap((task) => slotsOfTask(task).map(([, state]) => state)),
     ...regionSlots.map(([, state]) => state),
@@ -453,7 +473,9 @@ export function AnnotateSection({
   const accepting = canWrite
     ? shapes.groundTruthLeft(
         visible.flatMap(({ field }) =>
-          shapes.tasks.has(field.id) && derivesAny(field as Task) ? [field.id] : [],
+          shapes.tasks.has(field.id) && derivesAny(field as Task) && !assignedTo(field as Task)
+            ? [field.id]
+            : [],
         ),
         section.target.id,
       )
@@ -564,15 +586,16 @@ export function AnnotateSection({
       key: keyOf(section, task),
       task,
       drawing: shape !== undefined || mask !== undefined,
-      required,
+      required: required && !assignedTo(task),
       done: answered && regions.length === 0,
       invalid: isInvalid(problem) || regions.some(({ invalid }) => invalid),
+      others: assignedTo(task) !== undefined,
     };
   });
   const statusKey = statuses
     .map(
-      ({ key, done, required, invalid }) =>
-        `${key}:${done ? 1 : 0}${required ? 1 : 0}${invalid ? 1 : 0}`,
+      ({ key, done, required, invalid, others }) =>
+        `${key}:${done ? 1 : 0}${required ? 1 : 0}${invalid ? 1 : 0}${others ? 1 : 0}`,
     )
     .join("|");
   const report = useRef(onTasks);
@@ -597,7 +620,7 @@ export function AnnotateSection({
       void store.flush(maskKeys);
       return;
     }
-    if (answerable.some(({ problem }) => problem)) {
+    if (answerable.some(({ field, problem }) => problem && !assignedTo(field as Task))) {
       setShowMissing(true);
       setSubmitError(intl.formatMessage(messages.missing));
       return;
@@ -679,6 +702,14 @@ export function AnnotateSection({
           isActive ? "border-line-strong" : "border-line",
         );
 
+  /** The line on a task other people annotate: who it is for. */
+  const assignedNote = (task: Task) => {
+    const to = canWrite || viewing ? assignedTo(task) : undefined;
+    return to
+      ? intl.formatMessage(to === "people" ? messages.forPeople : messages.forNobody)
+      : undefined;
+  };
+
   /** A task answered as a field: its value, proposals, what it corrects and its conflict. */
   const fieldBlock = (
     key: string,
@@ -689,7 +720,9 @@ export function AnnotateSection({
     nested = false,
   ): ReactNode => {
     const state = slots.get(key);
-    const writable = canWrite && !!state && editable(state);
+    const note = assignedNote(task);
+    const mine = canWrite && !note;
+    const writable = mine && !!state && editable(state);
     const hasKeys = registry.annotationType(task.type)?.numberKeys !== undefined;
     // The question the digits answer: it shows its keys, on a tint.
     const takesKeys = hasKeys && writable && active === key;
@@ -709,10 +742,10 @@ export function AnnotateSection({
         context={context}
         showMissing={showMissing}
         // Read-only while a take is under way: the text heard so far shows inside the box.
-        disabled={!canWrite || !state || !editable(state) || busy}
+        disabled={!writable || busy}
         {...(placeholder !== undefined && { placeholders: { [task.id]: placeholder } })}
-        // Outside annotation mode, and for members who cannot answer: answers as text.
-        asText={!canWrite}
+        // Outside annotation mode, and for members who cannot answer it: answers as text.
+        asText={!mine}
         density="compact"
       />
     );
@@ -738,12 +771,17 @@ export function AnnotateSection({
         data-active={active === key || undefined}
         onFocusCapture={() => hasKeys && onActivate(key)}
       >
+        {note && (
+          <p className="wrap-break-word text-xs text-fg-muted" data-guide="task-assigned">
+            {note}
+          </p>
+        )}
         {task.type.startsWith("ygg.value.text@") ? (
           <DictationPanel
             task={task}
             value={values[task.id] as ValueTextBody | undefined}
             onChange={(body) => onChange(key, task, body)}
-            canWrite={canWrite && !!state && editable(state)}
+            canWrite={writable}
             projectId={projectId}
             parent={recordParent}
           >
@@ -898,6 +936,8 @@ export function AnnotateSection({
               </div>
             );
           }
+          const note = assignedNote(task);
+          const mine = canWrite && !note;
           const entry = shapes.tasks.get(task.id);
           if (entry) {
             return (
@@ -909,6 +949,8 @@ export function AnnotateSection({
                 data-active={active === key || undefined}
                 onFocusCapture={() => onActivate(key)}
               >
+                {area?.(task)}
+                {note && <PanelNote data-guide="task-assigned">{note}</PanelNote>}
                 <ShapeTaskField
                   projectId={projectId}
                   task={task}
@@ -916,7 +958,7 @@ export function AnnotateSection({
                   entry={entry}
                   states={shapesOf(task)}
                   shapes={shapes}
-                  canWrite={canWrite}
+                  canWrite={mine}
                   missing={showMissing && problem?.code === "required"}
                   toolKey={toolKeys.get(task.id)}
                   active={active === key}
@@ -930,7 +972,7 @@ export function AnnotateSection({
                     target={section.target}
                     labels={entry.labels}
                     kind="polygon"
-                    canWrite={canWrite}
+                    canWrite={mine}
                     shown={!hide(key)}
                     text={(name) => (typeof name === "string" ? name : "…")}
                   />
@@ -941,7 +983,7 @@ export function AnnotateSection({
                   proposals={processorProposals(annotations, task.id, section.target.id)}
                   registry={registry}
                   withBodies
-                  canWrite={canWrite}
+                  canWrite={mine}
                   onAdopt={(proposal) => shapes.adopt(proposal)}
                   onAdoptAll={(proposals) => shapes.adoptAll(proposals)}
                   shapeLabel={shapeLabelOf(entry)}
@@ -957,7 +999,7 @@ export function AnnotateSection({
                     registry={registry}
                     withBodies
                     correcting
-                    canWrite={canWrite}
+                    canWrite={mine}
                     onAdopt={(shape) => shapes.adopt(shape)}
                     onAdoptAll={(work) => shapes.adoptAll(work, { replace: true })}
                     shapeLabel={shapeLabelOf(entry)}
@@ -997,6 +1039,8 @@ export function AnnotateSection({
                 data-active={active === key || undefined}
                 onFocusCapture={() => onActivate(key)}
               >
+                {area?.(task)}
+                {note && <PanelNote data-guide="task-assigned">{note}</PanelNote>}
                 <LabelmapTaskField
                   projectId={projectId}
                   task={task}
@@ -1006,7 +1050,7 @@ export function AnnotateSection({
                   state={slots.get(key)}
                   labelmaps={labelmaps}
                   session={session}
-                  canWrite={canWrite}
+                  canWrite={mine}
                   missing={showMissing && problem?.code === "required"}
                   active={active === key}
                   renderProposals={(extra) => (
@@ -1017,7 +1061,7 @@ export function AnnotateSection({
                         proposals={proposals}
                         registry={registry}
                         withBodies={false}
-                        canWrite={canWrite}
+                        canWrite={mine}
                         onAdopt={() => {}}
                         compact
                         {...extra}
@@ -1029,7 +1073,7 @@ export function AnnotateSection({
                         registry={registry}
                         withBodies={false}
                         correcting
-                        canWrite={canWrite}
+                        canWrite={mine}
                         onAdopt={() => {}}
                         compact
                         {...extra}
@@ -1047,7 +1091,10 @@ export function AnnotateSection({
                         const frameSlot = frameKey(task.id, section.target.id, at);
                         const state = slots.get(frameSlot);
                         const free =
-                          state !== undefined && editable(state) && !labelmaps.holds(frameSlot);
+                          mine &&
+                          state !== undefined &&
+                          editable(state) &&
+                          !labelmaps.holds(frameSlot);
                         return { frame: at, key: frameSlot, proposal: item, free };
                       }),
                     frame: section.frames?.get(task.id) ?? null,
@@ -1066,7 +1113,7 @@ export function AnnotateSection({
                   target={section.target}
                   labels={mask.labels}
                   kind="labelmap"
-                  canWrite={canWrite}
+                  canWrite={mine}
                   shown={!hide(key)}
                   text={(name) => (typeof name === "string" ? name : "…")}
                 />

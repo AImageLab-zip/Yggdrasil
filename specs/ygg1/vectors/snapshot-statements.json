@@ -1,5 +1,5 @@
 {
-  "description": "YGG1 1.6 signed snapshot statements (specs/ygg1 §6.4, §9.3). Statements are verified against the state keys-log.json's entries replay to (`root` that state's root; bob, with his keys after the reset, is its only admin; alice is a member; carol was removed; dave never joined). `entries` lists a snapshot's objects in any order; `entriesDigest` is their count and the SHA-256 of their encodings `u8(len(kind)) ‖ kind ‖ objectId ‖ u32be(revision)` in object ID order. `notes` is the SHA-256 of `notesCiphertext`. A positive vector's `fields` encode to `statement` and its signer's `seed` signs it to `signature`. A negative vector verifies `base` with `expected` fields merged over the base's (or `root` replacing the state's root), or with `statement` and/or `signature` replaced, and expects `error`. `invalid.statement` lists fields an encoder MUST refuse and `invalid.entries` entry lists a digest MUST refuse (`invalid-argument`).",
+  "description": "YGG1 1.6 signed snapshot statements (specs/ygg1 §6.4, §9.3). Statements are verified against the state keys-log.json's entries replay to (`root` that state's root; bob, with his keys after the reset, is its only admin; alice is a member, an admin until manifest version 2; bob had his old key until then (1.15); carol was removed; dave never joined). `entries` lists a snapshot's objects in any order; `entriesDigest` is their count and the SHA-256 of their encodings `u8(len(kind)) ‖ kind ‖ objectId ‖ u32be(revision)` in object ID order. `notes` is the SHA-256 of `notesCiphertext`. A positive vector's `fields` encode to `statement` and its signer's `seed` signs it to `signature`. A negative vector verifies `base` with `expected` fields merged over the base's (or `root` replacing the state's root), or with `statement` and/or `signature` replaced, and expects `error`. `invalid.statement` lists fields an encoder MUST refuse and `invalid.entries` entry lists a digest MUST refuse (`invalid-argument`).",
   "root": "c39a943901c7de5625e4a652e2e6dfbab7bb48f44970516e7cc462cff7578642",
   "notesCiphertext": "c1b4e414f7b64e309bee766ae72c02525c07b599aaf72b80f3a2f7d709b4c2e6aa50a28d1316b6c78c541fed8befc0951cb8ed78478b8b698c7ed28296330b9a6e5602bebb09754fa31dd7a8b709d0c5fd1542",
   "entries": [
@@ -62,6 +62,40 @@
       },
       "statement": "594747312d534e415053484f5401c39a943901c7de5625e4a652e2e6dfbab7bb48f44970516e7cc462cff75786420190f8a68000700080000000000000010190f8a5300070008000000000000b0b000000010000000004b473698f7fd8f915a30572725fa57c9cbcecb3a7d90992412c26b83058a66ff420ff592112b5b9461d67c83314c7c438e8f168cdf78d18109978a3ebebdb6a9d",
       "signature": "080d0baf786b770b83e46e4e231585e6681619eea37c39d591658c5df34e5728262c4855de8afcd7576a44e9b1cc69956857f0ba9f1ffbf9aaf2cb31ad35a004"
+    },
+    {
+      "name": "signer-demoted-since",
+      "seed": "bf6c657f70647c5150bc8bb4326c43d2ace090607562e0286dbbbaef339c6b5e",
+      "fields": {
+        "snapshotId": "0190f8a6-8000-7000-8000-000000000001",
+        "signer": "0190f8a5-3000-7000-8000-0000000a11ce",
+        "manifestVersion": 2,
+        "consensus": true,
+        "entries": {
+          "count": 4,
+          "sha256": "b473698f7fd8f915a30572725fa57c9cbcecb3a7d90992412c26b83058a66ff4"
+        },
+        "notes": "20ff592112b5b9461d67c83314c7c438e8f168cdf78d18109978a3ebebdb6a9d"
+      },
+      "statement": "594747312d534e415053484f5401c39a943901c7de5625e4a652e2e6dfbab7bb48f44970516e7cc462cff75786420190f8a68000700080000000000000010190f8a53000700080000000000a11ce000000020100000004b473698f7fd8f915a30572725fa57c9cbcecb3a7d90992412c26b83058a66ff420ff592112b5b9461d67c83314c7c438e8f168cdf78d18109978a3ebebdb6a9d",
+      "signature": "d36cabf04fcd57d8763b334e60ecfe0d64576cd24232a144753f8caa09e095f12f6727b09bf1f615f4f573cf42e4a91ba7cfa7029d5872756b1cd4df1bb47e03"
+    },
+    {
+      "name": "signer-replaced-the-key-since",
+      "seed": "1cf5b96b38c72be81c0d62757381325fcc01948112708eeb7ce820f97347497e",
+      "fields": {
+        "snapshotId": "0190f8a6-8000-7000-8000-000000000001",
+        "signer": "0190f8a5-3000-7000-8000-000000000b0b",
+        "manifestVersion": 2,
+        "consensus": true,
+        "entries": {
+          "count": 4,
+          "sha256": "b473698f7fd8f915a30572725fa57c9cbcecb3a7d90992412c26b83058a66ff4"
+        },
+        "notes": "20ff592112b5b9461d67c83314c7c438e8f168cdf78d18109978a3ebebdb6a9d"
+      },
+      "statement": "594747312d534e415053484f5401c39a943901c7de5625e4a652e2e6dfbab7bb48f44970516e7cc462cff75786420190f8a68000700080000000000000010190f8a5300070008000000000000b0b000000020100000004b473698f7fd8f915a30572725fa57c9cbcecb3a7d90992412c26b83058a66ff420ff592112b5b9461d67c83314c7c438e8f168cdf78d18109978a3ebebdb6a9d",
+      "signature": "b0759cc3df6a690da7172e06c69f5604e24dfa5dc413f0b7730a5b312a2253555d64525b89df606e3f76bbc3e73009b7f0c30787ed916108df2d8b8aa1b6d10c"
     }
   ],
   "negative": [

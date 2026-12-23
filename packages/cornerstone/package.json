@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./geometry": "./src/geometry.ts",
+    "./image-size": "./src/imageSize.ts",
     "./labelmap": "./src/labelmapFile.ts",
     "./measure": "./src/measure.ts",
     "./picture": "./src/seriesPicture.ts",

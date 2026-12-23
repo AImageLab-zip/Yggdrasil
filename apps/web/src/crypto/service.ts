@@ -432,7 +432,7 @@ export type KeyErrorCode =
   | "log-unverified"
   /** The project's log raised an alert: key operations stay blocked. */
   | "log-alert"
-  /** The log changed while the page fetched it: fetch from `logCursor` again. */
+  /** The log changed while the page fetched it, or must be read whole: fetch from `logCursor`. */
   | "log-stale"
   /** No key of that epoch was opened. */
   | "no-epoch-key"
@@ -639,6 +639,7 @@ function hex(bytes: Uint8Array): string {
  * or before YGG1 1.3, whose history and state are then read from `seq` 1.
  */
 function cursorOf(trust: ProjectTrust | undefined): number {
+  if (trust && awaitsRestored(trust)) return 0;
   if (!trust?.state || !trust.history || !current(trust.state) || !historyCurrent(trust.history)) {
     return 0;
   }
@@ -647,13 +648,14 @@ function cursorOf(trust: ProjectTrust | undefined): number {
 
 /**
  * Whether a stored state has what replay keeps since YGG1 1.3 (former members for the ID
- * namespace, removal epochs for outputs, §14.1) and since 1.11 (the escrow signer): a state kept
- * before is replayed again from `seq` 1.
+ * namespace, removal epochs for outputs, §14.1), since 1.11 (the escrow signer) and since 1.15
+ * (former admins): a state kept before is replayed again from `seq` 1.
  */
 function current(state: LogState): boolean {
   return (
     state.formerMembers instanceof Map &&
     state.retiredKeys instanceof Map &&
+    state.formerAdmins instanceof Map &&
     state.escrowSigner !== undefined
   );
 }
@@ -816,6 +818,41 @@ async function continueLog(
   } catch (error) {
     // A first contact pins nothing, so its failures are errors rather than alerts.
     if (error instanceof Ygg1Error && trust) return "invalid";
+    throw error;
+  }
+}
+
+/** Whether `trust` has the alert a history that went back raises, in a project it knows is open. */
+function awaitsRestored({ state, alert }: ProjectTrust): boolean {
+  return wentBack(alert) && !!state?.escrow;
+}
+
+function wentBack(alert: LogAlert | null): boolean {
+  return alert === "rollback" || alert === "fork";
+}
+
+/**
+ * What `entries` establish when they are the history of the open project in `trust` as a restored
+ * backup leaves it (YGG1 1.15 §14.2): shorter than what this browser saw, or gone on from an
+ * earlier point. The server holds an open project's key and answers for its history, so it is
+ * taken again if every record verifies from the pinned root and the log names the escrow key this
+ * browser knew. Null for anything else, and then the alert stays: an end-to-end encrypted log has
+ * no `escrow` record, and only its admin could have signed one, before its first epoch.
+ */
+async function restoredLog(
+  projectId: string,
+  { state: pinned, pin, alert }: ProjectTrust,
+  entries: readonly LogEntryBytes[],
+): Promise<Continued | null> {
+  const root = pinned?.root ?? pin?.root;
+  if (!wentBack(alert) || !root || entries[0]?.seq !== 1) return null;
+  try {
+    const state = await replayLog(projectId, entries, { root });
+    if (!state.escrow) return null;
+    if (pinned && !(pinned.escrow && sameBytes(state.escrow, pinned.escrow))) return null;
+    return { state, history: keyChanges(entries) };
+  } catch (error) {
+    if (error instanceof Ygg1Error) return null;
     throw error;
   }
 }
@@ -1282,6 +1319,31 @@ export function createKeyService() {
     });
   }
 
+  /**
+   * `trust`, whose log raised an alert, or what replaces it when `entries` are an open project's
+   * restored history (`restoredLog`): pinned in its place, and what this browser kept of rows and
+   * epochs, which may be ahead of the restored project, dropped.
+   */
+  async function takeRestored(
+    projectId: string,
+    store: TrustStore,
+    trust: ProjectTrust,
+    entries: readonly LogEntryBytes[],
+  ): Promise<ProjectTrust> {
+    const restored = await restoredLog(projectId, trust, entries);
+    if (!restored) return trust;
+    const { userId } = requireUnlocked();
+    const next = { ...restored, alert: null, ...(trust.resets ? { resets: trust.resets } : {}) };
+    await store.saveProject(projectId, next);
+    await noteSeenKeys(store, restored.history);
+    indexGenerations.delete(indexKey(userId, projectId));
+    await deleteIndexEntries(userId, projectId);
+    const project = projects.get(projectId);
+    if (project) wipeProject(project);
+    projects.delete(projectId);
+    return next;
+  }
+
   /** `syncLog` itself (see there). */
   async function sync(
     projectId: string,
@@ -1290,17 +1352,21 @@ export function createKeyService() {
   ): Promise<LogStatus> {
     const store = await requireTrust();
     const stored = await store.project(projectId);
-    if (!stored?.alert && after !== cursorOf(stored)) {
+    if ((!stored?.alert || awaitsRestored(stored)) && after !== cursorOf(stored)) {
       throw keyError("log-stale", "the log was fetched before the head moved: fetch it again");
     }
     let next: ProjectTrust;
-    if (stored?.alert) next = stored;
+    if (stored?.alert) next = await takeRestored(projectId, store, stored, entries);
     else {
       const result = await continueLog(projectId, stored, entries);
       if (typeof result === "string") {
         // `stored` exists and opened: a first contact throws instead of alerting.
         next = { ...(stored as ProjectTrust), alert: result };
         await store.saveProject(projectId, next);
+        next = await takeRestored(projectId, store, next, entries);
+        if (awaitsRestored(next) && entries[0]?.seq !== 1) {
+          throw keyError("log-stale", "an open project's history went back: fetch it from seq 1");
+        }
       } else {
         next = { state: result.state, alert: null, history: result.history };
         if (stored?.resets) next = { ...next, resets: stored.resets };
@@ -1757,7 +1823,9 @@ export function createKeyService() {
 
     /**
      * Verifies the project's log fetched from `after` (every page of it, in order) and keeps the
-     * new head. An alert is stored and blocks the project's key operations from then on.
+     * new head. An alert is stored and blocks the project's key operations from then on; but in an
+     * open project a history that went back, as after a restore from a backup, is `log-stale`,
+     * and then read again from `seq` 1 and pinned in its place if it verifies (YGG1 1.15).
      *
      * Syncs of a project run one at a time, and `after` must still be the cursor: a fetch that
      * started before another sync (in this tab or another) moved the head is `log-stale`, never a
@@ -1790,6 +1858,7 @@ export function createKeyService() {
         members: new Map(),
         formerMembers: new Map(),
         retiredKeys: new Map(),
+        formerAdmins: new Map(),
         invitations: new Map(),
         processors: new Map(),
         epochs,
@@ -1962,10 +2031,7 @@ export function createKeyService() {
         // publishes is the server's word (spec §9), and the server leaves the signatures out.
         project.visitor
           ? undefined
-          : (claim, signature) => ({
-              ...verifyAnnotation(project.trust.state, claim, signature),
-              admin: project.trust.state.members.get(claim.signer)?.role === "admin",
-            }),
+          : (claim, signature) => verifyAnnotation(project.trust.state, claim, signature),
       );
       // A processor's payload that opened had its signature verified: its key may be granted.
       items.forEach((item, i) => {
@@ -1999,10 +2065,7 @@ export function createKeyService() {
         (ref) => objectKey(projectId, project, ref),
         verifierOf(project),
         new Map(),
-        (claim, signature) => ({
-          ...verifyAnnotation(project.trust.state, claim, signature),
-          admin: project.trust.state.members.get(claim.signer)?.role === "admin",
-        }),
+        (claim, signature) => verifyAnnotation(project.trust.state, claim, signature),
       );
       // Members' revisions only: a processor's output is granted from its current one.
       return opened.map((result, i) =>
@@ -2883,8 +2946,8 @@ export function createKeyService() {
     /**
      * Checks a snapshot's statement (YGG1 1.6 §6.4) against the verified log and what the server
      * lists: the entries' count and digest, the manifest version, the consensus flag and the
-     * sealed notes. Returns the signer, or why it does not verify (a signer removed, demoted or
-     * given new keys since no longer verifies: §6.4).
+     * sealed notes. Returns the signer, or why it does not verify. A signer removed, demoted or
+     * given new keys since still counts for what they froze as an admin (YGG1 1.15 §6.4).
      */
     async verifySnapshotStatement(
       projectId: string,

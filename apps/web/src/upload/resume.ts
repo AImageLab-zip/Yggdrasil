@@ -79,11 +79,12 @@ export function decodeKept(text: string | null): KeptUpload | undefined {
     ) {
       return undefined;
     }
+    const run = UploadRun.restore(stored.run);
     return {
       siteId: typeof stored.siteId === "string" ? stored.siteId : undefined,
-      patients: stored.patients,
+      patients: leaveOutMasked(stored.patients, run),
       mapping: new Map(stored.mapping),
-      run: UploadRun.restore(stored.run),
+      run,
       ...(typeof stored.startedAt === "string" ? { startedAt: stored.startedAt } : {}),
       ...(typeof stored.source?.name === "string" && typeof stored.source.files === "number"
         ? { source: { name: stored.source.name, files: stored.source.files } }
@@ -93,6 +94,25 @@ export function decodeKept(text: string | null): KeptUpload | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Uploads kept before 23 Dec 2026 may hold series whose pixels the uploader masked in the page,
+ * which it no longer does: what is left of them is left out, never sent unmasked.
+ */
+function leaveOutMasked(patients: readonly PlanPatient[], run: UploadRun): PlanPatient[] {
+  return patients.map((patient) => ({
+    ...patient,
+    studies: patient.studies.map((study) => ({
+      ...study,
+      series: study.series.map((series) => {
+        const { masks, ...plain } = series as typeof series & { masks?: readonly unknown[] };
+        return masks?.length && !run.finished.has(series.key)
+          ? { ...plain, excluded: true }
+          : plain;
+      }),
+    })),
+  }));
 }
 
 export async function loadKeptUpload(projectId: string): Promise<KeptUpload | undefined> {

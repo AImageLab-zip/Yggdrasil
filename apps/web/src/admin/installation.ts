@@ -1,7 +1,7 @@
 /**
  * The installation settings a superadmin sets in the console (`/v1/admin/settings`): the LLM
- * endpoint and the speech-to-text endpoint, each applied as a whole, where each comes from
- * (default, environment, set here) and the connection test. Keys are write-only: the server
+ * endpoint, applied as a whole, where it comes from (default, environment, set here) and its
+ * connection test; and the dictation processor, an entry of the catalog. Keys are write-only: the server
  * answers whether one is set and its last four characters, never the key.
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
@@ -9,12 +9,11 @@ import { api, type Schemas, unwrap } from "../api/client.ts";
 
 export type InstallationSettings = Schemas["InstallationSettings"];
 export type LlmSetting = Schemas["LlmSetting"];
-export type SttSetting = Schemas["SttSetting"];
+export type DictationSetting = Schemas["DictationSetting"];
+export type DictationProcessor = Schemas["DictationProcessor"];
 export type LlmValues = Schemas["LlmValues"];
-export type SttValues = Schemas["SttValues"];
 export type LlmLimits = Schemas["LlmLimits"];
 export type LlmApply = Schemas["LlmApply"];
-export type SttApply = Schemas["SttApply"];
 export type ConnectionTest = Schemas["ConnectionTest"];
 export type KeyState = Schemas["KeyState"];
 export type LlmPreset = NonNullable<LlmApply["provider"]>;
@@ -128,34 +127,41 @@ export async function applyLlm(queryClient: QueryClient, body: LlmApply): Promis
   return setting;
 }
 
-export async function applyStt(queryClient: QueryClient, body: SttApply): Promise<SttSetting> {
-  const setting = unwrap(await api.PUT("/v1/admin/settings/speech-to-text", { body }));
-  await refresh(queryClient);
+/** Chooses the installation's dictation processor (a catalog entry's ID), or none. */
+export async function applyDictation(
+  queryClient: QueryClient,
+  entry: string | null,
+): Promise<DictationSetting> {
+  const setting = unwrap(await api.PUT("/v1/admin/settings/dictation", { body: { entry } }));
+  await refreshDictation(queryClient);
   return setting;
 }
 
-export async function resetSetting(
-  queryClient: QueryClient,
-  group: "llm" | "speech-to-text",
-): Promise<void> {
-  if (group === "llm") unwrap(await api.DELETE("/v1/admin/settings/llm"));
-  else unwrap(await api.DELETE("/v1/admin/settings/speech-to-text"));
+/** The setting, and the catalog that marks its entry for the projects. */
+async function refreshDictation(queryClient: QueryClient): Promise<void> {
+  await refresh(queryClient);
+  await queryClient.invalidateQueries({ queryKey: ["processor-catalog"] });
+}
+
+/** Back to the environment's LLM settings (or the defaults: off). */
+export async function resetLlm(queryClient: QueryClient): Promise<void> {
+  unwrap(await api.DELETE("/v1/admin/settings/llm"));
   await refresh(queryClient);
 }
 
 export async function undoSetting(
   queryClient: QueryClient,
-  group: "llm" | "speech-to-text",
+  group: "llm" | "dictation",
 ): Promise<void> {
-  if (group === "llm") unwrap(await api.POST("/v1/admin/settings/llm/undo"));
-  else unwrap(await api.POST("/v1/admin/settings/speech-to-text/undo"));
-  await refresh(queryClient);
+  if (group === "llm") {
+    unwrap(await api.POST("/v1/admin/settings/llm/undo"));
+    await refresh(queryClient);
+  } else {
+    unwrap(await api.POST("/v1/admin/settings/dictation/undo"));
+    await refreshDictation(queryClient);
+  }
 }
 
 export async function testLlm(body: LlmApply): Promise<ConnectionTest> {
   return unwrap(await api.POST("/v1/admin/settings/llm/test", { body }));
-}
-
-export async function testStt(body: SttApply): Promise<ConnectionTest> {
-  return unwrap(await api.POST("/v1/admin/settings/speech-to-text/test", { body }));
 }

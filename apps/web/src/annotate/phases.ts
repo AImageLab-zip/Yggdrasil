@@ -10,6 +10,7 @@ import type { Manifest, Name, TemporalPhasesBody } from "@yggdrasil/specs";
 import type { PhaseMark, PhaseTask, TimelineLayer, UndoStack } from "@yggdrasil/viewer-shell";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { defineMessage, useIntl } from "react-intl";
+import type { AssignedTo } from "./assigned.ts";
 import type { PlayerPosition } from "./player.ts";
 import { type AnnotationSession, editable, slotKey } from "./session.ts";
 
@@ -39,6 +40,8 @@ export interface PhasesOptions {
   readonly player: PlayerPosition;
   /** The reader may change answers here (annotation mode, writable project). */
   readonly canWrite: boolean;
+  /** Tasks only other people annotate (`assigned.ts`): shown, never changed here. */
+  readonly others?: ReadonlyMap<string, AssignedTo> | undefined;
   readonly undo: UndoStack;
 }
 
@@ -49,6 +52,7 @@ export function useWorkspacePhases({
   modality,
   player,
   canWrite,
+  others,
   undo,
 }: PhasesOptions): TimelineLayer {
   const intl = useIntl();
@@ -83,11 +87,11 @@ export function useWorkspacePhases({
             color: label.color,
           })),
           markers: markersOf(state?.value),
-          editable: canWrite && state !== undefined && editable(state),
+          editable: canWrite && !others?.has(task.id) && state !== undefined && editable(state),
         },
       ];
     });
-  }, [manifest, seriesId, modality, assetId, slots, canWrite]);
+  }, [manifest, seriesId, modality, assetId, slots, canWrite, others]);
 
   return useMemo(
     (): TimelineLayer => ({

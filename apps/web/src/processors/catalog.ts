@@ -17,7 +17,7 @@ import {
   parsePublicKeys,
 } from "./descriptor.ts";
 
-export type CatalogEntry = Schemas["CatalogEntryOut"];
+export type CatalogEntry = Schemas["OfferedCatalogEntry"];
 
 /** An entry on offer whose bytes parse to a valid descriptor, hashed here. */
 export interface OfferedProcessor {
@@ -27,6 +27,8 @@ export interface OfferedProcessor {
   readonly note: string | null;
   /** The keys of the processor this installation runs for the entry, when it names them. */
   readonly publicKeys: PublicKeys | null;
+  /** The installation's dictation processor, which a superadmin chose in the console. */
+  readonly dictation?: boolean;
 }
 
 export function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
@@ -54,6 +56,7 @@ async function offered(project?: string): Promise<OfferedProcessor[]> {
       image: entry.image,
       note: entry.note,
       publicKeys: keys && !isProblem(keys) ? keys : null,
+      dictation: entry.dictation,
     });
   }
   return found;

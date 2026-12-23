@@ -18,6 +18,10 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "descriptorBytes": {
+      "description": "The exact bytes of the export-worker descriptor the registration signed, when they are not the ones the worker announced: in an open project, a registration from before the worker was upgraded, whose exports it packages under that descriptor.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/base64"
+    },
     "lease": {
       "$ref": "urn:ygg:schema:export:api:lease:1"
     }

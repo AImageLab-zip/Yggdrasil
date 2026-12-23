@@ -1393,6 +1393,10 @@ export interface BundledExportClaim {
    * The project's log root (the SHA-256 of its genesis record), lowercase hexadecimal: the bundled worker's trust anchor, taken from the server.
    */
   root: string;
+  /**
+   * The exact bytes of the export-worker descriptor the registration signed, when they are not the ones the worker announced: in an open project, a registration from before the worker was upgraded, whose exports it packages under that descriptor.
+   */
+  descriptorBytes?: Base64;
   lease: ExportLease;
 }
 /**
@@ -2018,6 +2022,10 @@ export interface Task {
    * Since 1.38.0, a research option: this task asks each reader how confident they are in their answer to the task it names, on the same items (an ordinal scale, `ygg.classification.ordinal`). It has that task's level, modality entry and `regionOf`, or, for a geometry task, is the region-level task of its shapes. Statistics read it as the readers' self-rated confidence, not as an annotation task.
    */
   confidenceOf?: LocalId;
+  /**
+   * Since 1.77.0: the area to annotate. ID of the box or polygon task whose submitted shapes on an image say which part of that image this task annotates (a region of interest drawn by whoever prepares the study). The shapes drawn there together are the area, whoever drew them, and every member who may read the image sees them whatever that task's `independent`. The queue offers an item of this task only once its area is submitted; opened before, it says so. Work outside the area is not refused. Only for `ygg.geometry.*` and `ygg.segmentation.*` tasks on 2D images (at the asset level) and slides; both tasks have the same level and modality entry.
+   */
+  within?: LocalId;
   /**
    * Since 1.43.0, a research option (off when absent): hidden repeat items, for agreement of each reader with themselves. A seeded random `percent` per cent of the task's items is shown again, later in the queue and without saying so, to each reader who has submitted their reading of it, as a second, independent reading (the envelope's `reading`). An item is repeated when the first 8 bytes of SHA-256 of the UTF-8 text `repeat|{project ID}|{task ID}|{seed}|{target ID}` (IDs as lower-case hyphenated UUIDs, the seed in decimal), read as a big-endian unsigned integer, are below floor(`percent` × 2^64 / 100). The queue offers the repeat once the reader has read `after` other items of the task since, or when nothing else is left for them. A second reading counts as no reader, and only its author, admins and members who do not annotate see it. Only on required tasks without `showIf` at the patient, study, series or asset level, not of temporal or signal types, and not on confidence tasks. Since 1.46.0 also on geometry and segmentation types: a second reading is then the reader's shapes, mask or video frames' masks of the item, each with `reading` 2, and the region answers on them.
    */

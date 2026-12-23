@@ -1,6 +1,5 @@
 /**
- * Pictures of pixels for the review's pixel tools: the first frame of an asset as 8-bit
- * RGBA, for OCR and for drawing masks on. They stay in the ingest worker's and the page's memory
+ * Pictures of pixels for series' thumbnails: the first frame of an asset as 8-bit RGBA. They stay in the ingest worker's and the page's memory
  * (a canvas at most), never in a Blob or URL.
  *
  * - DICOM: native pixel data is read directly (grey through the rescale and the first window,

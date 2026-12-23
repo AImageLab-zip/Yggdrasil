@@ -160,6 +160,32 @@ describe("the assistant driver", () => {
     expect(turn.entries.at(-1)).toMatchObject({ kind: "proposal", status: "pending" });
   });
 
+  it("sets up an area to annotate from one sentence", async () => {
+    const { send } = standIn([
+      turnOf([
+        call("c1", "add_modality", { plugin: "ygg.image2d@1", stated: true }),
+        call("c2", "add_task", {
+          type: "ygg.segmentation.labelmap@1",
+          name: "Cells",
+          items: ["Tumour", "Stroma", "Immune"],
+          stated: true,
+          shapes: ["ygg.segmentation.labelmap@1"],
+        }),
+        call("c3", "set_area", { task: "cells", limited: true, stated: true }),
+      ]),
+      turnOf([], "end"),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const turn = await play(driver, START, {
+      text: "Histology crops, paint three classes of cells; only the area I mark must be annotated.",
+    });
+    const { tasks } = JSON.parse(turn.text) as { tasks: { id: string; within?: string }[] };
+    expect(tasks.map(({ id, within }) => [id, within])).toEqual([
+      ["area-to-annotate", undefined],
+      ["cells", "area-to-annotate"],
+    ]);
+  });
+
   it("asks the scripted question when a turn leaves nothing to answer", async () => {
     const { send } = standIn([firstAnswer(), turnOf([], "end")]);
     const driver = assistantDriver({ send, locale: "en" });

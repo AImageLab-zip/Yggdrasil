@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { photoPng } from "@yggdrasil/scripts/synthetic";
 import { FreshProject } from "../e2e/fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
 import { enableViewerHooks, viewerHook } from "../e2e/viewer.ts";
 import { recordCspViolations, smoke } from "./stack.ts";
 
@@ -40,20 +40,15 @@ test("a member signs in, uploads a photo and views it, under the production CSP"
   });
   await page.getByRole("link", { name: project.title }).click();
   await page.locator('[data-guide="project-upload"]').click();
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles(file);
   await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
   await page.getByRole("textbox", { name: "Pseudonym" }).fill("SMOKE-001");
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  await expect(status).toHaveAttribute("data-phase", "review");
-  // Photos are flagged; nothing waits on a confirmation, only on the review itself.
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  await expect(reviewed).toHaveCount(1);
-  await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 60_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 60_000 });
   expect(storage).toContain("PUT");
 
   // View it: decrypted in the browser from a presigned GET, decoded from memory.

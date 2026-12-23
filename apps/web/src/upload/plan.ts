@@ -5,7 +5,7 @@
  * pseudonyms.
  */
 import { dicomPseudonym } from "@yggdrasil/deid";
-import type { PixelMask, PluginRegistry, ScannedSeries } from "@yggdrasil/plugin-api";
+import type { PluginRegistry, ScannedSeries } from "@yggdrasil/plugin-api";
 import type { FormField, ManifestModality } from "@yggdrasil/specs";
 import { DEFAULT_PSEUDONYM_PATTERN, pseudonymGenerator } from "@yggdrasil/upload/pseudonym";
 import type { PatientEntry, ProjectIndex } from "../data/projectIndex.ts";
@@ -28,10 +28,10 @@ export interface PlanSeries {
   /** Made by the uploader merging or splitting series (`grouping.ts`), not by the ingest. */
   readonly regrouped?: boolean;
   /**
-   * Rectangles blacked out in every image of the series before it is encrypted (spec §7 step 4),
-   * in stored pixels. Kept with the plan, so a resumed upload masks the same pixels.
+   * Several entries fit and nothing in the files or their paths tells which: `modality` is a
+   * guess the page asks about (`questions.ts`) before uploading.
    */
-  readonly masks?: readonly PixelMask[];
+  readonly unsure?: boolean;
 }
 
 export interface PlanStudy {
@@ -44,14 +44,22 @@ export interface PlanStudy {
   readonly timepointEdited?: boolean;
 }
 
+/** What anonymizing tools and scanners write as every patient's ID: it names no one. */
+const NO_ID =
+  /^(anon(ymous|ymi[sz]ed|ym)?( patient)?|de-?identified|unknown|none|null|n\/?a|no ?name|patient|x+|0+)$/i;
+
 /** A scanned series as the plan first holds it: the plugin's assignment. */
 export function planSeries(plugin: string, scanned: ScannedSeries): PlanSeries {
+  // Exports anonymized before give all their patients one ID ("ANONYMOUS"): files under it are
+  // not known to be of one patient, so they count as naming none, and the page asks.
+  const nameless = scanned.format === "dicom" && NO_ID.test(scanned.patient?.trim() ?? "");
   return {
     key: `${plugin} ${scanned.key}`,
     plugin,
-    scanned,
+    scanned: nameless ? { ...scanned, patient: null } : scanned,
     modality: scanned.modality,
     ...(scanned.sequence ? { sequence: scanned.sequence } : {}),
+    ...(scanned.entries.length > 1 && !scanned.matched ? { unsure: true } : {}),
     excluded: false,
   };
 }
@@ -83,6 +91,11 @@ export interface PlanPatient {
   /** Whether the uploader edited the form, which then rewrites an existing patient's. */
   readonly formEdited: boolean;
   readonly studies: readonly PlanStudy[];
+  /**
+   * The uploader answered whose files these are (`questions.ts`): the page does not ask again,
+   * and a rescan leaves its series with it, wherever their files would put them.
+   */
+  readonly settled?: boolean;
 }
 
 export type PlanProblemCode =
@@ -114,36 +127,51 @@ export function isLoose(series: Pick<PlanSeries, "scanned">): boolean {
 }
 
 /**
- * The patient key of loose series: those of one batch of picked files that the uploader said are
- * the same patient share `loose:batch:<n>`, and each one they said is not gets
- * `loose:series:<series key>`.
+ * The patient key of loose series: those of one batch of picked files share `loose:batch:<n>`,
+ * and the parts of a patient the uploader split (`splitPatient`) get `loose:series:<series key>`.
  */
 export function looseKey(group: { readonly batch: number } | { readonly series: string }): string {
   return "batch" in group ? `loose:batch:${group.batch}` : `loose:series:${group.series}`;
 }
 
 /**
- * The loose patient `key` as one patient per series: the uploader said its files are not of the
- * same patient. Each new patient starts without a pseudonym or form, so it gets the next
- * generated pseudonym.
+ * A patient's series as the units that surely belong to one patient: a DICOM study's together,
+ * every other file on its own.
  */
-export function splitLoose(patients: readonly PlanPatient[], key: string): PlanPatient[] {
-  return patients.flatMap((patient) =>
-    patient.key !== key
-      ? [patient]
-      : patient.studies.flatMap((study) =>
-          study.series.map(
-            (item): PlanPatient => ({
-              key: looseKey({ series: item.key }),
-              sourceId: "",
-              pseudonym: "",
-              form: {},
-              formEdited: false,
-              studies: [{ ...study, series: [item] }],
-            }),
-          ),
-        ),
-  );
+export function unitsOf(patient: PlanPatient): PlanSeries[][] {
+  const units = new Map<string, PlanSeries[]>();
+  for (const item of patient.studies.flatMap((study) => study.series)) {
+    const key = item.scanned.format === "dicom" ? `study ${item.scanned.study}` : item.key;
+    units.set(key, [...(units.get(key) ?? []), item]);
+  }
+  return [...units.values()];
+}
+
+/** A file's name without its extension(s): `P001.nii.gz` → `P001`. */
+export const stem = (name: string) => name.replace(/(\.[a-z][a-z0-9]{0,5}){1,2}$/i, "");
+
+/**
+ * The patient `key` as one patient per unit (`unitsOf`): the uploader said its files are not of
+ * one patient. Each new patient starts without a pseudonym or form, so it gets the next generated
+ * pseudonym; a file's name stands for its real ID, so the mapping file tells them apart.
+ */
+export function splitPatient(patients: readonly PlanPatient[], key: string): PlanPatient[] {
+  return patients.flatMap((patient) => {
+    if (patient.key !== key) return [patient];
+    return unitsOf(patient).map((series): PlanPatient => {
+      const [first] = series;
+      const study = patient.studies.find(({ series: own }) => first && own.includes(first));
+      return {
+        key: looseKey({ series: first?.key ?? "" }),
+        sourceId: first && first.scanned.format !== "dicom" ? stem(first.scanned.label) : "",
+        pseudonym: "",
+        form: {},
+        formEdited: false,
+        settled: true,
+        studies: [{ ...study, key: first?.scanned.study ?? "", series }],
+      };
+    });
+  });
 }
 
 /**
@@ -151,8 +179,8 @@ export function splitLoose(patients: readonly PlanPatient[], key: string): PlanP
  * entered for patients, studies and series it finds again, and every patient they added by
  * hand. A new study gets the patient's next timepoint in manifest order.
  *
- * Loose series (`isLoose`) stay on the loose patient the plan already files them under; a new one
- * goes where `looseKeyOf` says (`looseKey`), else with the other loose files on one patient.
+ * Loose series (`isLoose`) and those the uploader placed (`settled`) stay on the patient the plan
+ * already files them under; a new loose one goes where `looseKeyOf` says (`looseKey`), else with the other loose files on one patient.
  */
 export function planFromScan(
   series: readonly PlanSeries[],
@@ -160,19 +188,19 @@ export function planFromScan(
   timepoints: readonly string[] = [],
   looseKeyOf?: (series: PlanSeries) => string | undefined,
 ): PlanPatient[] {
-  const looseBefore = new Map(
+  const placed = new Map(
     previous.flatMap((patient) =>
-      patient.studies.flatMap((study) =>
-        study.series.filter(isLoose).map((item) => [item.key, patient.key] as const),
-      ),
+      patient.studies.flatMap((study) => study.series.map((item) => [item.key, patient] as const)),
     ),
   );
   const byPatient = new Map<string, Map<string, PlanSeries[]>>();
   for (const item of regroup(series, previous)) {
     const sourceId = item.scanned.patient ?? "";
-    const key = isLoose(item)
-      ? (looseBefore.get(item.key) ?? looseKeyOf?.(item) ?? fileKey(sourceId))
-      : fileKey(sourceId);
+    const old = placed.get(item.key);
+    const key =
+      old && (isLoose(item) || old.settled)
+        ? old.key
+        : ((isLoose(item) ? looseKeyOf?.(item) : undefined) ?? fileKey(sourceId));
     const studies = byPatient.get(key) ?? new Map<string, PlanSeries[]>();
     byPatient.set(key, studies);
     const { study } = item.scanned;
@@ -192,6 +220,7 @@ export function planFromScan(
       pseudonym: kept?.pseudonym ?? "",
       form: kept?.form ?? {},
       formEdited: kept?.formEdited ?? false,
+      ...(kept?.settled ? { settled: true } : {}),
       studies: [...studies].map(([studyKey, items], i): PlanStudy => {
         const keptStudy = keptStudies.get(studyKey);
         const timepoint = keptStudy ? keptStudy.timepoint : timepoints[i];
@@ -222,8 +251,7 @@ export interface ResumeMatch {
 /**
  * Compares the plan a scan rebuilt (`planFromScan` over the kept plan) with the kept plan of a
  * stopped upload. A resume takes only that upload's own files: a series must have the same key,
- * number of assets and bytes, so other files never inherit its review, its pixel masks or its
- * site.
+ * number of assets and bytes, so other files never inherit its patients or its site.
  */
 export function matchResume(
   kept: readonly PlanPatient[],
@@ -389,14 +417,6 @@ export function fixPseudonyms(patients: readonly PlanPatient[]): PlanPatient[] {
     const { pseudonymSource: _, ...rest } = patient;
     return rest;
   });
-}
-
-/** Patients whose generated pseudonym a patient of `index` has: another upload took the code. */
-export function takenPseudonyms(patients: readonly PlanPatient[], index: ProjectIndex): boolean {
-  return patients.some(
-    (patient) =>
-      patient.pseudonymSource === "generated" && !!existingPatient(index, patient.pseudonym),
-  );
 }
 
 /** The mapping file after this upload: `previous` plus every patient with a real ID. */

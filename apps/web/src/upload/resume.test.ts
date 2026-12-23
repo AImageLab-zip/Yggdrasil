@@ -63,6 +63,33 @@ describe("kept uploads", () => {
     expect(decodeKept(encodeKept({ ...plan, prepared: false }))?.prepared).toBeUndefined();
   });
 
+  it("leave out what an older page masked and did not finish, rather than send it unmasked", () => {
+    const item = (key: string, masks?: unknown[]) => ({
+      key,
+      excluded: false,
+      scanned: { assets: [[0]] },
+      ...(masks ? { masks } : {}),
+    });
+    const run = new UploadRun();
+    run.finished.add("sent");
+    const mask = [{ x: 0, y: 0, width: 4, height: 4 }];
+    const patients = [
+      {
+        key: "file:P1",
+        studies: [{ key: "s", series: [item("plain"), item("left", mask), item("sent", mask)] }],
+      },
+    ] as never;
+    const kept = decodeKept(encodeKept({ siteId: "s", patients, mapping: new Map(), run }));
+    expect(
+      kept?.patients[0]?.studies[0]?.series.map(({ key, excluded }) => [key, excluded]),
+    ).toEqual([
+      ["plain", false],
+      ["left", true],
+      ["sent", false],
+    ]);
+    expect(JSON.stringify(kept?.patients)).not.toContain("masks");
+  });
+
   it("save one write at a time, the last state winning, until stopped", async () => {
     let state = 0;
     const writes: number[] = [];

@@ -64,8 +64,6 @@ interface GuideApi {
   dismissOffer: () => void;
   /** The page has a first-run tour the account has not taken: the Guide button shows a dot. */
   readonly untaken: boolean;
-  /** A walkthrough is on screen (pages may show examples for it, `useGuideRunning`). */
-  readonly running: boolean;
   /** A walkthrough is on screen or about to start by itself: other first-time guides wait. */
   readonly busy: boolean;
   /**
@@ -231,7 +229,6 @@ export function GuideProvider({
       else if (offer === "first-run" && firstRun) update((s) => withSeen(s, firstRun));
     },
     untaken: state !== null && firstRun !== undefined && !tourTaken(state, firstRun),
-    running: running !== null,
     busy: running !== null || autoStart,
     done: (key) => (state ? state.seen.includes(key) : undefined),
     finish: (key) => update((s) => withSeen(s, key)),
@@ -255,7 +252,6 @@ const NO_GUIDES: GuideApi = {
   takeOffer: () => {},
   dismissOffer: () => {},
   untaken: false,
-  running: false,
   busy: false,
   done: () => true,
   finish: () => {},
@@ -333,11 +329,6 @@ export function useFirstTime(key: string): { due: boolean; finish: () => void } 
  */
 export function useGuideBusy(): boolean {
   return useGuideApi().busy;
-}
-
-/** Whether a walkthrough is on screen: pages show examples of what their tour points at. */
-export function useGuideRunning(): boolean {
-  return useGuideApi().running;
 }
 
 /** The header's Guide button. */

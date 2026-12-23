@@ -7,6 +7,7 @@
 import type { GeometryType, ShapeKind } from "@yggdrasil/plugin-api";
 import type { DisplayTransform, Measurements, Selector, Target } from "@yggdrasil/specs";
 import { createContext, useContext } from "react";
+import type { AnnotationArea } from "./area.ts";
 import type { ViewSlices } from "./slices.ts";
 
 /** One shape to draw: a geometry annotation, or one the reader is drawing. */
@@ -245,6 +246,8 @@ export interface ShapeLayer {
   readonly placers?: ShapePlacers;
   /** Where views offer to move to a shape's slice, if the host asks them to. */
   readonly revealers?: ShapeRevealers;
+  /** The area to annotate of the task on screen, if it has one (`area.ts`). */
+  readonly area?: AnnotationArea;
   /** Where views report the slice they show, if the host follows it (`slices.ts`). */
   readonly slices?: ViewSlices;
   /** The image the host wants shown (an asset of the open series), if any. */

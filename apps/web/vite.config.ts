@@ -58,9 +58,7 @@ export default defineConfig({
   // image loader starts its decode worker from `new URL(..., import.meta.url)`, which pre-bundling
   // would break, so it is excluded; core and metadata are pre-bundled in one pass (otherwise the
   // loader gets its own copy of the metadata store), and so are the loader's CommonJS codecs.
-  // Tesseract's Emscripten module (the review's OCR worker) is CommonJS, so it is
-  // pre-bundled up front rather than found when the worker first starts; libheif's bundle (HEIC
-  // pictures) is an ES module with its WebAssembly inlined, served as it is.
+  // libheif's bundle (HEIC pictures) is an ES module with its WebAssembly inlined, served as it is.
   optimizeDeps: {
     exclude: ["@cornerstonejs/dicom-image-loader", "libheif-js"],
     include: [
@@ -75,7 +73,6 @@ export default defineConfig({
       ].map(
         (codec) => `${CORNERSTONE} > @cornerstonejs/dicom-image-loader > @cornerstonejs/${codec}`,
       ),
-      "tesseract.js-core/tesseract-core-simd-lstm.js",
     ],
   },
   build: {

@@ -3,7 +3,7 @@
  * around (5, −3, 12), a scanner's text with a patient's name in its binary STL header):
  *
  * - uploaded through the real ingest: a point cloud beside it is refused with its message, the
- *   review flags the surface scan and lists the header, and the stored STL keeps its triangles
+ *   stored STL keeps its triangles
  *   with the header zeroed;
  * - the mesh viewer draws it (VTK.js, WebGL) from memory (never a Blob or URL, under a production
  *   CSP); landmarks are placed by clicking the surface and autosave as `mesh` selectors at the
@@ -21,6 +21,7 @@ import { WEB_URL } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
 import {
   annotating,
+  checkPatientsFirst,
   chooseExportSelection,
   expectSynced,
   showTask,
@@ -193,12 +194,11 @@ test("upload a mesh, place landmarks, paint a region, reload", async ({ page }, 
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
-    await expect(page.locator('[data-guide="upload-scan"]')).toContainText(
-      "1 file, 1 left out: 1 series",
-    );
+    await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
     const refused = page.locator('[data-guide="upload-rejected-reason"]');
     await expect(refused).toHaveCount(1);
     await expect(refused).toHaveAttribute("data-reason", "mesh");
@@ -206,15 +206,9 @@ test("upload a mesh, place landmarks, paint a region, reload", async ({ page }, 
     await expect(refused).toContainText("points.ply");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("PT-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-    await expect(reviewed).toContainText("Surface scans may show a face");
-    await expect(reviewed).toContainText("header");
     await expectNoViolations(page);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   await test.step("the stored STL keeps its triangles and loses its header", async () => {

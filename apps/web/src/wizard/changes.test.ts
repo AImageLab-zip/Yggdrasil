@@ -132,6 +132,36 @@ describe("what a draft changes", () => {
     ]);
   });
 
+  it("names the area a task is limited to, and takes it back before the task that draws it", () => {
+    const photos = change([
+      "add_task",
+      {
+        type: "ygg.segmentation.labelmap@1",
+        name: "Cells",
+        items: ["Tumour"],
+        modality: "photo",
+      },
+    ]);
+    const published = serialize({ ...parseManifest(photos), manifestVersion: 2 });
+    const start = nextVersionText(published, 3);
+    const limited = applyOperation(start, "set_area", { task: "cells", limited: true }, context);
+    if (!limited.applied) throw new Error("set_area was refused");
+    const text = limited.manifest;
+    const changes = draftChanges(published, text);
+    expect(said(changes)).toEqual(["task:area-to-annotate added", "task:cells:area area"]);
+    const back = (from: string, key: string) =>
+      takeBack(
+        published,
+        from,
+        draftChanges(published, from).filter((c) => c.key === key),
+        context,
+      );
+    expect(back(text, "task:area-to-annotate").problems.length).toBeGreaterThan(0);
+    const whole = back(text, "task:cells:area");
+    expect(whole.problems).toEqual([]);
+    expect(body(back(whole.text, "task:area-to-annotate").text)).toBe(body(published));
+  });
+
   it("leaves out the manifest's processors once a pipeline holds them", () => {
     const legacy = serialize({
       ...parseManifest(PUBLISHED),

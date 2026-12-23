@@ -1,6 +1,8 @@
 """Task assignments: the members an admin assigned to a task whose manifest entry says
 `assignment: "assigned"`. Only they annotate the task: the queue offers it to them alone, and
 the API refuses anyone else's new annotation of it. Each item still takes `readers` of them.
+The area to annotate (`tasks.areas_of`) is prepared by whoever runs the study: while nobody is
+assigned to such a task, the project's admins draw it.
 
 The table holds plaintext the server already knows (task IDs and member IDs, spec §4). An
 assignment outlives a manifest version without the task, and a membership's end: the queue and
@@ -22,8 +24,15 @@ from ygg_api.annotations import tasks
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Base, Session
 from ygg_api.errors import ProblemError
-from ygg_api.projects.authz import Permission, ProjectAccess, allowed, flags_of, permissions_of
-from ygg_api.projects.models import Membership, MembershipState
+from ygg_api.projects.authz import (
+    Permission,
+    ProjectAccess,
+    Role,
+    allowed,
+    flags_of,
+    permissions_of,
+)
+from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.schema import ApiModel
 
 MAX_ASSIGNEES = 500
@@ -57,12 +66,25 @@ async def assignees(db: AsyncSession, project_id: uuid.UUID, task_id: str) -> se
 
 
 async def may_annotate(
-    db: AsyncSession, project_id: uuid.UUID, task: tasks.Json, user_id: uuid.UUID
+    db: AsyncSession, project: Project, task: tasks.Json, user_id: uuid.UUID
 ) -> bool:
     """Whether ``user_id`` may start annotations of ``task`` (as the current manifest has it)."""
     if not assigned_task(task):
         return True
-    return user_id in await assignees(db, project_id, task["id"])
+    assigned = await assignees(db, project.id, task["id"])
+    if assigned:
+        return user_id in assigned
+    document = await tasks.manifest(db, project.id, project.manifest_version or 0)
+    if task["id"] not in tasks.areas_of(document):
+        return False
+    membership = await db.scalar(
+        select(Membership).where(
+            Membership.project_id == project.id,
+            Membership.user_id == user_id,
+            Membership.state != MembershipState.REMOVED,
+        )
+    )
+    return membership is not None and membership.role == Role.ADMIN
 
 
 class Assignment(ApiModel):

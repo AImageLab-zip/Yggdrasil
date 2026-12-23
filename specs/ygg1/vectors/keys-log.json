@@ -345,6 +345,22 @@
         }
       ]
     },
+    "formerAdmins": {
+      "0190f8a5-3000-7000-8000-000000000b0b": [
+        {
+          "ed25519": "ea7796720c304a7781c6094f0e4475cdbeaf5ab819c5cb617d80d31ab4f74e0e",
+          "untilEpoch": 2,
+          "untilManifest": 2
+        }
+      ],
+      "0190f8a5-3000-7000-8000-0000000a11ce": [
+        {
+          "ed25519": "c84ade965bfa45a4e3780a72ca87108baf2fb69086c148d91cc81a165ebbb873",
+          "untilEpoch": 2,
+          "untilManifest": 2
+        }
+      ]
+    },
     "invitations": {
       "0190f8a5-4000-7000-8000-000000000001": {
         "email": "bob@example.org",

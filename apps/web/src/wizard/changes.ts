@@ -37,6 +37,7 @@ export type DraftChange = {
         | "required"
         | "guideline"
         | "plan"
+        | "area"
         | "order"
         | "changed";
       readonly id: string;
@@ -181,12 +182,15 @@ function holderChanges(
   if (PLAN.some((key) => differs(before[key], after[key]))) {
     changes.push({ ...base, key: `${at}:plan`, what: "plan" });
   }
+  if (differs(before.within, after.within)) {
+    changes.push({ ...base, key: `${at}:area`, what: "area" });
+  }
   if (differs(guides.before, guides.after)) {
     const text =
       guides.before === undefined ? "added" : guides.after === undefined ? "removed" : "changed";
     changes.push({ ...base, key: `${at}:guideline`, what: "guideline", text });
   }
-  const told = ["id", "name", "type", "config", "required", ...PLAN];
+  const told = ["id", "name", "type", "config", "required", "within", ...PLAN];
   const rest =
     differs(without(before, told), without(after, told)) ||
     // A new type starts its own config: the lists it shares are compared above.
@@ -457,6 +461,9 @@ function restoreHolder(
     case "plan":
       for (const key of PLAN) setMember(next, key, was[key]);
       return next;
+    case "area":
+      setMember(next, "within", was.within);
+      return next;
     case "order":
       for (const list of lists) config[list] = restoreOrder(config[list], old[list]);
       write();
@@ -474,6 +481,7 @@ function restoreHolder(
         config: { ...clone(old), ...shared },
       };
       setMember(restored, "required", next.required);
+      setMember(restored, "within", next.within);
       if (correction === was.correction) {
         for (const key of PLAN) setMember(restored, key, next[key]);
       }
@@ -481,7 +489,7 @@ function restoreHolder(
       return restored;
     }
     default: {
-      const told = ["id", "name", "type", "config", "required", ...PLAN];
+      const told = ["id", "name", "type", "config", "required", "within", ...PLAN];
       const kept = Object.fromEntries(Object.entries(next).filter(([key]) => told.includes(key)));
       const restored: Holder = { ...clone(without(was, told)), ...kept };
       const own = { ...clone(without(old, lists)) };

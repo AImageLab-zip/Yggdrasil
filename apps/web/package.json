@@ -19,7 +19,6 @@
     "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
-    "@tesseract.js-data/eng": "catalog:",
     "@yggdrasil/annotation-classification": "workspace:*",
     "@yggdrasil/annotation-geometry": "workspace:*",
     "@yggdrasil/annotation-references": "workspace:*",
@@ -49,7 +48,6 @@
     "react-aria-components": "catalog:",
     "react-dom": "catalog:",
     "react-intl": "catalog:",
-    "tesseract.js-core": "catalog:",
     "uqr": "catalog:",
     "yaml": "catalog:"
   },

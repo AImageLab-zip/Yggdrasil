@@ -16,6 +16,7 @@ import type { FieldContext } from "../fields/check.ts";
 import { messages } from "../i18n/index.ts";
 import { AnnotateSection, type TaskStatus } from "./AnnotateSection.tsx";
 import type { OpenedAnnotation } from "./api.ts";
+import type { AssignedTo } from "./assigned.ts";
 import { LabelmapStore, type WorkspaceLabelmaps } from "./labelmaps.ts";
 import { LeaveHooks } from "./leave.ts";
 import { regionParents } from "./regions.ts";
@@ -98,6 +99,8 @@ const noLabelmaps = (session: AnnotationSession): WorkspaceLabelmaps => ({
   geometry: undefined,
   geometryOf: () => undefined,
   millimetres: () => true,
+  brushSize: () => ({ size: 10, max: 100 }),
+  setBrushSize: () => {},
   store: new LabelmapStore(
     {
       read: async () => new Uint8Array(),
@@ -223,6 +226,7 @@ function renderSection(
     shapeTasks?: WorkspaceShapes["tasks"];
     regionTasks?: readonly Task[];
     misplaced?: (task: Task) => string | null;
+    assignedTo?: (task: Task) => AssignedTo | undefined;
   } = {},
 ) {
   const shown = extra.section ?? section;
@@ -264,6 +268,7 @@ function renderSection(
         {...(extra.regionTasks && { regionTasks: () => extra.regionTasks ?? [] })}
         {...(extra.onTasks && { onTasks: extra.onTasks })}
         {...(extra.misplaced && { misplaced: extra.misplaced })}
+        {...(extra.assignedTo && { assignedTo: extra.assignedTo })}
         labelmaps={noLabelmaps(session)}
         annotations={extra.annotations ?? []}
         toolKeys={new Map()}
@@ -319,6 +324,33 @@ describe("AnnotateSection", () => {
     });
     expect(screen.getByText("Its level is wrong.")).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "Finding" })).toBeNull();
+    session.dispose();
+  });
+
+  it("shows a task assigned to other people read-only, and says who it is for", async () => {
+    const api = backend();
+    const session = new AnnotationSession(api);
+    const free = { ...section, tasks: tasks.map(({ showIf: _, ...task }) => task as Task) };
+    session.load(slotsOf(manifest, [free]), new Map(), []);
+    const onTasks = vi.fn();
+    const { leaveMode } = renderSection(session, {
+      section: free,
+      onTasks,
+      assignedTo: (task) => (task.id === "finding" ? "people" : undefined),
+    });
+    expect(
+      screen.getByText(
+        "For the annotators assigned to this task. You can look at it, but not change it.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    // It asks nothing of the reader: neither the item's progress nor Submit waits for it.
+    const statuses = onTasks.mock.lastCall?.[0] as readonly TaskStatus[];
+    expect(statuses.find(({ task }) => task.id === "finding")?.required).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: "Lesion description" }), "Dense");
+    leaveMode();
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
     session.dispose();
   });
 

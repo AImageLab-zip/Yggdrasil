@@ -272,20 +272,38 @@ const FIRST_TIME_GUIDES = [
   "workspace.member",
 ] as const;
 
-/**
- * Answers the upload's "Same patient?" question (several picked items with no patient) with
- * "Same patient", what the upload did before it asked, whenever it blocks a step. A spec that
- * tests the question itself calls `page.removeLocatorHandler` on the same locator first.
- */
 const answering = new WeakSet<Page>();
 
+/**
+ * Answers "Are these files from one patient?" (and the same about a folder) with yes whenever the
+ * upload page asks, for specs about something else.
+ */
 export async function keepLooseFilesTogether(page: Page): Promise<void> {
   if (answering.has(page)) return;
   answering.add(page);
-  const question = page.getByRole("dialog", { name: "Same patient?" });
-  await page.addLocatorHandler(question, async () => {
-    await question.getByRole("button", { name: "Same patient", exact: true }).click();
+  const question = page.locator(
+    '[data-guide="upload-question"][data-kind="loose"], [data-guide="upload-question"][data-kind="folders"]',
+  );
+  await page.addLocatorHandler(question.first(), async () => {
+    await question.first().locator('[data-guide="upload-ask-one"]').click();
   });
+}
+
+/** For specs about those questions: called before signing in, nothing answers them. */
+export function leaveUploadQuestions(page: Page): void {
+  answering.add(page);
+}
+
+/**
+ * Ticks "Check patients before uploading" on the upload page, which otherwise uploads the files
+ * at once: the patients then show, to change, until `upload-start` is pressed.
+ */
+export async function checkPatientsFirst(page: Page): Promise<void> {
+  const box = page.locator('[data-guide="upload-check-first"]');
+  if (!(await box.isVisible())) {
+    await page.locator('[data-guide="upload-options"] > summary').click();
+  }
+  if ((await box.getAttribute("data-selected")) === null) await box.click();
 }
 
 /** What `completeWelcome` fills in. */

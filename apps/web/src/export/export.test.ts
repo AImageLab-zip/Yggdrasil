@@ -9,9 +9,11 @@ import {
   bundledRegistration,
   checkWorker,
   type ExportRow,
+  type ExportStatus,
   type ExportWorker,
   newLinkCode,
   operatorRuns,
+  ownWorkerPlan,
   parseSealedLink,
   sealedLinkText,
 } from "./api.ts";
@@ -25,6 +27,7 @@ import {
   taskIdOf,
 } from "./inputs.ts";
 import { curlCommand } from "./LinkFields.tsx";
+import { usableWorkers } from "./NewExport.tsx";
 import {
   choose,
   countOf,
@@ -441,6 +444,62 @@ describe("who runs a worker (R1-L1)", () => {
     });
     expect(operatorRuns(institution, theirs)).toBe(false);
     expect(operatorRuns({ ...institution, deployment: "bundled" }, theirs)).toBe(true);
+  });
+});
+
+describe("the hosting server's worker in an open project", () => {
+  const worker = (id: string, over: Partial<ExportWorker> = {}) =>
+    ({
+      id,
+      deployment: "bundled",
+      status: "active",
+      stale: false,
+      descriptorBytes: "new",
+      ...over,
+    }) as ExportWorker;
+  const plan = (
+    workers: ExportWorker[],
+    exports: { worker: string; status: ExportStatus }[] = [],
+  ) => ownWorkerPlan({ descriptorBytes: "new" }, workers, exports);
+
+  it("registers itself, once", () => {
+    expect(plan([])).toEqual({ register: true, revoke: [] });
+    expect(plan([worker("a", { deployment: "external" })])).toEqual({ register: true, revoke: [] });
+    expect(plan([worker("a")])).toEqual({ register: false, revoke: [] });
+  });
+
+  it("registers again after an upgrade or new keys, and ends what it replaces", () => {
+    for (const over of [{ descriptorBytes: "old" }, { stale: true }]) {
+      expect(plan([worker("a", over)])).toEqual({ register: true, revoke: ["a"] });
+      expect(plan([worker("a", over), worker("b")])).toEqual({ register: false, revoke: ["a"] });
+    }
+  });
+
+  it("leaves a registration whose release is under way", () => {
+    const old = worker("a", { descriptorBytes: "old" });
+    for (const status of ["draft", "queued", "uploading"] as const) {
+      expect(plan([old, worker("b")], [{ worker: "a", status }]).revoke).toEqual([]);
+    }
+    expect(plan([old, worker("b")], [{ worker: "a", status: "ready" }]).revoke).toEqual(["a"]);
+  });
+
+  it("does not overrule an admin who revoked it", () => {
+    expect(plan([worker("a", { status: "revoked" })])).toEqual({ register: false, revoke: [] });
+    expect(plan([worker("a", { status: "revoked", descriptorBytes: "old" })])).toEqual({
+      register: false,
+      revoke: [],
+    });
+    const old = worker("a", { descriptorBytes: "old" });
+    expect(plan([old, worker("b", { status: "revoked" })])).toEqual({
+      register: false,
+      revoke: [],
+    });
+  });
+
+  it("offers new releases its latest registration only", () => {
+    const outside = worker("x", { deployment: "external" });
+    const workers = [worker("a", { descriptorBytes: "old" }), outside, worker("b")];
+    expect(usableWorkers(workers).map((w) => w.id)).toEqual(["x", "b"]);
   });
 });
 

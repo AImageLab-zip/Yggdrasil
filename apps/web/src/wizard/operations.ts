@@ -23,6 +23,7 @@ import type { PluginRegistry, TaskLevel } from "@yggdrasil/plugin-api";
 import { pluginRef } from "@yggdrasil/plugin-api/refs";
 import type { Condition, ManifestRuleContext, Name, Text } from "@yggdrasil/specs";
 import { nextLabelColor } from "@yggdrasil/ui/palette";
+import { addAreaTask, areaChoices, limitedBy, takesArea } from "./area.ts";
 import { parseManifest, pointerOf, serialize, stable } from "./canonical.ts";
 import { blocksPublishing, checkDraft, type DraftProblem } from "./check.ts";
 import { freshId, slugOf } from "./ids.ts";
@@ -199,6 +200,14 @@ export interface OperationInputs {
   remove_items: HolderInput & { items: string[] };
   reorder_items: HolderInput & { order: string[] };
   set_reading_plan: { task: string; plan: ReadingPlan; correction?: boolean };
+  set_area: {
+    task: string;
+    limited: boolean;
+    area?: string;
+    name?: string;
+    label?: string;
+    shape?: "outline" | "box";
+  };
   set_show_if: HolderInput & { condition: Condition | null };
   add_form_field: ItemsInput & { type: string; name: string; required?: boolean };
   update_form_field: { field: string; name?: string; required?: boolean };
@@ -687,14 +696,16 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
 
   remove_task: op<"remove_task">({
     description:
-      "Remove a task and its guideline. Refused while another task rates it, describes its regions or shows only on its answer.",
+      "Remove a task and its guideline. Refused while another task rates it, describes its regions, is limited to the area it draws or shows only on its answer.",
     input: object({ task: id }, ["task"]),
     run: (draft, input) => {
       const found = findTask(draft, input.task);
       if (!found) return refuse("/input/task", "unknown-ref", `No task "${input.task}".`);
       const dependents = new Set([
         ...draft.tasks
-          .filter((t) => t.regionOf === input.task || t.confidenceOf === input.task)
+          .filter((t) =>
+            [t.regionOf, t.confidenceOf, t.within].some((named) => named === input.task),
+          )
           .map((t) => t.id),
         ...conditionsNaming(draft.tasks, input.task).map((t) => t.id),
       ]);
@@ -886,6 +897,62 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
         said += input.correction ? ", then a correction stage" : ", no correction stage";
       }
       return { summary: `Task "${task.id}": ${said}.` };
+    },
+  }),
+
+  set_area: op<"set_area">({
+    description:
+      "Limit a drawn task (shapes or masks, on 2D images or slides) to an area of each image that a coordinator marks, or lift the limit (`limited: false`). For “only the region I mark must be annotated”. Uses the outline or box task `area` names, else the one that already draws an area on those images, else adds one, drawn by assigned people (the admins until someone is assigned): `name` and `label` are its names in the person's language, `shape` how it is drawn (outline by default). Annotators then see the area, the rest dimmed; an image waits until its area is drawn. Not on volumes, videos, ultrasound or meshes.",
+    input: object(
+      {
+        task: id,
+        limited: bool,
+        area: id,
+        name: str(),
+        label: str(),
+        shape: { enum: ["outline", "box"] },
+      },
+      ["task", "limited"],
+    ),
+    run: (draft, input, registry) => {
+      const found = findTask(draft, input.task);
+      if (!found) return refuse("/input/task", "unknown-ref", `No task "${input.task}".`);
+      const [task] = found;
+      if (!input.limited) {
+        delete task.within;
+        return { summary: `Task "${task.id}" is annotated on the whole image.` };
+      }
+      if (!takesArea(draft, task, registry)) {
+        return refuse(
+          "/input/task",
+          "inapplicable",
+          "Only tasks drawn on 2D images (at the asset level) or slides can be limited to an area.",
+        );
+      }
+      const choices = areaChoices(draft, task);
+      const area =
+        input.area === undefined
+          ? choices.find((choice) => limitedBy(draft, choice).length > 0)
+          : choices.find((choice) => choice.id === input.area);
+      if (input.area !== undefined && !area) {
+        return refuse(
+          "/input/area",
+          "unknown-ref",
+          `"${input.area}" is no outline or box task on the same images.`,
+        );
+      }
+      if (area) {
+        task.within = area.id;
+        return { summary: `Task "${task.id}" is annotated only inside what "${area.id}" draws.` };
+      }
+      const made = addAreaTask(draft, task, {
+        name: input.name ?? "Area to annotate",
+        label: input.label ?? "Area",
+        type: input.shape === "box" ? "ygg.geometry.box@1" : "ygg.geometry.polygon@1",
+      });
+      return {
+        summary: `Added task ${shown(made.name)} ("${made.id}"), drawn by assigned people (the admins until someone is assigned); task "${task.id}" is annotated only inside it.`,
+      };
     },
   }),
 

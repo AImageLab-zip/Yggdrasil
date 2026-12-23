@@ -1,0 +1,313 @@
+{
+  "rule": 2,
+  "description": "A task's area (`within`, since 1.77.0) names another box or polygon task of the same level and modality entry, without an area or known answers of its own (code unknown-ref, at the reference).",
+  "latestVersion": 0,
+  "epoch": 0,
+  "manifest": {
+    "manifestVersion": 1,
+    "modalities": [
+      {
+        "id": "histology",
+        "plugin": "ygg.image2d@1"
+      },
+      {
+        "id": "photo",
+        "plugin": "ygg.image2d@1"
+      },
+      {
+        "id": "slide",
+        "plugin": "ygg.slide@1"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "area",
+        "name": "area",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        },
+        "assignment": "assigned",
+        "required": true
+      },
+      {
+        "id": "area-slide",
+        "name": "area-slide",
+        "type": "ygg.geometry.box@1",
+        "level": "series",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells",
+        "name": "cells",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area"
+      },
+      {
+        "id": "nuclei",
+        "name": "nuclei",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area"
+      },
+      {
+        "id": "slide-cells",
+        "name": "slide-cells",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-slide"
+      },
+      {
+        "id": "missing",
+        "name": "missing",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "nowhere"
+      },
+      {
+        "id": "itself",
+        "name": "itself",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "itself"
+      },
+      {
+        "id": "mask-as-area",
+        "name": "mask-as-area",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "cells"
+      },
+      {
+        "id": "chained",
+        "name": "chained",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "nuclei"
+      },
+      {
+        "id": "other-images",
+        "name": "other-images",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "photo",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area"
+      },
+      {
+        "id": "other-level",
+        "name": "other-level",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-slide"
+      },
+      {
+        "id": "area-hidden",
+        "name": "area-hidden",
+        "type": "ygg.geometry.box@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        },
+        "knownAnswers": true
+      },
+      {
+        "id": "of-hidden",
+        "name": "of-hidden",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-hidden"
+      },
+      {
+        "id": "area-point",
+        "name": "area-point",
+        "type": "ygg.geometry.point@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "of-point",
+        "name": "of-point",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-point"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "pointer": "/tasks/5/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/6/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/7/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/8/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/9/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/10/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/12/within",
+      "code": "unknown-ref"
+    },
+    {
+      "pointer": "/tasks/14/within",
+      "code": "unknown-ref"
+    }
+  ]
+}

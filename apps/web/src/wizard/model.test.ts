@@ -110,6 +110,17 @@ describe("draft model", () => {
     });
   });
 
+  it("the area to annotate follows its task's ID, and goes with it", () => {
+    const d = draft();
+    const [seg, size] = d.tasks;
+    if (!seg || !size) throw new Error("the draft's tasks");
+    size.within = "seg";
+    renameRefs(d, "task", ["seg", "size", "grade"], "seg", "region");
+    expect(size.within).toBe("region");
+    dropRefs(d, "task", "region");
+    expect(size.within).toBeUndefined();
+  });
+
   it("references stay put while an ID is typed through another item's ID", () => {
     const d = draft();
     // "size" → "seg" collides with the other task: its references do not move.

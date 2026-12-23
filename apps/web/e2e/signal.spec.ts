@@ -6,7 +6,7 @@
  * downloaded, so the suite needs no network:
  *
  * - uploaded through the real ingest: a multi-segment record beside it is refused with its
- *   message, the review lists what goes from the header, and the stored header is renamed,
+ *   message, the stored header is renamed,
  *   without its comments and times, its signal file stored byte for byte;
  * - the waveform viewer draws it from memory (never a Blob or URL, under a production CSP);
  *   an interval is marked by dragging and two events by clicking and with the keyboard, each
@@ -25,6 +25,7 @@ import { WEB_URL } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
 import {
   annotating,
+  checkPatientsFirst,
   chooseExportSelection,
   expectSynced,
   signInWithOtp,
@@ -167,12 +168,11 @@ test("upload an ECG record, mark intervals and events, reload", async ({ page },
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
-    await expect(page.locator('[data-guide="upload-scan"]')).toContainText(
-      "2 files, 1 left out: 1 series",
-    );
+    await expect(page.locator('[data-guide="upload-scan"]')).toContainText("2 files");
     const refused = page.locator('[data-guide="upload-rejected-reason"]');
     await expect(refused).toHaveCount(1);
     await expect(refused).toHaveAttribute("data-reason", "signal");
@@ -180,17 +180,9 @@ test("upload an ECG record, mark intervals and events, reload", async ({ page },
     await expect(refused).toContainText("holter.hea");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("PT-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-    await reviewed.locator('[data-guide="upload-review-details"] > summary').click();
-    await reviewed.locator('[data-guide="upload-review-files"] summary').click();
-    await expect(reviewed).toContainText("comments");
-    await expect(reviewed).toContainText("record name");
     await expectNoViolations(page);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   await test.step("the stored record: header renamed and cleaned, samples as recorded", async () => {

@@ -5,9 +5,8 @@
  * frames.mp4`). Both DICOM files have a white band of "burned-in text" above a scan region
  * calibrated at half a millimetre a pixel (Sequence of Ultrasound Regions).
  *
- * - uploaded through the real ingest: every series is flagged as ultrasound, the review shows
- *   where the scan region lies and the band above it, and the stored files keep their timing and
- *   regions but not the patient's name;
+ * - uploaded through the real ingest, the stored files keep their timing and regions but not the
+ *   patient's name;
  * - the DICOM cine plays in the video player's bar at its Frame Time, steps between the frames a
  *   task annotates, and shows each frame exactly;
  * - a line inside the region measures in millimetres (`scale: region`); masks go on annotated
@@ -27,6 +26,7 @@ import { FreshProject } from "./fresh.ts";
 import {
   annotate,
   annotating,
+  checkPatientsFirst,
   expandShapeLists,
   expectSynced,
   showTask,
@@ -181,33 +181,21 @@ test("upload ultrasound stills and cine loops, play them, measure in the region,
   );
   writeFileSync(`${root}/US-001/loop.mp4`, MP4);
 
-  await test.step("upload through the real ingest: the scan region shown, then uploaded", async () => {
+  await test.step("upload through the real ingest: one patient, three series", async () => {
     await signInWithOtp(page, project.admin.email);
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
     await expect(page.locator('[data-guide="upload-scan"]')).toContainText("3 files: 3 series");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("US-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveCount(3);
-    for (const card of await reviewed.all()) {
-      await expect(card).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-      await expect(card).toContainText("Ultrasound often has burned-in name and date.");
-    }
-    const hints = page.locator('[data-guide="upload-review-scan"]');
-    await expect(hints).toHaveCount(2);
-    await expect(hints.first()).toHaveText(
-      "Scan region: columns 0–63, rows 8–47 of 64 × 48. Burned-in text is usually outside it. Check the 8 rows above the scan region.",
-    );
     await expectNoViolations(page);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   await test.step("the stored files keep their timing and regions, not the name", async () => {

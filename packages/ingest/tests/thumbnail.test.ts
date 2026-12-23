@@ -25,13 +25,6 @@ describe("thumbnailOf", () => {
     expect([...thumbnail.rgba.subarray(4 * 21, 4 * 22)]).toEqual([1, 1, 7, 255]);
   });
 
-  it("blacks out the series' masks first", () => {
-    const thumbnail = thumbnailOf(gradient(256, 256), [{ x: 0, y: 0, width: 128, height: 256 }]);
-    expect([...thumbnail.rgba.subarray(0, 4)]).toEqual([0, 0, 0, 255]);
-    const right = (64 * 128 + 100) * 4;
-    expect(thumbnail.rgba[right]).toBeGreaterThan(0);
-  });
-
   it("refuses pixels of another size", () => {
     expect(() => thumbnailOf({ width: 4, height: 4, rgba: new ArrayBuffer(8) })).toThrow();
   });

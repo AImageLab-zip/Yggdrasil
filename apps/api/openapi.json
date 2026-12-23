@@ -2319,7 +2319,7 @@
             "type": "boolean"
           },
           "registrations": {
-            "description": "Active registrations that name these keys.",
+            "description": "Active registrations it packages exports for.",
             "title": "Registrations",
             "type": "integer"
           }
@@ -3287,6 +3287,19 @@
         "additionalProperties": false,
         "description": "`urn:ygg:schema:export:api:bundled-claim:1`.",
         "properties": {
+          "descriptorBytes": {
+            "anyOf": [
+              {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The exact descriptor bytes the registration signed, when they are not the announced ones:\nan open project's registration from before the worker was upgraded.",
+            "title": "Descriptorbytes"
+          },
           "lease": {
             "$ref": "#/components/schemas/ExportLease"
           },
@@ -3488,105 +3501,6 @@
           "descriptorBytes"
         ],
         "title": "CatalogEntryIn",
-        "type": "object"
-      },
-      "CatalogEntryOut": {
-        "additionalProperties": false,
-        "description": "An entry on offer, as project admins see it.",
-        "properties": {
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "descriptor": {
-            "additionalProperties": true,
-            "description": "The descriptor (`urn:ygg:schema:processor:descriptor:1`) the bytes parse to.",
-            "title": "Descriptor",
-            "type": "object"
-          },
-          "descriptorBytes": {
-            "contentEncoding": "base64",
-            "description": "The descriptor file's exact bytes: picking the entry uses these, and a registration\ncommits to their SHA-256.",
-            "title": "Descriptorbytes",
-            "type": "string"
-          },
-          "descriptorSha256": {
-            "contentEncoding": "base64",
-            "title": "Descriptorsha256",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "image": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The container image to run, pinned by digest, when the entry names one.",
-            "title": "Image"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who runs it and how to get it.",
-            "title": "Note"
-          },
-          "project": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Offered to this project only (a project-specific processor); null for every project.",
-            "title": "Project"
-          },
-          "publicKeys": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProcessorPublicKeys"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The public keys of the processor this installation runs for the entry: projects that add\nit register that processor when they publish the manifest. Null for a descriptor others\nrun."
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "title": "Updatedat",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "descriptor",
-          "descriptorBytes",
-          "descriptorSha256",
-          "image",
-          "note",
-          "publicKeys",
-          "createdAt",
-          "updatedAt"
-        ],
-        "title": "CatalogEntryOut",
         "type": "object"
       },
       "CeremonyOptions": {
@@ -4819,6 +4733,132 @@
           "slotId"
         ],
         "title": "DeviceSlotLink",
+        "type": "object"
+      },
+      "DictationApply": {
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog entry; null for none.",
+            "title": "Entry"
+          }
+        },
+        "required": [
+          "entry"
+        ],
+        "title": "DictationApply",
+        "type": "object"
+      },
+      "DictationProcessor": {
+        "additionalProperties": false,
+        "description": "A catalog entry that transcribes, as the installation's dictation processor or one that\ncould be.",
+        "properties": {
+          "entry": {
+            "format": "uuid",
+            "title": "Entry",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it last reached the server, for the catalog or for any project; null: never.",
+            "title": "Lastseenat"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "projects": {
+            "description": "Projects with an active registration of it.",
+            "title": "Projects",
+            "type": "integer"
+          },
+          "state": {
+            "description": "`offered`: projects can add it. `not-run-here`: the entry names no public keys, so an\nadmin's browser cannot register it. `withdrawn`: no longer in the catalog (or deleted from\nit); projects that added it keep it.",
+            "enum": [
+              "offered",
+              "not-run-here",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry",
+          "name",
+          "version",
+          "state",
+          "projects",
+          "lastSeenAt"
+        ],
+        "title": "DictationProcessor",
+        "type": "object"
+      },
+      "DictationSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingChanged"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choices": {
+            "description": "The entries offered to every project that transcribe, by name; those `not-run-here`\ncannot be chosen.",
+            "items": {
+              "$ref": "#/components/schemas/DictationProcessor"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "processor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictationProcessor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: none chosen."
+          },
+          "undoable": {
+            "title": "Undoable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "processor",
+          "choices",
+          "changed",
+          "undoable"
+        ],
+        "title": "DictationSetting",
         "type": "object"
       },
       "DiscardOut": {
@@ -7600,16 +7640,16 @@
       "InstallationSettings": {
         "additionalProperties": false,
         "properties": {
+          "dictation": {
+            "$ref": "#/components/schemas/DictationSetting"
+          },
           "llm": {
             "$ref": "#/components/schemas/LlmSetting"
-          },
-          "speechToText": {
-            "$ref": "#/components/schemas/SttSetting"
           }
         },
         "required": [
           "llm",
-          "speechToText"
+          "dictation"
         ],
         "title": "InstallationSettings",
         "type": "object"
@@ -7753,11 +7793,14 @@
           "migrations": {
             "$ref": "#/components/schemas/MigrationState"
           },
+          "projectKeys": {
+            "$ref": "#/components/schemas/ProjectKeysHealth"
+          },
           "queue": {
             "$ref": "#/components/schemas/QueueHealth"
           },
           "status": {
-            "description": "`degraded` when any probe failed, no worker is alive, the export worker is configured\nbut not seen, or migrations are pending.",
+            "description": "`degraded` when any probe failed, no worker is alive, the export worker is configured\nbut not seen, the API or the worker lacks the key of open projects, or migrations are\npending.",
             "enum": [
               "ok",
               "degraded"
@@ -7785,6 +7828,7 @@
           "storageUse",
           "queue",
           "exportWorker",
+          "projectKeys",
           "email",
           "backup",
           "migrations"
@@ -10670,6 +10714,110 @@
         "title": "OfferRequest",
         "type": "object"
       },
+      "OfferedCatalogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "descriptor": {
+            "additionalProperties": true,
+            "description": "The descriptor (`urn:ygg:schema:processor:descriptor:1`) the bytes parse to.",
+            "title": "Descriptor",
+            "type": "object"
+          },
+          "descriptorBytes": {
+            "contentEncoding": "base64",
+            "description": "The descriptor file's exact bytes: picking the entry uses these, and a registration\ncommits to their SHA-256.",
+            "title": "Descriptorbytes",
+            "type": "string"
+          },
+          "descriptorSha256": {
+            "contentEncoding": "base64",
+            "title": "Descriptorsha256",
+            "type": "string"
+          },
+          "dictation": {
+            "description": "The installation's dictation processor: proposed to projects with free-text tasks.",
+            "title": "Dictation",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The container image to run, pinned by digest, when the entry names one.",
+            "title": "Image"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who runs it and how to get it.",
+            "title": "Note"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Offered to this project only (a project-specific processor); null for every project.",
+            "title": "Project"
+          },
+          "publicKeys": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcessorPublicKeys"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public keys of the processor this installation runs for the entry: projects that add\nit register that processor when they publish the manifest. Null for a descriptor others\nrun."
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "descriptor",
+          "descriptorBytes",
+          "descriptorSha256",
+          "image",
+          "note",
+          "publicKeys",
+          "createdAt",
+          "updatedAt",
+          "dictation"
+        ],
+        "title": "OfferedCatalogEntry",
+        "type": "object"
+      },
       "OnlineUser": {
         "additionalProperties": false,
         "properties": {
@@ -12294,6 +12442,52 @@
           "siteId"
         ],
         "title": "ProjectJob",
+        "type": "object"
+      },
+      "ProjectKeysHealth": {
+        "additionalProperties": false,
+        "description": "Whether the server holds the key of its open projects (server-managed keys).",
+        "properties": {
+          "api": {
+            "description": "`missing`: a project names a key the API does not hold, so it cannot let members in.",
+            "enum": [
+              "ok",
+              "missing"
+            ],
+            "title": "Api",
+            "type": "string"
+          },
+          "projects": {
+            "description": "Open projects whose key the API or the worker does not hold.",
+            "title": "Projects",
+            "type": "integer"
+          },
+          "status": {
+            "description": "`missing` when `api` or `worker` is.",
+            "enum": [
+              "ok",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "worker": {
+            "description": "`missing`: the job worker holds another key than the API's or a project's, or none, so\nautomatic processors do not start by themselves.",
+            "enum": [
+              "ok",
+              "missing"
+            ],
+            "title": "Worker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "api",
+          "worker",
+          "projects"
+        ],
+        "title": "ProjectKeysHealth",
         "type": "object"
       },
       "ProjectNeeds": {
@@ -16445,46 +16639,6 @@
         "title": "SnapshotSealRequest",
         "type": "object"
       },
-      "SpeechToTextInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "description": "Whether the installation has a speech-to-text endpoint.",
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "host": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Where audio would go: the endpoint's host.",
-            "title": "Host"
-          },
-          "model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model"
-          }
-        },
-        "required": [
-          "enabled",
-          "host",
-          "model"
-        ],
-        "title": "SpeechToTextInfo",
-        "type": "object"
-      },
       "Splits": {
         "additionalProperties": false,
         "properties": {
@@ -16798,151 +16952,6 @@
           "updatedAt"
         ],
         "title": "StoredKeys",
-        "type": "object"
-      },
-      "SttApply": {
-        "additionalProperties": false,
-        "properties": {
-          "apiKey": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "minLength": 1,
-                "pattern": "^[!-~]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Apikey"
-          },
-          "baseUrl": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "pattern": "^https?://[^\\s/?#@]+(/[^\\s?#]*)?$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null: no speech-to-text endpoint.",
-            "title": "Baseurl"
-          },
-          "model": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "minLength": 1,
-                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model"
-          },
-          "removeApiKey": {
-            "default": false,
-            "title": "Removeapikey",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "baseUrl"
-        ],
-        "title": "SttApply",
-        "type": "object"
-      },
-      "SttSetting": {
-        "additionalProperties": false,
-        "properties": {
-          "changed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SettingChanged"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "environment": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SttValues"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "source": {
-            "enum": [
-              "default",
-              "environment",
-              "set-here"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "undoable": {
-            "title": "Undoable",
-            "type": "boolean"
-          },
-          "value": {
-            "$ref": "#/components/schemas/SttValues"
-          }
-        },
-        "required": [
-          "source",
-          "value",
-          "environment",
-          "changed",
-          "undoable"
-        ],
-        "title": "SttSetting",
-        "type": "object"
-      },
-      "SttValues": {
-        "additionalProperties": false,
-        "properties": {
-          "apiKey": {
-            "$ref": "#/components/schemas/KeyState"
-          },
-          "baseUrl": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null: no speech-to-text endpoint.",
-            "title": "Baseurl"
-          },
-          "model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model"
-          }
-        },
-        "required": [
-          "baseUrl",
-          "model",
-          "apiKey"
-        ],
-        "title": "SttValues",
         "type": "object"
       },
       "StudyIn": {
@@ -18993,7 +19002,7 @@
     },
     "/v1/admin/health": {
       "get": {
-        "description": "Probe the database, storage and SMTP server; report storage use, the job queue, the\nexport worker, the last backup and migrations.",
+        "description": "Probe the database, storage and SMTP server; report storage use, the job queue, the\nexport worker, the keys of open projects, the last backup and migrations.",
         "operationId": "admin_instance_health",
         "responses": {
           "200": {
@@ -21119,6 +21128,100 @@
         ]
       }
     },
+    "/v1/admin/settings/dictation": {
+      "put": {
+        "description": "Choose the installation's dictation processor: a catalog entry offered to every project\nthat transcribes and that this installation runs (422 `not-a-dictation-processor`), or none.\nNo project changes: each one's admin adds it, signed in their browser.",
+        "operationId": "admin_apply_dictation_setting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DictationApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictationSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Apply Dictation Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/settings/dictation/undo": {
+      "post": {
+        "description": "Undo the last change of the dictation processor.",
+        "operationId": "admin_undo_dictation_setting",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictationSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Undo Dictation Setting",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/settings/llm": {
       "delete": {
         "description": "Use the environment's LLM settings again (or the defaults: off).",
@@ -21300,192 +21403,6 @@
           }
         },
         "summary": "Undo Llm Setting",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/v1/admin/settings/speech-to-text": {
-      "delete": {
-        "description": "Use the environment's speech-to-text settings again (or none).",
-        "operationId": "admin_reset_speech_to_text_setting",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SttSetting"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Reset Speech To Text Setting",
-        "tags": [
-          "admin"
-        ]
-      },
-      "put": {
-        "description": "Set the speech-to-text endpoint here (OpenAI-compatible `POST {base}/audio/\ntranscriptions`), in place of the environment's. Nothing uses it yet.",
-        "operationId": "admin_apply_speech_to_text_setting",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SttApply"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SttSetting"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Apply Speech To Text Setting",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/v1/admin/settings/speech-to-text/test": {
-      "post": {
-        "description": "Check the speech-to-text endpoint being edited: `GET {base}/models` (no audio), then,\nwhen that does not list the model, one second of silence to `{base}/audio/transcriptions`.\nNothing is stored. A few per hour.",
-        "operationId": "admin_test_speech_to_text_setting",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SttApply"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectionTest"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Test Speech To Text Setting",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/v1/admin/settings/speech-to-text/undo": {
-      "post": {
-        "description": "Undo the last change of the speech-to-text settings.",
-        "operationId": "admin_undo_speech_to_text_setting",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SttSetting"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Undo Speech To Text Setting",
         "tags": [
           "admin"
         ]
@@ -24635,7 +24552,7 @@
     },
     "/v1/processor-catalog": {
       "get": {
-        "description": "The entries this installation offers to its projects, newest first, and with\n``project`` those it offers to that project only (to its members and superadmins).\nWithdrawn entries are not listed.",
+        "description": "The entries this installation offers to its projects, newest first, and with\n``project`` those it offers to that project only (to its members and superadmins).\nWithdrawn entries are not listed. ``dictation`` marks the installation's dictation\nprocessor.",
         "operationId": "catalog_list_offered",
         "parameters": [
           {
@@ -24664,7 +24581,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/CatalogEntryOut"
+                    "$ref": "#/components/schemas/OfferedCatalogEntry"
                   },
                   "title": "Response Catalog List Offered",
                   "type": "array"
@@ -36451,48 +36368,6 @@
         "summary": "Get Wrap",
         "tags": [
           "keys"
-        ]
-      }
-    },
-    "/v1/speech-to-text": {
-      "get": {
-        "description": "Whether this installation has a speech-to-text endpoint, and which. Nothing uses it\nyet.",
-        "operationId": "instance_get_speech_to_text",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechToTextInfo"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Get Speech To Text",
-        "tags": [
-          "instance"
         ]
       }
     },

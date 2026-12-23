@@ -29,6 +29,7 @@ Dates and times follow the interface language: en-GB for English ("19 Nov 2026, 
 | annotation | annotazione | |
 | annotator (role), reader | annotatore, lettore | the role is *annotatore*; a person reading items for a task is a *lettore* |
 | archive (verb / noun) | archiviare / archivio | |
+| area (to annotate) | area (da annotare) | the part of an image a task is limited to; not *regione*, which is what region tasks describe |
 | assignment | assegnazione | |
 | audit log | registro di audit | |
 | browser | browser | |

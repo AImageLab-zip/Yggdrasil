@@ -714,7 +714,7 @@ const pageTours = defineMessages({
   "guide.console.settings.speech": {
     id: "guide.console.settings.speech",
     defaultMessage:
-      "Speech to text: any server with the OpenAI-compatible transcription API. Nothing uses it yet; dictation comes later.",
+      "The processor that hears readers dictate: whether it runs, in how many projects it is, and the choice of another. A project gets it only when its admin adds it.",
   },
   "guide.console.health.status": {
     id: "guide.console.health.status",
@@ -1308,6 +1308,11 @@ const generated = defineMessages({
     defaultMessage:
       "Press Dictate and speak: the text appears in the box as you talk, with a sound wave and the time beside the button. Press it again to stop; the text stays in your answer and saves as you go.",
   },
+  "guide.task.area": {
+    id: "guide.task.area",
+    defaultMessage:
+      "Only a part of each image is annotated here: the rest is dimmed. {zoom} zooms to the area, {hide} hides it for a moment. An image without its area is not ready yet.",
+  },
   "guide.task.regionTitle": {
     id: "guide.task.regionTitle",
     defaultMessage: "{task}: region tasks",
@@ -1467,11 +1472,7 @@ const generated = defineMessages({
   "guide.upload.drop": {
     id: "guide.upload.drop",
     defaultMessage:
-      "Drop files or folders here, or choose them. Nothing is sent before you review it. DICOM files can come in any layout; other formats need one folder per patient, named with the patient's ID, and a word of each file name picks the sequence (P001_t1ce.nii.gz is T1c).",
-  },
-  "guide.upload.scan": {
-    id: "guide.upload.scan",
-    defaultMessage: "A bar counts the files as they are scanned.",
+      "Drop files or a folder: the upload starts at once, and the page asks only what the files do not say. DICOM folders go as they are. For other files, use one folder per patient.",
   },
   "guide.upload.entry": { id: "guide.upload.entry", defaultMessage: "{entry}: {formats}." },
   "guide.upload.sequences": {
@@ -1482,53 +1483,10 @@ const generated = defineMessages({
     id: "guide.upload.addPatient",
     defaultMessage: "Add a patient for each record to enter.",
   },
-  "guide.upload.pseudonym": {
-    id: "guide.upload.pseudonym",
+  "guide.upload.options": {
+    id: "guide.upload.options",
     defaultMessage:
-      "A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  },
-  "guide.upload.mapping": {
-    id: "guide.upload.mapping",
-    defaultMessage:
-      "Import a mapping file of real IDs and pseudonyms to fill in known patients. It stays on this device.",
-  },
-  "guide.upload.form": { id: "guide.upload.form", defaultMessage: "The clinical form: {fields}." },
-  "guide.upload.timepoint": {
-    id: "guide.upload.timepoint",
-    defaultMessage: "Each study's timepoint: {timepoints}.",
-  },
-  "guide.upload.required": {
-    id: "guide.upload.required",
-    defaultMessage: "Each study needs {series}.",
-  },
-  "guide.upload.assign": {
-    id: "guide.upload.assign",
-    defaultMessage:
-      "Each series' modality and sequence, guessed from its files. Change them if the guess is wrong.",
-  },
-  "guide.upload.review": {
-    id: "guide.upload.review",
-    defaultMessage:
-      "Review lists what de-identification removes from each series before anything is sent.",
-  },
-  "guide.upload.scanRegions": {
-    id: "guide.upload.scanRegions",
-    defaultMessage:
-      "The scanner's calibrated regions, shaded outside: burned-in names and dates usually lie there. Mask them before uploading.",
-  },
-  "guide.upload.pixels": {
-    id: "guide.upload.pixels",
-    defaultMessage:
-      "Check pixels: find text burned into an image, then mask it. Masks black out rectangles in every image of the series before it is encrypted; compressed files must be converted first.",
-  },
-  "guide.upload.kept": {
-    id: "guide.upload.kept",
-    defaultMessage:
-      "An upload that stopped before it was complete (a reload, a crash, a sign-out) opens here stopped. Choose the same files again, then Resume; Discard drops it.",
-  },
-  "guide.upload.start": {
-    id: "guide.upload.start",
-    defaultMessage: "Upload encrypts every file in this browser, then sends it.",
+      "For a few uploads: check the patients first, or give their pseudonyms in a mapping file.",
   },
 });
 

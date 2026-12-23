@@ -761,7 +761,7 @@ export async function runUpload(
     let source: Source;
     try {
       const preview = await host.preview(series, Math.floor(total / 2));
-      const thumbnail = thumbnailOf(preview, []);
+      const thumbnail = thumbnailOf(preview);
       const png = await encodePng(thumbnail);
       source = await sealSource(
         project,

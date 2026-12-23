@@ -41,6 +41,7 @@ import {
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { defineMessage, useIntl } from "react-intl";
 import { isGroundTruth, isImported, type OpenedAnnotation } from "./api.ts";
+import type { AssignedTo } from "./assigned.ts";
 import { isConsensus, readerColours, readerKey } from "./consensus.ts";
 import { lastLabel } from "./LabelChooser.tsx";
 import { type LabelColours, withColours } from "./labelColours.ts";
@@ -301,6 +302,8 @@ export interface ShapesOptions {
   /** Opinions mode shows others' submitted shapes; annotate mode only the reader's. */
   readonly opinions: boolean;
   readonly canWrite: boolean;
+  /** Tasks only other people annotate (`assigned.ts`): shown, never changed here. */
+  readonly others?: ReadonlyMap<string, AssignedTo> | undefined;
   /** The open series: the only one shapes are drawn on. */
   readonly seriesId: string | undefined;
   /** The image of the open series the task panel shows. */
@@ -338,6 +341,7 @@ export function useWorkspaceShapes({
   userId,
   opinions,
   canWrite,
+  others,
   seriesId,
   image,
   onImage,
@@ -519,7 +523,7 @@ export function useWorkspaceShapes({
         color: label.color,
         label: label.name,
         ...(label.caption !== undefined && { caption: label.caption }),
-        editable: drawing && editable(state),
+        editable: drawing && !others?.has(entry.task.id) && editable(state),
         own: true,
         kind: shapeKind(entry.type.shape),
         ...(measurements && { measurements }),
@@ -575,7 +579,7 @@ export function useWorkspaceShapes({
         color: (byReader && colours.get(readerKey(row))) || label.color,
         label: label.name,
         ...(label.caption !== undefined && { caption: label.caption }),
-        editable: reference && drawing,
+        editable: reference && drawing && !others?.has(entry.task.id),
         // Drawn as an answer (solid), not as someone else's opinion.
         own: own || reference,
         ...(proposal && { proposal: true }),

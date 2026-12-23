@@ -116,18 +116,7 @@ function useMaskVersion(labelmap: Labelmap | null): number {
 export function useMaskCounts(labelmap: Labelmap | null): ReadonlyMap<number, number> | null {
   const version = useMaskVersion(labelmap);
   // `version` counts the mask's changes: the mask is counted again.
-  return useMemo(
-    () =>
-      labelmap
-        ? sliceCounts(
-            [labelmap.geometry.dimensions[0], labelmap.geometry.dimensions[1], 1],
-            labelmap.voxels,
-            2,
-            0,
-          )
-        : null,
-    [labelmap, version],
-  );
+  return useMemo(() => labelmap?.counts() ?? null, [labelmap, version]);
 }
 
 /**

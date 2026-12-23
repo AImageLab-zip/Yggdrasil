@@ -19,7 +19,7 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, Protocol
 
@@ -72,12 +72,18 @@ from ygg_api.processors.schema import (
     is_none,
     utc,
 )
-from ygg_api.projects import epochs
+from ygg_api.projects import epochs, escrow, log
 from ygg_api.projects.log import SignedRecord
 from ygg_api.projects.models import KeyEpoch, LogRecord, Project, ProjectStatus
 from ygg_api.schema import UUID7, ApiModel, Base64Bytes, SignedStatement
 from ygg_api.settings import Settings
 from ygg_api.storage import AppStorage, Storage
+from yggdrasil_processor.crypto import (
+    Ygg1Error,
+    decode_job_statement,
+    sign_job_statement,
+    verify_job_statement,
+)
 
 LOG_PAGE = 1000
 CLAIM_POLL_SECONDS = 0.5
@@ -134,7 +140,7 @@ async def _bundled(db: AsyncSession, processor_id: uuid.UUID) -> tuple[Processor
             403, "forbidden", "The instance token acts for the hosting server's export workers."
         )
     if processor.status is ProcessorStatus.ACTIVE and instance.is_stale(
-        processor, await instance.announced(db)
+        processor, await instance.announced(db), project
     ):
         raise instance.stale_problem()
     return processor, project
@@ -765,6 +771,37 @@ async def input_objects(
 _RETRY = object()
 
 
+async def _vouch(db: AsyncSession, settings: Settings, project: Project, job: Job) -> None:
+    """In an open project, sign the queued ``job``'s statement again as the server when the log no
+    longer lists the member who signed it under the same key (they started over, or left): the
+    processor would refuse the job (YGG1 §6.3), though nothing else about it changed. The server
+    may start any job there anyway (1.14), so this grants nothing; ``created_by`` still says who
+    asked. A session needs its member present, and an end-to-end encrypted project has no escrow
+    signer: there the job stays refused."""
+    if not project.open or job.session or job.statement is None:
+        return
+    seed = escrow.signer_seed(settings)
+    state = await log.log_state(db, project.id)
+    if seed is None or state is None or state.escrow_signer != escrow.signer_public_key(settings):
+        return
+    statement = decode_job_statement(job.statement)
+    try:
+        verify_job_statement(
+            state,
+            job.statement,
+            job.statement_signature or b"",
+            job_id=statement.job_id,
+            processor_id=statement.processor_id,
+            targets=statement.targets,
+            parameters=statement.parameters,
+            grants=statement.grants,
+        )
+    except Ygg1Error:
+        job.statement, job.statement_signature = sign_job_statement(
+            seed, replace(statement, signer=str(project.id))
+        )
+
+
 async def _try_claim(
     db: AsyncSession,
     processor_id: uuid.UUID,
@@ -817,6 +854,7 @@ async def _try_claim(
         )
         await db.commit()
         return _RETRY
+    await _vouch(db, settings, project, job)
     lease_seconds = settings.processor_lease_seconds
     job.status = JobStatus.CLAIMED
     job.lease_id = uuid.uuid7()

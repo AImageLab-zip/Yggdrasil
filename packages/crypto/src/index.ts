@@ -112,6 +112,7 @@ export { deriveObjectKey, type KeyMode, randomObjectKey } from "./keys.ts";
 export {
   adminSet,
   type EpochEntry,
+  type FormerAdmin,
   type Invitation,
   type LogState,
   type Member,

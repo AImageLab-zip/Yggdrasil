@@ -36,6 +36,7 @@ import { expectNoViolations } from "./axe.ts";
 import { API_PORT, INSTITUTION, WEB_URL } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
 import {
+  checkPatientsFirst,
   createUser,
   downloadSettings,
   registerMode,
@@ -131,10 +132,7 @@ async function visit(page: Page, _project: FreshProject, path: string) {
 async function uploadPhantom(page: Page, project: FreshProject, paths: string[]) {
   await visit(page, project, `/projects/${project.id}`);
   await page.locator('[data-guide="project-upload"]').click();
-  // Before anything is uploaded, the page says which processors run on the new data.
-  await expect(page.locator('[data-guide="upload-processors"]')).toContainText(
-    "Threshold segmentation",
-  );
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles(paths);
@@ -145,14 +143,8 @@ async function uploadPhantom(page: Page, project: FreshProject, paths: string[])
     .getByRole("textbox", { name: "Pseudonym" })
     .fill("THR-001");
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  await expect(status).toHaveAttribute("data-phase", "review");
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-    timeout: 60_000,
-  });
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 90_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 90_000 });
 }
 
 /** Makes the project's admin a superadmin too, who connects processors by hand. */

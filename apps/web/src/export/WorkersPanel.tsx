@@ -35,6 +35,7 @@ import {
   exportWorkersQuery,
   isDescriptorProblem,
   operatorRuns,
+  ownWorkerQuery,
   type ParsedWorkerDescriptor,
   parseWorkerDescriptor,
   recordPreview,
@@ -746,6 +747,10 @@ export function WorkersPanel({ project, className }: { project: Project; classNa
   const [action, setAction] = useState<Action | null>(null);
   const permissions = project.membership?.permissions ?? [];
   const canManage = permissions.includes("processors.manage");
+  useQuery({
+    ...ownWorkerQuery(project.id),
+    enabled: canManage && permissions.includes("data.export"),
+  });
   const canRemove = project.status === "active" && permissions.includes("members.manage");
   const list = workers.data ?? [];
   const bundledKeys = bundled.data?.publicKeys.x25519;

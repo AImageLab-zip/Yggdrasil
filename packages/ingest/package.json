@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./accept": "./src/accept.ts",
+    "./match": "./src/match.ts",
     "./thumbnail": "./src/thumbnail.ts"
   },
   "scripts": {
@@ -14,13 +15,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@yggdrasil/cornerstone": "workspace:*",
     "@yggdrasil/deid": "workspace:*",
     "@yggdrasil/plugin-api": "workspace:*",
     "@yggdrasil/specs": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@yggdrasil/cornerstone": "workspace:*",
     "@yggdrasil/scripts": "workspace:*",
     "dcmjs": "catalog:",
     "typescript": "catalog:",

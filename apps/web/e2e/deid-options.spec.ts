@@ -9,7 +9,7 @@ import { decryptAsset, deriveObjectKey, epochSecret, ready } from "@yggdrasil/cr
 import { readPart10 } from "@yggdrasil/deid";
 import { ctSeries } from "../../../scripts/seed/synthetic.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 
 const OPTIONS = ["retain-safe-private", "clean-structured-content", "clean-graphics"];
 
@@ -114,24 +114,16 @@ test("keeps safe private values, cleaned structured content and cleaned graphics
   await unlockWithDeviceKey(page, project.admin.device);
   await page.getByRole("link", { name: project.title }).click();
   await page.locator('[data-guide="project-upload"]').click();
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles([path]);
   await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
   await page.getByRole("textbox", { name: "Pseudonym" }).fill("OPT-001");
 
-  // The review screen lists the text the options keep, cleaned.
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  await expect(status).toHaveAttribute("data-phase", "review");
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  // A radiograph is flagged for burned-in text: the review says so, and nothing waits on it.
-  await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-  const cleaned = reviewed.locator('[data-guide="upload-review-cleaned"]');
-  await expect(cleaned).toContainText("Nodule reported to X X");
-  await expect(cleaned).toContainText("Nodule of X");
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 60_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 60_000 });
 
   // On the server: the receipt names the options; the instance decrypts to what they keep.
   await ready();

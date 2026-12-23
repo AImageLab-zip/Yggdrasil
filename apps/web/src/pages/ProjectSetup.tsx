@@ -573,11 +573,17 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   // The note to members autosaves with the draft, so it survives a reload, tab close or Lock.
   const note = stored?.note ?? "";
-  const save = (manifest: string, encrypt: boolean, nextNote = note) => {
+  const dictation = !stored?.noDictation;
+  const save = (
+    manifest: string,
+    encrypt: boolean,
+    { note: nextNote = note, dictation: dictate = dictation } = {},
+  ) => {
     const write = saveDraft(queryClient, project.id, remote, {
       manifest,
       encryptText: encrypt,
       ...(nextNote && { note: nextNote }),
+      ...(!dictate && { noDictation: true }),
     });
     rerender();
     return write.catch((error: unknown) =>
@@ -600,7 +606,9 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
     encryptText,
     setEncryptText: (on) => save(text, on),
     note,
-    setNote: (next) => save(text, encryptText, next),
+    setNote: (next) => save(text, encryptText, { note: next }),
+    dictation,
+    setDictation: (on) => save(text, encryptText, { dictation: on }),
     problems,
     shown,
     touch: (pointers) => setTouched((current) => addTouches(current, pointers)),

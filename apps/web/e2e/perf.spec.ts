@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { ctSeries, newUid } from "../../../scripts/seed/synthetic.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 import { LOCAL_SERVICES_ARGS } from "./viewer.ts";
 
 const SLICES = Number(process.env.YGG_PERF_SLICES ?? 300);
@@ -66,6 +66,7 @@ test("a large CT series: scan, review, upload, first view", async ({ page }, tes
   await unlockWithDeviceKey(page, project.admin.device);
   await page.goto(`/projects/${project.id}/upload`);
   await time("scan", async () => {
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles(paths);
@@ -78,16 +79,9 @@ test("a large CT series: scan, review, upload, first view", async ({ page }, tes
     .getByRole("textbox", { name: "Pseudonym" })
     .fill("PERF-001");
   const status = page.locator('[data-guide="upload-status"]');
-  await time("review", async () => {
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    await expect(
-      page.locator('[data-guide="upload-review-series"][data-state="running"]'),
-    ).toHaveCount(0, { timeout: 10 * 60_000 });
-  });
   await time("upload", async () => {
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 20 * 60_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 20 * 60_000 });
   });
 
   await time("first view", async () => {

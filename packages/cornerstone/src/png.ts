@@ -13,7 +13,9 @@
  * Alpha is dropped by the caller, as on the canvas path, and so is a palette's tRNS. No colour
  * management: the stored samples are what the viewer shows (gAMA, cHRM, sRGB and iCCP ignored).
  */
+
 import type { DecodedImage } from "./decode.ts";
+import { checkImageSize } from "./imageSize.ts";
 
 /** Thrown for a PNG this module cannot decode (the viewer says the image cannot be shown). */
 export class PngError extends Error {
@@ -24,9 +26,6 @@ export class PngError extends Error {
 }
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
-/** The largest side decoded: the viewer's WebGL limit (`MAX_FRAME_SIDE` in `loader.ts`). */
-const MAX_SIDE = 16384;
 
 /** Samples per pixel and the bit depths PNG allows, by colour type (PNG §11.2.2). */
 const COLOUR_TYPES = new Map([
@@ -116,9 +115,10 @@ async function readSamples(bytes: Uint8Array): Promise<Samples> {
     throw new PngError(`colour type ${colorType} at bit depth ${bitDepth} is not valid`);
   }
   const { channels } = type;
-  if (!(width >= 1 && height >= 1 && width <= MAX_SIDE && height <= MAX_SIDE)) {
+  if (!(width >= 1 && height >= 1)) {
     throw new PngError(`a ${width} × ${height} image is not one the viewer decodes`);
   }
+  checkImageSize(width, height);
   if (bytes[26] !== 0 || bytes[27] !== 0) throw new PngError("unknown compression or filter");
 
   // The image data: every IDAT chunk's payload, in order; the palette from PLTE.

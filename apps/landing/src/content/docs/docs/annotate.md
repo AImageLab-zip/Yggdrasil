@@ -68,6 +68,18 @@ Segmentation tasks are painted with a brush:
 - **Display:** "Show my mask" (the eye) and the mask opacity are in the task panel, with the labels painted and their volumes: click one to paint with it, or its eraser to clear it. **Clear the mask** clears every label; both ask first, and Undo brings it back. On a volume the labels painted are those on the slice shown, each with its area there, and follow it as you scroll; **All** lists every label with its volume. The slice shown is that of the view you last clicked, scrolled or touched.
 - **Touch and stylus:** one finger or a pen draws and paints; two fingers zoom and pan. A pen's pressure sets the brush diameter.
 
+## An area to annotate
+
+A project can limit a task to a **part of each image**, on photographs, radiographs, histology pictures and whole-slide images. Someone who prepares the study draws it, once per image, with the outline or box tool; it is a task of its own, and its shapes are saved, revised and exported like any other.
+
+- **Annotating:** the part outside the area is dimmed, and the task panel says **Annotate only inside the area.** Its magnifier (**Shift+Z**) zooms to the area; the eye (**Shift+Q**) hides it for a moment, until you press again or open another image. Several shapes on one image are one area together.
+- **An image without an area is not ready:** **Next item** does not bring it, and the task panel says so. To have a whole image annotated, draw the area around all of it.
+- **Outside the area** you can still draw and paint, and nothing is cut: a notice says it the first time on an image, and the panel counts the shapes that lie outside. A shape across the border counts as inside.
+- **Drawing the areas:** the people assigned to that task on the **People** page find each image in **Next item**; while nobody is assigned, the project's admins do. If you also annotate, the area comes first, then the task inside it. Changing an area later changes what everyone sees from then on, and leaves what was annotated as it is.
+- **Not on volumes, videos, ultrasound or meshes:** the settings refuse an area there.
+
+To set it up, open the task in the project's settings and choose **Area to annotate: A part I draw on each image**, or tell the setup assistant that only the area you mark must be annotated.
+
 ## Region tasks
 
 A **region task** asks about each shape or each labelled mask of another task, for example the type of every lesion you outlined. Select a shape (or a saved mask): its region tasks appear under it in the task panel. A dot marks a shape that still misses a required answer, and submitting asks for those answers first. Deleting a shape deletes its region answers.

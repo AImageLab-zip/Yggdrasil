@@ -342,7 +342,7 @@
   },
   {
     "name": "remove_task",
-    "description": "Remove a task and its guideline. Refused while another task rates it, describes its regions or shows only on its answer. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "description": "Remove a task and its guideline. Refused while another task rates it, describes its regions, is limited to the area it draws or shows only on its answer. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -631,6 +631,58 @@
       "required": [
         "task",
         "plan",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_area",
+    "description": "Limit a drawn task (shapes or masks, on 2D images or slides) to an area of each image that a coordinator marks, or lift the limit (`limited: false`). For “only the region I mark must be annotated”. Uses the outline or box task `area` names, else the one that already draws an area on those images, else adds one, drawn by assigned people (the admins until someone is assigned): `name` and `label` are its names in the person's language, `shape` how it is drawn (outline by default). Annotators then see the area, the rest dimmed; an image waits until its area is drawn. Not on volumes, videos, ultrasound or meshes. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "limited": {
+          "type": "boolean"
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "shape": {
+          "enum": [
+            "outline",
+            "box"
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "task",
+        "limited",
         "stated"
       ],
       "additionalProperties": false

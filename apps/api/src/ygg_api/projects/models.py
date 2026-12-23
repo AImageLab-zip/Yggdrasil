@@ -107,6 +107,12 @@ class Project(IdMixin, TimestampMixin, Base):
     """The project's banner image (spec §4): its newest complete asset of role `banner`, set
     when one is completed and cleared when it is deleted; null for none (clients draw a generated
     one)."""
+    automatic_since: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    """The server starts automatic jobs by itself (open projects, ``processors.autorun``) only on
+    data that arrived since: the project's creation, or, for a project older than migration 0084,
+    that migration, so what was uploaded before is never processed unasked."""
     self_created: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """Created by its first admin on their own (``POST /v1/projects``), which counts against
     that account's project limit; false for a superadmin's, a request's or a command's."""

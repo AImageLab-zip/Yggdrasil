@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "../i18n/index.ts";
 import { AnnotateSection } from "./AnnotateSection.tsx";
 import type { OpenedAnnotation } from "./api.ts";
+import type { AssignedTo } from "./assigned.ts";
 import { LabelmapStore, type WorkspaceLabelmaps } from "./labelmaps.ts";
 import { LeaveHooks } from "./leave.ts";
 import { AnnotationSession, type Backend, SaveError } from "./session.ts";
@@ -84,6 +85,8 @@ const noLabelmaps = (session: AnnotationSession): WorkspaceLabelmaps => ({
   geometry: undefined,
   geometryOf: () => undefined,
   millimetres: () => true,
+  brushSize: () => ({ size: 10, max: 100 }),
+  setBrushSize: () => {},
   store: new LabelmapStore(
     {
       read: async () => new Uint8Array(),
@@ -160,7 +163,14 @@ function renderShapes(
     annotations = [],
     opinions = false,
     items = tasks,
-  }: { annotations?: OpenedAnnotation[]; opinions?: boolean; items?: Task[] } = {},
+    others,
+  }: {
+    annotations?: OpenedAnnotation[];
+    opinions?: boolean;
+    items?: Task[];
+    /** Tasks only other people annotate. */
+    others?: ReadonlyMap<string, AssignedTo>;
+  } = {},
 ) {
   const manifest = { manifestVersion: 1, modalities: [], tasks: items } as never;
   const section: Section = {
@@ -179,6 +189,7 @@ function renderShapes(
       userId: READER,
       opinions,
       canWrite: true,
+      others,
       seriesId,
       image: undefined,
       onImage: () => {},
@@ -197,6 +208,7 @@ function renderShapes(
         context={{ items, path: { series: seriesId }, answer: () => undefined }}
         userId={READER}
         canWrite
+        assignedTo={(task) => others?.get(task.id)}
         active={undefined}
         onActivate={() => {}}
         onChange={() => {}}
@@ -221,6 +233,25 @@ function renderShapes(
 }
 
 describe("geometry tasks in the panel", () => {
+  it("offer no tool, and no shape to change, on a task assigned to other people", async () => {
+    const session = new AnnotationSession(backend());
+    const undo = new UndoStack();
+    const mine = renderShapes(session, undo);
+    await userEvent.click(screen.getByRole("radio", { name: "Spine" }));
+    act(() => mine.layer.current?.add({ kind: "series", id: seriesId }, point(1)));
+    expect(mine.layer.current?.shapes[0]?.editable).toBe(true);
+    mine.unmount();
+    const { layer, container } = renderShapes(session, undo, {
+      others: new Map([["landmarks", "nobody"]]),
+    });
+    expect(screen.getByText(/^Nobody is assigned to this task yet\./)).toBeTruthy();
+    expect(layer.current?.shapes[0]?.editable).toBe(false);
+    for (const label of screen.queryAllByRole("radio")) await userEvent.click(label);
+    expect(layer.current?.tool).toBeNull();
+    expect(container.querySelector('[aria-label^="Delete"]')).toBeNull();
+    session.dispose();
+  });
+
   it("arm the tool with a label, list the shapes drawn, delete and undo them, and submit", async () => {
     const api = backend();
     const session = new AnnotationSession(api);

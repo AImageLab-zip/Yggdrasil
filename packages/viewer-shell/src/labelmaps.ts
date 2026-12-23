@@ -14,6 +14,17 @@ export type LabelmapVoxels = Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer>;
 
 let labelmaps = 0;
 
+/** The side of a mask's square blocks, in voxels: what a tally counts by and an edit copies. */
+export const BLOCK = 64;
+
+/** What a mask holds, kept as it is painted: counting a large picture's again takes too long. */
+interface Tally {
+  /** Voxels of each value, by value. */
+  readonly byValue: Float64Array;
+  /** Painted voxels of each block of a slice, `ceil(I / BLOCK)` blocks a row. */
+  readonly painted: Uint16Array;
+}
+
 /** A mask in memory, shared by the host and the viewers that show it. */
 export class Labelmap {
   /** Unique in the page, so views can tell masks apart. */
@@ -27,6 +38,7 @@ export class Labelmap {
    */
   private readonly across = new Map<number, 0 | 1 | 2>();
   private readonly listeners = new Set<() => void>();
+  private tally: Tally | undefined;
 
   constructor(
     readonly geometry: VolumeGeometry,
@@ -64,17 +76,69 @@ export class Labelmap {
     return () => this.listeners.delete(listener);
   }
 
-  /** Call after changing `voxels`. */
-  changed(): void {
+  /** The block of voxel `index`: `[column, row, slice]`'s, blocks by row, then by slice. */
+  blockOf(index: number): number {
+    const [I, J] = this.geometry.dimensions;
+    const line = Math.floor(index / I);
+    const k = Math.floor(line / J);
+    const [across, down] = [Math.ceil(I / BLOCK), Math.ceil(J / BLOCK)];
+    const [i, j] = [index - line * I, line - k * J];
+    return (i >> 6) + across * ((j >> 6) + down * k);
+  }
+
+  private tallied(): Tally {
+    if (this.tally) return this.tally;
+    const { voxels } = this;
+    const [I, J, K] = this.geometry.dimensions;
+    const byValue = new Float64Array(voxels instanceof Uint8Array ? 0x100 : 0x10000);
+    const across = Math.ceil(I / BLOCK);
+    const down = Math.ceil(J / BLOCK);
+    const painted = new Uint16Array(across * down * K);
+    let n = 0;
+    for (let k = 0; k < K; k++) {
+      for (let j = 0; j < J; j++) {
+        const row = across * ((j >> 6) + down * k);
+        for (let i = 0; i < I; i++, n++) {
+          const value = voxels[n] as number;
+          if (value === 0) continue;
+          byValue[value] = (byValue[value] as number) + 1;
+          painted[row + (i >> 6)] = (painted[row + (i >> 6)] as number) + 1;
+        }
+      }
+    }
+    this.tally = { byValue, painted };
+    return this.tally;
+  }
+
+  /** How many voxels of each block of `BLOCK` × `BLOCK` are painted (`blockOf`). */
+  paintedBlocks(): Uint16Array {
+    return this.tallied().painted;
+  }
+
+  /** Voxel `index`, of block `block`, went from `old` to `value`: the counts follow. */
+  wrote(block: number, old: number, value: number): void {
+    if (!this.tally) return;
+    const { byValue, painted } = this.tally;
+    if (old !== 0) byValue[old] = (byValue[old] as number) - 1;
+    if (value !== 0) byValue[value] = (byValue[value] as number) + 1;
+    if ((old === 0) !== (value === 0)) {
+      painted[block] = (painted[block] as number) + (value === 0 ? -1 : 1);
+    }
+  }
+
+  /**
+   * Call after changing `voxels`. With `counted`, every voxel changed went through `wrote` (as a
+   * `LabelmapEdit`'s do); otherwise the mask is counted again when next asked.
+   */
+  changed(counted = false): void {
+    if (!counted) this.tally = undefined;
     this.version++;
     for (const listener of this.listeners) listener();
   }
 
   /** Whether every voxel is background. */
   isEmpty(): boolean {
-    const { voxels } = this;
-    for (let n = 0; n < voxels.length; n++) if (voxels[n] !== 0) return false;
-    return true;
+    return !this.tallied().byValue.some((count) => count > 0);
   }
 
   /** The non-zero values present, ascending. */
@@ -85,12 +149,10 @@ export class Labelmap {
   /** How many voxels hold each non-zero value present, by value ascending. */
   counts(): Map<number, number> {
     const seen = new Map<number, number>();
-    const { voxels } = this;
-    for (let n = 0; n < voxels.length; n++) {
-      const value = voxels[n] ?? 0;
-      if (value !== 0) seen.set(value, (seen.get(value) ?? 0) + 1);
-    }
-    return new Map([...seen].sort(([a], [b]) => a - b));
+    this.tallied().byValue.forEach((count, value) => {
+      if (count > 0) seen.set(value, count);
+    });
+    return seen;
   }
 
   /** A copy whose values go through `map` (values it leaves out become background). */
@@ -137,11 +199,14 @@ export function ruleOf(tool: Pick<SegmentationTool, "value" | "paintOver">): Wri
 }
 
 /**
- * Collects the voxels an edit changes, keeping each one's first value. With a write rule, `set`
- * leaves alone the voxels the rule keeps (another class's, when it does not paint over them).
+ * Collects the voxels an edit changes: each block it writes on is copied first, so a fill of
+ * millions of pixels costs their bytes, not an entry each. With a write rule, `set` leaves alone
+ * the voxels the rule keeps (another class's, when it does not paint over them).
  */
 export class LabelmapEdit {
-  private readonly before = new Map<number, number>();
+  /** The blocks written on, as they were: their first voxel, and their voxels row by row. */
+  private readonly before = new Map<number, { readonly first: number; voxels: LabelmapVoxels }>();
+  private last = -1;
 
   constructor(
     readonly labelmap: Labelmap,
@@ -154,38 +219,111 @@ export class LabelmapEdit {
     const old = voxels[index] ?? 0;
     if (old === value) return false;
     if (!writable(this.rule, old)) return false;
-    if (!this.before.has(index)) this.before.set(index, old);
+    const block = this.labelmap.blockOf(index);
+    if (block !== this.last) {
+      if (!this.before.has(block)) this.before.set(block, this.copied(index));
+      this.last = block;
+    }
     voxels[index] = value;
+    this.labelmap.wrote(block, old, value);
     return true;
+  }
+
+  /** The block's width and height at `first`: less than `BLOCK` at the mask's far edges. */
+  private size(first: number): [number, number] {
+    const [I, J] = this.labelmap.geometry.dimensions;
+    const line = Math.floor(first / I);
+    return [Math.min(BLOCK, I - (first % I)), Math.min(BLOCK, J - (line % J))];
+  }
+
+  private copied(index: number): { first: number; voxels: LabelmapVoxels } {
+    const { voxels, geometry } = this.labelmap;
+    const [I, J] = geometry.dimensions;
+    const line = Math.floor(index / I);
+    const first = index - ((index % I) % BLOCK) - I * ((line % J) % BLOCK);
+    const [w, h] = this.size(first);
+    const copy = make(voxels, w * h);
+    for (let y = 0; y < h; y++) {
+      copy.set(voxels.subarray(first + I * y, first + I * y + w), w * y);
+    }
+    return { first, voxels: copy };
+  }
+
+  /** Sets voxels `from` to `to` (not included) of one line along the first axis, as `set` does. */
+  setRun(from: number, to: number, value: number): void {
+    const { labelmap, rule } = this;
+    const { voxels } = labelmap;
+    const start =
+      Math.floor(from / labelmap.geometry.dimensions[0]) * labelmap.geometry.dimensions[0];
+    for (let at = from; at < to; ) {
+      // As far as the block goes.
+      const end = Math.min(to, start + (Math.floor((at - start) / BLOCK) + 1) * BLOCK);
+      const block = labelmap.blockOf(at);
+      if (!this.before.has(block)) this.before.set(block, this.copied(at));
+      for (; at < end; at++) {
+        const old = voxels[at] as number;
+        if (old === value || !writable(rule, old)) continue;
+        voxels[at] = value;
+        labelmap.wrote(block, old, value);
+      }
+    }
   }
 
   /** The edit's net changes, or null when it changed nothing. */
   finish(): LabelmapDiff | null {
-    const { voxels } = this.labelmap;
-    const changed = [...this.before].filter(([index, old]) => voxels[index] !== old);
-    if (changed.length === 0) return null;
-    const make = (n: number) =>
-      voxels instanceof Uint8Array ? new Uint8Array(n) : new Uint16Array(n);
-    const diff = {
-      indices: new Uint32Array(changed.length),
-      before: make(changed.length),
-      after: make(changed.length),
+    const { voxels, geometry } = this.labelmap;
+    const [I] = geometry.dimensions;
+    let most = 0;
+    for (const { voxels: old } of this.before.values()) most += old.length;
+    const [indices, before, after] = [
+      new Uint32Array(most),
+      make(voxels, most),
+      make(voxels, most),
+    ];
+    let count = 0;
+    for (const { first, voxels: old } of this.before.values()) {
+      const [w, h] = this.size(first);
+      for (let y = 0, n = 0; y < h; y++) {
+        for (let index = first + I * y, end = index + w; index < end; index++, n++) {
+          const was = old[n] as number;
+          const now = voxels[index] as number;
+          if (was === now) continue;
+          indices[count] = index;
+          before[count] = was;
+          after[count++] = now;
+        }
+      }
+    }
+    if (count === 0) return null;
+    return {
+      indices: indices.slice(0, count),
+      before: before.slice(0, count),
+      after: after.slice(0, count),
     };
-    changed.forEach(([index, old], n) => {
-      diff.indices[n] = index;
-      diff.before[n] = old;
-      diff.after[n] = voxels[index] ?? 0;
-    });
-    return diff;
   }
 
   /** Puts back every voxel the edit changed (a gesture abandoned, such as a pinch's first touch). */
   cancel(): void {
-    const { voxels } = this.labelmap;
-    for (const [index, old] of this.before) voxels[index] = old;
+    const diff = this.finish();
+    if (diff) putBack(this.labelmap, diff.indices, diff.before);
     this.before.clear();
+    this.last = -1;
   }
 }
+
+function putBack(labelmap: Labelmap, indices: Uint32Array, values: LabelmapVoxels): void {
+  const { voxels } = labelmap;
+  for (let n = 0; n < indices.length; n++) {
+    const index = indices[n] as number;
+    const value = values[n] as number;
+    labelmap.wrote(labelmap.blockOf(index), voxels[index] as number, value);
+    voxels[index] = value;
+  }
+}
+
+/** `count` voxels of the type `like` has. */
+const make = (like: LabelmapVoxels, count: number): LabelmapVoxels =>
+  like instanceof Uint8Array ? new Uint8Array(count) : new Uint16Array(count);
 
 // --- Region growing -----------------------------------------------------------------------------
 
@@ -265,11 +403,8 @@ export function regionGrow(
 
 /** Puts a diff's `before` or `after` values back (undo, redo) and tells the views. */
 export function applyDiff(labelmap: Labelmap, diff: LabelmapDiff, side: "before" | "after") {
-  const values = diff[side];
-  for (let n = 0; n < diff.indices.length; n++) {
-    labelmap.voxels[diff.indices[n] ?? 0] = values[n] ?? 0;
-  }
-  labelmap.changed();
+  putBack(labelmap, diff.indices, diff[side]);
+  labelmap.changed(true);
 }
 
 // --- Slice interpolation ------------------------------------------------------------------------
@@ -516,6 +651,8 @@ export interface FillShape {
   inside(x: number, y: number): boolean;
   /** Its outline as SVG path data, to show while it is drawn. */
   readonly path: string;
+  /** The vertices of an outline of many: a picture is filled between its edges, row by row. */
+  readonly polygon?: readonly CanvasPoint[];
 }
 
 /** Even–odd rule: whether `(x, y)` lies inside the polygon through `points`. */
@@ -575,6 +712,7 @@ export function fillShape(mode: FillMode, points: readonly CanvasPoint[]): FillS
   return {
     bounds: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
     inside: (x, y) => inPolygon(points, x, y),
+    polygon: points,
     path: `M${points.map(([x, y]) => `${round(x)} ${round(y)}`).join("L")}Z`,
   };
 }

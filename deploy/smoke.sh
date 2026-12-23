@@ -297,6 +297,19 @@ except OSError:
     "from Caddy, the export worker not root and reaching the API and $store's S3 port only"
 }
 check_hardening
+# The API and the job worker hold the same key of open projects: without it the worker starts no
+# automatic processor.
+held() {
+  "${compose[@]}" exec -T "$1" python -c 'from ygg_api.projects.escrow import public_key
+from ygg_api.settings import get_settings
+print((public_key(get_settings()) or b"").hex())'
+}
+api_key="$(held api)" worker_key="$(held worker)"
+if [[ -z "$api_key" || "$api_key" != "$worker_key" ]]; then
+  echo "smoke: the API and the job worker do not hold the same open_projects_key" >&2
+  exit 1
+fi
+echo "smoke: the API and the job worker hold the same open_projects_key"
 # A second `migrate` (as every `up` runs it) finds the bucket (and on Garage the key) in place.
 "${compose[@]}" run --rm --no-deps migrate >/dev/null
 echo "smoke: migrate ran again (storage bootstrap is idempotent)"

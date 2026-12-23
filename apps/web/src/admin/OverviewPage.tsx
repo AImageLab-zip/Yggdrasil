@@ -89,6 +89,10 @@ const messages = defineMessages({
     id: "admin.overview.workerNotSeen",
     defaultMessage: "The export worker is not running",
   },
+  keysMissing: {
+    id: "admin.overview.keysMissing",
+    defaultMessage: "Server-managed keys are missing",
+  },
 });
 
 const storageLine = defineMessage<{ allocated: string }>({
@@ -283,6 +287,9 @@ export function troubles(
     if (down) out.push({ key: "services", text: intl.formatMessage(messages.servicesDegraded) });
     if (health.exportWorker.status === "not-seen") {
       out.push({ key: "worker", text: intl.formatMessage(messages.workerNotSeen) });
+    }
+    if (health.projectKeys.status === "missing") {
+      out.push({ key: "keys", text: intl.formatMessage(messages.keysMissing) });
     }
     if (!down && healthWarnings(health)) {
       out.push({ key: "warnings", text: intl.formatMessage(messages.servicesWarn) });

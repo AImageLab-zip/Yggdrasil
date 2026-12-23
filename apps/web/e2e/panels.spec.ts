@@ -90,6 +90,8 @@ const stretch = (page: Page) =>
     let worst = 0;
     for (const canvas of viewer.querySelectorAll("canvas")) {
       if (canvas.clientWidth < 8 || canvas.clientHeight < 8) continue;
+      // Empty: the detail of a large image, on one that is shown whole.
+      if (canvas.width === 0 && canvas.height === 0) continue;
       const x = canvas.width / canvas.clientWidth;
       const y = canvas.height / canvas.clientHeight;
       worst = Math.max(worst, Math.abs(x / y - 1));

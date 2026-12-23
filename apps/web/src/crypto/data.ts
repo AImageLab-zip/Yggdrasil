@@ -324,14 +324,11 @@ export type Authorship =
       readonly code?: string;
     };
 
-/**
- * Verifies an annotation signature against the project's replayed log (`verifyAnnotation`), and
- * says whether the signer is an admin there.
- */
+/** Verifies an annotation signature against the project's replayed log (`verifyAnnotation`). */
 export type VerifyAnnotation = (
   claim: Omit<AnnotationSignature, "root">,
   signature: Uint8Array,
-) => AnnotationSigner & { readonly admin: boolean };
+) => AnnotationSigner;
 
 /** Checks a member's revision's signature and signer (§6.5); never throws for a bad one. */
 export function authorshipOf(

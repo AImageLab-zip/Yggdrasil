@@ -1,6 +1,6 @@
 /**
  * Series descriptions from file names (the `ygg` command line's `--name-series`, the upload
- * page's "Name series after their files"): what tells a patient's non-DICOM series apart once
+ * page's "Keep file names"): what tells a patient's non-DICOM series apart once
  * uploaded, for example a dental study's lower and upper arch scans to a processor, or the
  * series of a dataset to an importer of its annotations. Opt-in in both clients, since a file
  * name may name the patient.

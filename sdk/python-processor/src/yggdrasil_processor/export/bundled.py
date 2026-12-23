@@ -15,6 +15,10 @@ two differences:
 - every call carries the instance token, which the API accepts on the routes of those
   registrations only.
 
+In an open project (YGG1 1.10) an upgrade of the worker changes nothing for a registration: the
+claim carries the descriptor the admin signed, and the worker packages under that one, with the
+formats it lists. Elsewhere the API marks the registration stale and admins register it again.
+
 If the volume is lost, the next start makes new keys; registrations of the old keys stop working
 (the API marks them stale) and admins register the worker again.
 
@@ -225,16 +229,24 @@ class BundledWorker:
         )
         return answer
 
-    def worker_for(self, processor: str, root: bytes) -> ExportWorker:
-        """The packaging worker of one registration, its trust pinned under the state dir."""
+    def worker_for(
+        self, processor: str, root: bytes, descriptor: bytes | None = None
+    ) -> ExportWorker:
+        """The packaging worker of one registration, its trust pinned under the state dir. It runs
+        with ``descriptor`` when the registration signed other bytes than this version's."""
         processor = str(uuid.UUID(processor))
+        descriptor = descriptor or self.descriptor
         found = self._workers.get(processor)
-        if found is None or found.runner.root != root:
+        if (
+            found is None
+            or found.runner.root != root
+            or found.runner.descriptor_bytes != descriptor
+        ):
             found = ExportWorker(
                 processor_id=processor,
                 token=self.token,
                 keys=self.keys,
-                descriptor=self.descriptor,
+                descriptor=descriptor,
                 state_path=self.state_dir / "trust" / f"{processor}.json",
                 api=self.http,
                 root=root,
@@ -249,7 +261,12 @@ class BundledWorker:
         """Packages one claimed export with its registration's worker."""
         lease = claim["lease"]
         try:
-            worker = self.worker_for(str(claim["processor"]), parse_root(str(claim["root"])))
+            signed = claim.get("descriptorBytes")
+            worker = self.worker_for(
+                str(claim["processor"]),
+                parse_root(str(claim["root"])),
+                None if signed is None else base64.b64decode(signed, validate=True),
+            )
         except ValueError as error:
             log.error("a claim names no valid registration or root: %s", error)
             return
@@ -258,6 +275,8 @@ class BundledWorker:
             try:
                 # The registration may have changed since the last export: verify it each time.
                 await worker.runner.refresh()
+                if signed is not None and worker.runner.context.state.escrow is None:
+                    raise TrustError("another descriptor, in an end-to-end encrypted project")
             except TrustError as error:
                 log.error("export %s: refusing to export: %s", lease.get("export"), error)
                 with contextlib.suppress(ApiError, httpx2.TransportError):

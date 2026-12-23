@@ -277,7 +277,11 @@ export function tidy(draft: Draft): void {
     if (item.config && Object.keys(item.config).length === 0) delete item.config;
     if (item.required === false) delete item.required;
   }
+  const areas = new Set(draft.tasks.map(({ within }) => within));
   for (const task of draft.tasks) {
+    // The area to annotate (contracts 1.77.0) limits drawn tasks, and is shown to everyone.
+    if (!/^ygg\.(geometry|segmentation)\./.test(task.type)) delete task.within;
+    if (areas.has(task.id)) delete task.knownAnswers;
     if (task.readers === 1) delete task.readers;
     // Review gave way to correction (contracts 1.36.0): the field is ignored, so it goes.
     delete task.review;

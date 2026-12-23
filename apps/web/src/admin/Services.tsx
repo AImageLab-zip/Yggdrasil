@@ -1,7 +1,7 @@
 /**
  * The instance's services for the Status page and the Overview (spec §13): database, object
  * storage and what the projects use of it, email, the job queue, the hosting server's export
- * worker, the last backup, the database migrations and the version, as one line each.
+ * worker, whether the API and the job worker hold the server-managed keys, the last backup, the database migrations and the version, as one line each.
  * Migration revisions are behind Details: an operator needs them, nobody else does.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -38,6 +38,13 @@ const messages = defineMessages({
   exportWorker: { id: "admin.health.exportWorker", defaultMessage: "Export worker" },
   notSeen: { id: "admin.health.notSeen", defaultMessage: "Not seen" },
   workerOff: { id: "admin.health.workerOff", defaultMessage: "Not run by this server" },
+  projectKeys: { id: "admin.health.projectKeys", defaultMessage: "Server-managed keys" },
+  keysMissing: { id: "admin.health.keysMissing", defaultMessage: "Missing" },
+  keysWorker: {
+    id: "admin.health.keysWorker",
+    defaultMessage:
+      "The job worker does not have the right open_projects_key: automatic processors do not start by themselves.",
+  },
   backup: { id: "admin.health.backup", defaultMessage: "Backup" },
   noBackup: { id: "admin.health.noBackup", defaultMessage: "None recorded" },
 });
@@ -50,6 +57,12 @@ const storageUse = defineMessage<{ used: string; allocated: string }>({
 const workerSeen = defineMessage<{ when: string; version: string }>({
   id: "admin.health.workerSeen",
   defaultMessage: "Seen {when} · version {version}",
+});
+
+const keysApi = defineMessage<{ projects: number }>({
+  id: "admin.health.keysApi",
+  defaultMessage:
+    "The API does not have the right open_projects_key for {projects, plural, one {# project} other {# projects}}: new members cannot get in.",
 });
 
 const lastBackup = defineMessage<{ when: string }>({
@@ -249,6 +262,23 @@ export function Services({ compact = false }: { compact?: boolean }) {
               when: formatDateTime(intl, data.exportWorker.seenAt, "relative"),
               version: data.exportWorker.version ?? "–",
             })
+          )}
+        </Service>
+        <Service
+          name={<FormattedMessage {...messages.projectKeys} />}
+          ok={data.projectKeys.status === "ok"}
+          failure={messages.keysMissing}
+          guide="console-health-project-keys"
+        >
+          {data.projectKeys.api === "missing" && (
+            <span className="block">
+              {intl.formatMessage(keysApi, { projects: data.projectKeys.projects })}
+            </span>
+          )}
+          {data.projectKeys.worker === "missing" && (
+            <span className="block">
+              <FormattedMessage {...messages.keysWorker} />
+            </span>
           )}
         </Service>
         <Service name={<FormattedMessage {...messages.backup} />} guide="console-health-backup">

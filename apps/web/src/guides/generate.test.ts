@@ -181,6 +181,29 @@ describe("generated tours", () => {
     expect(lines.filter((line) => line.startsWith("palette-interpolate |"))).toHaveLength(1);
   });
 
+  it("tell the area a task is limited to first, with its keys", () => {
+    const task = (id: string, within?: string) => ({
+      id,
+      name: id,
+      type: "ygg.geometry.box@1",
+      level: "asset",
+      modality: "photo",
+      config: { labels: [{ id: "x", name: "X", color: "#E5484D" }] },
+      ...(within && { within }),
+    });
+    const manifest = {
+      manifestVersion: 1,
+      modalities: [{ id: "photo", plugin: "ygg.image2d@1" }],
+      tasks: [task("area"), task("cells", "area")],
+    } as Manifest;
+    const steps = readable(workspaceTour({ ...options, manifest })).filter((step) =>
+      step.startsWith("area-section"),
+    );
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toContain("area-section (in task-cells)");
+    expect(steps[0]).toContain("Shift+Z zooms to the area, Shift+Q hides it for a moment.");
+  });
+
   it("tell coded terms and attachments how their controls work", () => {
     const tasks = [
       { id: "code", name: "Code", type: "ygg.ontology.term@1", level: "series", modality: "mri" },

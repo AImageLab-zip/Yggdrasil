@@ -57,11 +57,13 @@ import { defineMessage, defineMessages, useIntl } from "react-intl";
 import { AssistOverlay } from "./AssistOverlay.tsx";
 import { Calibration } from "./Calibration.tsx";
 import { applyCamera, isMirrored, type ShownCamera, setMirrored, shownCamera } from "./camera.ts";
-import { listenClickZoom } from "./clickZoom.ts";
+import { centreOn, listenClickZoom } from "./clickZoom.ts";
+import { DetailOverlay } from "./DetailOverlay.tsx";
 import { followSize, renderingEngine, startCornerstone } from "./engine.ts";
 import { causeMessages, type FailureCause, failureCause } from "./failure.ts";
 import { dicomVolume } from "./geometry.ts";
 import { ImageLabelmapOverlay, type PixelSampler } from "./LabelmapOverlay.tsx";
+import { decodedImage, samplesOf, shownImage } from "./largeImage.ts";
 import { FrameLoadError, imageIdOf, registerSource, releaseAsset, videoTrackOf } from "./loader.ts";
 import { calibratedRegion } from "./measure.ts";
 import {
@@ -80,7 +82,7 @@ import {
   type ShapeView,
   useShapeEditing,
 } from "./ShapeOverlay.tsx";
-import { pixelFrame, stackHalfSpacing } from "./shapes.ts";
+import { stackHalfSpacing } from "./shapes.ts";
 import {
   type Cine,
   dicomCine,
@@ -232,7 +234,7 @@ type Status =
       /** A colour picture: no window, so Pan holds the primary button and there is no Invert. */
       colour?: boolean;
     }
-  | { kind: "error"; message: "failed" | "empty" | "noWebcodecs" }
+  | { kind: "error"; message: "failed" | "empty" | "noWebcodecs"; tooLarge?: boolean }
   | { kind: "codec"; codec: string }
   | { kind: "unsupported"; format: string };
 
@@ -368,6 +370,7 @@ function StackView({
         registerSource(asset.id, {
           mediaType,
           read: () => read(asset.id),
+          ...(asset.meta.image && { size: asset.meta.image }),
           ...(asset.meta.video && {
             video: {
               format: format === "webm" ? "webm" : "mp4",
@@ -460,14 +463,14 @@ function StackView({
         }
         const key = `${assetId}|${frame}|${orientation}|${JSON.stringify(transform ?? {})}`;
         if (customRef.current && !again && key === shown) return;
-        const data = viewport.getImageData();
+        const data = shownImage(viewport);
         if (!data) return;
         customRef.current = true;
         shown = key;
-        const map = displayMap(transform, [data.dimensions[0], data.dimensions[1]], orientation);
+        const map = displayMap(transform, data.size, orientation);
         const fitted = fittedCamera(
           map,
-          pixelFrame(data.origin, data.direction, data.spacing),
+          data.pixels,
           host.clientWidth / Math.max(1, host.clientHeight),
         );
         const camera = viewport.getCamera();
@@ -491,7 +494,8 @@ function StackView({
       const update = () => {
         const index = viewport.getCurrentImageIdIndex();
         const camera = viewport.getCamera();
-        const image = viewport.getCornerstoneImage();
+        const current = shownImage(viewport);
+        const image = current?.image;
         // World millimetres per CSS pixel along the canvas' vertical.
         const [a, b] = [viewport.canvasToWorld([0, 0]), viewport.canvasToWorld([0, 1])];
         const worldPerPixel = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -509,14 +513,11 @@ function StackView({
         const hasSpacing = (viewport as unknown as { hasPixelSpacing?: boolean }).hasPixelSpacing;
         const window = range && utilities.windowLevel.toWindowLevel(range.lower, range.upper);
         const letters = oriented.get(assetId);
-        const data = letters && viewport.getImageData();
-        const direction = data ? data.direction : undefined;
+        const direction = letters ? current?.direction : undefined;
         const regions = assets
           .find(({ id }) => id === assetId)
           ?.meta.dicom?.ultrasoundRegions?.filter(calibratedRegion);
-        const imageData = regions?.length ? viewport.getImageData() : undefined;
-        const frame =
-          imageData && pixelFrame(imageData.origin, imageData.direction, imageData.spacing);
+        const frame = regions?.length ? current?.pixels : undefined;
         setOverlay({
           regions:
             frame &&
@@ -690,6 +691,7 @@ function StackView({
             return true;
           },
         }),
+        centreOn: (point, factor) => centreOn(viewport, [...point], factor),
         half: () => half,
         // A stack of several images, not a video's or a cine loop's frames.
         sliced: images.length > 1 && timing.size === 0,
@@ -698,14 +700,15 @@ function StackView({
         patient: placedSeries,
         image: () => {
           const image = images[viewport.getCurrentImageIdIndex()];
-          const data = viewport.getImageData();
+          const data = shownImage(viewport);
           if (!image || !data) return null;
           return {
             assetId: image.assetId,
             // Stack frames count from 1, selector frames from 0.
             frame: image.frame ? image.frame - 1 : 0,
-            pixels: pixelFrame(data.origin, data.direction, data.spacing),
-            size: [data.dimensions[0], data.dimensions[1]],
+            pixels: data.pixels,
+            size: data.size,
+            ...(data.copy && { drawn: data.copy.pixels }),
           };
         },
         // A video's or DICOM instance's annotated frames at a task's annotation frame rate.
@@ -730,21 +733,20 @@ function StackView({
           return Boolean(asset?.meta.dicom?.pixelSpacing);
         },
         values: () => {
-          const data = viewport.getImageData();
+          const data = shownImage(viewport);
           if (!data) return null;
           return {
             unit: modality === "CT" ? "HU" : "1",
             pixels: {
-              frame: pixelFrame(data.origin, data.direction, data.spacing),
-              at: (column, row) => pixelValue(viewport.getCornerstoneImage(), [column, row]),
+              frame: data.pixels,
+              at: (column, row) => pixelValue(decodedImage(viewport), [column, row]),
             },
             span: pixelSpan(viewport.getCornerstoneImage()),
           };
         },
       });
       setSampler(
-        () => (pixel: readonly [number, number]) =>
-          pixelValue(viewport.getCornerstoneImage(), pixel),
+        () => (pixel: readonly [number, number]) => pixelValue(decodedImage(viewport), pixel),
       );
       publish();
     })().catch((failure: unknown) => {
@@ -756,7 +758,10 @@ function StackView({
       } else if (error instanceof VideoError && error.code === "codec") {
         const codec = assets[0]?.meta.video?.codec ?? "";
         setStatus({ kind: "codec", codec });
-      } else setStatus({ kind: "error", message: "failed" });
+      } else {
+        const tooLarge = failureCause(error) === "tooLarge";
+        setStatus({ kind: "error", message: "failed", tooLarge });
+      }
     });
 
     return () => {
@@ -1259,6 +1264,7 @@ function StackView({
         className="absolute inset-0 [&_canvas]:cursor-crosshair"
         data-guide="stack-canvas"
       />
+      <DetailOverlay viewport={shapeView ? viewportRef.current : null} seriesId={target.id} />
       <CropMask view={shapeView} transformOf={transformOf} orientation={orientationOf} />{" "}
       <ImageLabelmapOverlay view={shapeView} seriesId={target.id} sample={sampler} />
       <ShapeOverlay view={shapeView} seriesId={target.id} assets={assets} drafts={drafts} />
@@ -1314,9 +1320,11 @@ function StackView({
         >
           {intl.formatMessage(overlay.count === 1 ? messages.failedOne : messages.someFailed)}
           {loadCause && ` ${intl.formatMessage(causeMessages[loadCause])}`}{" "}
-          <Button variant="ghost" className="ms-2" onPress={onRetry}>
-            {intl.formatMessage(messages.retry)}
-          </Button>
+          {loadCause !== "tooLarge" && (
+            <Button variant="ghost" className="ms-2" onPress={onRetry}>
+              {intl.formatMessage(messages.retry)}
+            </Button>
+          )}
         </p>
       )}
       {status.kind === "loading" && (
@@ -1328,19 +1336,23 @@ function StackView({
       {status.kind === "error" && (
         <Note
           alert
-          {...(status.message === "failed" && {
-            action: <Button onPress={onRetry}>{intl.formatMessage(messages.retry)}</Button>,
-          })}
+          {...(status.message === "failed" &&
+            !status.tooLarge && {
+              action: <Button onPress={onRetry}>{intl.formatMessage(messages.retry)}</Button>,
+            })}
         >
-          {intl.formatMessage(
-            status.message !== "failed"
-              ? messages[status.message]
-              : assets.length === 1 && assets[0]?.meta.video
-                ? messages.failedVideo
-                : stackImages(assets).length === 1
-                  ? messages.failedOne
-                  : messages.failed,
-          )}
+          {[
+            intl.formatMessage(
+              status.message !== "failed"
+                ? messages[status.message]
+                : assets.length === 1 && assets[0]?.meta.video
+                  ? messages.failedVideo
+                  : stackImages(assets).length === 1
+                    ? messages.failedOne
+                    : messages.failed,
+            ),
+            ...(status.tooLarge ? [intl.formatMessage(causeMessages.tooLarge)] : []),
+          ].join(" ")}
         </Note>
       )}
       {status.kind === "codec" && (
@@ -1363,7 +1375,7 @@ export function pixelValue(
   const { columns, rows } = image;
   if (column < 0 || row < 0 || column >= columns || row >= rows) return undefined;
   const data = image.getPixelData();
-  const samples = image.numberOfComponents || (image.color ? 3 : 1);
+  const samples = samplesOf(image);
   const at = (column + columns * row) * samples;
   if (samples >= 3) {
     const [r = 0, g = 0, b = 0] = [data[at], data[at + 1], data[at + 2]];
@@ -1380,7 +1392,7 @@ export function pixelValue(
  */
 export function pixelSpan(image: Types.IImage | undefined): number | undefined {
   if (!image) return undefined;
-  const samples = image.numberOfComponents || (image.color ? 3 : 1);
+  const samples = samplesOf(image);
   if (samples >= 3) return 255;
   const { minPixelValue: lower, maxPixelValue: upper } = image;
   if (!Number.isFinite(lower) || !Number.isFinite(upper)) return undefined;

@@ -43,6 +43,7 @@ export const OPERATION_DECISION: Readonly<Record<OperationName, DecisionId>> = {
   update_item: "marks",
   remove_items: "marks",
   reorder_items: "marks",
+  set_area: "marks",
   set_show_if: "marks",
   add_form_field: "marks",
   update_form_field: "marks",

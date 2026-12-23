@@ -23,6 +23,7 @@ import { API_PORT } from "./env.ts";
 import { type E2eDescriptor, FreshProject } from "./fresh.ts";
 import {
   annotate,
+  checkPatientsFirst,
   expectSynced,
   run as runCommand,
   signInWithOtp,
@@ -96,6 +97,7 @@ test("SAM 2 carries a reader's mask through a real video", async ({ page }, test
     await page.goto(`/projects/${project.id}`);
     await unlockHere(page);
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(folder);
@@ -104,11 +106,8 @@ test("SAM 2 carries a reader's mask through a real video", async ({ page }, test
     });
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("SAM-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 600_000 });
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 1_800_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 1_800_000 });
   });
 
   const [listed] = await project.seriesList();

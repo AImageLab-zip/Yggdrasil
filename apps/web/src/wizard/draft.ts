@@ -15,24 +15,28 @@ import { ApiError, api, unwrap } from "../api/client.ts";
 import { fromBase64, KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
 import { projectKeysQuery } from "../projects/data.ts";
 
+/** What a setup draft holds beside its manifest and the encrypted-text switch. */
+interface Extras {
+  /** The note to the project's people, emailed with version 2 or later; absent or empty: none. */
+  readonly note?: string;
+  /** The admin left dictation out of the new project (absent: it is added when offered). */
+  readonly noDictation?: true;
+}
+
 /** A project's setup draft. */
-export interface Draft {
+export interface Draft extends Extras {
   /** The manifest as exact JSON text. */
   readonly manifest: string;
   /** The encrypted-text switch: names and guidelines are encrypted when published. */
   readonly encryptText: boolean;
-  /** The note to the project's people, emailed with version 2 or later; absent or empty: none. */
-  readonly note?: string;
 }
 
 /** What the draft store holds for a project. */
-interface StoredDraft {
+interface StoredDraft extends Extras {
   readonly format: 1;
   readonly manifest: string;
   /** Absent means off. */
   readonly encryptText?: boolean;
-  /** Absent means none (drafts kept before the note autosaved have none). */
-  readonly note?: string;
   /** The server revision this copy was read from or last written as; absent: none. */
   readonly base?: number;
   /** Changes the server does not have yet. Absent on drafts kept before the server copy. */
@@ -40,12 +44,10 @@ interface StoredDraft {
 }
 
 /** What the server copy's small object holds (JSON). */
-interface SealedDraft {
+interface SealedDraft extends Extras {
   readonly format: 1;
   readonly manifest: string;
   readonly encryptText: boolean;
-  /** Absent means none. */
-  readonly note?: string;
 }
 
 /** The server revision and sync state each project's draft is at, as this page knows it. */
@@ -55,9 +57,11 @@ const ref = (projectId: string) =>
   ({ context: { type: "project-text" }, objectId: projectId }) as const;
 const path = (projectId: string) => ({ params: { path: { project_id: projectId } } });
 
-/** A stored or sealed draft's note, when it has a non-empty one. */
-const noteOf = (draft: { readonly note?: unknown }): { note?: string } =>
-  typeof draft.note === "string" && draft.note !== "" ? { note: draft.note } : {};
+/** A draft's note, when it has a non-empty one, and whether dictation was left out. */
+const extrasOf = (draft: { readonly note?: unknown; readonly noDictation?: unknown }): Extras => ({
+  ...(typeof draft.note === "string" && draft.note !== "" && { note: draft.note }),
+  ...(draft.noDictation === true && { noDictation: true }),
+});
 
 function parseStored(text: string | null): StoredDraft | null {
   if (text === null) return null;
@@ -75,7 +79,7 @@ function writeLocal(projectId: string, draft: Draft, base: number, synced: boole
     format: 1,
     manifest: draft.manifest,
     ...(draft.encryptText && { encryptText: true }),
-    ...(draft.note && { note: draft.note }),
+    ...extrasOf(draft),
     ...(base > 0 && { base }),
     ...(synced && { synced: true }),
   };
@@ -102,7 +106,7 @@ async function readServer(
     draft: {
       manifest: sealed.manifest,
       encryptText: sealed.encryptText === true,
-      ...noteOf(sealed),
+      ...extrasOf(sealed),
     },
     revision: stored.revision,
   };
@@ -121,7 +125,7 @@ export const draftQuery = (projectId: string, remote: boolean) =>
       const localDraft: Draft | null = local && {
         manifest: local.manifest,
         encryptText: local.encryptText === true,
-        ...noteOf(local),
+        ...extrasOf(local),
       };
       const base = local?.base ?? 0;
       const synced = local?.synced === true;
@@ -177,7 +181,7 @@ function push(queryClient: QueryClient, projectId: string, draft: Draft): Promis
       format: 1,
       manifest: draft.manifest,
       encryptText: draft.encryptText,
-      ...(draft.note && { note: draft.note }),
+      ...extrasOf(draft),
     };
     const { epoch, sealed: enc } = await keyWorker().sealSmall(
       projectId,

@@ -188,7 +188,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         instance_feedback.router,
         instance_feedback.admin_router,
         installation.router,
-        installation.public_router,
         instance_users.router,
         instance_notices.router,
         catalog.router,

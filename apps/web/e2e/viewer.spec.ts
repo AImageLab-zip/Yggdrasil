@@ -24,7 +24,7 @@ import {
 } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject, openRowMeta } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 import {
   enableViewerHooks,
   instrumentPlaintext,
@@ -144,6 +144,7 @@ test("uploaded JPEG-LS DICOM and EXIF-oriented PNGs display under a strict CSP, 
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles(paths);
@@ -159,13 +160,8 @@ test("uploaded JPEG-LS DICOM and EXIF-oriented PNGs display under a strict CSP, 
       await card.getByRole("textbox", { name: "Pseudonym" }).fill(`VIEW-00${index + 1}`);
     }
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    await expect(
-      page.locator('[data-guide="upload-review-series"][data-state="running"]'),
-    ).toHaveCount(0, { timeout: 60_000 });
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 60_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 60_000 });
   });
 
   // Which picture series carries which orientation, from its decrypted asset metadata.
@@ -290,19 +286,15 @@ test("a colour JPEG Baseline DICOM displays under the CSP without a Blob or a da
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles([path]);
     await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("COLOUR-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    await expect(
-      page.locator('[data-guide="upload-review-series"][data-state="running"]'),
-    ).toHaveCount(0, { timeout: 60_000 });
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 60_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 60_000 });
   });
 
   await test.step("the viewer shows its four colours", async () => {

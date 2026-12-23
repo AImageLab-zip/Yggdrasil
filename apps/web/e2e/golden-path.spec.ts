@@ -23,6 +23,7 @@ import { expectNoViolations } from "./axe.ts";
 import { API_PORT, WEB_URL } from "./env.ts";
 import {
   annotate,
+  checkPatientsFirst,
   createUser,
   downloadSettings,
   expectSynced,
@@ -320,6 +321,7 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     });
     await requester.goto(`/projects/${projectId}`);
     await requester.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(requester);
     const chooser = requester.waitForEvent("filechooser");
     await requester.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles(paths);
@@ -331,14 +333,8 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
       .getByRole("textbox", { name: "Pseudonym" })
       .fill("GOLD-001");
     const status = requester.locator('[data-guide="upload-status"]');
-    await requester.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = requester.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed.and(requester.locator('[data-state="running"]'))).toHaveCount(0, {
-      timeout: 60_000,
-    });
     await requester.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   let seriesId = "";

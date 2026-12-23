@@ -19,6 +19,7 @@ import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
 import {
   annotate,
+  checkPatientsFirst,
   expectSynced,
   signInWithOtp,
   unlockHere,
@@ -147,24 +148,18 @@ async function choose(
   await unlockWithDeviceKey(page, project.admin.device);
   await page.getByRole("link", { name: project.title }).click();
   await page.locator('[data-guide="project-upload"]').click();
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-folder"]').click();
   await (await chooser).setFiles(root);
   await expect(page.locator('[data-guide="upload-scan"]')).toContainText(scanned);
 }
 
-/** Reviews the chosen files under `pseudonym`: the series' review, done. */
-async function review(page: Page, pseudonym: string): Promise<Locator> {
+/** Uploads the chosen files under `pseudonym`. */
+async function upload(page: Page, pseudonym: string): Promise<void> {
   await page.getByRole("textbox", { name: "Pseudonym" }).fill(pseudonym);
-  await page.locator('[data-guide="upload-review"]').click();
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-  return reviewed;
-}
-
-async function finishUpload(page: Page, reviewed: Locator): Promise<void> {
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(page.locator('[data-guide="upload-status"]')).toHaveText("Upload complete.", {
+  await expect(page.locator('[data-guide="upload-status"]')).toHaveText("Upload complete", {
     timeout: 120_000,
   });
 }
@@ -223,16 +218,14 @@ test("a DICOM slide: levels from its instances, label and overview left out", as
 
   let series = "";
   await test.step("upload: the label and overview left out, the levels one series", async () => {
-    await choose(page, slides, root, "3 files, 2 left out: 1 series");
+    await choose(page, slides, root, "3 files: 1 series");
     const refused = page.locator('[data-guide="upload-rejected-reason"]');
     await expect(refused).toHaveCount(1);
     await expect(refused).toHaveAttribute("data-reason", "slideLabel");
     await expect(refused).toContainText("label.dcm");
     await expect(refused).toContainText("overview.dcm");
-    const reviewed = await review(page, "PATH-002");
-    await expect(reviewed).toContainText("Labels removed");
     await expectNoViolations(page);
-    await finishUpload(page, reviewed);
+    await upload(page, "PATH-002");
   });
 
   await test.step("the stored instances describe their levels and lose their text", async () => {
@@ -318,8 +311,7 @@ test("a confocal stack, plane by plane", async ({ page }, testInfo) => {
 
   await test.step("upload", async () => {
     await choose(page, stacks, root, "1 file: 1 series");
-    const reviewed = await review(page, "CLE-001");
-    await finishUpload(page, reviewed);
+    await upload(page, "CLE-001");
   });
 
   let series = "";

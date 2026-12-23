@@ -1281,32 +1281,9 @@ test("guides: the upload tour on an empty page shows an example patient for its 
 
   await page.locator('[data-guide="guide-button"]').click();
   await page.locator('[data-guide="menu-guide"]').click();
-  await expect(page.locator('[data-guide="upload-example"]')).toBeVisible();
-  await expectNoViolations(page);
   const steps = await walkGuide(page);
-  const anchors = steps.map((step) => step.anchor);
-  expect(anchors).toEqual(
-    expect.arrayContaining([
-      "upload-drop",
-      "upload-pseudonym",
-      "upload-form",
-      "upload-timepoint",
-      "upload-series-modality",
-      "upload-review",
-    ]),
-  );
-  expect(anchors.indexOf("upload-pseudonym")).toBeGreaterThan(anchors.indexOf("upload-drop"));
-  const texts = steps.map((step) => step.text);
-  expect(texts).toContain(
-    "A pseudonym for each patient, never a real name or ID. Left empty, it comes from the project's pattern; you can change it.",
-  );
-  expect(texts).toContain("The clinical form: Sex and Age.");
-  expect(texts.find((text) => text.startsWith("Drop files"))).toContain(
-    "A bar counts the files as they are scanned.",
-  );
-  // The example goes with the guide.
-  await expect(page.locator('[data-guide="upload-example"]')).toHaveCount(0);
-  await expect(page.locator('[data-guide="upload-patient"]')).toHaveCount(0);
+  expect(steps.map((step) => step.anchor)).toEqual(["upload-drop", "upload-options"]);
+  expect(steps[0]?.text).toContain("the upload starts at once");
   await context.close();
 });
 

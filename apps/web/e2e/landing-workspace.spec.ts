@@ -23,6 +23,7 @@ import { writeLabelmap } from "../../../packages/cornerstone/src/labelmapFile.ts
 import { FreshProject } from "./fresh.ts";
 import {
   annotate,
+  checkPatientsFirst,
   keepLooseFilesTogether,
   operatorSql,
   signInWithOtp,
@@ -197,6 +198,7 @@ test("the landing page's workspace loop", async ({ page }, testInfo) => {
     await unlockWithDeviceKey(page, project.admin.device);
     await page.goto(`/projects/${project.id}/upload`);
     await keepLooseFilesTogether(page);
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles([`${dir}/scan.nii.gz`]);
@@ -207,9 +209,7 @@ test("the landing page's workspace loop", async ({ page }, testInfo) => {
       .locator('[data-guide="upload-patient"]')
       .getByRole("textbox", { name: "Pseudonym" })
       .fill("F-009");
-    await page.locator('[data-guide="upload-review"]').click();
     const status = page.locator('[data-guide="upload-status"]');
-    await expect(status).toHaveAttribute("data-phase", "review");
     await page.locator('[data-guide="upload-start"]').click();
     await expect(status).toHaveAttribute("data-phase", "done", { timeout: 300_000 });
   });

@@ -863,13 +863,6 @@ describe("ultrasound", () => {
     const stillMeta = (await pipeline.prepare(still, 0, context(abdomen))).meta.dicom;
     expect(stillMeta?.frameTime).toBeUndefined();
     expect(stillMeta?.ultrasoundRegions).toEqual([region]);
-
-    const [review] = await pipeline.review(cine, context(abdomen));
-    expect(review?.scan).toEqual({
-      columns: ULTRASOUND.width,
-      rows: ULTRASOUND.height,
-      regions: [region],
-    });
   });
 
   it("refuses DICOM of other modalities", async () => {
@@ -1055,13 +1048,12 @@ describe("pixel privacy tools", () => {
   const heic = new Uint8Array(
     readFileSync(new URL("../../deid/tests/heic/photo.heic", import.meta.url)),
   );
-  const band = { x: 0, y: 0, width: ULTRASOUND.width, height: ULTRASOUND.band };
   const pipelines = () => ({
     us: createIngest({ formats: ["dicom"], dicomModalities: ["US"] }),
     photos: createIngest({ formats: ["png", "jpeg", "heic"], dicomModalities: [] }),
   });
 
-  it("previews a DICOM series' first frame and masks every frame it uploads", async () => {
+  it("previews a DICOM series' first frame", async () => {
     const { us } = pipelines();
     const { series } = await opened(
       us,
@@ -1072,38 +1064,19 @@ describe("pixel privacy tools", () => {
     expect(cine.pixels).toBe(true);
     const preview = await us.preview(cine, 0);
     expect([preview.width, preview.height]).toEqual([ULTRASOUND.width, ULTRASOUND.height]);
-    expect(preview.maskProblem).toBeUndefined();
     const rgba = new Uint8Array(preview.rgba);
     // The white band of "burned-in text" is the brightest; the window is the frame's range.
     expect(Array.from(rgba.subarray(0, 4))).toEqual([255, 255, 255, 255]);
-
-    const masked = await us.prepare(cine, 0, {
-      ...context(entries[0] as ManifestModality),
-      masks: [band],
-    });
-    const pixels = new Uint8Array(
-      readPart10(masked.bytes).dict["7FE00010"]?.Value?.[0] as ArrayBuffer,
-    );
-    const frame = ULTRASOUND.width * ULTRASOUND.height;
-    for (let f = 0; f < 3; f++) {
-      expect(
-        pixels
-          .subarray(f * frame, f * frame + ULTRASOUND.width * ULTRASOUND.band)
-          .every((v) => v === 0),
-      ).toBe(true);
-      expect(pixels[f * frame + ULTRASOUND.width * ULTRASOUND.band + 5]).not.toBe(0);
-    }
   });
 
-  it("takes HEIC photos without their metadata, and masks only what keeps its format", async () => {
+  it("takes HEIC photos without their metadata", async () => {
     const { photos } = pipelines();
     const { series, rejected } = await opened(
       photos,
       [entries[1] as ManifestModality],
-      [file("P-1/a.png", photoPng(16, 12)), file("P-1/IMG_0001.HEIC", heic)],
+      [file("P-1/IMG_0001.HEIC", heic)],
     );
     expect(rejected).toEqual([]);
-    const png = byLabel(series, "a.png");
     const photo = byLabel(series, "IMG_0001.HEIC");
     expect(photo).toMatchObject({ format: "heic", riskFlags: ["photo"], pixels: true });
     const entry = entries[1] as ManifestModality;
@@ -1117,17 +1090,6 @@ describe("pixel privacy tools", () => {
     expect(Buffer.from(prepared.bytes).toString("latin1")).not.toContain("Rossi");
     const [review] = await photos.review(photo, context(entry));
     expect(review?.changes.map(({ field }) => field)).toEqual(["Exif", "XMP"]);
-    await expect(
-      photos.prepare(photo, 0, { ...context(entry), masks: [band] }),
-    ).rejects.toMatchObject({ code: "mask" });
-
-    const plain = await photos.prepare(png, 0, context(entry));
-    const masked = await photos.prepare(png, 0, {
-      ...context(entry),
-      masks: [{ x: 0, y: 0, width: 4, height: 4 }],
-    });
-    expect(Buffer.from(masked.bytes).equals(Buffer.from(plain.bytes))).toBe(false);
-    expect(masked.meta).toEqual(plain.meta);
   });
 
   it("previews nothing of series without pictures", async () => {
@@ -1136,8 +1098,5 @@ describe("pixel privacy tools", () => {
     const [nifti] = series as [ScannedSeries];
     expect(nifti.pixels).toBeUndefined();
     await expect(pipeline.preview(nifti, 0)).rejects.toMatchObject({ code: "no-preview" });
-    await expect(
-      pipeline.prepare(nifti, 0, { ...context(brain), masks: [band] }),
-    ).rejects.toMatchObject({ code: "mask" });
   });
 });

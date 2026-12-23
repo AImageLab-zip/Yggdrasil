@@ -1,6 +1,7 @@
 import type { ManifestModality } from "@yggdrasil/specs";
 import { describe, expect, it } from "vitest";
 import {
+  assignEntry,
   candidateEntries,
   entryFromPath,
   folderEntry,
@@ -112,6 +113,24 @@ describe("entries of one plugin, chosen by path", () => {
     expect(matchEntry(xrays, "PX", "P1/photos/x.dcm")?.id).toBe("opg");
     expect(matchEntry(xrays, "PX", "P1/followup/x.dcm")?.id).toBe("pano-2");
     expect(matchEntry(xrays, "XC", "P1/photos/x.dcm")?.id).toBe("photos");
+  });
+
+  it("says when the entry is only a guess", () => {
+    const matched = (path: string, of = images, modality?: string) =>
+      assignEntry(of, modality, path)?.matched;
+    expect(matched("P001/panoramic/scan.png")).toBe(true);
+    expect(matched("P001/P001_pano.jpg")).toBe(true);
+    expect(matched("P001/0001.png")).toBe(false);
+    expect(matched("x.png", images.slice(0, 1))).toBe(true);
+    // Two entries the name fits alike.
+    const photos: ManifestModality[] = [
+      { id: "a", plugin: "ygg.image2d@1", name: "Clinical photo" },
+      { id: "b", plugin: "ygg.image2d@1", name: "Intraoral photo" },
+    ];
+    expect(matched("P001/photo.png", photos)).toBe(false);
+    expect(matched("P001/clinical.png", photos)).toBe(true);
+    // The DICOM Modality names one entry.
+    expect(matched("P1/x.dcm", dental, "PX")).toBe(true);
   });
 
   it("finds the patient above folders named after entries", () => {

@@ -1,10 +1,11 @@
 """Installation settings a superadmin sets in the console (owner, 2026-12-19; architecture §40).
 
 A self-hosted installation should not need a long `.env`: a superadmin sets it up from the
-console's Settings page. Each group of settings (`llm`, `speech-to-text`) is one row of
-`instance_settings`, applied as a whole so that an endpoint and its key always change together,
-and it takes precedence over the environment. The environment and its secret files stay the
-bootstrap and the fallback: a group not set here takes the environment's values, or the
+console's Settings page. Each group of settings (`llm`, `dictation`) is one row of
+`instance_settings`, applied as a whole so that an endpoint and its key always change together.
+
+**The LLM endpoint** takes precedence over the environment. The environment and its secret files
+stay the bootstrap and the fallback: a group not set here takes the environment's values, or the
 defaults, so an installation configured by `.env` alone behaves as before. Each group reports
 where its values come from (`default`, `environment` or `set-here`, with who and when), can be
 reset to the environment (`DELETE`), and its last change undone once (`…/undo`).
@@ -23,9 +24,13 @@ applies here too, and it is used only while the environment names the row's own 
 
 **Test connection** makes one minimal call with the settings being edited, superadmins only and
 rate-limited; nothing of it is stored. For the LLM, a tiny prompt that must come back with one
-tool call, since every purpose relies on tool use. For speech to text, `GET {base}/models` (no
-audio), then, when that lists no such model or does not exist, one second of silence to
-`POST {base}/audio/transcriptions`.
+tool call, since every purpose relies on tool use.
+
+**The dictation processor** (owner, 2026-12-23, replacing an external speech-to-text endpoint that
+nothing used) is one entry of the processor catalog that transcribes and that this installation
+runs. Choosing it gives it nothing: the catalog marks the entry (`GET /v1/processor-catalog`,
+`dictation`), and the browser of a project's admin adds it to that project, signed as any
+processor is. An entry withdrawn or deleted since stays named here, and is offered to nobody.
 
 Every change is written to the instance audit chain: who, which group, what (provider, model,
 whether the key was replaced or removed), never a secret.
@@ -33,42 +38,39 @@ whether the key was replaced or removed), never a secret.
 
 import base64
 import hmac
-import io
 import os
 import time
 import uuid
-import wave
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NamedTuple
 
-import httpx2
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Depends
 from pydantic import Field, SecretStr, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
 from ygg_api.auth import ratelimit
 from ygg_api.auth.models import User
-from ygg_api.auth.sessions import AppSettings, Auth, CurrentAuth, Superadmin
+from ygg_api.auth.sessions import AppSettings, Auth, Superadmin
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
-from ygg_api.instance.models import InstanceSetting
+from ygg_api.instance.models import DICTATION, InstanceSetting
 from ygg_api.llm import providers
 from ygg_api.llm.providers import ProviderFailure, Tool
 from ygg_api.llm.turns import ConversationMessage, TextBlock, ToolUseBlock
+from ygg_api.processors.catalog import transcribes
+from ygg_api.processors.models import CatalogEntry, Processor, ProcessorStatus
 from ygg_api.schema import ApiModel
 from ygg_api.settings import Settings
 
 router = APIRouter(prefix="/admin/settings", tags=["admin"])
-public_router = APIRouter(tags=["instance"])
 
 LLM = "llm"
-STT = "speech-to-text"
 
 ENVIRONMENT_KEY = "environment"
 """A row's `key`: the environment's key, used from there and never copied into the row."""
@@ -174,13 +176,6 @@ class LlmValues(ApiModel):
     limits: LlmLimits
 
 
-class SttValues(ApiModel):
-    base_url: str | None
-    """Null: no speech-to-text endpoint."""
-    model: str | None
-    api_key: KeyState
-
-
 class SetBy(ApiModel):
     id: uuid.UUID | None
     """Null once the account is deleted."""
@@ -206,17 +201,36 @@ class LlmSetting(ApiModel):
     """The last change can be undone (`POST …/undo`)."""
 
 
-class SttSetting(ApiModel):
-    source: Source
-    value: SttValues
-    environment: SttValues | None
+class DictationProcessor(ApiModel):
+    """A catalog entry that transcribes, as the installation's dictation processor or one that
+    could be."""
+
+    entry: uuid.UUID
+    name: str
+    version: str
+    state: Literal["offered", "not-run-here", "withdrawn"]
+    """`offered`: projects can add it. `not-run-here`: the entry names no public keys, so an
+    admin's browser cannot register it. `withdrawn`: no longer in the catalog (or deleted from
+    it); projects that added it keep it."""
+    projects: int
+    """Projects with an active registration of it."""
+    last_seen_at: datetime | None
+    """When it last reached the server, for the catalog or for any project; null: never."""
+
+
+class DictationSetting(ApiModel):
+    processor: DictationProcessor | None
+    """Null: none chosen."""
+    choices: list[DictationProcessor]
+    """The entries offered to every project that transcribe, by name; those `not-run-here`
+    cannot be chosen."""
     changed: SettingChanged | None
     undoable: bool
 
 
 class InstallationSettings(ApiModel):
     llm: LlmSetting
-    speech_to_text: SttSetting
+    dictation: DictationSetting
 
 
 # --- What the console sends -------------------------------------------------------------------
@@ -237,12 +251,9 @@ class LlmApply(ApiModel):
     limits: LlmLimits = Field(default_factory=LlmLimits)
 
 
-class SttApply(ApiModel):
-    base_url: BaseUrl | None
-    """Null: no speech-to-text endpoint."""
-    model: ModelId | None = None
-    api_key: ApiKey | None = None
-    remove_api_key: bool = False
+class DictationApply(ApiModel):
+    entry: uuid.UUID | None
+    """The catalog entry; null for none."""
 
 
 # --- Resolution -------------------------------------------------------------------------------
@@ -335,22 +346,6 @@ class Llm:
         )
 
 
-@dataclass(frozen=True)
-class Stt:
-    source: Source
-    base_url: str | None
-    model: str | None
-    key: SecretStr | None
-    key_unreadable: bool
-
-    def values(self) -> SttValues:
-        return SttValues(
-            base_url=self.base_url,
-            model=self.model,
-            api_key=_key_state(self.key, self.key_unreadable),
-        )
-
-
 def env_llm(settings: Settings) -> Llm:
     preset = preset_of(settings.llm_provider, settings.llm_base_url)
     base_url = None
@@ -366,17 +361,6 @@ def env_llm(settings: Settings) -> Llm:
         limits=_env_limits(settings),
         key_from_environment=preset is not None and settings.llm_api_key is not None,
         adapter=settings.llm_provider,
-    )
-
-
-def env_stt(settings: Settings) -> Stt:
-    on = settings.stt_base_url is not None
-    return Stt(
-        source="environment" if on else "default",
-        base_url=settings.stt_base_url.rstrip("/") if settings.stt_base_url else None,
-        model=settings.stt_model if on else None,
-        key=settings.stt_api_key if on else None,
-        key_unreadable=False,
     )
 
 
@@ -407,18 +391,6 @@ def _llm_of_row(settings: Settings, row: InstanceSetting) -> Llm:
     )
 
 
-def _stt_of_row(settings: Settings, row: InstanceSetting) -> Stt:
-    value = row.value or {}
-    key, unreadable = _opened(settings, STT, row.secret)
-    return Stt(
-        source="set-here",
-        base_url=value.get("baseUrl"),
-        model=value.get("model"),
-        key=key,
-        key_unreadable=unreadable,
-    )
-
-
 async def _row(db: AsyncSession, name: str, *, lock: bool = False) -> InstanceSetting | None:
     query = select(InstanceSetting).where(InstanceSetting.name == name)
     return await db.scalar(query.with_for_update() if lock else query)
@@ -429,13 +401,6 @@ async def current_llm(db: AsyncSession, settings: Settings) -> Llm:
     if row is None or row.value is None:
         return env_llm(settings)
     return _llm_of_row(settings, row)
-
-
-async def current_stt(db: AsyncSession, settings: Settings) -> Stt:
-    row = await _row(db, STT)
-    if row is None or row.value is None:
-        return env_stt(settings)
-    return _stt_of_row(settings, row)
 
 
 async def _effective_llm_settings(db: Session, settings: AppSettings) -> Settings:
@@ -475,16 +440,73 @@ async def llm_setting(db: AsyncSession, settings: Settings) -> LlmSetting:
     )
 
 
-async def stt_setting(db: AsyncSession, settings: Settings) -> SttSetting:
-    row = await _row(db, STT)
-    env = env_stt(settings)
-    current = env if row is None or row.value is None else _stt_of_row(settings, row)
-    return SttSetting(
-        source=current.source,
-        value=current.values(),
-        environment=env.values() if env.source == "environment" else None,
-        changed=await _changed(db, row),
-        undoable=row is not None and row.previous is not None,
+def _named(descriptor: dict[str, Any], key: str) -> str:
+    return str(descriptor.get(key) or "")
+
+
+async def _dictation_processor(db: AsyncSession, row: CatalogEntry) -> DictationProcessor:
+    projects, seen = await _use(db, row.descriptor_sha256)
+    stamps = [at for at in (seen, row.last_seen_at) if at is not None]
+    state: Literal["offered", "not-run-here", "withdrawn"] = "offered"
+    if row.withdrawn_at is not None:
+        state = "withdrawn"
+    elif row.ed25519_public is None:
+        state = "not-run-here"
+    return DictationProcessor(
+        entry=row.id,
+        name=_named(row.descriptor, "name"),
+        version=_named(row.descriptor, "version"),
+        state=state,
+        projects=projects,
+        last_seen_at=max(stamps, default=None),
+    )
+
+
+async def _use(db: AsyncSession, sha256: bytes) -> tuple[int, datetime | None]:
+    """How many projects have an active registration of this descriptor file, and when one of
+    them last reached the server."""
+    found = (
+        await db.execute(
+            select(
+                func.count(func.distinct(Processor.project_id)), func.max(Processor.last_seen_at)
+            ).where(
+                Processor.descriptor_sha256 == sha256, Processor.status == ProcessorStatus.ACTIVE
+            )
+        )
+    ).one()
+    return found[0], found[1]
+
+
+async def dictation_setting(db: AsyncSession) -> DictationSetting:
+    setting = await _row(db, DICTATION)
+    offered = await db.scalars(
+        select(CatalogEntry).where(
+            CatalogEntry.withdrawn_at.is_(None), CatalogEntry.project_id.is_(None)
+        )
+    )
+    choices = [await _dictation_processor(db, r) for r in offered if transcribes(r.descriptor)]
+    chosen = setting.value if setting is not None else None
+    processor = None
+    if chosen is not None:
+        entry = await db.get(CatalogEntry, uuid.UUID(chosen["entry"]))
+        if entry is not None:
+            processor = await _dictation_processor(db, entry)
+        else:
+            # Deleted from the catalog for good: what the setting kept still names it.
+            projects, seen = await _use(db, bytes.fromhex(chosen["sha256"]))
+            processor = DictationProcessor(
+                entry=uuid.UUID(chosen["entry"]),
+                name=chosen["name"],
+                version=chosen["version"],
+                state="withdrawn",
+                projects=projects,
+                last_seen_at=seen,
+            )
+    return DictationSetting(
+        processor=processor,
+        choices=sorted(choices, key=lambda c: (c.name.casefold(), c.version)),
+        changed=await _changed(db, setting),
+        undoable=setting is not None and setting.previous is not None,
     )
 
 
@@ -495,7 +517,7 @@ async def get_installation_settings(
     """The installation settings a superadmin may change here, where each comes from, and
     never a key (only whether one is set and its last four characters)."""
     return InstallationSettings(
-        llm=await llm_setting(db, settings), speech_to_text=await stt_setting(db, settings)
+        llm=await llm_setting(db, settings), dictation=await dictation_setting(db)
     )
 
 
@@ -531,24 +553,6 @@ def _store(
     row.secret = secret
     row.updated_by = actor
     row.updated_at = datetime.now(UTC)
-
-
-def _kept_secret(
-    row: InstanceSetting, base_url: str | None, settings: Settings, name: str
-) -> bytes | None:
-    """The key set here, kept for `base_url`: refused for another address, where the console
-    would send it somewhere new."""
-    if row.value is None or row.secret is None:
-        return None  # nothing set here: the environment's key is never carried over
-    if (row.value.get("baseUrl") or None) != base_url:
-        raise ProblemError(
-            422,
-            "api-key-needed",
-            "The address changed: enter the API key again, or remove it.",
-        )
-    if unseal(settings, name, row.secret) is None:
-        raise ProblemError(422, "api-key-needed", "The stored API key cannot be read: enter it.")
-    return row.secret
 
 
 class _KeptKey(NamedTuple):
@@ -610,10 +614,7 @@ def _llm_url(body: LlmApply, settings: Settings, current: Llm) -> str | None:
 
 
 def _key_change(
-    body: LlmApply | SttApply,
-    before: bytes | None,
-    after: bytes | None,
-    from_environment: bool = False,
+    body: LlmApply, before: bytes | None, after: bytes | None, from_environment: bool
 ) -> str:
     """What happened to the key, for the audit note: never the key itself."""
     if body.api_key is not None:
@@ -625,7 +626,7 @@ def _key_change(
     return "key kept" if after is not None else "no key"
 
 
-def _purges_key(body: LlmApply | SttApply, before: bytes | None) -> bool:
+def _purges_key(body: LlmApply, before: bytes | None) -> bool:
     """A change that replaced or removed a key keeps no copy of the old one (no Undo)."""
     return body.api_key is not None or (body.remove_api_key and before is not None)
 
@@ -679,35 +680,42 @@ async def apply_llm_setting(
     return await llm_setting(db, settings)
 
 
-@router.put("/speech-to-text")
-async def apply_speech_to_text_setting(
-    body: SttApply, auth: Superadmin, db: Session, settings: AppSettings
-) -> SttSetting:
-    """Set the speech-to-text endpoint here (OpenAI-compatible `POST {base}/audio/
-    transcriptions`), in place of the environment's. Nothing uses it yet."""
-    base_url = body.base_url.rstrip("/") if body.base_url else None
-    if base_url is not None and body.model is None:
-        raise ProblemError(422, "model-needed", "Name the model.")
-    row = await _locked_row(db, STT)
-    if base_url is None:
-        secret = None
-    elif body.api_key is not None:
-        secret = seal(settings, STT, body.api_key)
-    elif body.remove_api_key:
-        secret = None
-    else:
-        secret = _kept_secret(row, base_url, settings, STT)
-    value = {"baseUrl": base_url, "model": body.model if base_url else None}
-    before = row.secret if row.value is not None else None
-    _store(row, value, secret, auth.user.id, undoable=not _purges_key(body, before))
-    summary = (
-        f"speech-to-text: {base_url} · {body.model} · {_key_change(body, before, secret)}"
-        if base_url
-        else "speech-to-text: off"
-    )
-    await _audit(db, auth, audit.AuditAction.SETTING_APPLY, summary)
+@router.put("/dictation")
+async def apply_dictation_setting(
+    body: DictationApply, auth: Superadmin, db: Session
+) -> DictationSetting:
+    """Choose the installation's dictation processor: a catalog entry offered to every project
+    that transcribes and that this installation runs (422 `not-a-dictation-processor`), or none.
+    No project changes: each one's admin adds it, signed in their browser."""
+    value = None
+    note = "dictation: none"
+    if body.entry is not None:
+        entry = await db.get(CatalogEntry, body.entry)
+        if (
+            entry is None
+            or entry.withdrawn_at is not None
+            or entry.project_id is not None
+            or entry.ed25519_public is None
+            or not transcribes(entry.descriptor)
+        ):
+            raise ProblemError(
+                422,
+                "not-a-dictation-processor",
+                "Choose a processor of the catalog that transcribes, is offered to every project "
+                "and has its public keys.",
+            )
+        name, version = _named(entry.descriptor, "name"), _named(entry.descriptor, "version")
+        value = {
+            "entry": str(entry.id),
+            "name": name,
+            "version": version,
+            "sha256": entry.descriptor_sha256.hex(),
+        }
+        note = f"dictation: {name} {version}"
+    _store(await _locked_row(db, DICTATION), value, None, auth.user.id, undoable=True)
+    await _audit(db, auth, audit.AuditAction.SETTING_APPLY, note)
     await db.commit()
-    return await stt_setting(db, settings)
+    return await dictation_setting(db)
 
 
 async def _reset(db: AsyncSession, auth: Auth, name: str) -> None:
@@ -724,15 +732,6 @@ async def reset_llm_setting(auth: Superadmin, db: Session, settings: AppSettings
     """Use the environment's LLM settings again (or the defaults: off)."""
     await _reset(db, auth, LLM)
     return await llm_setting(db, settings)
-
-
-@router.delete("/speech-to-text")
-async def reset_speech_to_text_setting(
-    auth: Superadmin, db: Session, settings: AppSettings
-) -> SttSetting:
-    """Use the environment's speech-to-text settings again (or none)."""
-    await _reset(db, auth, STT)
-    return await stt_setting(db, settings)
 
 
 async def _undo(db: AsyncSession, auth: Auth, name: str) -> None:
@@ -757,13 +756,11 @@ async def undo_llm_setting(auth: Superadmin, db: Session, settings: AppSettings)
     return await llm_setting(db, settings)
 
 
-@router.post("/speech-to-text/undo")
-async def undo_speech_to_text_setting(
-    auth: Superadmin, db: Session, settings: AppSettings
-) -> SttSetting:
-    """Undo the last change of the speech-to-text settings."""
-    await _undo(db, auth, STT)
-    return await stt_setting(db, settings)
+@router.post("/dictation/undo")
+async def undo_dictation_setting(auth: Superadmin, db: Session) -> DictationSetting:
+    """Undo the last change of the dictation processor."""
+    await _undo(db, auth, DICTATION)
+    return await dictation_setting(db)
 
 
 # --- Testing ----------------------------------------------------------------------------------
@@ -836,17 +833,6 @@ async def _count_test(db: AsyncSession, settings: Settings, auth: Auth) -> None:
     await db.commit()
 
 
-def _test_key(
-    new: str | None, remove: bool, current_url: str | None, current_key: SecretStr | None, url: str
-) -> SecretStr | None:
-    """The key a test uses: the one typed, or the one that applies now for the same address."""
-    if new is not None:
-        return SecretStr(new)
-    if remove or current_url != url:
-        return None
-    return current_key
-
-
 READY = Tool(
     name="report_ready",
     description="Report that the connection works.",
@@ -860,7 +846,6 @@ TEST_SYSTEM = "You check a connection. Always answer by calling report_ready onc
 TEST_PROMPT = "Call report_ready with ready set to true. Do not write anything else."
 
 LLM_STEPS: list[CheckStep] = ["reached", "signed-in", "model-found", "tool-calling"]
-STT_STEPS: list[CheckStep] = ["reached", "signed-in", "model-found"]
 
 
 def _failure(error: ProviderFailure, latency: float) -> ConnectionTest:
@@ -930,105 +915,3 @@ async def test_llm_setting(
     if not called:
         return _result(LLM_STEPS, 3, "no-tool-call", latency=latency)
     return _result(LLM_STEPS, 4, None, latency=latency)
-
-
-def silent_wav(seconds: float = 1.0, rate: int = 16_000) -> bytes:
-    """`seconds` of silence: 16-bit mono PCM in a WAV container."""
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(rate)
-        out.writeframes(bytes(2 * round(rate * seconds)))
-    return buffer.getvalue()
-
-
-def _status_problem(status: int) -> tuple[int, TestProblem]:
-    """How far an error status got, and why it stopped."""
-    if status in (401, 403):
-        return 1, "unauthorized"
-    if status == 404:
-        return 2, "model-missing"
-    if status in (408, 429, 503, 529):
-        return 2, "busy"
-    if status in (400, 422):
-        return 2, "refused"
-    return 1, "failed"
-
-
-def _listed(response: httpx2.Response) -> set[str]:
-    try:
-        data = response.json().get("data")
-        return {str(entry.get("id")) for entry in data if isinstance(entry, dict)}
-    except ValueError, AttributeError, TypeError:
-        return set()
-
-
-@router.post("/speech-to-text/test")
-async def test_speech_to_text_setting(
-    body: SttApply, auth: Superadmin, db: Session, settings: AppSettings
-) -> ConnectionTest:
-    """Check the speech-to-text endpoint being edited: `GET {base}/models` (no audio), then,
-    when that does not list the model, one second of silence to `{base}/audio/transcriptions`.
-    Nothing is stored. A few per hour."""
-    if body.base_url is None or body.model is None:
-        raise ProblemError(422, "model-needed", "Name the address and the model.")
-    base_url = body.base_url.rstrip("/")
-    current = await current_stt(db, settings)
-    await _count_test(db, settings, auth)
-    key = _test_key(body.api_key, body.remove_api_key, current.base_url, current.key, base_url)
-    headers = {"authorization": f"Bearer {key.get_secret_value()}"} if key else {}
-    started = time.monotonic()
-    try:
-        async with httpx2.AsyncClient(timeout=float(TEST_TIMEOUT_SECONDS)) as client:
-            listing = await client.get(f"{base_url}/models", headers=headers)
-            if listing.status_code in (401, 403):
-                return _result(
-                    STT_STEPS,
-                    1,
-                    "unauthorized",
-                    status=listing.status_code,
-                    latency=time.monotonic() - started,
-                )
-            if listing.status_code == 200 and body.model in _listed(listing):
-                return _result(STT_STEPS, 3, None, latency=time.monotonic() - started)
-            started = time.monotonic()
-            answer = await client.post(
-                f"{base_url}/audio/transcriptions",
-                headers=headers,
-                files={"file": ("silence.wav", silent_wav(), "audio/wav")},
-                data={"model": body.model},
-            )
-    except httpx2.TimeoutException:
-        return _result(STT_STEPS, 0, "timeout", latency=time.monotonic() - started)
-    except httpx2.HTTPError:
-        return _result(STT_STEPS, 0, "unreachable", latency=time.monotonic() - started)
-    latency = time.monotonic() - started
-    if answer.status_code == 200:
-        return _result(STT_STEPS, 3, None, latency=latency)
-    passed, problem = _status_problem(answer.status_code)
-    return _result(STT_STEPS, passed, problem, status=answer.status_code, latency=latency)
-
-
-# --- What every signed-in account reads -------------------------------------------------------
-
-
-class SpeechToTextInfo(ApiModel):
-    enabled: bool
-    """Whether the installation has a speech-to-text endpoint."""
-    host: str | None
-    """Where audio would go: the endpoint's host."""
-    model: str | None
-
-
-@public_router.get("/speech-to-text")
-async def get_speech_to_text(
-    auth: CurrentAuth, db: Session, settings: AppSettings
-) -> SpeechToTextInfo:
-    """Whether this installation has a speech-to-text endpoint, and which. Nothing uses it
-    yet."""
-    stt = await current_stt(db, settings)
-    if stt.base_url is None:
-        return SpeechToTextInfo(enabled=False, host=None, model=None)
-    host = stt.base_url.split("://", 1)[1].split("/", 1)[0]
-    return SpeechToTextInfo(enabled=True, host=host, model=stt.model)

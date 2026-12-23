@@ -19,6 +19,11 @@ processor collects the registration's token itself (``POST /v1/processors/claims
 are the server's word, as the descriptor is: a server that swaps them gets the inputs of jobs in
 projects that register its keys afterwards. The register dialog shows their fingerprint.
 
+**The dictation processor** (owner, 2026-12-23). A superadmin may choose one entry that transcribes
+as the installation's (`instance.installation`); the list marks it, and the setup and the
+Processors page of a project with free-text tasks propose it to the project's admin. The mark is
+a proposal: it registers nothing.
+
 Entries are checked like a registration's descriptor (the schema, the exact bytes parsing to
 it), plaintext instance metadata (spec §4), and every change is on the instance audit chain.
 Withdrawing keeps the row: projects that registered the processor keep their own copy of its
@@ -43,6 +48,7 @@ from ygg_api.auth.models import User
 from ygg_api.auth.sessions import CurrentAuth, Superadmin
 from ygg_api.db import Session
 from ygg_api.errors import InvalidParam, ProblemError
+from ygg_api.instance.models import DICTATION, InstanceSetting
 from ygg_api.processors.models import CatalogEntry, Processor, ProcessorStatus
 from ygg_api.processors.registration import (
     DescriptorBytes,
@@ -96,6 +102,11 @@ class CatalogEntryOut(ApiModel):
     updated_at: datetime
 
 
+class OfferedCatalogEntry(CatalogEntryOut):
+    dictation: bool
+    """The installation's dictation processor: proposed to projects with free-text tasks."""
+
+
 class AdminCatalogEntry(CatalogEntryOut):
     """An entry as superadmins see it, withdrawn ones included."""
 
@@ -146,6 +157,21 @@ def _out(row: CatalogEntry) -> CatalogEntryOut:
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+def transcribes(descriptor: dict[str, Any]) -> bool:
+    """Whether the processor turns a reader's dictation into text (`interaction.mode`), with
+    access per job, as a project's admin can add it."""
+    return (
+        (descriptor.get("interaction") or {}).get("mode") == "transcribe"
+        and "interactive" in descriptor.get("triggers", [])
+        and descriptor.get("access") == "per-job"
+    )
+
+
+async def _dictation_entry(db: AsyncSession) -> uuid.UUID | None:
+    value = await db.scalar(select(InstanceSetting.value).where(InstanceSetting.name == DICTATION))
+    return uuid.UUID(value["entry"]) if value else None
 
 
 async def _used_by(db: AsyncSession, sha256: bytes) -> int:
@@ -218,10 +244,11 @@ async def list_offered(
         uuid.UUID | None,
         Query(description="Also the entries offered to this project only, for its members."),
     ] = None,
-) -> list[CatalogEntryOut]:
+) -> list[OfferedCatalogEntry]:
     """The entries this installation offers to its projects, newest first, and with
     ``project`` those it offers to that project only (to its members and superadmins).
-    Withdrawn entries are not listed."""
+    Withdrawn entries are not listed. ``dictation`` marks the installation's dictation
+    processor."""
     scope: ColumnElement[bool] = CatalogEntry.project_id.is_(None)
     if project is not None and (
         auth.user.is_superadmin
@@ -239,7 +266,10 @@ async def list_offered(
         .where(CatalogEntry.withdrawn_at.is_(None), scope)
         .order_by(CatalogEntry.created_at.desc(), CatalogEntry.id.desc())
     )
-    return [_out(row) for row in rows]
+    chosen = await _dictation_entry(db)
+    return [
+        OfferedCatalogEntry(**_out(row).model_dump(), dictation=row.id == chosen) for row in rows
+    ]
 
 
 # --- Superadmins ------------------------------------------------------------------------------

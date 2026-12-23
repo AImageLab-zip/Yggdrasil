@@ -79,6 +79,38 @@ function confidenceProblems(
     : [problem(path, "unknown-ref", "A confidence task is bound like the task it rates.")];
 }
 
+const AREA_TYPES = ["ygg.geometry.box@1", "ygg.geometry.polygon@1"];
+
+/**
+ * The area to annotate (`within`, since 1.77.0) is drawn in another box or polygon task on the
+ * same images (the same level and modality entry), which has no area itself and whose shapes the
+ * annotators see (no `knownAnswers`, which hides an admin's).
+ */
+function areaProblems(
+  task: Task,
+  index: number,
+  byId: ReadonlyMap<string, Task>,
+): ManifestProblem[] {
+  const area = byId.get(task.within ?? "");
+  const fits =
+    area !== undefined &&
+    area !== task &&
+    AREA_TYPES.includes(area.type) &&
+    area.within === undefined &&
+    area.knownAnswers !== true &&
+    area.level === task.level &&
+    area.modality === task.modality;
+  return fits
+    ? []
+    : [
+        problem(
+          ["tasks", index, "within"],
+          "unknown-ref",
+          "within must name a box or polygon task of the same level and modality entry, without an area or known answers of its own.",
+        ),
+      ];
+}
+
 interface WithId {
   readonly id: string;
 }
@@ -268,6 +300,7 @@ export function manifestRuleProblems(
     if (task.confidenceOf !== undefined) {
       add(confidenceProblems(task, index, byId, tasks));
     }
+    if (task.within !== undefined) add(areaProblems(task, index, byId));
     // Required labels are labels of the task: a labelmap's (1.51.0), a geometry type's (1.67.0).
     const required = task.config?.requiredLabels;
     if (

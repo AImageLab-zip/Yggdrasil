@@ -292,15 +292,6 @@ describe("the ingest pipeline", () => {
     expect(review?.changes.map((change) => change.field)).toEqual(["tEXt", "eXIf", "tIME"]);
     expect(await pipeline.identify(lower, context())).toEqual([null]);
   });
-
-  test("refuses pixel masks rather than encoding a photo again", async () => {
-    const pipeline = photoPipeline();
-    await pipeline.open(files, paths);
-    const [frontal] = (await pipeline.scan([entry])).series;
-    if (!frontal) throw new Error("no series");
-    const masked = { ...context(), masks: [{ x: 0, y: 0, width: 1, height: 1 }] };
-    await expect(pipeline.prepare(frontal, 0, masked)).rejects.toMatchObject({ code: "mask" });
-  });
 });
 
 describe("the modality", () => {

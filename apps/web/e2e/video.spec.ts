@@ -3,7 +3,7 @@
  * luma 8n, a key frame every 10 frames and two B-frames, with a patient's name, a doctor's, a
  * place and a date in its metadata (`packages/deid/tests/video/frames.mp4`):
  *
- * - uploaded through the real ingest: the review flags it, its metadata is gone from the stored
+ * - uploaded through the real ingest: its metadata is gone from the stored
  *   file, and its frames are listed in the asset metadata;
  * - the player shows each frame exactly (decoded from memory with WebCodecs, never a Blob or URL,
  *   under a production CSP), stepping one frame (← → ↑ ↓) and between the frames a task annotates
@@ -37,6 +37,7 @@ import { WEB_URL } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
 import {
   annotate,
+  checkPatientsFirst,
   chooseExportSelection,
   expectSynced,
   openPanel,
@@ -251,12 +252,11 @@ test("upload a video, step through its frames, draw at one frame per second, mar
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
-    await expect(page.locator('[data-guide="upload-scan"]')).toContainText(
-      "1 file, 1 left out: 1 series",
-    );
+    await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
     const refused = page.locator('[data-guide="upload-rejected-reason"]');
     await expect(refused).toHaveCount(1);
     await expect(refused).toHaveAttribute("data-reason", "avi");
@@ -264,14 +264,9 @@ test("upload a video, step through its frames, draw at one frame per second, mar
     await expect(refused).toContainText("old.avi");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("LAP-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-    await expect(reviewed).toContainText("Videos may show faces or burned-in names");
     await expectNoViolations(page);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   await test.step("the stored video lost its metadata and lists its frames", async () => {

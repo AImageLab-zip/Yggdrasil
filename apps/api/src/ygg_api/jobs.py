@@ -154,7 +154,12 @@ async def run_workers(bound: procrastinate.App) -> None:
 
 
 async def _run_worker() -> None:
+    # Imported here: it imports the project modules, which import this one.
+    from ygg_api.instance import project_keys
+
     async with db.open_database(get_settings()) as pool, open_jobs(pool) as bound:
+        async with session() as task_session:
+            await project_keys.announce(task_session, get_settings())
         await run_workers(bound)
 
 

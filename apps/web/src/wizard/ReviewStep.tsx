@@ -32,6 +32,11 @@ import {
 } from "react-intl";
 import { ApiError } from "../api/client.ts";
 import { registry } from "../plugins.ts";
+import {
+  DictationChoice,
+  useAddSetupDictation,
+  useSetupDictation,
+} from "../processors/Dictation.tsx";
 import { sitesQuery } from "../projects/data.ts";
 import { membersQuery } from "../projects/members.ts";
 import {
@@ -545,6 +550,9 @@ function Publish({ wizard }: { wizard: WizardState }) {
   // What the conversation about these changes already asked (`guided/`), kept in its memory.
   const conversation = useQuery(conversationQuery(project.id));
   const decided = existingDecisions(conversationAt(conversation.data, version - 1).memory);
+  // A new project with free-text answers gets the installation's dictation, unless left out.
+  const dictation = useSetupDictation(project, wizard.text);
+  const addDictation = useAddSetupDictation(project.id);
   const send = useMutation({
     mutationFn: async (): Promise<Survey | null> => {
       if (wizard.base !== undefined) {
@@ -570,6 +578,7 @@ function Publish({ wizard }: { wizard: WizardState }) {
           note,
         ),
       );
+      if (wizard.dictation) await addDictation(dictation, wizard.text);
       return null;
     },
     onSuccess: (found) => setSurvey(found),
@@ -634,6 +643,13 @@ function Publish({ wizard }: { wizard: WizardState }) {
               maxLength={1000}
               className="w-full max-w-xl"
               data-guide="manifest-note"
+            />
+          )}
+          {dictation && (
+            <DictationChoice
+              plan={dictation}
+              isSelected={wizard.dictation}
+              onChange={wizard.setDictation}
             />
           )}
           <Button

@@ -47,6 +47,7 @@ from ygg_api.processors import registration
 from ygg_api.processors.api import CLAIM_POLL_SECONDS, ClaimRequest
 from ygg_api.processors.models import Deployment, Processor, ProcessorKind, ProcessorStatus
 from ygg_api.processors.registration import DescriptorBytes, ProcessorPublicKeys
+from ygg_api.processors.schema import is_none
 from ygg_api.projects.models import LogRecord, Project
 from ygg_api.schema import ApiModel, Base64Bytes
 from ygg_api.settings import Settings
@@ -98,7 +99,7 @@ class AnnouncementResponse(ApiModel):
     changed: bool
     """Whether these keys are new: registrations of earlier keys stopped working."""
     registrations: int
-    """Active registrations that name these keys."""
+    """Active registrations it packages exports for."""
 
 
 class BundledClaim(ApiModel):
@@ -110,6 +111,9 @@ class BundledClaim(ApiModel):
     root: str
     """The project's root (the SHA-256 of its genesis record, lowercase hexadecimal), which the
     worker replays the project's log against."""
+    descriptor_bytes: Annotated[Base64Bytes | None, Field(exclude_if=is_none)] = None
+    """The exact descriptor bytes the registration signed, when they are not the announced ones:
+    an open project's registration from before the worker was upgraded."""
     lease: ExportLease
 
 
@@ -191,18 +195,15 @@ def _descriptor(data: bytes) -> dict[str, Any]:
 
 
 async def _cancel_stale(db: AsyncSession, bundled: BundledWorker) -> None:
-    """Cancels the unfinished exports of `bundled` registrations of other keys or another
-    descriptor (`instance.is_stale`): the worker can no longer package them."""
+    """Cancels the unfinished exports of `bundled` registrations of other keys or, but in open
+    projects, another descriptor (`instance.is_stale`): the worker can no longer package them."""
     stale = (
         select(Processor.id)
+        .join(Project, Project.id == Processor.project_id)
         .where(
             Processor.kind == ProcessorKind.EXPORT_WORKER,
             Processor.deployment == Deployment.BUNDLED,
-        )
-        .where(
-            (Processor.x25519_public != bundled.x25519_public)
-            | (Processor.ed25519_public != bundled.ed25519_public)
-            | (Processor.descriptor_sha256 != hashlib.sha256(bundled.descriptor_bytes).digest())
+            ~instance.packages(bundled),
         )
     )
     cancelled = await db.execute(
@@ -252,14 +253,8 @@ async def announce_export_worker(
     registrations = await db.scalar(
         select(func.count())
         .select_from(Processor)
-        .where(
-            Processor.kind == ProcessorKind.EXPORT_WORKER,
-            Processor.deployment == Deployment.BUNDLED,
-            Processor.status == ProcessorStatus.ACTIVE,
-            Processor.x25519_public == keys[0],
-            Processor.ed25519_public == keys[1],
-            Processor.descriptor_sha256 == hashlib.sha256(body.descriptor_bytes).digest(),
-        )
+        .join(Project, Project.id == Processor.project_id)
+        .where(Processor.status == ProcessorStatus.ACTIVE, instance.packages(row))
     )
     await db.commit()
     return AnnouncementResponse(changed=changed, registrations=registrations or 0)
@@ -281,12 +276,8 @@ async def _try_claim(db: AsyncSession, settings: Settings) -> BundledClaim | Non
         .join(Project, Project.id == Export.project_id)
         .where(
             Export.status == ExportStatus.QUEUED,
-            Processor.kind == ProcessorKind.EXPORT_WORKER,
-            Processor.deployment == Deployment.BUNDLED,
             Processor.status == ProcessorStatus.ACTIVE,
-            Processor.x25519_public == bundled.x25519_public,
-            Processor.ed25519_public == bundled.ed25519_public,
-            Processor.descriptor_sha256 == hashlib.sha256(bundled.descriptor_bytes).digest(),
+            instance.packages(bundled),
             Project.status.in_(RUNS_IN),
         )
         .order_by(Export.id)
@@ -298,9 +289,12 @@ async def _try_claim(db: AsyncSession, settings: Settings) -> BundledClaim | Non
         return None
     project = await db.get_one(Project, export.project_id)
     root = await _root(db, project.id)
-    processor_id = export.worker_id
+    worker = await db.get_one(Processor, export.worker_id)
+    signed = None if instance.runs_descriptor(worker, bundled) else worker.descriptor_bytes
     leased = await lease(db, export, project, settings)
-    return BundledClaim(processor=processor_id, project=project.id, root=root, lease=leased)
+    return BundledClaim(
+        processor=worker.id, project=project.id, root=root, descriptor_bytes=signed, lease=leased
+    )
 
 
 @router.post(

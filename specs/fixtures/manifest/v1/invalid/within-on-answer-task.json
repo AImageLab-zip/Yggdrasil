@@ -1,0 +1,40 @@
+{
+  "manifestVersion": 1,
+  "modalities": [
+    {
+      "id": "histology",
+      "plugin": "ygg.image2d@1",
+      "name": "Histology",
+      "deid": {
+        "profile": "strip-metadata"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "area",
+      "name": "area",
+      "type": "ygg.geometry.polygon@1",
+      "level": "asset",
+      "modality": "histology",
+      "config": {
+        "labels": [
+          {
+            "id": "area",
+            "name": "Area",
+            "color": "#0091FF"
+          }
+        ]
+      }
+    },
+    {
+      "id": "quality",
+      "name": "Quality",
+      "type": "ygg.classification.boolean@1",
+      "level": "asset",
+      "modality": "histology",
+      "config": {},
+      "within": "area"
+    }
+  ]
+}

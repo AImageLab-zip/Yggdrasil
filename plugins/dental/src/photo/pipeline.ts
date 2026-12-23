@@ -57,7 +57,7 @@ export function optionsOf(entry: ManifestModality): StripOptions & { applied: st
 const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const baseName = (path: string) => path.split("/").pop() ?? path;
 
-/** A failure carrying a code the host reads (`mask`, `no-preview`). */
+/** A failure carrying a code the host reads (`no-preview`). */
 const coded = (code: string, message: string) => new PhotoError(code, message);
 
 export function photoPipeline(): IngestPipeline {
@@ -141,13 +141,14 @@ export function photoPipeline(): IngestPipeline {
           study: group.folder,
           modality: entry.id,
           entries: fitting.map((candidate) => candidate.id),
+          matched: fitting.length === 1,
           ...(sequence && { sequence: sequence.id }),
           format: group.format,
           // One photo per asset, in the order the files were picked.
           assets: group.files.map((file) => [file]),
           bytes: group.files.reduce((sum, file) => sum + (files[file]?.size ?? 0), 0),
           label: `${VIEW_NAMES[group.view]}: ${group.files.map((file) => baseName(paths[file] ?? "")).join(", ")}`,
-          // A photo may show a face or a name tag: the uploader checks the pixels.
+          // A photo may show a face or a name tag: the receipt says so.
           riskFlags: ["photo"],
           pixels: true,
           // The pipeline draws the thumbnail upright (`thumbnail`).
@@ -184,10 +185,6 @@ export function photoPipeline(): IngestPipeline {
     },
 
     async prepare(series, index, context: IngestContext): Promise<PreparedAsset> {
-      if (context.masks && context.masks.length > 0) {
-        // Masking would mean re-encoding the photo, which ingest never does.
-        throw coded("mask", "photos are stored as taken: pixel masks are not applied");
-      }
       const stripped = stripPhoto(await read(fileOf(series, index)), optionsOf(context.entry));
       return {
         bytes: stripped.bytes.buffer,
@@ -263,8 +260,7 @@ export function photoPipeline(): IngestPipeline {
           if (!context) throw coded("no-preview", "no 2D context");
           context.drawImage(image, 0, 0);
           const { data } = context.getImageData(0, 0, width, height);
-          // Masks would need the photo encoded again: the review says so.
-          return { width, height, rgba: data.buffer, maskProblem: "compressed" };
+          return { width, height, rgba: data.buffer };
         } finally {
           image.close();
         }

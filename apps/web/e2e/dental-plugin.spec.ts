@@ -16,6 +16,7 @@ import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
 import {
   annotating,
+  checkPatientsFirst,
   expectSynced,
   operatorSql,
   signInAsSuperadmin,
@@ -248,23 +249,20 @@ test("an upload shows the plugin's reason for a refused photo; photo series get 
   await unlockWithDeviceKey(page, project.admin.device);
   await page.goto(`/projects/${project.id}/upload`);
   await unlockHere(page);
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-folder"]').click();
   await (await chooser).setFiles(root);
-  await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file, 1 left out");
+  await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
   // The plugin's reason, not "could not be read".
   const refused = page.locator('[data-guide="upload-rejected-reason"][data-reason="plugin"]');
   await expect(refused).toContainText("names no intraoral view");
   await expect(refused).toContainText("IMG_0001.png");
 
   await page.getByRole("textbox", { name: "Pseudonym" }).fill("DENT-002");
-  await page.locator('[data-guide="upload-review"]').click();
   const status = page.locator('[data-guide="upload-status"]');
-  await expect(status).toHaveAttribute("data-phase", "review");
-  const card = page.locator('[data-guide="upload-review-series"]');
-  await expect(card).toHaveAttribute("data-state", "done", { timeout: 60_000 });
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
 
   // The thumbnail the plugin drew, an encrypted asset beside the photo.
   const [{ id: series = "" } = { id: "" }] = await project.seriesList();

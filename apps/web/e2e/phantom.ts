@@ -9,7 +9,7 @@ import { indexToWorld } from "../../../packages/cornerstone/src/geometry.ts";
 import { readVolumeFile } from "../../../packages/cornerstone/src/volumeFile.ts";
 import { newUid, orientationCt, orientationEnhancedCt } from "../../../scripts/seed/synthetic.ts";
 import type { FreshProject } from "./fresh.ts";
-import { annotate } from "./helpers.ts";
+import { annotate, checkPatientsFirst } from "./helpers.ts";
 import { volumeHook } from "./viewer.ts";
 
 export type Point3 = [number, number, number];
@@ -41,7 +41,7 @@ export async function uploadPhantom(
 ): Promise<void> {
   const options = {
     patientId: `MRN-${pseudonym}`,
-    // Clean Descriptors scrubs the patient's name from it; the review screen shows what stays.
+    // Clean Descriptors scrubs the patient's name from it.
     description: "PHANTOM Doe",
     studyUid: newUid(),
   };
@@ -60,6 +60,7 @@ export async function uploadPhantom(
   });
   await page.getByRole("link", { name: project.title }).click();
   await page.locator('[data-guide="project-upload"]').click();
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles(paths);
@@ -69,17 +70,8 @@ export async function uploadPhantom(
     .getByRole("textbox", { name: "Pseudonym" })
     .fill(pseudonym);
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  await expect(status).toHaveAttribute("data-phase", "review");
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-    timeout: 60_000,
-  });
-  await expect(reviewed.first().locator('[data-guide="upload-review-cleaned"]')).toContainText(
-    "SeriesDescription: PHANTOM X",
-  );
   await page.locator('[data-guide="upload-start"]').click();
-  await expect(status).toHaveText("Upload complete.", { timeout: 90_000 });
+  await expect(status).toHaveText("Upload complete", { timeout: 90_000 });
 }
 
 /** Waits for the volume viewer to show every slice. */

@@ -7,7 +7,6 @@
 import { dicomModality, isDicomdir, isNrrd } from "@yggdrasil/ingest/accept";
 import {
   type AcceptRule,
-  type AssetReview,
   type DescribedSeries,
   type IngestContext,
   type IngestPipeline,
@@ -70,7 +69,7 @@ export function refusalReason(value: unknown): PluginMessage | undefined {
 }
 
 /**
- * Logs the files a scan leaves out, with each one's code and the reader's detail: the review
+ * Logs the files a scan leaves out, with each one's code and the reader's detail: the page
  * shows a translated reason per code, the console why each file got it. A failure that is not
  * the file's (`unexpected`: a reader's defect, or a read that failed) is logged as an error.
  */
@@ -94,7 +93,7 @@ const CALLS_PER_WORKER = 2;
 
 /**
  * The workers of one plugin, all holding the files routed to it. Calls wait their turn: sent at
- * once, a review of a thousand-patient folder read every file together and the tab ran out of
+ * once, the calls for a thousand-patient folder read every file together and the tab ran out of
  * memory (owner, 27 Nov 2026).
  */
 class Pool {
@@ -115,8 +114,8 @@ class Pool {
     return Promise.all(this.workers.map(({ pipeline }) => pipeline.open(handles, paths)));
   }
 
-  /** Runs `call` on the least busy worker, in turn; `urgent` (a preview on screen) goes first. */
-  run<T>(call: (pipeline: Remote<IngestPipeline>) => Promise<T>, urgent = false): Promise<T> {
+  /** Runs `call` on the least busy worker, in turn. */
+  run<T>(call: (pipeline: Remote<IngestPipeline>) => Promise<T>): Promise<T> {
     return this.limit.run(async () => {
       const target = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a));
       target.busy++;
@@ -125,7 +124,7 @@ class Pool {
       } finally {
         target.busy--;
       }
-    }, urgent);
+    });
   }
 
   terminate(): void {
@@ -335,18 +334,14 @@ export class IngestHost {
     return this.pool(series).run((pipeline) => pipeline.describe(series.scanned, context));
   }
 
-  review(series: PlanSeries, context: IngestContext): Promise<AssetReview[]> {
-    return this.pool(series).run((pipeline) => pipeline.review(series.scanned, context));
-  }
-
   /** Each asset's SOP Instance UID once de-identified, when known without de-identifying. */
   identify(series: PlanSeries, context: IngestContext): Promise<readonly (string | null)[]> {
     return this.pool(series).run((pipeline) => pipeline.identify(series.scanned, context));
   }
 
-  /** A picture of asset `index`'s pixels for the review's pixel tools. */
+  /** A picture of asset `index`'s pixels, for the series' thumbnail. */
   preview(series: PlanSeries, index: number): Promise<PixelPreview> {
-    return this.pool(series).run((pipeline) => pipeline.preview(series.scanned, index), true);
+    return this.pool(series).run((pipeline) => pipeline.preview(series.scanned, index));
   }
 
   /**
