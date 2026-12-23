@@ -6,9 +6,20 @@ from typing import BinaryIO, Dict, Generator, Optional, Tuple
 from urllib.parse import urlparse
 
 import boto3
+from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
+
+# Multipart upload of a local file (exports, backups, dataset migration). boto3's
+# default 8 MiB parts turn a 25 GB export into ~3000 parts, and Garage does not answer
+# CompleteMultipartUpload until it has stitched them all together, which can take
+# minutes. With the 60s read timeout every retry of that final call timed out too and
+# boto aborted the whole upload (export 87, 2026-11-30). So: fewer, larger parts, and
+# a read timeout long enough for the store to finish assembling them.
+UPLOAD_PART_SIZE = 64 * 1024 * 1024
+UPLOAD_MAX_PARTS = 1000
+UPLOAD_READ_TIMEOUT = 900
 
 
 class ObjectStorageError(RuntimeError):
@@ -70,34 +81,43 @@ class ObjectStorage:
         verify = bool(self.verify_ssl) if secure else False
 
         session = boto3.session.Session()
-        self._client = session.client(
-            "s3",
+        client_kwargs = dict(
             endpoint_url=self.endpoint_url,
             aws_access_key_id=self.access_key_id,
             aws_secret_access_key=self.secret_access_key,
             region_name=self.region_name,
             use_ssl=secure,
             verify=verify,
-            config=Config(
-                s3={"addressing_style": self.addressing_style or "path"},
-                retries={"max_attempts": 3, "mode": "standard"},
-                # botocore's default pool is 10 connections; a caller fanning out wider
-                # than that silently serialises on the pool instead of the network, so
-                # a bulk copy has to raise it or its concurrency is a fiction.
-                max_pool_connections=max_pool_connections or 10,
-                # Default (60s) is right for serving a file to a browser. A caller
-                # driving server-side copies needs far more: CopyObject is
-                # *synchronous* -- the store does not answer until the object is fully
-                # copied -- so a few hundred MB legitimately outlives 60s, and timing
-                # out mid-copy makes the retry redo work the store is still doing.
-                read_timeout=read_timeout or 60,
-                # Garage can advertise flexible checksums that botocore then
-                # rejects on plain get_object reads. Keep validation only for
-                # operations that explicitly require it.
-                # An optimization for video stream
-                request_checksum_calculation="when_required",
-                response_checksum_validation="when_required",
+        )
+        config = Config(
+            s3={"addressing_style": self.addressing_style or "path"},
+            retries={"max_attempts": 3, "mode": "standard"},
+            # botocore's default pool is 10 connections; a caller fanning out wider
+            # than that silently serialises on the pool instead of the network, so
+            # a bulk copy has to raise it or its concurrency is a fiction.
+            max_pool_connections=max_pool_connections or 10,
+            # Default (60s) is right for serving a file to a browser. A caller
+            # driving server-side copies needs far more: CopyObject is
+            # *synchronous* -- the store does not answer until the object is fully
+            # copied -- so a few hundred MB legitimately outlives 60s, and timing
+            # out mid-copy makes the retry redo work the store is still doing.
+            read_timeout=read_timeout or 60,
+            # Garage can advertise flexible checksums that botocore then
+            # rejects on plain get_object reads. Keep validation only for
+            # operations that explicitly require it.
+            # An optimization for video stream
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+        self._client = session.client("s3", config=config, **client_kwargs)
+        # upload_file only: its final CompleteMultipartUpload can legitimately take
+        # minutes (see UPLOAD_READ_TIMEOUT), which would be far too long for reads.
+        self._upload_client = session.client(
+            "s3",
+            config=config.merge(
+                Config(read_timeout=max(read_timeout or 60, UPLOAD_READ_TIMEOUT))
             ),
+            **client_kwargs,
         )
 
     def normalize_key(self, key: str) -> str:
@@ -244,9 +264,20 @@ class ObjectStorage:
         if metadata:
             extra["Metadata"] = {str(k): str(v) for k, v in metadata.items()}
 
+        # At least UPLOAD_PART_SIZE, and large enough to stay within UPLOAD_MAX_PARTS
+        # (S3 caps a multipart upload at 10000 parts).
+        part_size = max(
+            UPLOAD_PART_SIZE, -(-os.path.getsize(local_path) // UPLOAD_MAX_PARTS)
+        )
+        transfer = TransferConfig(
+            multipart_threshold=UPLOAD_PART_SIZE, multipart_chunksize=part_size
+        )
+
         self.ensure_bucket_exists()
         try:
-            self._client.upload_file(local_path, self.bucket, key_n, ExtraArgs=extra)
+            self._upload_client.upload_file(
+                local_path, self.bucket, key_n, ExtraArgs=extra, Config=transfer
+            )
         except BotoCoreError as exc:
             raise ObjectStorageError(str(exc)) from exc
         except ClientError as exc:
