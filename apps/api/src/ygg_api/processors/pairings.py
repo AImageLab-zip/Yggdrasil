@@ -39,7 +39,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
-from ygg_api.auth import ratelimit
+from ygg_api.auth import assurance, ratelimit
 from ygg_api.auth.sessions import AppSettings, CurrentAuth, client_network
 from ygg_api.db import Session
 from ygg_api.errors import InvalidParam, ProblemError
@@ -235,7 +235,7 @@ async def _kind_allowed(
     processors the installation offers, and connecting another is technical work."""
     if kind is ProcessorKind.EXPORT_WORKER:
         await require(db, auth.user, Permission.DATA_EXPORT, access.project.id)
-    elif not auth.user.is_superadmin:
+    elif not assurance.acts_as_superadmin(auth.user):
         raise ProblemError(403, "superadmin-required", "Only superadmins connect processors.")
 
 

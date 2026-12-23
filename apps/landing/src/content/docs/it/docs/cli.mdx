@@ -25,7 +25,7 @@ deno task compile        # writes dist/ygg
 ygg login --server https://ygg.example.org --email you@example.org
 ```
 
-Ricevi un'email con un codice di accesso; digitalo. La prima volta, `ygg` chiede la tua **password dei dati** (digitata senza essere mostrata), come fa un nuovo browser. Da uno script, passa il codice e la password su due righe dello standard input.
+Ricevi un'email con un codice di accesso; digitalo. La prima volta, `ygg` chiede la tua **password dei dati** (digitata senza essere mostrata), come fa un nuovo browser. Da uno script, passa il codice e la password su due righe dello standard input. Se il tuo account ha un [secondo passaggio di accesso](/it/docs/privacy-security/#accedere), subito dopo il codice via email `ygg` chiede un codice della tua app di autenticazione, o un codice di recupero: un terminale non può usare una passkey, quindi se hai solo quella aggiungi un'app di autenticazione in **Account → Passkey**. Un `ygg` più vecchio ti dice di aggiornarlo.
 
 Un account senza password dei dati approva invece questa macchina da un browser su cui hai già effettuato l'accesso:
 

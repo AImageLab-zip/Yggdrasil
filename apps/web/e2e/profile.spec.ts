@@ -19,8 +19,9 @@ test("a new account gives its profile and accepts the terms first", async ({ pag
   await page.goto("/devices");
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Send code" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Code").fill(await readOtp(email, requested));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 
   // Whatever the address, the welcome form comes first.
   await expect(page).toHaveURL("/account/devices");

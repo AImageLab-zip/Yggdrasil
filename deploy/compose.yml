@@ -159,6 +159,8 @@ services:
         YGG_DEMO_ACCOUNT_RETENTION_DAYS: ${YGG_DEMO_ACCOUNT_RETENTION_DAYS:-}
         # The AI model provider the privacy notice names (the LLM assistant's, below).
         YGG_LLM_PROVIDER_NAME: ${YGG_LLM_PROVIDER_NAME:-}
+        YGG_PRIVACY_ASSISTANT: ${YGG_PRIVACY_ASSISTANT:-}
+        YGG_PRIVACY_ASSISTANT_IT: ${YGG_PRIVACY_ASSISTANT_IT:-}
     environment:
       YGG_APP_URL: ${YGG_APP_URL}
       YGG_S3_URL: ${YGG_S3_URL}

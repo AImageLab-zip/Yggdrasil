@@ -16,7 +16,9 @@ from ygg_api.i18n import CATALOGS, LOCALES, fields, pick
 
 EMAIL_MODULES = (
     "ygg_api.auth.otp",
+    "ygg_api.auth.browsers",
     "ygg_api.auth.notices",
+    "ygg_api.auth.second_step_notices",
     "ygg_api.instance.notices",
     "ygg_api.instance.legal",
     "ygg_api.instance.requests",
@@ -31,6 +33,8 @@ EMAIL_MODULES = (
 CATALOG_NAMES = {
     "otp",
     "keys-notice",
+    "new-browser",
+    "second-step",
     "request-notices",
     "legal-notices",
     "project-request",

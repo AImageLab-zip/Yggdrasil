@@ -19,6 +19,7 @@ test("anyone signs up for a demo account: browser check, code, profile and terms
   await expect(page.getByLabel("Code")).toBeVisible();
   await expectNoViolations(page);
   await page.getByLabel("Code").fill(await readOtp(email, requested));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).not.toHaveURL(/\/sign-up/);
 
   // The welcome form asks for the profile and the research-use terms before anything else.
@@ -38,7 +39,7 @@ test("an instance that takes no sign-ups says so and hides the link", async ({ p
     }),
   );
   await page.goto("/sign-in");
-  await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
   await expect(page.locator('[data-guide="sign-in-sign-up"]')).toHaveCount(0);
   await page.goto("/sign-up");
   await expect(page.locator('[data-guide="sign-up-closed"]')).toBeVisible();

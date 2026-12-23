@@ -23,6 +23,7 @@ import download from "./tours/download.json";
 import exportTour from "./tours/export.json";
 import keySetup from "./tours/key-setup.json";
 import members from "./tours/members.json";
+import newBrowser from "./tours/new-browser.json";
 import passkeys from "./tours/passkeys.json";
 import processors from "./tours/processors.json";
 import profile from "./tours/profile.json";
@@ -98,6 +99,7 @@ export const TOURS = {
   "setup.structure": setupStructure as Tour,
   "setup.tasks": setupTasks as Tour,
   "sign-in": signIn as Tour,
+  "new-browser": newBrowser as Tour,
   "sign-up": signUp as Tour,
   snapshots: snapshots as Tour,
   statistics: statistics as Tour,

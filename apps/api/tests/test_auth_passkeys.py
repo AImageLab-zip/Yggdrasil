@@ -5,11 +5,11 @@ from typing import Any
 
 import httpx2
 from conftest import WEB_ORIGIN, ClientFactory, CodeReader, SignIn
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from webauthn_soft import SoftAuthenticator, b64url
 
-from ygg_api.auth.models import KeyBundleVersion, User, UserStatus
+from ygg_api.auth.models import KeyBundleVersion, KeySlot, User, UserStatus
 
 
 def problem_type(response: httpx2.Response) -> str:
@@ -220,6 +220,7 @@ async def test_a_slots_credential_id_cannot_be_registered_again(
     assert (await otp.put("/v1/me/keys", json=keys(slots=[slot]))).status_code == 200
     listed = (await otp.get("/v1/me/passkeys")).json()
     unlocks_id, other_id = _id_of(listed, unlocks), _id_of(listed, other)
+    started = (await otp.post("/v1/me/passkeys/options")).json()
     # Deleted from a session it opened while the keys were locked: its slot stays.
     async with make_client() as by_unlocks:
         assert (await passkey_sign_in(by_unlocks, unlocks)).status_code == 200
@@ -230,7 +231,17 @@ async def test_a_slots_credential_id_cannot_be_registered_again(
 
     thief = SoftAuthenticator(WEB_ORIGIN)
     thief.credential_id = dangling[0]
-    refused = await register(otp, thief)
+    # Making a passkey again would replace the one that opens the keys: not while they are locked.
+    refused = await otp.post("/v1/me/passkeys/options")
+    assert (refused.status_code, problem_type(refused)) == (409, "unlock-first")
+    # Nor does it get in with options from before.
+    refused = await otp.post(
+        "/v1/me/passkeys",
+        json={
+            "challengeId": started["challengeId"],
+            "credential": thief.register(started["options"]),
+        },
+    )
     assert refused.status_code == 409
     assert problem_type(refused) == "passkey-exists"
     async with make_client() as by_thief:
@@ -252,6 +263,7 @@ async def test_a_slots_credential_id_cannot_be_registered_again(
                 slots=[{**slot, "credentialId": b64(kept.credential_id)}],
             )
         )
+        await db.execute(delete(KeySlot).where(KeySlot.user_id == user_id))
         await db.commit()
     refused = await register(otp, kept)
     assert refused.status_code == 409

@@ -4,7 +4,7 @@
  * entry chunk.
  */
 
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -121,6 +121,14 @@ const requestRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "request",
   component: lazyRouteComponent(() => import("./pages/RequestProject.tsx"), "RequestProjectPage"),
+});
+
+/** What the email about a new browser links to: sign that browser out, signed in here or not. */
+const newBrowserRoute = createRoute({
+  staticData: { title: "newBrowser" },
+  getParentRoute: () => rootRoute,
+  path: "new-browser",
+  component: lazyRouteComponent(() => import("./pages/NewBrowser.tsx"), "NewBrowserPage"),
 });
 
 /**
@@ -512,8 +520,13 @@ const adminRoute = createRoute({
 
 const AdminLayout = lazyRouteComponent(() => import("./admin/AdminLayout.tsx"), "AdminLayout");
 
+const ConsoleWaits = lazyRouteComponent(() => import("./admin/ConsoleWaits.tsx"), "ConsoleWaits");
+
 function AdminGate() {
   const { superadmin } = adminRoute.useRouteContext();
+  // Opens by itself once their second sign-in step is theirs, or somebody confirmed it.
+  const withheld = !!useQuery(meQuery).data?.secondStep?.withheld;
+  if (superadmin && withheld) return <ConsoleWaits />;
   return superadmin ? <AdminLayout /> : <ConsoleRestricted />;
 }
 
@@ -695,6 +708,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
   requestRoute,
+  newBrowserRoute,
   downloadRoute,
   appRoute.addChildren([
     keysRoute.addChildren([

@@ -60,7 +60,7 @@ LABEL = "server"
 never one, so no person can be taken for the server."""
 
 
-def _signs(settings: Settings, state: LogState) -> bool:
+def signs(settings: Settings, state: LogState) -> bool:
     """Whether the log's escrow signer is this server's key."""
     signer = escrow.signer_public_key(settings)
     return signer is not None and state.escrow_signer == signer
@@ -68,7 +68,7 @@ def _signs(settings: Settings, state: LogState) -> bool:
 
 def is_admin(settings: Settings, state: LogState) -> bool:
     """Whether this server is an admin of the log, and can sign as one."""
-    return state.server_is_admin() and _signs(settings, state)
+    return state.server_is_admin() and signs(settings, state)
 
 
 def _record(
@@ -167,7 +167,7 @@ async def admit_waiting(
     are not admins (specs/ygg1 1.11).
     Those who waited for a while are emailed (``notices.let_in``). The caller holds the project row
     lock (as ``log.append`` needs) and commits. Returns the state after the records."""
-    if state.escrow is None or not _signs(settings, state) or project.epoch == 0:
+    if state.escrow is None or not signs(settings, state) or project.epoch == 0:
         return state
     query = (
         select(Membership, User)

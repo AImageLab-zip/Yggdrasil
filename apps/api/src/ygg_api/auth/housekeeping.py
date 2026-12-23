@@ -7,13 +7,16 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, delete, or_
 
 from ygg_api import jobs
+from ygg_api.auth.browsers import COOKIE_MAX_AGE
 from ygg_api.auth.models import (
     AccessToken,
     ActivityHour,
     DeviceApproval,
+    KnownBrowser,
     OtpChallenge,
     OtpGuard,
     RateLimitCounter,
+    SecondStepChallenge,
     Session,
     SpentProof,
     WebAuthnChallenge,
@@ -60,6 +63,12 @@ async def cleanup(timestamp: int) -> None:
         "spent_proofs": delete(SpentProof).where(SpentProof.expires_at < current),
         "access_tokens": delete(AccessToken).where(AccessToken.expires_at < current),
         "device_approvals": delete(DeviceApproval).where(DeviceApproval.expires_at < current),
+        "second_step_challenges": delete(SecondStepChallenge).where(
+            SecondStepChallenge.expires_at < current
+        ),
+        "known_browsers": delete(KnownBrowser).where(
+            KnownBrowser.last_seen_at < current - timedelta(seconds=COOKIE_MAX_AGE)
+        ),
         "sessions": delete(Session).where(
             or_(Session.expires_at < current, Session.revoked_at.is_not(None)),
             or_(

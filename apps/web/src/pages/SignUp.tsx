@@ -12,9 +12,13 @@ import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError, api, unwrap } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
+import { AfterSignIn } from "../auth/AfterSignIn.tsx";
+import { EmailCode } from "../auth/EmailCode.tsx";
 import { solveProof } from "../auth/proofOfWork.ts";
-import { meQuery } from "../auth/session.ts";
-import { emailFieldError, errorMessage } from "../errors.ts";
+import { SecondStep } from "../auth/SecondStep.tsx";
+import type { SecondStepNeeded } from "../auth/secondStep.ts";
+import { meQuery, type SignedIn } from "../auth/session.ts";
+import { emailFieldError } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { currentLocale } from "../i18n/index.ts";
@@ -33,11 +37,7 @@ const messages = defineMessages({
     id: "signUp.checking",
     defaultMessage: "Checking this browser…",
   },
-  codeLabel: { id: "signUp.codeLabel", defaultMessage: "Code" },
-  submitCode: { id: "signUp.submitCode", defaultMessage: "Continue" },
-  resend: { id: "signUp.resend", defaultMessage: "Send a new code" },
   resent: { id: "signUp.resent", defaultMessage: "New code sent" },
-  otherEmail: { id: "signUp.otherEmail", defaultMessage: "Use a different email" },
   closed: {
     id: "signUp.closed",
     defaultMessage: "Sign-ups are closed. Ask an admin to invite you.",
@@ -50,12 +50,6 @@ const codeSentMessage = defineMessage<{ email: string }>({
   id: "signUp.codeSent",
   defaultMessage: "Code sent to {email} (valid 10 min).",
 });
-
-const CODE_LENGTH = 8;
-
-function normalizeCode(value: string): string {
-  return value.replace(/\D/g, "").slice(0, CODE_LENGTH);
-}
 
 /** A fresh challenge, solved: each code request spends one. */
 async function proof() {
@@ -73,8 +67,10 @@ export function SignUpPage() {
   const instance = useQuery(instanceQuery);
   const open = instance.data?.publicSignUp ?? false;
   const [step, setStep] = useState<"email" | "code">("email");
+  // The address may have an account already, which then signs in with all it needs.
+  const [needed, setNeeded] = useState<{ step: SecondStepNeeded; remember: boolean }>();
+  const [signedIn, setSignedIn] = useState<SignedIn>();
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
 
   const requestCode = useMutation({
     mutationFn: async () =>
@@ -84,18 +80,20 @@ export function SignUpPage() {
         }),
       ),
   });
+  const opened = (result: SignedIn) => {
+    queryClient.setQueryData(meQuery.queryKey, result.me);
+    setSignedIn(result);
+  };
   const verifyCode = useMutation({
-    mutationFn: async (value: string) =>
+    mutationFn: async ({ code, remember }: { code: string; remember: boolean }) =>
       unwrap(
         await api.POST("/v1/auth/otp/verify", {
-          body: { email, code: value, purpose: "sign-up" },
+          body: { email, code, purpose: "sign-up", remember, secondStep: true },
         }),
       ),
-    onSuccess: async (result) => {
-      if (result.purpose !== "sign-up") return;
-      queryClient.setQueryData(meQuery.queryKey, result.user);
-      // The layout asks for the profile and the terms first.
-      await navigate({ href: result.user.isSuperadmin ? "/admin" : "/" });
+    onSuccess: (result, { remember }) => {
+      if (result.purpose === "sign-up") opened({ me: result.user, remember });
+      if (result.purpose === "second-step") setNeeded({ step: result, remember });
     },
   });
 
@@ -103,30 +101,18 @@ export function SignUpPage() {
     event.preventDefault();
     requestCode.mutate(undefined, {
       onSuccess: () => {
-        setCode("");
         verifyCode.reset();
         setStep("code");
       },
     });
   };
-  const onCode = (event: FormEvent) => {
-    event.preventDefault();
-    if (code.length === CODE_LENGTH) verifyCode.mutate(code);
-  };
-  const onCodeChange = (value: string) => {
-    const next = normalizeCode(value);
-    setCode(next);
+  const resend = () => {
     verifyCode.reset();
-    if (next.length === CODE_LENGTH && !verifyCode.isPending) verifyCode.mutate(next);
-  };
-  const resend = () =>
     requestCode.mutate(undefined, {
-      onSuccess: () => {
-        setCode("");
-        verifyCode.reset();
-        toasts.add({ title: intl.formatMessage(messages.resent), tone: "ok" }, { timeout: 5000 });
-      },
+      onSuccess: () =>
+        toasts.add({ title: intl.formatMessage(messages.resent), tone: "ok" }, { timeout: 5000 }),
     });
+  };
 
   const closed =
     (instance.isSuccess && !open) ||
@@ -138,7 +124,24 @@ export function SignUpPage() {
         <h1 className="text-2xl font-semibold">
           <FormattedMessage {...messages.title} />
         </h1>
-        {closed ? (
+        {signedIn ? (
+          <AfterSignIn
+            me={signedIn.me}
+            remember={signedIn.remember}
+            // The layout asks for the profile and the terms first.
+            onDone={() => void navigate({ href: signedIn.me.isSuperadmin ? "/admin" : "/" })}
+          />
+        ) : needed ? (
+          <SecondStep
+            needed={needed.step}
+            onPassed={(me) => opened({ me, remember: needed.remember })}
+            onPasskey={opened}
+            onExpired={() => {
+              setNeeded(undefined);
+              setStep("email");
+            }}
+          />
+        ) : closed ? (
           <p className="text-sm text-fg-muted" data-guide="sign-up-closed">
             <FormattedMessage {...messages.closed} />
           </p>
@@ -176,43 +179,18 @@ export function SignUpPage() {
             </p>
           </Form>
         ) : (
-          <Form onSubmit={onCode} className="flex flex-col gap-3">
-            <p className="text-sm text-fg-muted">
-              <FormattedMessage {...codeSentMessage} values={{ email }} />
-            </p>
-            <TextField
-              label={intl.formatMessage(messages.codeLabel)}
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              mono
-              value={code}
-              onChange={onCodeChange}
-              isInvalid={verifyCode.isError}
-              errorMessage={verifyCode.isError ? errorMessage(intl, verifyCode.error) : undefined}
-              data-guide="sign-up-code"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              isDisabled={code.length !== CODE_LENGTH}
-              isPending={verifyCode.isPending || verifyCode.isSuccess}
-            >
-              <FormattedMessage {...messages.submitCode} />
-            </Button>
-            <div className="flex flex-wrap justify-between gap-2">
-              <Button variant="ghost" onPress={resend} isPending={requestCode.isPending}>
-                <FormattedMessage {...messages.resend} />
-              </Button>
-              <Button variant="ghost" onPress={() => setStep("email")}>
-                <FormattedMessage {...messages.otherEmail} />
-              </Button>
-            </div>
-            <p role="alert" className="text-xs text-error-fg empty:hidden">
-              {requestCode.isError ? errorMessage(intl, requestCode.error) : null}
-            </p>
-          </Form>
+          <EmailCode
+            sent={<FormattedMessage {...codeSentMessage} values={{ email }} />}
+            onSubmit={(code, remember) => verifyCode.mutate({ code, remember })}
+            isPending={verifyCode.isPending}
+            error={verifyCode.error}
+            onChange={verifyCode.reset}
+            onResend={resend}
+            resending={requestCode.isPending}
+            resendError={requestCode.error}
+            onOtherEmail={() => setStep("email")}
+            guide="sign-up-code"
+          />
         )}
       </section>
       <p className="text-sm text-fg-muted">

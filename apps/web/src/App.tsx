@@ -4,7 +4,7 @@ import { ToastRegion } from "@yggdrasil/ui";
 import { useEffect, useState } from "react";
 import { I18nProvider } from "react-aria-components";
 import { IntlProvider } from "react-intl";
-import { sessionEvents } from "./api/client.ts";
+import { type Me, sessionEvents } from "./api/client.ts";
 import { followSessionHint, meQuery, noteSessionEnded } from "./auth/session.ts";
 import { followLocks, keepsWorkBeforeLock, lockKeys } from "./crypto/keys.ts";
 import { FORMAT_LOCALES, useLocale, useMessages } from "./i18n/index.ts";
@@ -45,13 +45,22 @@ export function App() {
     };
     const ended = () => void onEnded(false);
     const endedByOperator = () => void onEnded(true);
+    // An admin's time to set the second step up ended under the page: the layout asks for it.
+    const secondStep = () =>
+      queryClient.setQueryData(meQuery.queryKey, (me: Me | null | undefined) =>
+        me?.secondStep && !me.secondStep.required
+          ? { ...me, secondStep: { ...me.secondStep, required: true } }
+          : me,
+      );
     sessionEvents.addEventListener("ended", ended);
+    sessionEvents.addEventListener("second-step-setup", secondStep);
     sessionEvents.addEventListener("ended-by-operator", endedByOperator);
     // Another tab locked the keys or signed out: wipe them here too.
     const unfollow = followLocks(queryClient);
     const unhint = followSessionHint(queryClient);
     return () => {
       sessionEvents.removeEventListener("ended", ended);
+      sessionEvents.removeEventListener("second-step-setup", secondStep);
       sessionEvents.removeEventListener("ended-by-operator", endedByOperator);
       unfollow();
       unhint();

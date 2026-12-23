@@ -14,7 +14,18 @@ from ygg_api.annotations import activity as annotation_activity
 from ygg_api.annotations import assignments, dismissals, process_log, progress, split
 from ygg_api.annotations import routes as annotations
 from ygg_api.annotations import sessions as annotation_sessions
-from ygg_api.auth import approvals, guides, keys, locale, otp, passkeys, profile, sessions, signup
+from ygg_api.auth import (
+    approvals,
+    guides,
+    keys,
+    locale,
+    otp,
+    passkeys,
+    profile,
+    second_step,
+    sessions,
+    signup,
+)
 from ygg_api.auth.cookies import SessionCookieMiddleware
 from ygg_api.data import assets
 from ygg_api.data import routes as data
@@ -124,6 +135,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sessions.auth_router,
         sessions.me_router,
         passkeys.me_router,
+        second_step.auth_router,
+        second_step.me_router,
         keys.me_router,
         approvals.router,
         guides.router,

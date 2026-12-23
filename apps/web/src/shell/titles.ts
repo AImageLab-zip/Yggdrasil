@@ -7,6 +7,7 @@ import { defineMessages } from "react-intl";
 export const titles = defineMessages({
   signIn: { id: "title.signIn", defaultMessage: "Sign in" },
   signUp: { id: "title.signUp", defaultMessage: "Try the demo" },
+  newBrowser: { id: "title.newBrowser", defaultMessage: "New browser" },
   request: { id: "title.request", defaultMessage: "Request a project" },
   download: { id: "title.download", defaultMessage: "Release download" },
   projects: { id: "title.projects", defaultMessage: "Projects" },

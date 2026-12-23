@@ -3,12 +3,15 @@ import { ok } from "../../../scripts/seed/client.ts";
 import { expectNoViolations } from "./axe.ts";
 import { Account, FreshProject } from "./fresh.ts";
 import {
+  openOtherWays,
+  operatorSql,
   readMail,
   setUpKeys,
   signInAsSuperadmin,
   signInWithDevice,
   signInWithOtp,
   uniqueEmail,
+  unlockScreen,
   unlockWithDeviceKey,
   yggAdmin,
 } from "./helpers.ts";
@@ -161,12 +164,18 @@ test("an open admin's app lets in a person with an account, and their emailed li
 async function startOver(browser: Browser, email: string): Promise<{ page: Page; asked: string }> {
   const page = await newPage(browser);
   await signInWithOtp(page, email);
+  await openOtherWays(page);
   await page.getByRole("button", { name: "I lost them: start over" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Start over?" });
   // Once the projects are read: what follows depends on them.
   await expect(confirm.getByRole("button", { name: "Start over" })).toBeEnabled();
   const asked = (await confirm.textContent()) ?? "";
   await confirm.getByRole("button", { name: "Start over" }).click();
+  // An admin's second step comes before the app, which then asks for the new data password.
+  const later = page.locator('[data-guide="second-step-later"]');
+  const newPassword = page.locator('[data-guide="password-first"]');
+  await expect(later.or(newPassword)).toBeVisible({ timeout: 30_000 });
+  if (await later.isVisible()) await later.click();
   await setUpKeys(page, "a new data password");
   return { page, asked };
 }
@@ -259,14 +268,22 @@ test("an admin of a server-encrypted project who starts over waits for a person,
   await expectNoViolations(page);
 
   // The project has no other admin: a superadmin lets them in, with one press.
+  operatorSql(
+    "UPDATE users SET second_step_at = now(), second_step_proven = false WHERE email = %s",
+    [project.admin.email],
+  );
   const operator = await newPage(browser);
   await signInAsSuperadmin(operator);
   await operator.goto(`/admin/projects/${project.id}?tab=members`);
   const row = operator.locator('[data-guide="console-started-over"]');
   await expect(row).toContainText("Make sure it was them");
+  // A second step turned on meanwhile is shown, and is not confirmed with it.
+  const step = operator.locator('[data-guide="console-step-unproven"]');
+  await expect(step).toContainText(/Second sign-in step on since .+, to be confirmed/);
   await expectNoViolations(operator);
   await row.getByRole("button", { name: "Let back in" }).click();
   await expect(row).toHaveCount(0);
+  await expect(step).toBeVisible();
   const mail = await readMail(project.admin.email, /^You can open .* again$/);
   expect(mail).toContain("An operator let you back in");
   // The page they wait on opens by itself.
@@ -430,8 +447,9 @@ test("a member who starts over waits for the safety code; the other session and 
   // On another browser, with no way to unlock, the member starts over with the email code alone.
   const phone = await newPage(browser);
   await signInWithOtp(phone, email);
-  await expect(phone.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await expect(unlockScreen(phone)).toBeVisible();
   const asked = new Date(Date.now() - 1000);
+  await openOtherWays(phone);
   await phone.getByRole("button", { name: "I lost them: start over" }).click();
   const confirm = phone.getByRole("alertdialog", { name: "Start over?" });
   await expect(confirm).toContainText("until one of its admins lets you back in");
@@ -451,7 +469,7 @@ test("a member who starts over waits for the safety code; the other session and 
   await expect(laptop.locator('[data-guide="keys-replaced"]')).toContainText(
     "This account started over on",
   );
-  await expect(laptop.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await expect(unlockScreen(laptop)).toBeVisible();
   await expectNoViolations(laptop);
   const mail = await readMail(email, /^Your Yggdrasil account started over$/, asked);
   expect(mail).toContain("chose to start over");

@@ -406,7 +406,7 @@ test("a removed passkey no longer signs in", async ({ page, browser }) => {
   await expect(user.locator('[data-guide="passkey"]')).toContainText("Lost laptop");
   await accountMenu(user, email, "Sign out");
   await expect(user).toHaveURL("/sign-in");
-  await user.getByRole("button", { name: "Sign in with passkey" }).click();
+  await user.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(user).not.toHaveURL(/\/sign-in/);
 
   await signInAsSuperadmin(page);
@@ -422,7 +422,7 @@ test("a removed passkey no longer signs in", async ({ page, browser }) => {
   // The session it opened ended, and it is refused at sign-in.
   await user.reload();
   await expect(user).toHaveURL(/\/sign-in/);
-  await user.getByRole("button", { name: "Sign in with passkey" }).click();
+  await user.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(user.getByText("Passkey not accepted. Try again.")).toBeVisible();
   await expect(user).toHaveURL(/\/sign-in/);
   await user.context().close();

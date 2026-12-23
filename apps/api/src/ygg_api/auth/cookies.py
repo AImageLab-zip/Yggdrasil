@@ -23,6 +23,9 @@ from ygg_api.errors import problem_response
 
 ACCESS_COOKIE = "__Host-ygg_access"
 REFRESH_COOKIE = "__Host-ygg_refresh"
+BROWSER_COOKIE = "__Host-ygg_browser"
+"""A random value of a browser someone asked to be remembered on (``auth.browsers``). It opens
+nothing: it only tells a browser the account knows from a new one. Signing out keeps it."""
 COOKIE_PATH = "/"
 """``__Host-`` cookies must have ``Path=/``."""
 SESSION_COOKIES = (ACCESS_COOKIE, REFRESH_COOKIE)
@@ -41,6 +44,19 @@ def cookie_names(headers: Iterable[tuple[bytes, bytes]]) -> Counter[str]:
             if name:
                 names[name] += 1
     return names
+
+
+def set_cookie(response: Response, name: str, value: str, *, max_age: int | None) -> None:
+    """Set one of the ``__Host-`` cookies; without ``max_age`` it ends with the browser."""
+    response.set_cookie(
+        name,
+        value,
+        max_age=max_age,
+        path=COOKIE_PATH,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
 
 
 def clear_cookies(response: Response) -> None:

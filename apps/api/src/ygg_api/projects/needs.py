@@ -35,7 +35,8 @@ from ygg_api.auth.models import User
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Session
 from ygg_api.exports.models import Export, ExportStatus
-from ygg_api.projects.authz import Permission, Role, flags_of, permissions_of
+from ygg_api.projects import notices
+from ygg_api.projects.authz import Permission, Role, held_back, member_permissions
 from ygg_api.projects.models import Membership, MembershipState, Project, ProjectStatus
 from ygg_api.schema import ApiModel
 
@@ -55,6 +56,9 @@ class ProjectNeeds(ApiModel):
     project_id: uuid.UUID
     awaiting_key: int | None = None
     """People whose keys are set and who wait for an admin's app to share the project key."""
+    held_back: list[str] | None = None
+    """Admins whose powers here wait until another admin says it is them (`heldBackSince` of the
+    members), by name, or address where they gave none."""
     ready_releases: int | None = None
     """Ready releases nobody downloaded yet that have not expired."""
     release_expires: datetime | None = None
@@ -89,6 +93,22 @@ async def _awaiting_key(db: AsyncSession, project: Project) -> int:
         )
         or 0
     )
+
+
+async def _held_back(db: AsyncSession, project: Project) -> list[str]:
+    """Who of the project's admins waits for another one to say it is them (``authz.held_back``)."""
+    rows = await db.execute(
+        select(Membership, User)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            Membership.project_id == project.id,
+            Membership.state == MembershipState.ACTIVE,
+            Membership.role == Role.ADMIN,
+            User.second_step_proven.is_(False),
+            User.second_step_at.is_not(None),
+        )
+    )
+    return sorted(notices.person_name(user) for member, user in rows if held_back(member, user))
 
 
 async def _releases(
@@ -225,12 +245,13 @@ async def list_needs(
     )
     result: list[ProjectNeeds] = []
     for project, membership in rows.all():
-        held = permissions_of(membership.role, flags_of(membership))
+        held = member_permissions(membership, auth.user)
         scope = Scope(project, None if membership.role == Role.ADMIN else membership.site_id)
         has_data = project.status in DATA_STATUSES and bool(project.manifest_version)
         needs = ProjectNeeds(project_id=project.id)
         if {Permission.MEMBERS_MANAGE, Permission.USAGE_READ} <= held:
             needs.awaiting_key = await _awaiting_key(db, project)
+            needs.held_back = await _held_back(db, project)
         if has_data and Permission.DATA_EXPORT in held:
             needs.ready_releases, needs.release_expires = await _releases(db, project, now)
         document = None

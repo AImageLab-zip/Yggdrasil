@@ -20,6 +20,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ygg_api.auth import assurance
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Session
@@ -134,6 +135,36 @@ def permissions_of(role: str, flags: set[Flag]) -> frozenset[Permission]:
     return ROLE_PERMISSIONS[bundle] | added
 
 
+HELD_BACK = frozenset(
+    {
+        Permission.PROJECT_READ,
+        Permission.DATA_READ,
+        Permission.DATA_UPLOAD,
+        Permission.ANNOTATIONS_WRITE,
+        Permission.JOBS_RUN,
+    }
+)
+"""What an admin may do while an admin's powers wait for them: all that another role can have."""
+
+
+def held_back(membership: Membership, user: User) -> bool:
+    """Whether ``user`` is an admin here whose powers wait: their second sign-in step is on with
+    nothing but the mailbox behind it, their time to turn it on is over (``assurance.withheld``),
+    and no other admin of the project has said that it is them."""
+    return (
+        membership.role == Role.ADMIN
+        and membership.admin_confirmed_at is None
+        and assurance.withheld(user)
+    )
+
+
+def member_permissions(membership: Membership, user: User) -> frozenset[Permission]:
+    """The permissions of ``membership``, which is ``user``'s, now."""
+    if held_back(membership, user):
+        return HELD_BACK
+    return permissions_of(membership.role, flags_of(membership))
+
+
 def flags_of(membership: Membership) -> set[Flag]:
     return {flag for flag in Flag if getattr(membership, flag.value)}
 
@@ -145,6 +176,13 @@ class ProjectAccess:
     project: Project
     membership: Membership
     permissions: frozenset[Permission]
+    held_back: bool = False
+    """An admin's powers wait for this one (``held_back``)."""
+
+    @property
+    def admin(self) -> bool:
+        """The caller acts as an admin of the project."""
+        return self.membership.role == Role.ADMIN and not self.held_back
 
     @property
     def visitor(self) -> bool:
@@ -162,6 +200,8 @@ class ProjectAccess:
 
     def demand(self, permission: Permission) -> None:
         """Check one more permission, as ``require`` checks its own: role, then status."""
+        if permission not in self.permissions and self.held_back:
+            raise assurance.proof_required()
         if permission not in self.permissions:
             raise ProblemError(403, "forbidden", f"Your role does not allow {permission.value}.")
         if permission not in STATUS_ALLOWS[self.project.status]:
@@ -208,7 +248,10 @@ async def require(
         raise ProblemError(404, "not-found", "No such project.")
     project, membership = row
     access = ProjectAccess(
-        project, membership, permissions_of(membership.role, flags_of(membership))
+        project,
+        membership,
+        member_permissions(membership, user),
+        held_back=held_back(membership, user),
     )
     access.demand(permission)
     if site_id is not None:

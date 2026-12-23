@@ -5,10 +5,6 @@
  */
 
 import {
-  type PublicKeyCredentialRequestOptionsJSON,
-  startAuthentication,
-} from "@simplewebauthn/browser";
-import {
   infiniteQueryOptions,
   keepPreviousData,
   type QueryClient,
@@ -16,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import type { operations } from "../api/schema.d.ts";
+import type { StepUpProof } from "../auth/secondStep.ts";
 import { consoleSettingsQuery } from "./settings.ts";
 
 export type AdminProject = Schemas["AdminProject"];
@@ -590,32 +587,54 @@ export async function setUserStatus(
 }
 
 /**
- * A fresh assertion by one of the signed-in account's own passkeys (a step-up), for an action
- * the server asks to confirm.
- */
-export async function confirmWithPasskey(): Promise<Schemas["PasskeyAssertion"]> {
-  const { challengeId, options } = unwrap(await api.POST("/v1/me/passkeys/confirm/options"));
-  const credential = await startAuthentication({
-    optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
-  });
-  return { challengeId, credential: credential as unknown as Record<string, unknown> };
-}
-
-/**
  * Makes the account a superadmin (`superadmin`), or stops it being one. Granting sends the
- * email the superadmin typed and a fresh passkey confirmation.
+ * email the superadmin typed and their own second step (`proof`).
  */
 export async function setSuperadmin(
   queryClient: QueryClient,
   userId: string,
   superadmin: boolean,
   confirmEmail?: string,
+  proof?: StepUpProof,
 ): Promise<void> {
-  const assertion = superadmin ? await confirmWithPasskey() : undefined;
   unwrap(
     await api.POST("/v1/admin/users/{user_id}/superadmin", {
       params: { path: { user_id: userId } },
-      body: { superadmin, confirmEmail: confirmEmail ?? null, assertion: assertion ?? null },
+      body: { superadmin, confirmEmail: confirmEmail ?? null, ...proof },
+    }),
+  );
+  await refresh(queryClient);
+}
+
+/** Takes a person's second sign-in step away, with the superadmin's own (`proof`). */
+export async function resetSecondStep(
+  queryClient: QueryClient,
+  userId: string,
+  proof: StepUpProof,
+): Promise<void> {
+  unwrap(
+    await api.POST("/v1/admin/users/{user_id}/second-step/reset", {
+      params: { path: { user_id: userId } },
+      body: proof,
+    }),
+  );
+  await refresh(queryClient);
+}
+
+/**
+ * Says that a person's second sign-in step, turned on (`since`) with nothing but their mailbox
+ * behind it, is theirs, with the superadmin's own (`proof`).
+ */
+export async function confirmSecondStep(
+  queryClient: QueryClient,
+  userId: string,
+  since: string,
+  proof: StepUpProof,
+): Promise<void> {
+  unwrap(
+    await api.POST("/v1/admin/users/{user_id}/second-step/confirm", {
+      params: { path: { user_id: userId } },
+      body: { ...proof, since },
     }),
   );
   await refresh(queryClient);

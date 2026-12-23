@@ -36,6 +36,7 @@ test("pages use the shared page header, not a hand-rolled h1", () => {
   // Public pages (sign-in, sign-up, request, download), the first-run welcome and the page being
   // removed keep their own centred titles.
   const exempt = [
+    "pages/NewBrowser.tsx",
     "pages/SignIn.tsx",
     "pages/SignUp.tsx",
     "pages/RequestProject.tsx",

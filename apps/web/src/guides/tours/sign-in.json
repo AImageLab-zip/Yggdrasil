@@ -18,6 +18,54 @@
       ]
     },
     {
+      "anchor": "sign-in-code",
+      "body": [
+        {
+          "message": "guide.signIn.code"
+        }
+      ]
+    },
+    {
+      "anchor": "remember-browser",
+      "body": [
+        {
+          "message": "guide.signIn.remember"
+        }
+      ]
+    },
+    {
+      "anchor": "second-step",
+      "body": [
+        {
+          "message": "guide.signIn.secondStep"
+        }
+      ]
+    },
+    {
+      "anchor": "second-step-setup",
+      "body": [
+        {
+          "message": "guide.signIn.secondStepSetup"
+        }
+      ]
+    },
+    {
+      "anchor": "unlock-password",
+      "body": [
+        {
+          "message": "guide.unlock.password"
+        }
+      ]
+    },
+    {
+      "anchor": "unlock-other-ways",
+      "body": [
+        {
+          "message": "guide.signIn.otherWays"
+        }
+      ]
+    },
+    {
       "anchor": "sign-in-sign-up",
       "body": [
         {

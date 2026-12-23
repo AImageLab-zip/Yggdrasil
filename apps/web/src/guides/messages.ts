@@ -472,6 +472,37 @@ const pageTours = defineMessages({
     id: "guide.signIn.passkey",
     defaultMessage: "Or sign in with a passkey.",
   },
+  "guide.signIn.code": {
+    id: "guide.signIn.code",
+    defaultMessage: "The code from the email. Paste it, spaces and all.",
+  },
+  "guide.signIn.remember": {
+    id: "guide.signIn.remember",
+    defaultMessage:
+      "Keep it ticked on your own computer: next time asks for less. Untick it on a shared one.",
+  },
+  "guide.signIn.secondStep": {
+    id: "guide.signIn.secondStep",
+    defaultMessage: "Your second step: a code from your authenticator app, or your passkey.",
+  },
+  "guide.signIn.secondStepSetup": {
+    id: "guide.signIn.secondStepSetup",
+    defaultMessage:
+      "Admins sign in with a second step. A passkey is the quickest: it replaces both codes.",
+  },
+  "guide.signIn.otherWays": {
+    id: "guide.signIn.otherWays",
+    defaultMessage: "A passkey, another browser of yours, or starting over with a new password.",
+  },
+  "guide.newBrowser.signOut": {
+    id: "guide.newBrowser.signOut",
+    defaultMessage: "Signs out only the browser the email names.",
+  },
+  "guide.passkeys.secondStep": {
+    id: "guide.passkeys.secondStep",
+    defaultMessage:
+      "Your second sign-in step: move it to another authenticator app, or get new recovery codes.",
+  },
   "guide.signIn.request": {
     id: "guide.signIn.request",
     defaultMessage: "Lead a study and need a project? Request one.",

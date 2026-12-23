@@ -3,7 +3,7 @@
  * account's choice follows it across reloads and to its other browsers.
  */
 import { expect, test } from "@playwright/test";
-import { createUser, setUpKeys, signInWithOtp, uniqueEmail } from "./helpers.ts";
+import { createUser, setUpKeys, signInWithOtp, uniqueEmail, unlockScreen } from "./helpers.ts";
 
 test.describe("an Italian browser", () => {
   test.use({ locale: "it-IT" });
@@ -40,12 +40,12 @@ test("the account keeps its language across reloads and browsers", async ({ page
   try {
     const second = await other.newPage();
     await signInWithOtp(second, email);
-    // This browser holds no key of the account: it asks to unlock them, in Italian.
-    await expect(second.getByRole("heading", { name: "Conferma che sei tu" })).toBeVisible();
+    // This browser holds no key of the account: the same page asks for the data password, in Italian.
+    await expect(second.getByRole("textbox", { name: "Password dei dati" })).toBeVisible();
     // And back to English from there.
-    await second.getByRole("button", { name: email }).click();
-    await second.getByRole("menuitem", { name: "Cambia la lingua in English" }).click();
-    await expect(second.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+    await second.locator('[data-guide="sign-in-language"]').click();
+    await expect(second.getByRole("textbox", { name: "Data password" })).toBeVisible();
+    await expect(unlockScreen(second)).toBeVisible();
   } finally {
     await other.close();
   }

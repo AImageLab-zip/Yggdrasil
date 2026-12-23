@@ -98,6 +98,13 @@ export const institutionName = text("YGG_INSTITUTION_NAME");
 /** The AI model provider the privacy notice names, unset in a build that names none. */
 export const llmProviderName = text("YGG_LLM_PROVIDER_NAME");
 
+/**
+ * Where the assistant's texts go, in the operator's words (for a model run in house, or with more to
+ * say than a name), in place of "the model's provider"; the Italian text falls back to the English.
+ */
+export const assistantRecipient = text("YGG_PRIVACY_ASSISTANT");
+export const assistantRecipientIt = text("YGG_PRIVACY_ASSISTANT_IT") ?? assistantRecipient;
+
 /** The operator's name, unset in a build that names no operator. */
 export const operatorName = text("YGG_OPERATOR");
 

@@ -295,6 +295,24 @@ export async function setDataPassword(
   await saveBundle(queryClient, latest, await keyWorker().setPassword(latest, password));
 }
 
+/**
+ * The identity's signature of its stored keys, unchanged, when this tab holds them: it shows the
+ * server that more than the mailbox is behind the request, so that a second step turned on then can
+ * vouch for the account later (`auth/secondStep.ts`), or a removed passkey be added again. Null
+ * while the keys are locked or not set up.
+ */
+export async function keysProof(queryClient: QueryClient, userId: string): Promise<string | null> {
+  const status = queryClient.getQueryData(keyStatusQuery.queryKey);
+  if (!status?.unlocked || status.userId !== userId) return null;
+  try {
+    const bundle = await queryClient.fetchQuery({ ...keysQuery(userId), staleTime: 0 });
+    return bundle ? toBase64(await keyWorker().signBundleChange(bundle, bundle)) : null;
+  } catch {
+    // The request goes on without it, and does less, or says what it needs.
+    return null;
+  }
+}
+
 /** Where the "shared computer" choice of an account is kept for this browser. */
 const sharedKey = (userId: string) => `ygg-shared:${userId}`;
 

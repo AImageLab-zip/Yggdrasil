@@ -31,7 +31,7 @@ test("register a passkey, then sign in with it", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
 
-  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 
@@ -57,7 +57,7 @@ test("delete a passkey", async ({ page }) => {
   ).toBeVisible();
 
   await accountMenu(page, email, "Sign out");
-  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page).toHaveURL("/");
   await page.goto("/passkeys");
   await page.getByRole("button", { name: "Delete" }).click();

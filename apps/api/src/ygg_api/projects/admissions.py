@@ -17,7 +17,7 @@ from sqlalchemy import select
 from ygg_api.auth.models import User
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Session
-from ygg_api.projects.authz import STATUS_ALLOWS, Permission, flags_of, permissions_of
+from ygg_api.projects.authz import STATUS_ALLOWS, Permission, member_permissions
 from ygg_api.projects.members import MemberOut
 from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.schema import ApiModel
@@ -54,7 +54,7 @@ async def list_admissions(auth: CurrentAuth, db: Session) -> list[PendingAdmissi
     result: list[PendingAdmissions] = []
     needed = {Permission.MEMBERS_MANAGE, Permission.USAGE_READ}
     for project, membership in rows.all():
-        if not needed <= permissions_of(membership.role, flags_of(membership)):
+        if not needed <= member_permissions(membership, auth.user):
             continue
         if not needed <= STATUS_ALLOWS[project.status]:
             continue

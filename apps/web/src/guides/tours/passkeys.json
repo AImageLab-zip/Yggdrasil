@@ -16,6 +16,14 @@
           "message": "guide.passkeys.list"
         }
       ]
+    },
+    {
+      "anchor": "second-step-card",
+      "body": [
+        {
+          "message": "guide.passkeys.secondStep"
+        }
+      ]
     }
   ]
 }

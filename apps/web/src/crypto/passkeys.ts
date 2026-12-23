@@ -12,7 +12,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { PRF_INPUT } from "@yggdrasil/crypto";
 import { transfer } from "@yggdrasil/plugin-api/rpc";
 import { api, type Schemas, unwrap } from "../api/client.ts";
-import { keysQuery, keyWorker, latestBundle, saveBundle } from "./keys.ts";
+import { keysProof, keysQuery, keyWorker, latestBundle, saveBundle } from "./keys.ts";
 
 /** The PRF evaluation every unlocking ceremony asks for. */
 export const prfExtension = { prf: { eval: { first: PRF_INPUT } } };
@@ -97,12 +97,16 @@ export type PasskeyCredential = Schemas["PasskeyCredential"];
 /**
  * Registers a new passkey for this account. With `unlock`, its PRF output goes to the worker:
  * from `create()` when the authenticator evaluates PRF there, else from a following `get()`.
+ * `proof` (`keysProof`): the server asks for it while a passkey removed from the account still opens
+ * its keys, since the authenticator replaces that one (409 `unlock-first`).
  */
 export async function registerPasskey(
   name: string,
-  { unlock = false } = {},
+  { unlock = false, proof = null }: { unlock?: boolean; proof?: string | null } = {},
 ): Promise<{ passkey: PasskeyCredential; canUnlock: boolean }> {
-  const { challengeId, options } = unwrap(await api.POST("/v1/me/passkeys/options"));
+  const { challengeId, options } = unwrap(
+    await api.POST("/v1/me/passkeys/options", { body: { keysProof: proof } }),
+  );
   const optionsJSON = options as unknown as PublicKeyCredentialCreationOptionsJSON;
   const credential = await startRegistration({
     optionsJSON: {
@@ -156,7 +160,10 @@ export async function addPasskey(
     .fetchQuery({ ...keysQuery(userId), staleTime: 0 })
     .catch(() => null);
   const unlock = status.unlocked && status.userId === userId && bundle !== null;
-  const { passkey, canUnlock } = await registerPasskey(name, { unlock });
+  const { passkey, canUnlock } = await registerPasskey(name, {
+    unlock,
+    proof: unlock ? await keysProof(queryClient, userId) : null,
+  });
   if (!passkey.prf) return { passkey, added: "no-prf" };
   if (!bundle) return { passkey, added: "sign-in" };
   if (!unlock) return { passkey, added: "locked" };

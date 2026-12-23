@@ -45,7 +45,7 @@ export class Session {
   async signIn(email: string): Promise<Schemas["Me"]> {
     const asked = new Date(Date.now() - 1000);
     // A code sent within the last second (an earlier sign-in of a quick script) is not this one.
-    const before = await newestMessage(email);
+    const before = (await newestCode(email))?.ID;
     const requested = await this.api.POST("/v1/auth/otp", {
       body: { email, purpose: "sign-in" },
     });
@@ -71,18 +71,19 @@ async function search(email: string): Promise<MailpitSearch> {
   return (await (await fetch(`${MAILPIT_API}/search?${query}`)).json()) as MailpitSearch;
 }
 
-/** The ID of the newest message to `email`, if any (Mailpit lists the newest first). */
-async function newestMessage(email: string): Promise<string | undefined> {
-  return (await search(email)).messages[0]?.ID;
+/**
+ * The newest code email to `email`, if any (Mailpit lists the newest first): people also get notices
+ * (access, settings, a new browser) that hold none.
+ */
+async function newestCode(email: string): Promise<MailpitSearch["messages"][number] | undefined> {
+  return (await search(email)).messages.find((m) => /code$|^Codic/.test(m.Subject));
 }
 
 /** The code of the newest message to `email` sent after `after` and newer than the message
  * `before`, polling Mailpit for up to 30 s. */
 async function readCode(email: string, after: Date, before: string | undefined): Promise<string> {
   for (let attempt = 0; attempt < 60; attempt++) {
-    const found = await search(email);
-    // Code emails only: members also get notices (access, settings) that hold none.
-    const newest = found.messages.find((m) => /code$|^Codic/.test(m.Subject));
+    const newest = await newestCode(email);
     if (newest && newest.ID !== before && new Date(newest.Created) >= after) {
       const message = (await (await fetch(`${MAILPIT_API}/message/${newest.ID}`)).json()) as {
         Text: string;
