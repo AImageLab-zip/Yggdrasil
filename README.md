@@ -163,7 +163,7 @@ def process(job: Job) -> None:
 pip install "./sdk/python-processor[volumes]"   # from a checkout; not on PyPI yet
 ```
 
-Start from the [SDK quickstart](https://yggdrasil4.unimore.it/docs/processor-sdk/), the [SDK's examples](sdk/python-processor/examples) or the [AI agent reader](processors/agent-reader). The [model page](https://yggdrasil4.unimore.it/models/) lists what runs on our installation, with authors and licences: among others SAM 2, SAM 3, nnInteractive and Qwen3-ASR, and AImageLab's own dental models. Some weights are for non-commercial use only.
+Start from the [SDK quickstart](https://yggdrasil4.unimore.it/docs/processor-sdk/), the [SDK's examples](sdk/python-processor/examples) or the [AI agent reader](processors/agent-reader). The [model page](https://yggdrasil4.unimore.it/models/) lists what runs on our installation, with authors and licences: among others SAM 2, SAM 3, nnInteractive and Cohere Transcribe 2, and AImageLab's own dental models. Some weights are for non-commercial use only.
 
 ## Documentation
 
