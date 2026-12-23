@@ -4,6 +4,7 @@
  * `@yggdrasil/deid`, `@yggdrasil/crypto`); the server receives what a browser upload sends. It is
  * compiled to a standalone binary with Deno (`deno task compile`), and runs with Node too.
  */
+import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Identity, ready } from "@yggdrasil/crypto";
@@ -24,6 +25,14 @@ import {
   type Matched,
   match,
 } from "./annotate.ts";
+import {
+  compareAnswers,
+  countLines,
+  heldAnswers,
+  linesOf,
+  readAnswers,
+  sendAnswers,
+} from "./answers.ts";
 import { ApiError, type Schemas, Session, serverOrigin, unwrap, VERSION } from "./api.ts";
 import { toBase64 } from "./bytes.ts";
 import {
@@ -59,6 +68,7 @@ Usage:
   ygg projects
   ygg upload <folder> --project <slug> --mapping <file.csv> [options]
   ygg annotate <folder> --project <slug> --plan <plan.json> [--dry-run] [--restart]
+  ygg annotate --answers <answers.jsonl> --project <slug> [--dry-run]
 
 Upload options:
   --site <name>        the site to upload to (needed when you may upload to several)
@@ -82,7 +92,13 @@ Annotate (a dataset's own annotations, its ground truth; needs annotations.impor
                        each with "task", "file" (a pattern under the folder: {patient},
                        {study}, {series}, {seriesId}, {frame}, * and ?) and "labels" (file
                        value -> label); for an attachment task, "files" (the same pattern: each
-                       series' files attached as they are, in one annotation) and "mediaType"
+                       series' files attached as they are, in one annotation) and "mediaType";
+                       "authorship" says who made them, when and in which system
+  --answers <file>     ready answers instead of a plan, one JSON object a line: "task",
+                       "patient" (and "study", "timepoint", "series", "sequence" where there are
+                       several), "dataset", "body", "selector" for shapes, and "origin"
+                       (specs/annotation/imported-answer-v1.md). Every line is checked before
+                       anything is sent; running it again sends only what is missing
   --dry-run            match and check every mask; nothing is sent
   --restart            forget what earlier runs of this import stored and start over
   --supersede <entry>  once a target's files are imported, supersede that processor entry's
@@ -118,6 +134,7 @@ const OPTIONS = {
   supersede: { type: "string" },
   "restore-superseded": { type: "boolean" },
   plan: { type: "string" },
+  answers: { type: "string" },
   forget: { type: "boolean" },
   verbose: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -662,6 +679,128 @@ function report(matched: Matched, out: Terminal): void {
   }
 }
 
+/** The project named by `--project`, opened by a member who may import annotations. */
+async function openForImport(
+  values: Values,
+  out: Terminal,
+): Promise<{ account: Account; identity: Identity; project: Project }> {
+  if (!values.project) throw new UsageError("Name the project: --project <slug>.");
+  const { account, session, identity } = await signedIn(values, out);
+  const project = await Project.open(
+    session,
+    account.server,
+    account.userId,
+    identity,
+    values.project,
+  );
+  if (!project.summary.membership?.permissions.includes("annotations.import")) {
+    throw new UsageError("Importing annotations needs annotations.import (project admins).");
+  }
+  return { account, identity, project };
+}
+
+/** The most problems listed one by one. */
+const SHOWN_PROBLEMS = 50;
+
+function listProblems(problems: readonly string[], out: Terminal): void {
+  for (const problem of problems.slice(0, SHOWN_PROBLEMS)) out.info(`  ${problem}`);
+  const more = problems.length - SHOWN_PROBLEMS;
+  if (more > 0) out.info(`  … and ${more} more`);
+}
+
+/** `ygg annotate --answers`: ready answers as imported annotations (`answers.ts`). */
+async function annotateAnswers(
+  folder: string | undefined,
+  values: Values,
+  out: Terminal,
+): Promise<number> {
+  if (folder || values.plan) {
+    throw new UsageError("--answers takes no folder and no --plan: run them one after the other.");
+  }
+  if (values.supersede || values["restore-superseded"] || values.restart) {
+    throw new UsageError("--supersede and --restart go with --plan, not with --answers.");
+  }
+  const path = resolve(values.answers ?? "");
+  if (!(await stat(path).catch(() => undefined))?.isFile()) {
+    throw new UsageError(`No file ${path}.`);
+  }
+  const { project } = await openForImport(values, out);
+  const manifest = await project.manifest();
+  const index = await project.index();
+  out.info(`Reading ${path} …`);
+  const read = await readAnswers(linesOf(path), {
+    manifest,
+    index,
+    assetsOf: (seriesId) => project.storedAssets(seriesId),
+  });
+  if (read.problems.length > 0) {
+    listProblems(read.problems, out);
+    out.info(`${plural(read.problems.length, "problem")}: nothing was sent.`);
+    return 1;
+  }
+  const controller = new AbortController();
+  const { signal } = controller;
+  const interrupt = () => controller.abort(new DOMException("Interrupted", "AbortError"));
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", interrupt);
+  try {
+    const datasets = new Set(read.answers.map(({ dataset }) => dataset));
+    const { missing, already, differing } = compareAnswers(
+      read.answers,
+      await heldAnswers(project, datasets, signal),
+    );
+    out.info(
+      `${project.summary.slug}: ${plural(read.lines, "answer")}, ` +
+        `${plural(read.answers.length, "annotation")}, by task and dataset:`,
+    );
+    for (const line of countLines(read.answers)) out.info(line);
+    if (already.length > 0) {
+      out.info(`${plural(already.length, "annotation")} already imported.`);
+    }
+    if (differing.length > 0) {
+      out.info(
+        `${plural(differing.length, "annotation")} differ from what the dataset has there, ` +
+          "which stays as it is:",
+      );
+      listProblems(
+        differing.map(({ line, task, dataset }) => `line ${line}: ${task.id}, ${dataset}`),
+        out,
+      );
+    }
+    if (values["dry-run"]) {
+      out.info(`Dry run: ${plural(missing.length, "annotation")} to import, nothing was sent.`);
+      return differing.length > 0 ? 1 : 0;
+    }
+    const { sent, failed, stopped } = await sendAnswers(
+      missing,
+      { project, manifestVersion: manifest.manifestVersion, signal },
+      {
+        sent: (done) => {
+          if (done % 1000 === 0) out.info(`${done} of ${missing.length} imported …`);
+        },
+        failed: ({ line }, error) => out.info(`line ${line}: failed: ${describe(error)}`),
+      },
+    );
+    out.info(`Imported ${plural(sent, "annotation")}.`);
+    if (failed > 0) {
+      out.info(
+        `${plural(failed, "annotation")} failed${stopped ? ", so the import stopped" : ""}. ` +
+          "Run the same command again to retry.",
+      );
+    }
+    return failed > 0 || differing.length > 0 ? 1 : 0;
+  } catch (error) {
+    if (signal.aborted) {
+      out.info("Interrupted. Run the same command again to resume.");
+      return 130;
+    }
+    throw error;
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
+}
+
 /**
  * `ygg annotate`: a dataset's own masks as imported annotations (`annotate.ts`). Also run by
  * `ygg upload --annotations` once the upload is done, with `sources`.
@@ -673,6 +812,7 @@ async function annotate(
   out: Terminal,
   sources?: ReadonlyMap<string, string>,
 ): Promise<number> {
+  if (values.answers) return annotateAnswers(folder, values, out);
   if (!folder) throw new UsageError("Name the folder of the masks: ygg annotate <folder> …");
   if (!values.project) throw new UsageError("Name the project: --project <slug>.");
   if (!planPath) throw new UsageError("Name the import plan: --plan <plan.json>.");
@@ -687,17 +827,7 @@ async function annotate(
   for (const task of plan.skipped) {
     out.info(`Task ${task}: not imported by the command yet; its output is left out.`);
   }
-  const { account, session, identity } = await signedIn(values, out);
-  const project = await Project.open(
-    session,
-    account.server,
-    account.userId,
-    identity,
-    values.project,
-  );
-  if (!project.summary.membership?.permissions.includes("annotations.import")) {
-    throw new UsageError("Importing annotations needs annotations.import (project admins).");
-  }
+  const { account, identity, project } = await openForImport(values, out);
   const manifest = await project.manifest();
   const index = await project.index();
   out.info(`Reading ${root} …`);

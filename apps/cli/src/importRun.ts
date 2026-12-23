@@ -250,7 +250,7 @@ export async function runImport(
     let any = false;
     for (const [i, shape] of shapes.entries()) {
       const outcome = await create(`${candidate.key}#${i}`, candidate, async () => ({
-        payload: shapePayload(shape),
+        payload: shapePayload(shape, candidate.output),
         assets: [],
       }));
       any ||= outcome === "done";
@@ -322,7 +322,7 @@ export async function runImport(
           size: bytes.length,
         });
       }
-      const payload = filesPayload(files);
+      const payload = filesPayload(files, candidate.output);
       const checked = validate(ATTACHMENT_BODY, payload.body);
       if (!checked.ok) {
         throw new MaskError(`not a valid attachment: ${JSON.stringify(checked.errors)}`);

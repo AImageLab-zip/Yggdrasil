@@ -230,3 +230,24 @@ async def test_an_import_supersedes_a_processors_answers_and_restores_them(
     )
     assert restored.json() == {"count": 1}
     assert not any(item.get("superseded") for item in await listed(lab, lab.admin, series))
+
+
+async def test_a_dataset_s_annotations_are_listed_alone(lab: Lab) -> None:  # noqa: F811
+    """What `ygg annotate --answers` reads back to see what an earlier run stored."""
+    tree = await lab.tree()
+    series = tree.series[0]
+    made = await imported(lab, series)
+    other = await lab.create(
+        lab.admin, "finding", "series", series, status="submitted", dataset="Another"
+    )
+    assert other.status_code == 201, other.text
+    await lab.annotate(lab.annotator.http, "finding", "series", series, status="submitted")
+
+    async def of(dataset: str) -> list[str]:
+        page = await lab.admin.get(f"{lab.url}/annotations", params={"dataset": dataset})
+        assert page.status_code == 200, page.text
+        return [item["id"] for item in page.json()["items"]]
+
+    assert await of(DATASET) == [made["id"]]
+    assert await of("Another") == [other.json()["id"]]
+    assert await of("cholecseg8k") == []

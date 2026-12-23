@@ -29243,7 +29243,7 @@
     },
     "/v1/projects/{project_id}/annotations": {
       "get": {
-        "description": "The annotations the caller may see at their current revision, in `(updatedAt, id)`\norder, optionally of one target, patient, series or task. An annotator sees the others'\nannotations of an independent task on a target once they have submitted their own there.\nWith `archived`, the annotations manifest edits archived, which stay readable.\n\nA visitor of a demo project gets what it publishes (spec \u00a79: published annotations, those\nof public tasks and processors' outputs, never drafts), each member named by a pseudonym and\nwithout their signature.",
+        "description": "The annotations the caller may see at their current revision, in `(updatedAt, id)`\norder, optionally of one target, patient, series, task or imported dataset. An annotator sees\nthe others' annotations of an independent task on a target once they have submitted their own\nthere.\nWith `archived`, the annotations manifest edits archived, which stay readable.\n\nA visitor of a demo project gets what it publishes (spec \u00a79: published annotations, those\nof public tasks and processors' outputs, never drafts), each member named by a pseudonym and\nwithout their signature.",
         "operationId": "annotations_list_annotations",
         "parameters": [
           {
@@ -29324,6 +29324,25 @@
               ],
               "description": "A task ID.",
               "title": "Task"
+            }
+          },
+          {
+            "description": "Imported annotations of this dataset only.",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Imported annotations of this dataset only.",
+              "title": "Dataset"
             }
           },
           {

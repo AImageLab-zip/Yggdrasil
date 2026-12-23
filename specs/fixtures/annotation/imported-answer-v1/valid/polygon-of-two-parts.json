@@ -1,0 +1,19 @@
+{
+  "task": "teeth",
+  "patient": "P-1",
+  "series": "photo-front",
+  "dataset": "D",
+  "body": {
+    "label": "11"
+  },
+  "selector": {
+    "space": "pixel",
+    "geometry": {
+      "type": "MultiPolygon",
+      "coordinates": [
+        [[[0, 0], [10, 0], [10, 10], [0, 0]]],
+        [[[20, 0], [30, 0], [30, 10], [20, 0]]]
+      ]
+    }
+  }
+}

@@ -1,7 +1,8 @@
 {
   "nodeModulesDir": "manual",
   "compilerOptions": {
-    "lib": ["deno.window", "dom", "dom.iterable"]
+    "lib": ["deno.window", "dom", "dom.iterable"],
+    "jsx": "react-jsx"
   },
   "tasks": {
     "check": "deno check src/main.ts",
