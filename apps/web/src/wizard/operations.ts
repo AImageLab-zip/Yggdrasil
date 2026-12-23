@@ -1202,6 +1202,18 @@ const asOperationProblem = (p: DraftProblem): OperationProblem => ({
   detail: p.detail,
 });
 
+/** The blocking problems `next` has and `text` did not: why a change of the draft is refused. */
+export function newProblems(
+  text: string,
+  next: string,
+  context: OperationContext,
+): readonly OperationProblem[] {
+  const had = new Set(draftProblems(text, context).map(problemKey));
+  return draftProblems(next, context)
+    .filter((p) => !had.has(problemKey(p)))
+    .map(asOperationProblem);
+}
+
 /**
  * Applies operation `name` with `input` to the draft `text`. Refused (the text unchanged, the
  * problems saying why) for invalid input, an operation that names what the draft lacks or would
@@ -1263,10 +1275,9 @@ export function applyOperation<K extends OperationName>(
     );
   }
   const next = serialize(manifest);
-  const had = new Set(draftProblems(text, context).map(problemKey));
+  const added = newProblems(text, next, context);
+  if (added.length > 0) return refused([...added]);
   const left = draftProblems(next, context);
-  const added = left.filter((p) => !had.has(problemKey(p)));
-  if (added.length > 0) return refused(added.map(asOperationProblem));
   return {
     manifest: next,
     applied: true,

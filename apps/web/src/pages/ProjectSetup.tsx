@@ -8,7 +8,8 @@
  * footer leading from one step to the next. Afterwards the same steps are Settings' sections,
  * shown read-only until the admin edits them (the settings file downloads from the header): the next
  * version's draft starts from the published text (names opened) and is published as version n+1
- * after the orphan checks.
+ * after the orphan checks. "Change with the assistant" (`?change=true`) opens the guided
+ * conversation on the same draft.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -23,7 +24,17 @@ import {
   Select,
   SelectItem,
 } from "@yggdrasil/ui";
-import { ArrowLeft, ArrowRight, Check, MessagesSquare, Pencil, Send, Undo2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  MessagesSquare,
+  Pencil,
+  Send,
+  Sparkles,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import {
   defineMessage,
@@ -32,6 +43,7 @@ import {
   type MessageDescriptor,
   useIntl,
 } from "react-intl";
+import { assistantQuery } from "../assistant/assistant.tsx";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -45,10 +57,11 @@ import {
 import { StatusNotice } from "../projects/StatusNotice.tsx";
 import { toasts } from "../toasts.ts";
 import { BasicsStep } from "../wizard/BasicsStep.tsx";
-import { manifestDiff } from "../wizard/diff.ts";
+import { draftChanges, nextVersionText } from "../wizard/changes.ts";
 import { deleteDraft, draftQuery, onDraftReplaced, saveDraft } from "../wizard/draft.ts";
 import { GuidesStep } from "../wizard/GuidesStep.tsx";
 import { GuidedSetup } from "../wizard/guided/GuidedSetup.tsx";
+import { deleteConversation } from "../wizard/guided/store.ts";
 import { KeysStep } from "../wizard/KeysStep.tsx";
 import { MembersStep } from "../wizard/MembersStep.tsx";
 import { ModalitiesStep } from "../wizard/ModalitiesStep.tsx";
@@ -56,7 +69,6 @@ import {
   blocksPublishing,
   checkManifest,
   type DraftProblem,
-  editManifest,
   emptyManifest,
   parseManifest,
   stepOf,
@@ -66,7 +78,7 @@ import { offersBrief, RequestBrief } from "../wizard/RequestBrief.tsx";
 import { ReviewStep } from "../wizard/ReviewStep.tsx";
 import { RemovalUndo } from "../wizard/removal.tsx";
 import { StructureStep } from "../wizard/StructureStep.tsx";
-import { declarationsQuery, manifestCheckQuery, manifestQuery } from "../wizard/setup.ts";
+import { declarationsQuery, manifestCheckQuery } from "../wizard/setup.ts";
 import {
   groupIndexOf,
   STEP_GROUPS,
@@ -76,7 +88,6 @@ import {
 } from "../wizard/steps.ts";
 import { TasksStep } from "../wizard/TasksStep.tsx";
 import { TemplateActions } from "../wizard/TemplateActions.tsx";
-import { hasEncryptedText, openedManifestQuery } from "../wizard/text.ts";
 import {
   addTouches,
   editTouches,
@@ -85,6 +96,7 @@ import {
   shownProblems,
   type Touched,
 } from "../wizard/touched.ts";
+import { usePublishedText } from "../wizard/usePublished.ts";
 
 const route = getRouteApi("/app/keys/projects/$projectId/setup");
 
@@ -104,6 +116,7 @@ const messages = defineMessages({
   guided: { id: "projectSetup.guided", defaultMessage: "Guided setup" },
   saveFailed: { id: "projectSetup.saveFailed", defaultMessage: "The draft was not saved" },
   edit: { id: "projectSetup.edit", defaultMessage: "Edit settings" },
+  change: { id: "projectSetup.change", defaultMessage: "Change with the assistant" },
   discard: { id: "projectSetup.discard", defaultMessage: "Discard the draft" },
   discardFailed: {
     id: "projectSetup.discardFailed",
@@ -427,15 +440,21 @@ function StepFooter({ projectId, step }: { projectId: string; step: StepId }) {
   );
 }
 
-/** Settings' version state and its actions: edit, discard, publish. */
+/**
+ * Settings' version state and its actions: change with the assistant, edit, discard, publish. The
+ * conversation leads while nothing is being edited, unless the assistant cannot help here: then
+ * editing does, and the conversation says why.
+ */
 function VersionActions({ wizard, frozen }: { wizard: WizardState; frozen: boolean }) {
   const intl = useIntl();
+  const assistant = useQuery({ ...assistantQuery, retry: false });
+  const helps = assistant.data?.enabled === true && !wizard.encryptText;
   const version = wizard.project.manifestVersion ?? 0;
   const changes = useMemo(() => {
     if (!wizard.editing || wizard.base === undefined) return 0;
-    const diff = manifestDiff(wizard.base, wizard.text);
-    return diff.modalities.length + diff.tasks.length + diff.other.length + diff.reordered.length;
-  }, [wizard.editing, wizard.base, wizard.text]);
+    const pipeline = !!wizard.project.pipelineVersion;
+    return draftChanges(wizard.base, wizard.text, { pipeline }).length;
+  }, [wizard.editing, wizard.base, wizard.text, wizard.project.pipelineVersion]);
   return (
     <>
       <span className="flex items-center gap-1.5" data-guide="manifest-edit">
@@ -447,6 +466,18 @@ function VersionActions({ wizard, frozen }: { wizard: WizardState; frozen: boole
         )}
       </span>
       <div className="flex-1" />
+      {!frozen && wizard.project.status !== "suspended" && !assistant.isPending && (
+        <Link
+          to="/projects/$projectId/setup"
+          params={{ projectId: wizard.project.id }}
+          search={{ change: true }}
+          className={buttonClasses(helps && !wizard.editing ? "primary" : "secondary")}
+          data-guide="manifest-change"
+        >
+          <Sparkles aria-hidden />
+          <FormattedMessage {...messages.change} />
+        </Link>
+      )}
       {wizard.editing ? (
         <>
           <Button variant="ghost" onPress={wizard.discardEdits} data-guide="manifest-discard">
@@ -466,7 +497,7 @@ function VersionActions({ wizard, frozen }: { wizard: WizardState; frozen: boole
         </>
       ) : frozen ? null : (
         <Button
-          variant="primary"
+          variant={helps ? "secondary" : "primary"}
           isDisabled={wizard.base === undefined}
           onPress={wizard.startEditing}
           data-guide="manifest-start-edit"
@@ -494,16 +525,9 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
     );
     return () => onDraftReplaced(undefined);
   }, [intl]);
-  const publishedText = useQuery({
-    ...manifestQuery(project.id, latestVersion),
-    enabled: published,
-  });
-  const exact = publishedText.data?.manifest;
   // Members read a published manifest with its encrypted names and guidelines opened.
-  const opened = useQuery({
-    ...openedManifestQuery(project.id, latestVersion, exact ?? ""),
-    enabled: exact !== undefined,
-  });
+  const publishedText = usePublishedText(project);
+  const { exact, base } = publishedText;
   const declared = useQuery(declarationsQuery(project.id));
   const [refusal, setRefusal] = useState<{
     text: string;
@@ -514,17 +538,12 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
   const frozen = project.status === "archived";
   const editing = published && stored !== null && !frozen;
   const readOnly = published && !editing;
-  const base = published && opened.data ? opened.data.text : undefined;
   const text = stored
     ? stored.manifest
     : published
-      ? (opened.data?.text ?? exact ?? "")
+      ? (base ?? exact ?? "")
       : emptyManifest(latestVersion + 1);
-  const encryptText = stored
-    ? stored.encryptText
-    : published
-      ? (opened.data?.encrypted ?? hasEncryptedText(exact ?? ""))
-      : false;
+  const encryptText = stored ? stored.encryptText : publishedText.encrypted;
   const checked = useMemo(
     () => (readOnly ? [] : checkManifest(text, { latestVersion, epoch: project.epoch }, exact)),
     [readOnly, text, latestVersion, project.epoch, exact],
@@ -591,14 +610,11 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
     readOnly,
     startEditing: () => {
       if (base === undefined) return;
-      save(
-        editManifest(base, (manifest) => {
-          manifest.manifestVersion = latestVersion + 1;
-        }),
-        opened.data?.encrypted ?? false,
-      );
+      save(nextVersionText(base, latestVersion + 1), publishedText.encrypted);
     },
     discardEdits: () => {
+      // The conversation about these changes goes with them.
+      void deleteConversation(queryClient, project.id).catch(() => undefined);
       deleteDraft(queryClient, project.id).catch((error: unknown) =>
         toasts.add({
           title: intl.formatMessage(messages.discardFailed),
@@ -610,8 +626,7 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
     declared: !!declared.data,
   };
 
-  const loaded =
-    draft.data !== undefined && (!published || (exact !== undefined && !opened.isPending));
+  const loaded = draft.data !== undefined && publishedText.loaded;
   return (
     <div className="-mx-4 -my-5 flex flex-col bg-canvas md:h-[calc(100%+2.5rem)] lg:-mx-6">
       <PageHeader
@@ -670,7 +685,7 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
         }
       />
       <StatusNotice project={project} className="rounded-none border-x-0 border-t-0" />
-      <Failure error={draft.error ?? publishedText.error ?? opened.error ?? declared.error} />
+      <Failure error={draft.error ?? publishedText.error ?? declared.error} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {published ? (
           <SectionNav wizard={wizard} current={step} />
@@ -709,16 +724,21 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
 
 /**
  * The setup of a project, for its admins. Before version 1 it opens guided creation
- * (`wizard/guided/`) unless a step of the full editor is named; afterwards it is Settings.
+ * (`wizard/guided/`) unless a step of the full editor is named; afterwards it is Settings, or,
+ * with `change`, the same conversation about the published version.
  */
 export function ProjectSetupPage() {
   const { projectId } = route.useParams();
-  const { step: named } = route.useSearch();
+  const { step: named, change } = route.useSearch();
   const step = named ?? "basics";
   const project = useQuery(projectQuery(projectId));
+  const status = project.data?.status;
+  // An archived or suspended project's settings are read, not changed.
+  const changes = change === true && status !== "archived" && status !== "suspended";
   const guided =
-    named === undefined && (project.data === undefined || !(project.data.manifestVersion ?? 0));
-  // Guided creation registers its own tour.
+    named === undefined &&
+    (project.data === undefined || !(project.data.manifestVersion ?? 0) || changes);
+  // The guided conversation registers its own tour.
   usePageGuide(guided ? null : TOURS[`setup.${step}`], guided ? undefined : "setup");
   if (projectUnavailable(project.error)) {
     return <ProjectUnavailable projectId={projectId} error={project.error} />;

@@ -804,6 +804,46 @@ const pageTours = defineMessages({
     defaultMessage:
       "Every setting is also in the full editor. Both work on the same draft: switch at any time.",
   },
+  "guide.setupChange.ownWords": {
+    id: "guide.setupChange.ownWords",
+    defaultMessage:
+      "Say what to change in your own words. The assistant makes the changes you state and proposes the rest.",
+  },
+  "guide.setupChange.changes": {
+    id: "guide.setupChange.changes",
+    defaultMessage:
+      "Every change from the published version, in plain words. Take back one, or all of them.",
+  },
+  "guide.setupChange.conversation": {
+    id: "guide.setupChange.conversation",
+    defaultMessage:
+      "When a change concerns saved annotations, you are told how many and asked what happens to them. The assistant never decides that.",
+  },
+  "guide.setupChange.decisions": {
+    id: "guide.setupChange.decisions",
+    defaultMessage:
+      "The project as it is. What you changed is marked in blue; select a decision to change it without typing.",
+  },
+  "guide.setupChange.preview": {
+    id: "guide.setupChange.preview",
+    defaultMessage:
+      "The preview is the Workspace your readers will see after you publish. It follows every change.",
+  },
+  "guide.setupChange.fullEditor": {
+    id: "guide.setupChange.fullEditor",
+    defaultMessage:
+      "Every setting is also in the full editor. Both work on the same draft: switch at any time.",
+  },
+  "guide.setupChange.review": {
+    id: "guide.setupChange.review",
+    defaultMessage:
+      "Review everything and publish the next version here. Until then nothing changes for the project's people.",
+  },
+  "guide.setup.change": {
+    id: "guide.setup.change",
+    defaultMessage:
+      "Change the project by saying what you want, as when you created it, or edit each setting yourself. Both work on the same draft.",
+  },
   "guide.setup.template": {
     id: "guide.setup.template",
     defaultMessage: "Start from a starter template, import a manifest file or export the draft.",

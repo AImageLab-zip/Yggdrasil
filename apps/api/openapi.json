@@ -7346,6 +7346,16 @@
             "title": "Messages",
             "type": "array"
           },
+          "mode": {
+            "default": "creating",
+            "description": "`creating`: the setup of a new project; `changing`: the next version of a published one.",
+            "enum": [
+              "creating",
+              "changing"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "stream": {
             "default": false,
             "description": "Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`\nand `input` pieces, then `turn` (the `AssistantTurn`), or `problem` (a problem+json body)\nwhen the provider fails on the way.",
@@ -31603,73 +31613,9 @@
         ]
       }
     },
-    "/v1/projects/{project_id}/llm/edit": {
-      "post": {
-        "description": "One turn of \"Change by instruction\": the model changes the manifest draft as the admin\nasks, with the same tools as \"Describe your project\". Never send patient data.",
-        "operationId": "llm_edit_turn",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Conversation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantTurn"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Edit Turn",
-        "tags": [
-          "llm"
-        ]
-      }
-    },
     "/v1/projects/{project_id}/llm/guide": {
       "post": {
-        "description": "One turn of the guided project setup's assistant: typed draft operations (stated, or\nproposed for the person to accept), one question or one proposal at a time. Never send\npatient data. With `stream`, server-sent events instead of one JSON body.",
+        "description": "One turn of the guided conversation's assistant, to create a project or change a published\none: typed draft operations (stated, or proposed for the person to accept), one question or\none proposal at a time. Never send patient data. With `stream`, server-sent events instead of\none JSON body.",
         "operationId": "llm_guide_turn",
         "parameters": [
           {

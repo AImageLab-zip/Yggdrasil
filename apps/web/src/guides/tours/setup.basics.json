@@ -10,6 +10,14 @@
       ]
     },
     {
+      "anchor": "manifest-change",
+      "body": [
+        {
+          "message": "guide.setup.change"
+        }
+      ]
+    },
+    {
       "anchor": "wizard-start-template",
       "body": [
         {

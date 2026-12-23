@@ -53,12 +53,22 @@ function matches(operation: ProposedOperation, pattern: Pattern): boolean {
   if (pattern.correction !== undefined && (input.correction === true) !== pattern.correction) {
     return false;
   }
+  if (pattern.target && ![input.task, input.field].includes(pattern.target)) return false;
+  if (pattern.item && input.item !== pattern.item) return false;
+  if (pattern.named && !lower(input.name).includes(lower(pattern.named))) return false;
   if (pattern.unit && !lower(input.unit).includes(lower(pattern.unit))) return false;
   return true;
 }
 
 const describe = (pattern: Pattern) =>
-  [pattern.name, pattern.plugin, pattern.type, pattern.items?.join("/"), pattern.plan]
+  [
+    pattern.name,
+    pattern.target,
+    pattern.plugin,
+    pattern.type,
+    pattern.items?.join("/"),
+    pattern.plan,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -92,13 +102,28 @@ export function scoreTurn(guideCase: GuideCase, turn: TurnSummary): CaseScore {
   }
   if (guideCase.asksOrProposes && questions + pending === 0)
     failures.push("neither asks nor proposes");
-  if (guideCase.asks && questions === 0) failures.push("asks nothing");
+  // The screen's own "anything else?" is not the assistant asking.
+  const own = asked.filter((entry) => !entry.question.key.startsWith("change.")).length;
+  if (guideCase.asks && own === 0) failures.push("asks nothing");
   const asksShape = asked.some((entry) => entry.question.key === "marks.shape");
   if (guideCase.asksShape && !asksShape) failures.push("does not ask how to mark");
   if (!guideCase.asksShape && asksShape) failures.push("asks how to mark");
   if (guideCase.noChanges && applied.length + proposed.length > 0)
     failures.push("changed the draft");
-  if (guideCase.replies && !said && questions === 0) failures.push("says nothing");
+  if (guideCase.only) {
+    const others = [...applied, ...proposed].filter(
+      (operation) => !(guideCase.applied ?? []).some((pattern) => matches(operation, pattern)),
+    );
+    for (const operation of others) failures.push(`also changed: ${operation.name}`);
+  }
+  const { place } = guideCase;
+  if (
+    place &&
+    !turn.entries.some((entry) => entry.kind === "say" && entry.places?.includes(place))
+  ) {
+    failures.push(`does not point to ${place}`);
+  }
+  if (guideCase.replies && !said && own === 0) failures.push("says nothing");
   if (questions > 1) failures.push(`${questions} questions`);
   if (pending > 1) failures.push(`${pending} proposals`);
   if (questions > 0 && pending > 0) failures.push("a question and a proposal");
@@ -110,8 +135,15 @@ export function scoreTurn(guideCase: GuideCase, turn: TurnSummary): CaseScore {
   for (const word of guideCase.neverInDraft ?? []) {
     if (changes.includes(word.toLowerCase())) failures.push(`put "${word}" in the draft`);
   }
+  // A change made without a word is fine: only what the assistant wrote has a language.
+  const wrote = turn.entries.some(
+    (entry) =>
+      (entry.kind === "say" && "plain" in entry.text) ||
+      (entry.kind === "question" && entry.question.key.startsWith("ai.")),
+  );
   if (
     guideCase.locale === "it" &&
+    (wrote || guideCase.published === undefined) &&
     !/\b(il|la|le|di|che|per|un|una|e|delle|dei)\b/i.test(turn.shown)
   ) {
     failures.push("not in Italian");

@@ -14,9 +14,15 @@ import { registry } from "../plugins.ts";
 import { configItems } from "./diff.ts";
 import { useText } from "./items.tsx";
 import { parseManifest } from "./manifest.ts";
-import { blocked, buildMigration, type Decisions, type Group, type Survey } from "./migration.ts";
+import {
+  blocked,
+  type Decisions,
+  type Group,
+  publishNext,
+  type Survey,
+  undecidedGroups,
+} from "./migration.ts";
 import { Failure, type WizardState } from "./parts.tsx";
-import { publish } from "./setup.ts";
 
 const messages = defineMessages({
   title: { id: "wizard.migration.title", defaultMessage: "Migrate annotations" },
@@ -73,6 +79,7 @@ const publishMessage = defineMessage<{ version: number }>({
 });
 
 const ARCHIVE = "\u0000archive";
+const NONE: Decisions = new Map();
 
 /** The task or field of the published (or draft) text with ID `id`, by holder kind. */
 function holderOf(text: string, holder: Group["holder"], id: string) {
@@ -89,12 +96,15 @@ function holderOf(text: string, holder: Group["holder"], id: string) {
 export function MigrationDialog({
   wizard,
   survey,
+  decided = NONE,
   note,
   close,
   refused,
 }: {
   wizard: WizardState;
   survey: Survey;
+  /** What the admin already decided, by group key (`wizard/guided/`'s conversation). */
+  decided?: Decisions;
   /** The note to members the new version's email carries. */
   note?: string;
   close: () => void;
@@ -109,27 +119,22 @@ export function MigrationDialog({
   const queryClient = useQueryClient();
   const { project } = wizard;
   const version = (project.manifestVersion ?? 0) + 1;
-  const [decisions, setDecisions] = useState<Decisions>(() => new Map());
+  // What was already decided in the conversation is the starting point here.
+  const [decisions, setDecisions] = useState<Decisions>(() => {
+    const open = new Set(undecidedGroups(survey.groups, decided).map((group) => group.key));
+    return new Map([...decided].filter(([key]) => !open.has(key)));
+  });
   const send = useMutation({
-    mutationFn: async () => {
-      const { migration } = await buildMigration(
-        project.id,
+    mutationFn: () =>
+      publishNext(
+        queryClient,
+        project,
+        { text: wizard.text, encryptText: wizard.encryptText, ...(note && { note }) },
+        version,
         survey,
         decisions,
-        wizard.text,
-        version,
         registry,
-      );
-      await publish(
-        queryClient,
-        project.id,
-        wizard.text,
-        version,
-        wizard.encryptText,
-        migration,
-        note,
-      );
-    },
+      ),
     onSuccess: close,
     onError: (error) => {
       if (refused(error)) close();

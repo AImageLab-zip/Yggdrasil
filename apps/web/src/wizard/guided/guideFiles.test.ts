@@ -7,7 +7,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { registry } from "../../plugins.ts";
 import { checkInput, OPERATIONS, type OperationName } from "../operations.ts";
-import { ASK, GUIDE_EXCLUDED, guideTools, guideToolsFile, SAY } from "./guideTools.ts";
+import {
+  ASK,
+  changeTools,
+  changeToolsFile,
+  GUIDE_EXCLUDED,
+  guideTools,
+  guideToolsFile,
+  SAY,
+} from "./guideTools.ts";
 import { knowledgePack } from "./knowledge.ts";
 
 const llm = new URL("../../../../api/src/ygg_api/llm/", import.meta.url);
@@ -17,6 +25,7 @@ const STALE = "stale: run `make gen` (or `pnpm --filter @yggdrasil/web guide`)";
 describe("the guide's generated files", () => {
   it("are current", () => {
     expect(read("guide_tools.json"), STALE).toBe(guideToolsFile());
+    expect(read("guide_change_tools.json"), STALE).toBe(changeToolsFile());
     expect(read("guide_knowledge.md"), STALE).toBe(knowledgePack(registry));
   });
 
@@ -29,6 +38,15 @@ describe("the guide's generated files", () => {
       SAY,
     ]);
     expect(names).not.toContain("set_settings");
+  });
+
+  it("changing a published project has the same tools, and `say` can point elsewhere", () => {
+    const tools = changeTools();
+    expect(tools.map((tool) => tool.name)).toEqual(guideTools().map((tool) => tool.name));
+    const say = tools.find((tool) => tool.name === SAY);
+    if (!say) throw new Error("no say");
+    expect(checkInput(say.input_schema, { text: "On People.", places: ["people"] })).toEqual([]);
+    expect(checkInput(say.input_schema, { text: "x", places: ["nowhere"] })).toHaveLength(1);
   });
 
   it("check an operation's input as the operation does, plus `stated` and `reason`", () => {

@@ -11,11 +11,13 @@ import {
   type ReadingPlan,
 } from "../operations.ts";
 import type {
+  Busy,
   ConversationDriver,
   ConversationSink,
   DriverContext,
   LogEntry,
   Memory,
+  Place,
   Proposal,
   ProposalEntry,
   ProposedOperation,
@@ -175,19 +177,20 @@ type TurnEvent =
   | { readonly ask: Question }
   | { readonly propose: Proposal }
   | { readonly refused: Proposal; readonly problems: readonly OperationProblem[] }
-  | { readonly say: Say }
+  | { readonly say: Say; readonly places?: readonly Place[] }
+  | { readonly replace: string; readonly said: Say }
   | { readonly remember: Memory };
 
 /** What a turn shows while it runs: thinking, and the text being written. */
 export interface TurnDisplay {
-  readonly thinking?: (on: boolean) => void;
+  readonly thinking?: (on: Busy) => void;
   readonly stream?: (text: string | undefined) => void;
 }
 
 /** Runs one of the driver's methods and returns what it did, in order. */
 export async function collect(
   run: (sink: ConversationSink) => Promise<void>,
-  display: TurnDisplay | ((on: boolean) => void) = {},
+  display: TurnDisplay | ((on: Busy) => void) = {},
 ): Promise<TurnEvent[]> {
   const { thinking = () => {}, stream = () => {} } =
     typeof display === "function" ? { thinking: display } : display;
@@ -196,7 +199,8 @@ export async function collect(
     ask: (question) => events.push({ ask: question }),
     propose: (proposal) => events.push({ propose: proposal }),
     refused: (proposal, problems) => events.push({ refused: proposal, problems }),
-    say: (text) => events.push({ say: text }),
+    say: (text, places) => events.push({ say: text, ...(places?.length && { places }) }),
+    replace: (text, said) => events.push({ replace: text, said }),
     remember: (memory) => events.push({ remember: memory }),
     thinking,
     stream,
@@ -247,7 +251,11 @@ export function playTurn(
             [...entries.slice(0, -1), { ...last, question: event.ask, closed: false }]
           : [...closeQuestions(entries), { id: newId(), kind: "question", question: event.ask }];
     } else if ("say" in event) {
-      entries.push({ id: newId(), kind: "say", text: event.say });
+      const { say: text, places } = event;
+      entries.push({ id: newId(), kind: "say", text, ...(places && { places }) });
+    } else if ("replace" in event) {
+      entries.push({ id: newId(), kind: "say", text: event.said });
+      text = event.replace;
     } else if ("refused" in event) {
       entries.push({
         id: newId(),
@@ -307,7 +315,7 @@ export async function takeTurn(
   contextFor: (state: Omit<Turn, "refused">) => DriverContext,
   operations: OperationContext,
   newId: () => string,
-  display?: TurnDisplay | ((on: boolean) => void),
+  display?: TurnDisplay | ((on: Busy) => void),
 ): Promise<Turn> {
   const first = playTurn(state, await collect(run, display), operations, newId);
   if (asksSomething(first.entries)) return first;

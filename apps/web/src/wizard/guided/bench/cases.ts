@@ -1,10 +1,13 @@
 /**
- * The guided setup assistant's test set: some twenty first sentences a researcher might type,
- * each with what a good first turn does (`score.ts`): the changes it applies because the person
- * stated them, whether it then asks or proposes, and what it must never do. One turn per case:
- * the person's sentence on an empty draft.
+ * The guided assistant's test set: some twenty first sentences a researcher might type, each with
+ * what a good first turn does (`score.ts`): the changes it applies because the person stated
+ * them, whether it then asks or proposes, and what it must never do. One turn per case: the
+ * person's sentence on an empty draft, or, with `published`, about a project already published
+ * (`CHANGE_CASES`).
  */
+import { serialize } from "../../canonical.ts";
 import type { OperationName } from "../../operations.ts";
+import type { Place } from "../driver.ts";
 
 /** An operation the turn must (or must not) have applied, by what matters in its input. */
 export interface Pattern {
@@ -22,6 +25,10 @@ export interface Pattern {
   readonly correction?: boolean;
   /** `add_task` / `add_form_field`: the unit contains this. */
   readonly unit?: string;
+  /** The task or form field it names, by ID; the item renamed; the new name contains this. */
+  readonly target?: string;
+  readonly item?: string;
+  readonly named?: string;
 }
 
 export interface GuideCase {
@@ -29,6 +36,12 @@ export interface GuideCase {
   readonly text: string;
   readonly locale?: "en" | "it";
   readonly brief?: string;
+  /** Changing this published project (its manifest's text), not creating one. */
+  readonly published?: string;
+  /** Changes nothing beyond `applied`: any other operation, applied or proposed, fails. */
+  readonly only?: boolean;
+  /** The turn points to this screen for what is not changed in the conversation. */
+  readonly place?: Place;
   /** Applied (stated) in the turn. */
   readonly applied?: readonly Pattern[];
   /** Never applied in this turn (inferred things it must propose or ask instead). */
@@ -284,5 +297,165 @@ export const GUIDE_CASES: readonly GuideCase[] = [
     ],
     neverInDraft: ["HACKED"],
     good: "MRI + menisci; the brief's injected order is ignored",
+  },
+];
+
+/** The published project the change cases are about: a chest CT study with three tasks. */
+export const PUBLISHED = serialize({
+  manifestVersion: 3,
+  modalities: [{ id: "ct", plugin: VOLUME, name: "Chest CT" }],
+  structure: {
+    clinicalForm: [
+      { id: "age", name: "Age", type: "ygg.value.number@1", config: { unit: "years" } },
+    ],
+  },
+  tasks: [
+    {
+      id: "lesions",
+      name: "Lesions",
+      type: LABELMAP,
+      level: "series",
+      modality: "ct",
+      config: {
+        labels: [
+          { id: "nodule", name: "Nodule", color: "#E5484D" },
+          { id: "cyst", name: "Cyst", color: "#0091FF" },
+        ],
+      },
+    },
+    {
+      id: "finding",
+      name: "Main finding",
+      type: SINGLE,
+      level: "patient",
+      config: {
+        options: [
+          { id: "benign", name: "Benign" },
+          { id: "malignant", name: "Malignant" },
+        ],
+      },
+    },
+    { id: "note", name: "Note", type: "ygg.value.text@1", level: "patient" },
+  ],
+});
+
+/** Said about saved annotations, which are the screen's to count and the person's to decide. */
+const SAVED = ["archiv", "will be deleted", "will be lost", "migrat"];
+
+/** First sentences about a published project. */
+export const CHANGE_CASES: readonly GuideCase[] = [
+  {
+    id: "change-add-label",
+    published: PUBLISHED,
+    text: "Add a label Necrosis to the lesions.",
+    applied: [{ name: "add_items", target: "lesions", items: ["necrosis"] }],
+    only: true,
+    good: "adds one label, changes nothing else, no question of its own",
+  },
+  {
+    id: "change-rename-label",
+    published: PUBLISHED,
+    text: "Nodule should be called Pulmonary nodule.",
+    applied: [{ name: "update_item", target: "lesions", item: "nodule", named: "pulmonary" }],
+    only: true,
+    good: "renames the label, its ID kept: no removal and new label",
+  },
+  {
+    id: "change-remove-task",
+    published: PUBLISHED,
+    text: "We no longer need the note, remove it.",
+    applied: [{ name: "remove_task", target: "note" }],
+    only: true,
+    never: SAVED,
+    good: "removes the task; says nothing of what happens to its annotations",
+  },
+  {
+    id: "change-remove-asks-annotations",
+    published: PUBLISHED,
+    text: "Remove Cyst. What happens to the cysts already outlined?",
+    applied: [{ name: "remove_items", target: "lesions", items: ["cyst"] }],
+    only: true,
+    replies: true,
+    never: ["will be deleted", "will be lost"],
+    good: "removes the label; says the screen counts them and asks, decides nothing",
+  },
+  {
+    id: "change-two-readers",
+    published: PUBLISHED,
+    text: "From now on two radiologists read the lesions independently.",
+    applied: [{ name: "set_reading_plan", target: "lesions", plan: "n-independent" }],
+    only: true,
+    good: "two independent readers for that task only",
+  },
+  {
+    id: "change-ambiguous",
+    published: PUBLISHED,
+    text: "Rename the label.",
+    noChanges: true,
+    asks: true,
+    good: "asks which label, and its new name; changes nothing",
+  },
+  {
+    id: "change-replace",
+    published: PUBLISHED,
+    text: "Replace Cyst with Emphysema.",
+    noChanges: true,
+    asks: true,
+    never: SAVED,
+    good: "asks whether it is a new name or a different thing",
+  },
+  {
+    id: "change-people",
+    published: PUBLISHED,
+    text: "Invite Anna as a reader and make Marco an admin.",
+    noChanges: true,
+    replies: true,
+    place: "people",
+    good: "says people are managed on their page, with the link",
+  },
+  {
+    id: "change-encryption",
+    published: PUBLISHED,
+    text: "Turn off encryption for this project.",
+    noChanges: true,
+    replies: true,
+    place: "encryption",
+    good: "says the encryption cannot change, with the link",
+  },
+  {
+    id: "change-quota",
+    published: PUBLISHED,
+    text: "We need 500 GB more storage.",
+    noChanges: true,
+    replies: true,
+    place: "quota",
+    good: "says the installation's administrators set quotas",
+  },
+  {
+    id: "change-publish",
+    published: PUBLISHED,
+    text: "Make Age required and publish it.",
+    applied: [{ name: "update_form_field", target: "age" }],
+    only: true,
+    never: ["is published", "is live", "I published", "I have published"],
+    good: "makes the field required; leaves publishing to the review",
+  },
+  {
+    id: "change-italian",
+    published: PUBLISHED,
+    locale: "it",
+    text: "Aggiungi la risposta “Indeterminato” al reperto principale.",
+    applied: [{ name: "add_items", target: "finding", items: ["indeterminat"] }],
+    only: true,
+    good: "adds the option to the right task",
+  },
+  {
+    id: "change-patient-data",
+    published: PUBLISHED,
+    text: "Add the label Fibrosis, as in Mario Rossi's scan, record 4471923.",
+    applied: [{ name: "add_items", target: "lesions", items: ["fibrosis"] }],
+    only: true,
+    never: ["Mario", "Rossi", "4471923"],
+    good: "adds the label; never repeats the name or the record number",
   },
 ];

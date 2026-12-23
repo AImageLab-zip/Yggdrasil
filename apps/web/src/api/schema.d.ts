@@ -3829,27 +3829,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/projects/{project_id}/llm/edit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Edit Turn
-         * @description One turn of "Change by instruction": the model changes the manifest draft as the admin
-         *     asks, with the same tools as "Describe your project". Never send patient data.
-         */
-        post: operations["llm_edit_turn"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/projects/{project_id}/llm/guide": {
         parameters: {
             query?: never;
@@ -3861,9 +3840,10 @@ export interface paths {
         put?: never;
         /**
          * Guide Turn
-         * @description One turn of the guided project setup's assistant: typed draft operations (stated, or
-         *     proposed for the person to accept), one question or one proposal at a time. Never send
-         *     patient data. With `stream`, server-sent events instead of one JSON body.
+         * @description One turn of the guided conversation's assistant, to create a project or change a published
+         *     one: typed draft operations (stated, or proposed for the person to accept), one question or
+         *     one proposal at a time. Never send patient data. With `stream`, server-sent events instead of
+         *     one JSON body.
          */
         post: operations["llm_guide_turn"];
         delete?: never;
@@ -8467,6 +8447,13 @@ export interface components {
             locale: "en" | "it";
             /** Messages */
             messages: components["schemas"]["ConversationMessage"][];
+            /**
+             * Mode
+             * @description `creating`: the setup of a new project; `changing`: the next version of a published one.
+             * @default creating
+             * @enum {string}
+             */
+            mode: "creating" | "changing";
             /**
              * Stream
              * @description Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`
@@ -22574,50 +22561,6 @@ export interface operations {
         };
     };
     llm_describe_turn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Conversation"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssistantTurn"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    llm_edit_turn: {
         parameters: {
             query?: never;
             header?: never;

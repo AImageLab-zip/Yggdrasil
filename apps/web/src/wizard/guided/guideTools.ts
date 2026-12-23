@@ -4,14 +4,18 @@
  * the change or the assistant infers it (`add_task` also which ways to mark would serve), and the two conversation acts, asking a question with
  * quick answers and saying something.
  *
+ * Changing a published project (`changeTools`) uses the same tools, but `say` can also name the
+ * screens where what the conversation does not change is changed (`places`).
+ *
  * This is the one source of those definitions. `scripts/guide-gen.ts` (`make gen`) writes them to
- * `apps/api/src/ygg_api/llm/guide_tools.json`, which the server sends to the provider; a test
- * fails when that file and this module disagree, so the server never offers a tool the browser
+ * `apps/api/src/ygg_api/llm/guide_tools.json` (and the tools changing a project replaces to
+ * `guide_change_tools.json`), which the server sends to the provider; a test
+ * fails when those files and this module disagree, so the server never offers a tool the browser
  * does not apply in the same way.
  */
 
 import { type InputSchema, MARK_TYPES, type OperationName, operationTools } from "../operations.ts";
-import { DECISIONS, type DecisionId } from "./driver.ts";
+import { DECISIONS, type DecisionId, PLACES } from "./driver.ts";
 
 /**
  * Operations the assistant is never given: the project settings (retention, ethics reference,
@@ -131,6 +135,35 @@ export function guideTools(): GuideTool[] {
   ];
 }
 
+/** The places the assistant may send someone to: the full editor is the screen's own link. */
+export const SAID_PLACES = PLACES.filter((place) => place !== "editor");
+
+/** The tools that differ when a published project is changed. */
+function changedTools(): GuideTool[] {
+  return guideTools()
+    .filter((tool) => tool.name === SAY)
+    .map((tool) => {
+      const input = tool.input_schema as Extract<InputSchema, { type: "object" }>;
+      return {
+        ...tool,
+        description: `${tool.description} \`places\`: when what the person asks for is not changed in this conversation, the screens where it is, shown as links under your sentence.`,
+        input_schema: {
+          ...input,
+          properties: {
+            ...input.properties,
+            places: { type: "array", items: { enum: SAID_PLACES }, maxItems: 3 },
+          },
+        },
+      };
+    });
+}
+
+/** The tools for changing a published project: the guide's, with those that differ. */
+export function changeTools(): GuideTool[] {
+  const changed = new Map(changedTools().map((tool) => [tool.name, tool]));
+  return guideTools().map((tool) => changed.get(tool.name) ?? tool);
+}
+
 /**
  * An input schema as the JSON Schema a provider reads: objects allow no other member unless they
  * say so, as `checkInput` reads them.
@@ -152,12 +185,18 @@ function jsonSchema(schema: InputSchema): Record<string, unknown> {
   return { ...schema };
 }
 
-/** The file the server reads: the tools as JSON, with one trailing newline. */
-export function guideToolsFile(): string {
-  const tools = guideTools().map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    input_schema: jsonSchema(tool.input_schema),
-  }));
-  return `${JSON.stringify(tools, null, 2)}\n`;
-}
+const file = (tools: readonly GuideTool[]) =>
+  `${JSON.stringify(
+    tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      input_schema: jsonSchema(tool.input_schema),
+    })),
+    null,
+    2,
+  )}\n`;
+
+/** The files the server reads: the tools as JSON, with one trailing newline. */
+export const guideToolsFile = () => file(guideTools());
+/** Only the tools that replace the guide's when a published project is changed. */
+export const changeToolsFile = () => file(changedTools());

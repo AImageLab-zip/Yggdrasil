@@ -2,8 +2,8 @@
  * The LLM assistant's shared parts (architecture §40): whether the instance has one, the notice
  * that an AI model answers (with the terms' reminder against patient data), the confirmation a
  * project that encrypts its manifest's text asks for, and the failures the gateway answers. Its
- * only use is project definition (owner, 2026-12-19): the setup wizard's describe, change by
- * instruction and texts purposes. Each purpose's server route holds its own system prompt and
+ * only use is project definition (owner, 2026-12-19): the guided conversation that creates and
+ * changes a project, and the setup wizard's describe and texts purposes. Each purpose's server route holds its own system prompt and
  * tools; nothing of a conversation is stored, and no patient data, image, annotation or key is
  * ever sent.
  */

@@ -425,8 +425,10 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
     configure(**anthropic_settings(stub))
     for _ in range(3):
         stub.replies.append((200, anthropic_message([{"type": "text", "text": "ok"}], "end_turn")))
-    edit = await project.admin.post(f"{project.url}/llm/edit", json={"messages": [FIRST]})
-    assert edit.status_code == 200, edit.text
+    changing = await project.admin.post(
+        f"{project.url}/llm/guide", json={"messages": [GUIDE_FIRST], "mode": "changing"}
+    )
+    assert changing.status_code == 200, changing.text
     texts = await project.admin.post(
         f"{project.url}/llm/texts",
         json={"messages": [FIRST], "kind": "translate", "locale": "it"},
@@ -438,8 +440,8 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
     assert guidelines.status_code == 200, guidelines.text
 
     bodies = [body for _, _, body in stub.requests]
-    assert "change the manifest" in bodies[0]["system"]
-    assert {tool["name"] for tool in bodies[0]["tools"]} >= {"validate_manifest"}
+    assert "change assistant of Yggdrasil" in bodies[0]["system"]
+    assert {tool["name"] for tool in bodies[0]["tools"]} == guide.TOOL_NAMES
     assert "translate each field" in bodies[1]["system"] and "Italian" in bodies[1]["system"]
     assert [tool["name"] for tool in bodies[1]["tools"]] == ["write_texts"]
     assert "draft the missing guidelines" in bodies[2]["system"]
@@ -518,6 +520,25 @@ def test_the_guide_tools_and_knowledge_come_from_the_generated_files() -> None:
     prompt = guide.system_prompt("it")
     assert "Italian" in prompt and "ygg.segmentation.labelmap@1" in prompt
     assert "Canonical encodings" in prompt and "<person>" in prompt
+
+
+def test_changing_a_published_project_has_its_own_prompt_and_says_where_else() -> None:
+    """The same tools and rules on marking; what happens to saved annotations is not the model's,
+    and what the conversation does not change is said with the screens where it is."""
+    creating, changing = guide.system_prompt("en"), guide.system_prompt("en", "changing")
+    # The knowledge that follows both prompts mentions the setup assistant itself.
+    assert creating.startswith("You are the setup assistant of Yggdrasil")
+    assert changing.startswith("You are the change assistant of Yggdrasil")
+    assert "Saved annotations are not yours to decide" in changing
+    for shared in ("How things are marked", "Never ask for patient data"):
+        assert shared in creating and shared in changing
+    assert guide.tools("creating") == guide.TOOLS
+    assert [tool.name for tool in guide.CHANGE_TOOLS] == [tool.name for tool in guide.TOOLS]
+    places = {
+        tool.name for tool in guide.CHANGE_TOOLS if "places" in tool.input_schema["properties"]
+    }
+    assert places == {"say"}
+    assert not any("places" in tool.input_schema["properties"] for tool in guide.TOOLS)
 
 
 async def test_a_guide_turn_streams_from_an_openai_compatible_provider(

@@ -173,12 +173,6 @@ export function changeMessage(description: string, draft: string, instruction: s
   return { role: "user", content: [{ type: "text", text }] };
 }
 
-/** "Change by instruction": the current draft and the admin's instruction. */
-export function editMessage(draft: string, instruction: string): Message {
-  const text = `The project's current manifest draft:\n\n${draft.trim()}\n\n---\n\nChange it as follows, then validate it:\n\n${instruction.trim()}`;
-  return { role: "user", content: [{ type: "text", text }] };
-}
-
 /** Whether the draft holds anything the model should build on. */
 export function draftHasContent(draft: string): boolean {
   const manifest = parseManifest(draft);

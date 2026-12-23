@@ -8,8 +8,8 @@ import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { defineMessages, type IntlShape } from "react-intl";
 import { modalityDescription, modalityName } from "../../pluginText.ts";
 import type { DraftProblem } from "../check.ts";
-import { readDraft } from "../model.ts";
-import type { OperationProblem, ReadingPlan } from "../operations.ts";
+import { type DraftField, readDraft } from "../model.ts";
+import { listKeyOf, type OperationProblem, type ReadingPlan } from "../operations.ts";
 import { describeLocation, describeProblem } from "../ProblemList.tsx";
 import type { ProposedOperation } from "./driver.ts";
 import { taskWhat } from "./examples.ts";
@@ -51,6 +51,44 @@ const m = defineMessages({
   removeModality: { id: "guided.op.removeModality", defaultMessage: "Remove the images {name}" },
   removeTask: { id: "guided.op.removeTask", defaultMessage: "Remove the task “{name}”" },
   items: { id: "guided.op.items", defaultMessage: "Add {names} to “{task}”" },
+  removeItems: { id: "guided.op.removeItems", defaultMessage: "Remove {names} from “{task}”" },
+  orderItems: { id: "guided.op.orderItems", defaultMessage: "Put “{task}” in this order: {names}" },
+  renameItem: {
+    id: "guided.op.renameItem",
+    defaultMessage: "Rename “{before}” to “{name}” in “{task}”",
+  },
+  rename: { id: "guided.op.rename", defaultMessage: "Rename “{before}” to “{name}”" },
+  require: {
+    id: "guided.op.require",
+    defaultMessage: "Make “{name}” {required, select, yes {required} other {optional}}",
+  },
+  guideline: { id: "guided.op.guideline", defaultMessage: "Write the guideline of “{name}”" },
+  guidelineOff: {
+    id: "guided.op.guidelineOff",
+    defaultMessage: "Remove the guideline of “{name}”",
+  },
+  addField: { id: "guided.op.addField", defaultMessage: "Add “{name}” to the patient form" },
+  removeField: {
+    id: "guided.op.removeField",
+    defaultMessage: "Remove “{name}” from the patient form",
+  },
+  imagesSettings: {
+    id: "guided.op.imagesSettings",
+    defaultMessage: "Change the settings of the images “{name}”",
+  },
+  showIf: {
+    id: "guided.op.showIf",
+    defaultMessage: "Show “{name}” only after certain answers",
+  },
+  showAlways: { id: "guided.op.showAlways", defaultMessage: "Always show “{name}”" },
+  timepoints: { id: "guided.op.timepoints", defaultMessage: "Timepoints: {names}" },
+  timepointsOff: { id: "guided.op.timepointsOff", defaultMessage: "Remove the timepoints" },
+  requiredSeries: {
+    id: "guided.op.requiredSeries",
+    defaultMessage: "Set the images every study must have",
+  },
+  intro: { id: "guided.op.intro", defaultMessage: "Write the introduction readers see" },
+  introOff: { id: "guided.op.introOff", defaultMessage: "Remove the introduction readers see" },
   refusedInUse: {
     id: "guided.op.refusedInUse",
     defaultMessage: "Something else in the draft uses it. Change that first.",
@@ -99,8 +137,7 @@ export interface ProposalText {
 }
 
 /**
- * The words for `operations`, with the draft they apply to (`text`: before them while pending,
- * after them once applied, for the names they refer to). Undefined for operations not worded
+ * The words for `operations`, with the draft they apply to (`text`, for the names they refer to). Undefined for operations not worded
  * here: the card then shows the operations' own summaries.
  */
 export function proposalText(
@@ -112,9 +149,36 @@ export function proposalText(
   const [first] = operations;
   if (!first) return undefined;
   const draft = readDraft(text);
-  const taskName = (id: string) => nameOf(draft.tasks.find((task) => task.id === id)?.name, id);
+  /** The task or form field with this ID, for its name. */
+  const holders: readonly DraftField[] = [...draft.tasks, ...(draft.structure?.clinicalForm ?? [])];
+  const holderName = (id: string) => nameOf(holders.find((item) => item.id === id)?.name, id);
+  const imagesName = (id: string) => {
+    const entry = draft.modalities.find((candidate) => candidate.id === id);
+    const plugin = entry && registry.modality(entry.plugin);
+    return nameOf(entry?.name, plugin ? modalityName(intl, plugin) : id);
+  };
+  /** What it does to the guideline of `name`, then the guideline's own words, to read first. */
+  const guidelineWords = (guideline: unknown, name: string) => {
+    if (guideline === undefined) return [];
+    if (guideline === null) return [formatValues(intl, m.guidelineOff, { name })];
+    return [formatValues(intl, m.guideline, { name }), String(guideline)];
+  };
+  const lines = ([title, ...rest]: readonly string[]) =>
+    title === undefined
+      ? undefined
+      : { title, ...(rest.length > 0 && { detail: rest.join(". ") }) };
   const list = (items: readonly string[]) => intl.formatList(items, { type: "conjunction" });
   const input = first.input as Record<string, unknown>;
+  /** The option, level or label with this ID in the task or field the operation names. */
+  const itemName = (id: string) => {
+    const holder = holders.find((item) => item.id === (input.task ?? input.field));
+    const key = holder && listKeyOf(holder.type);
+    const items = key && holder.config?.[key];
+    const item = Array.isArray(items)
+      ? (items as { id: string; name?: unknown }[]).find((candidate) => candidate.id === id)
+      : undefined;
+    return nameOf(item?.name, id);
+  };
   switch (first.name) {
     case "add_modality": {
       const plugin = registry.modality(String(input.plugin));
@@ -146,19 +210,100 @@ export function proposalText(
         ...(typeof input.unit === "string" && { detail: input.unit }),
       };
     }
-    case "update_task": {
+    case "update_task":
+    case "update_form_field": {
+      const id = String(input.task ?? input.field);
       const task = draft.tasks.find((candidate) => candidate.id === input.task);
-      if (!task || typeof input.type !== "string") return undefined;
+      const before = holderName(id);
+      // Several at once read as one line: the first leads, the rest under it.
+      const said = [
+        ...(typeof input.name === "string"
+          ? [formatValues(intl, m.rename, { before, name: input.name })]
+          : []),
+        ...(task && typeof input.type === "string"
+          ? [
+              formatValues(intl, m.shape, {
+                name: before,
+                what: taskWhat({ ...task, type: input.type }, registry, intl),
+              }),
+            ]
+          : []),
+        ...(typeof input.required === "boolean"
+          ? [
+              formatValues(intl, m.require, {
+                name: before,
+                required: input.required ? "yes" : "no",
+              }),
+            ]
+          : []),
+        ...guidelineWords(input.guideline, before),
+      ];
+      return lines(said);
+    }
+    case "update_item": {
+      const task = holderName(String(input.task ?? input.field));
+      const before = itemName(String(input.item));
+      return lines([
+        ...(typeof input.name === "string"
+          ? [formatValues(intl, m.renameItem, { before, name: input.name, task })]
+          : []),
+        ...guidelineWords(input.guideline, before),
+      ]);
+    }
+    case "remove_items":
+    case "reorder_items": {
+      const ids = (first.name === "remove_items" ? input.items : input.order) as string[];
       return {
-        title: formatValues(intl, m.shape, {
-          name: nameOf(task.name, task.id),
-          what: taskWhat({ ...task, type: input.type }, registry, intl),
+        title: formatValues(intl, first.name === "remove_items" ? m.removeItems : m.orderItems, {
+          names: list(ids.map(itemName)),
+          task: holderName(String(input.task ?? input.field)),
         }),
+      };
+    }
+    case "add_form_field": {
+      const items = Array.isArray(input.items) ? (input.items as string[]) : [];
+      return {
+        title: formatValues(intl, m.addField, { name: String(input.name) }),
+        ...(items.length > 0 && { detail: list(items) }),
+      };
+    }
+    case "remove_form_field":
+      return {
+        title: formatValues(intl, m.removeField, { name: holderName(String(input.field)) }),
+      };
+    case "set_show_if": {
+      const name = holderName(String(input.task ?? input.field));
+      return {
+        title: formatValues(intl, input.condition === null ? m.showAlways : m.showIf, { name }),
+      };
+    }
+    case "set_timepoints": {
+      const names = Array.isArray(input.names) ? (input.names as string[]) : [];
+      return {
+        title:
+          names.length > 0
+            ? formatValues(intl, m.timepoints, { names: list(names) })
+            : formatValues(intl, m.timepointsOff),
+      };
+    }
+    case "set_required_series":
+      return { title: formatValues(intl, m.requiredSeries) };
+    case "set_intro_guide":
+      return input.text === null
+        ? { title: formatValues(intl, m.introOff) }
+        : { title: formatValues(intl, m.intro), detail: String(input.text) };
+    case "update_modality": {
+      const before = imagesName(String(input.modality));
+      return {
+        title:
+          typeof input.name === "string"
+            ? formatValues(intl, m.rename, { before, name: input.name })
+            : formatValues(intl, m.imagesSettings, { name: before }),
       };
     }
     case "set_reading_plan": {
       const tasks = operations.map(
-        (op) => `“${taskName(String((op.input as { task: string }).task))}”`,
+        (op) => `“${holderName(String((op.input as { task: string }).task))}”`,
       );
       const plan = input.plan as ReadingPlan;
       if (input.correction === true) {
@@ -189,22 +334,17 @@ export function proposalText(
         ? { title: formatValues(intl, m.settings, { list: list(said) }) }
         : undefined;
     }
-    case "remove_modality": {
-      const entry = draft.modalities.find((candidate) => candidate.id === input.modality);
-      const plugin = entry && registry.modality(entry.plugin);
+    case "remove_modality":
       return {
-        title: formatValues(intl, m.removeModality, {
-          name: nameOf(entry?.name, plugin ? modalityName(intl, plugin) : String(input.modality)),
-        }),
+        title: formatValues(intl, m.removeModality, { name: imagesName(String(input.modality)) }),
       };
-    }
     case "remove_task":
-      return { title: formatValues(intl, m.removeTask, { name: taskName(String(input.task)) }) };
+      return { title: formatValues(intl, m.removeTask, { name: holderName(String(input.task)) }) };
     case "add_items":
       return {
         title: formatValues(intl, m.items, {
           names: list(Array.isArray(input.items) ? (input.items as string[]) : []),
-          task: taskName(String(input.task ?? input.field)),
+          task: holderName(String(input.task ?? input.field)),
         }),
       };
     default:

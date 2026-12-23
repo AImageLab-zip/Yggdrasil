@@ -1,5 +1,5 @@
 /**
- * One turn of the guided setup's assistant through the gateway (`POST /v1/projects/{id}/llm/guide`):
+ * One turn of the guided conversation's assistant through the gateway (`POST /v1/projects/{id}/llm/guide`):
  * streamed as server-sent events, so the person sees the sentence grow, with the JSON answer as
  * the fallback when the stream cannot be read (a proxy that refuses it). Nothing is kept.
  */
@@ -15,6 +15,8 @@ export type GuideEvent =
 export interface GuideRequest {
   readonly messages: readonly Message[];
   readonly locale: "en" | "it";
+  /** Changing a published project: the prompt and tools for it. */
+  readonly changing: boolean;
 }
 
 /** One model call: the whole turn, with its pieces to `onEvent` as they arrive. */
@@ -65,10 +67,16 @@ function problemError(data: string): ApiError {
 /** The gateway's `guide` purpose for `projectId`: streamed, else one JSON answer. */
 export function guideSender(projectId: string): SendGuide {
   const path = { params: { path: { project_id: projectId } } } as const;
+  const body = ({ messages, locale, changing }: GuideRequest, stream: boolean) => ({
+    messages: [...messages],
+    locale,
+    mode: changing ? ("changing" as const) : ("creating" as const),
+    stream,
+  });
   const whole = async (request: GuideRequest, signal?: AbortSignal): Promise<Turn> => {
     const result = await api.POST("/v1/projects/{project_id}/llm/guide", {
       ...path,
-      body: { messages: [...request.messages], locale: request.locale, stream: false },
+      body: body(request, false),
       signal,
     });
     if (!result.response.ok) throw new ApiError(result.response, result.error);
@@ -79,7 +87,7 @@ export function guideSender(projectId: string): SendGuide {
     try {
       result = await api.POST("/v1/projects/{project_id}/llm/guide", {
         ...path,
-        body: { messages: [...request.messages], locale: request.locale, stream: true },
+        body: body(request, true),
         parseAs: "stream",
         signal,
       });
@@ -89,14 +97,14 @@ export function guideSender(projectId: string): SendGuide {
       return whole(request, signal);
     }
     if (!result.response.ok) throw new ApiError(result.response, result.error);
-    const body = result.data as ReadableStream<Uint8Array> | undefined;
-    if (!body) return whole(request, signal);
+    const answer = result.data as ReadableStream<Uint8Array> | undefined;
+    if (!answer) return whole(request, signal);
     if (!result.response.headers.get("content-type")?.includes("text/event-stream")) {
-      return JSON.parse(await new Response(body).text()) as Turn;
+      return JSON.parse(await new Response(answer).text()) as Turn;
     }
     let turn: Turn | undefined;
     let failure: ApiError | undefined;
-    await readEvents(body, (name, data) => {
+    await readEvents(answer, (name, data) => {
       if (name === "turn") turn = JSON.parse(data) as Turn;
       else if (name === "problem") failure = problemError(data);
       else if (name === "text")

@@ -32,7 +32,7 @@ Yggdrasil 4 is an open-source, patient-centred platform to collect, view, annota
 - Hierarchy: Project → Site → Patient → Study → Series → Asset. A project's manifest says which modalities it accepts, which tasks annotators see and which processors run.
 - Work happens in the Workspace (view and annotate), with a worklist, one task at a time, and autosave. There is no Save button anywhere.
 - Models run as processors on the lab's own GPU machines and claim jobs over HTTPS; interactive ones (smart segment, dictation) answer while the annotator works.
-- An LLM assistant exists in the product for project definition only: project description to draft manifest, changing the draft by instruction, guideline drafting and translation of the manifest's texts. It is off unless the operator turns it on, never receives patient data, and prompts are never logged.
+- An LLM assistant exists in the product for project definition only: creating a project in conversation, changing a published one in the same conversation, project description to draft manifest, guideline drafting and translation of the manifest's texts. It is off unless the operator turns it on, never receives patient data, and prompts are never logged.
 
 ## Capabilities and Constraints
 
@@ -45,6 +45,7 @@ Yggdrasil 4 is an open-source, patient-centred platform to collect, view, annota
 - **LLM scope (owner, 2026-12-19):** the only LLM feature is project definition. People outside never talk to a model; they only request a project. A superadmin can grant an account the right to create its own projects. The assistant never decides on its own: it proposes, the person accepts. Its knowledge of the manifest, and of how each choice lands in the Workspace, is generated from the specification so it cannot drift. Default test model: Haiku.
 - **Feedback (owner, 2026-12-19):** the platform is young; every signed-in person must always have a visible way to tell the administrators about a problem or an opinion.
 - **Guided project creation (decided 2026-12-18):** new projects start in a step-by-step flow (pick from showcases, or explain the project to the agent); the full settings editor stays behind it as "Advanced". The flow must also work without an LLM configured.
+- **Changing a project is the same conversation (owner, 2026-12-23):** "I would like the same experience when a user wants to change something in the project." It starts from the published version, always shows what differs in plain words, asks what to do with saved annotations a change concerns, and publishes only from its review. The full editor stays, on the same draft.
 - **Regulatory wording (confirmed):** research use only; not a medical device; never for diagnosis, treatment or any clinical decision.
 - **Encryption is per project:** "E2E encrypted", "Server encrypted" or "Public demo". Never claim end-to-end for all projects.
 - **Not to be claimed:** a human or third-party cryptography audit (the review was done by AI reviewers); funders, partners or sponsors (none confirmed); usage numbers.

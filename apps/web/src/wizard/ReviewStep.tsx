@@ -26,6 +26,7 @@ import {
   defineMessage,
   defineMessages,
   FormattedMessage,
+  type IntlShape,
   type MessageDescriptor,
   useIntl,
 } from "react-intl";
@@ -33,11 +34,20 @@ import { ApiError } from "../api/client.ts";
 import { registry } from "../plugins.ts";
 import { sitesQuery } from "../projects/data.ts";
 import { membersQuery } from "../projects/members.ts";
-import { type Change, hasChanges, type ItemChange, manifestDiff, settingChanges } from "./diff.ts";
+import {
+  type Change,
+  hasChanges,
+  type ItemChange,
+  manifestDiff,
+  type SettingChange,
+  settingChanges,
+} from "./diff.ts";
+import { existingDecisions } from "./guided/driver.ts";
+import { conversationAt, conversationQuery } from "./guided/store.ts";
 import { useText } from "./items.tsx";
 import { MigrationDialog } from "./MigrationDialog.tsx";
 import { blocksPublishing, type DraftProblem, parseManifest, stepOf } from "./manifest.ts";
-import { nothingToMigrate, type Survey, surveyUses } from "./migration.ts";
+import { nothingToMigrate, publishNext, type Survey, surveyUses } from "./migration.ts";
 import { ProblemList } from "./ProblemList.tsx";
 import { Failure, Notice, Section, stepMessages, type WizardState } from "./parts.tsx";
 import { publish } from "./setup.ts";
@@ -317,6 +327,30 @@ function Changes({ wizard }: { wizard: WizardState }) {
   );
 }
 
+const settingNames: Readonly<Record<string, MessageDescriptor>> = {
+  retentionMonths: messages.retentionName,
+  ethicsReference: messages.ethicsName,
+  submission: messages.submissionName,
+  processLog: messages.processLogName,
+};
+
+/** A changed setting in words: its name, then its values before and after. */
+export function settingText(intl: IntlShape, change: SettingChange): string {
+  const shown = (value: unknown): string => {
+    if (value === undefined) return intl.formatMessage(messages.none);
+    if (change.key === "retentionMonths" && typeof value === "number")
+      return intl.formatMessage(retentionMessage, { months: value });
+    if (typeof value === "string" || typeof value === "number") return String(value);
+    return intl.formatMessage(messages.encrypted);
+  };
+  const name = settingNames[change.key];
+  return intl.formatMessage(settingChangeMessage, {
+    name: name ? intl.formatMessage(name) : change.key,
+    before: shown(change.before),
+    after: shown(change.after),
+  });
+}
+
 /** What `after` changes in `before`: modalities and tasks, then the other members. */
 export function ManifestChanges({ before, after }: { before: string; after: string }) {
   const intl = useIntl();
@@ -334,19 +368,6 @@ export function ManifestChanges({ before, after }: { before: string; after: stri
   // Settings are listed one by one, in words; the other members as a whole.
   const settings = settingChanges(before, after);
   const other = diff.other.filter((key) => key !== "settings");
-  const settingNames: Readonly<Record<string, string>> = {
-    retentionMonths: intl.formatMessage(messages.retentionName),
-    ethicsReference: intl.formatMessage(messages.ethicsName),
-    submission: intl.formatMessage(messages.submissionName),
-    processLog: intl.formatMessage(messages.processLogName),
-  };
-  const settingValue = (key: string, value: unknown): string => {
-    if (value === undefined) return intl.formatMessage(messages.none);
-    if (key === "retentionMonths" && typeof value === "number")
-      return intl.formatMessage(retentionMessage, { months: value });
-    if (typeof value === "string" || typeof value === "number") return String(value);
-    return intl.formatMessage(messages.encrypted);
-  };
   const empty =
     diff.modalities.length + diff.tasks.length + diff.other.length + diff.reordered.length === 0;
   return empty ? (
@@ -374,13 +395,7 @@ export function ManifestChanges({ before, after }: { before: string; after: stri
           <h4 className="font-medium">{intl.formatMessage(messages.settings)}</h4>
           <ul className="flex flex-col gap-0.5">
             {settings.map((change) => (
-              <li key={change.key}>
-                {intl.formatMessage(settingChangeMessage, {
-                  name: settingNames[change.key] ?? change.key,
-                  before: settingValue(change.key, change.before),
-                  after: settingValue(change.key, change.after),
-                })}
-              </li>
+              <li key={change.key}>{settingText(intl, change)}</li>
             ))}
           </ul>
         </div>
@@ -527,6 +542,9 @@ function Publish({ wizard }: { wizard: WizardState }) {
   const [unregistered, setUnregistered] = useState<string[]>([]);
   // Version 2 or later is emailed to the members, with this note (autosaved with the draft).
   const { note, setNote } = wizard;
+  // What the conversation about these changes already asked (`guided/`), kept in its memory.
+  const conversation = useQuery(conversationQuery(project.id));
+  const decided = existingDecisions(conversationAt(conversation.data, version - 1).memory);
   const send = useMutation({
     mutationFn: async (): Promise<Survey | null> => {
       if (wizard.base !== undefined) {
@@ -534,17 +552,11 @@ function Publish({ wizard }: { wizard: WizardState }) {
         // removes or changes are migrated or archived first.
         const found = await surveyUses(queryClient, project.id, wizard.base, wizard.text, registry);
         if (!nothingToMigrate(found)) return found;
-        // Nothing to migrate: the server still checks that nothing was written since.
-        const left = await publish(
-          queryClient,
-          project.id,
-          wizard.text,
-          version,
-          wizard.encryptText,
-          found.surveyed ? { surveyed: found.surveyed } : undefined,
-          note,
+        const { text, encryptText } = wizard;
+        const draft = { text, encryptText, note };
+        setUnregistered(
+          await publishNext(queryClient, project, draft, version, found, new Map(), registry),
         );
-        setUnregistered(left);
         return null;
       }
       setUnregistered(
@@ -671,6 +683,7 @@ function Publish({ wizard }: { wizard: WizardState }) {
         <MigrationDialog
           wizard={wizard}
           survey={survey}
+          decided={decided}
           note={note}
           close={() => setSurvey(null)}
           refused={(error) => {

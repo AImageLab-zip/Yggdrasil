@@ -1,6 +1,7 @@
 """One assistant turn from the command line, for the benchmarks (architecture §40): "Describe your
 project" (`apps/web/src/wizard/bench/`) and the guided setup's assistant (`purpose: "guide"`,
-`apps/web/src/wizard/guided/bench/`). Never used by the server.
+`apps/web/src/wizard/guided/bench/`; `mode: "changing"` for a published project). Never used by
+the server.
 
 Reads `{"messages": [...], "locale": "en", "purpose": "describe"}` (the conversation the browser
 would send) on standard input and writes one JSON line: `{"turn": AssistantTurn}`, or
@@ -36,6 +37,7 @@ class BenchRequest(ApiModel):
     messages: Annotated[list[ConversationMessage], Field(min_length=1)]
     locale: Locale = "en"
     purpose: Literal["describe", "guide"] = "describe"
+    mode: guide.Mode = "creating"
 
 
 async def run_turn(settings: Settings, request: BenchRequest) -> AssistantTurn:
@@ -43,7 +45,8 @@ async def run_turn(settings: Settings, request: BenchRequest) -> AssistantTurn:
         raise ProblemError(404, "assistant-off", "Set YGG_LLM_PROVIDER and YGG_LLM_MODEL.")
     if request.purpose == "guide":
         guide.check_tools(request.messages)
-        system, tools = guide.system_prompt(request.locale), guide.TOOLS
+        system = guide.system_prompt(request.locale, request.mode)
+        tools = guide.tools(request.mode)
     else:
         system, tools = describe.system_prompt(request.locale), describe.TOOLS
     return await providers.complete(settings, system, tools, request.messages, retries=0)

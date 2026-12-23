@@ -24,3 +24,11 @@ related_targets: []
 - **FIRST VIEWPORT:** A slim top bar (New project, title, "Open the full editor", "Review and create"). Centred at about 760 px wide: the question "What is your project?", one line of help, a large text box with the Start action, a row of example projects, and under a thin rule the five decisions as small square cells with their names. Nothing else.
 - **FORM:** the dealt structure "Start from one sentence" (second card of the hand); signature interaction: on the first answer the box drops to the foot of a left conversation column and the Workspace preview opens on the right with the decisions as a strip on top, in one snap, no slide; seed: none (unavailable).
 - **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
+
+## Changing a published project (owner, 2026-12-23)
+
+- **Scope:** the same screen for a project that has a published version, opened from "Change with the assistant" in Settings. Same contract as above; only what is listed here differs.
+- **Job:** say what to change, see it against the published version at every moment, decide what happens to work already saved, and publish the next version in one review.
+- **FIRST VIEWPORT:** "What do you want to change?", the text box, two or three requests made from the project's own names (they fill the box, to finish), and the five decisions with what each holds now.
+- **Beside the conversation:** the list of changes over the preview (over whichever pane shows on a tablet), never folded away. Blue marks a decision with changes not yet published; green stays for "decided" at creation, violet for what the assistant proposes, amber for what needs an answer.
+- **Voice:** questions about saved annotations are the app's ("Settings"), never the assistant's. Three choices at most in kind (archive, change to, keep), none preselected.

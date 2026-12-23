@@ -1,13 +1,13 @@
 /**
- * The guided setup assistant's benchmark: each case's sentence (`cases.ts`) as the first thing
- * typed on an empty draft, through the real driver (`../assistant.ts`, the typed operations, the
+ * The guided assistant's benchmark: each case's sentence (`cases.ts`) as the first thing typed on
+ * an empty draft, or about a published project, through the real driver (`../assistant.ts`, the typed operations, the
  * checks) and the server's own `guide` prompt and tools (`ygg_api.llm.bench`, one provider call
  * each, no retries), scored by `score.ts`; it prints a table. The provider is the `YGG_LLM_*`
  * settings': a paid one, or the development stand-in (`scripts/dev/claude-standin.ts`). Never in
  * CI. `scripts/guide-bench.ts` starts it:
  *
  *   YGG_LLM_PROVIDER=openai YGG_LLM_BASE_URL=http://127.0.0.1:8790/v1 YGG_LLM_MODEL=haiku \
- *     node scripts/guide-bench.ts [--cases a,b] [--out results.json]
+ *     node scripts/guide-bench.ts [--mode creating|changing] [--cases a,b] [--out results.json]
  */
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -16,13 +16,15 @@ import { createIntl } from "react-intl";
 import type { Message, Turn } from "../../../assistant/assistant.tsx";
 import { registry } from "../../../plugins.ts";
 import { serialize } from "../../canonical.ts";
+import { draftChanges, nextVersionText } from "../../changes.ts";
 import { assistantDriver } from "../assistant.ts";
+import { changeText } from "../changeText.ts";
 import { decisionStates } from "../decisions.ts";
-import type { DriverContext, LogEntry, Memory } from "../driver.ts";
+import type { ChangeContext, DriverContext, LogEntry, Memory } from "../driver.ts";
 import { takeTurn } from "../engine.ts";
 import type { SendGuide } from "../guideStream.ts";
 import { formatSay } from "../say.ts";
-import { GUIDE_CASES, type GuideCase } from "./cases.ts";
+import { CHANGE_CASES, GUIDE_CASES, type GuideCase } from "./cases.ts";
 import { type CaseScore, scoreTurn, type TurnSummary } from "./score.ts";
 
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
@@ -62,7 +64,12 @@ function pythonTurn(root: string, locale: "en" | "it", count: () => void): SendG
         }
       });
       child.stdin.end(
-        JSON.stringify({ messages: request.messages as Message[], locale, purpose: "guide" }),
+        JSON.stringify({
+          messages: request.messages as Message[],
+          locale,
+          purpose: "guide",
+          mode: request.changing ? "changing" : "creating",
+        }),
       );
     });
 }
@@ -78,6 +85,19 @@ function contextOf(
     messages: {},
     onError: () => {},
   });
+  const { published } = guideCase;
+  const change: ChangeContext | undefined =
+    published === undefined
+      ? undefined
+      : {
+          version: 3,
+          base: published,
+          operations: { registry, previous: published },
+          changes: (draft) => draftChanges(published, draft),
+          describe: (changed) => changeText(changed, registry, intl, (name) => String(name)),
+          // Nothing saved: the bench is about the assistant's turn, not the screen's questions.
+          existing: async () => ({ groups: [], unreadablePatients: 0 }),
+        };
   const privacy = { titled: true, sites: 0, declared: false, keyed: false };
   const states = decisionStates({ entries, memory, text, problems: [], privacy });
   return {
@@ -94,6 +114,7 @@ function contextOf(
     memory,
     models: [],
     ...(guideCase.brief && { brief: guideCase.brief }),
+    ...(change && { change }),
     format: (say) => formatSay(intl, registry, say),
   };
 }
@@ -134,12 +155,14 @@ export async function runCase(root: string, guideCase: GuideCase): Promise<CaseR
   });
   const started = Date.now();
   const entries: LogEntry[] = [{ id: "a0", kind: "answer", text: { plain: guideCase.text } }];
-  const context = contextOf(entries, {}, EMPTY, guideCase);
+  const { published } = guideCase;
+  const text = published === undefined ? EMPTY : nextVersionText(published, 4);
+  const context = contextOf(entries, {}, text, guideCase);
   let id = 0;
   // As the screen takes a turn: the person's text, then the driver's next step if nothing waits.
   const turn = await takeTurn(
     driver,
-    { entries, memory: {}, text: EMPTY },
+    { entries, memory: {}, text },
     (sink) => driver.receive({ kind: "text", text: guideCase.text }, context, sink),
     (state) => contextOf(state.entries, state.memory, state.text, guideCase),
     { registry },
@@ -204,10 +227,14 @@ export function table(results: readonly CaseResult[]): string {
 export async function main(argv: readonly string[], root: string): Promise<CaseResult[]> {
   const { values } = parseArgs({
     args: [...argv],
-    options: { cases: { type: "string" }, out: { type: "string" } },
+    options: { mode: { type: "string" }, cases: { type: "string" }, out: { type: "string" } },
   });
   const wanted = values.cases?.split(",");
-  const cases = GUIDE_CASES.filter((c) => !wanted || wanted.includes(c.id));
+  const all = [
+    ...(values.mode === "changing" ? [] : GUIDE_CASES),
+    ...(values.mode === "creating" ? [] : CHANGE_CASES),
+  ];
+  const cases = all.filter((c) => !wanted || wanted.includes(c.id));
   if (wanted && cases.length !== wanted.length) throw new Error("an unknown case");
   const results: CaseResult[] = [];
   for (const guideCase of cases) {

@@ -1,7 +1,8 @@
 /**
  * The guided conversation kept on this device beside the manifest draft: its log and memory, in
  * the encrypted draft store (specs/ygg1 §10.2, kind `conversation`), so a reload or a Lock
- * restores it. It is never sent to the server: another admin, or another device, continues from
+ * restores it. It names the published version it started from (`base`, 0 while the project is
+ * being created): once another version is published it is over, and the next one starts empty. It is never sent to the server: another admin, or another device, continues from
  * the shared manifest draft, which the decisions are derived from.
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
@@ -11,15 +12,23 @@ import type { LogEntry, Memory } from "./driver.ts";
 export interface Conversation {
   readonly entries: readonly LogEntry[];
   readonly memory: Memory;
+  /** The published version it is about changing; 0: creating the project. */
+  readonly base: number;
 }
 
 interface Stored {
   readonly v: 1;
   readonly entries: readonly LogEntry[];
   readonly memory: Memory;
+  /** Absent: 0 (conversations kept before published projects had one). */
+  readonly base?: number;
 }
 
-export const EMPTY_CONVERSATION: Conversation = { entries: [], memory: {} };
+export const EMPTY_CONVERSATION: Conversation = { entries: [], memory: {}, base: 0 };
+
+/** The conversation about published `version`: the stored one, unless it was about another. */
+export const conversationAt = (stored: Conversation | undefined, version: number): Conversation =>
+  stored?.base === version ? stored : { ...EMPTY_CONVERSATION, base: version };
 
 const KINDS = new Set(["question", "answer", "say", "proposal", "example"]);
 
@@ -37,14 +46,15 @@ export function decodeConversation(text: string | null): Conversation {
         KINDS.has(entry.kind),
     );
     const memory = typeof stored.memory === "object" && stored.memory !== null ? stored.memory : {};
-    return { entries, memory };
+    return { entries, memory, base: typeof stored.base === "number" ? stored.base : 0 };
   } catch {
     return EMPTY_CONVERSATION;
   }
 }
 
 export function encodeConversation(conversation: Conversation): string {
-  const stored: Stored = { v: 1, entries: conversation.entries, memory: conversation.memory };
+  const { entries, memory, base } = conversation;
+  const stored: Stored = { v: 1, entries, memory, ...(base > 0 && { base }) };
   return JSON.stringify(stored);
 }
 
@@ -73,7 +83,7 @@ export function saveConversation(
   return write;
 }
 
-/** Forgets the conversation: once the project is created. */
+/** Forgets the conversation: once its version is published, or its draft discarded. */
 export async function deleteConversation(queryClient: QueryClient, projectId: string) {
   await writes.get(projectId)?.catch(() => undefined);
   await keyWorker().deleteDraft("conversation", projectId);

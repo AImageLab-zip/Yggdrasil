@@ -1,6 +1,9 @@
 /**
- * Guided project creation (surface brief `src/pages/ProjectSetup.tsx`): the setup of a project
- * with no published version. An almost empty first screen asks what the project is: when the
+ * The guided conversation (surface brief `src/pages/ProjectSetup.tsx`), to create a project or to
+ * change a published one: one screen, one set of components, driven by whether there is a
+ * published version (`useChange.ts`).
+ *
+ * **Creating**: the setup of a project with no published version. An almost empty first screen asks what the project is: when the
  * installation has an assistant and the project's text may go to it, a large box for the project
  * in the person's own words leads (`assistant.ts`), with the starter templates as examples and
  * the questions as quieter ways in; without one, the questions lead and one line says why. After
@@ -9,9 +12,16 @@
  * right; "Start over" leads back to the first screen. Every change goes through the typed draft
  * operations; the draft is the full editor's, which "Open the full editor" switches to and back
  * from without losing anything.
+ *
+ * **Changing**: the first screen asks what to change, with requests made from this project, over
+ * the decisions as they are. The conversation then has the changes from the published version in
+ * plain words beside it (`Changes.tsx`), each with "Take back"; a change that takes away what saved
+ * annotations use is followed by a question on what to do with them (`change.ts`); and the review
+ * publishes the next version (`ChangeReview.tsx`). Without an assistant one line says why and leads
+ * to the full editor, on the same draft.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Button,
   buttonClasses,
@@ -36,20 +46,27 @@ import { registry } from "../../plugins.ts";
 import { projectOffersQuery } from "../../processors/catalog.ts";
 import type { Project } from "../../projects/data.ts";
 import { stable } from "../canonical.ts";
+import { nextVersionText } from "../changes.ts";
 import { normaliseContext } from "../enter.tsx";
+import { undecidedGroups } from "../migration.ts";
 import { readDraft } from "../model.ts";
 import { Failure } from "../parts.tsx";
 import { PreviewWorkspace } from "../preview/WorkspacePreview.tsx";
 import { templateNames } from "../TemplateActions.tsx";
 import { AnswerArea } from "./Answers.tsx";
 import { assistantDriver } from "./assistant.ts";
-import { FreeTextComposer, StartBox } from "./Composer.tsx";
+import { ChangeReview } from "./ChangeReview.tsx";
+import { ChangesPanel } from "./Changes.tsx";
+import { FreeTextComposer, type RequestExample, StartBox } from "./Composer.tsx";
+import { changeDriver } from "./change.ts";
+import { projectFacts, requestExamples } from "./changeStart.ts";
 import { DecisionsRow, DecisionsStrip } from "./Decisions.tsx";
-import { canReview, decisionStates, type PrivacyFacts } from "./decisions.ts";
+import { canReview, changeStates, decisionStates, type PrivacyFacts } from "./decisions.ts";
 import {
   type ConversationDriver,
   type DecisionId,
   type DriverContext,
+  existingDecisions,
   type LogEntry,
   type Memory,
   type ModelOffer,
@@ -60,10 +77,12 @@ import { startOverLoses, startOverText } from "./engine.ts";
 import { EXAMPLES, exampleLine } from "./examples.ts";
 import { guideSender } from "./guideStream.ts";
 import { Log } from "./Log.tsx";
+import { PlaceLinks } from "./Places.tsx";
 import { Privacy } from "./Privacy.tsx";
 import { Review } from "./Review.tsx";
 import { formatSay } from "./say.ts";
 import { scriptedDriver } from "./scripted.ts";
+import { useChange } from "./useChange.ts";
 import { useConversation } from "./useConversation.ts";
 import { useGuidedDraft } from "./useGuidedDraft.ts";
 
@@ -102,6 +121,30 @@ const messages = defineMessages({
     defaultMessage: "Answer the questions yourself",
   },
   brief: { id: "guided.brief.title", defaultMessage: "From the request" },
+  changeQuestion: {
+    id: "guided.change.question",
+    defaultMessage: "What do you want to change?",
+  },
+  changeHelpEditor: {
+    id: "guided.change.helpEditor",
+    defaultMessage: "Change any part of the project step by step, then review it and publish.",
+  },
+  changeOff: {
+    id: "guided.change.assistantOff",
+    defaultMessage:
+      "The assistant is off on this installation, so the project is changed in the full editor. A superadmin turns it on in Console → Settings → AI assistant.",
+  },
+  changeEncrypted: {
+    id: "guided.change.assistantEncrypted",
+    defaultMessage:
+      "This project encrypts its texts, so they are not sent to the assistant: change it in the full editor.",
+  },
+  changeReview: { id: "guided.change.review", defaultMessage: "Review and publish" },
+  takeBackAll: { id: "guided.change.takeBackAll", defaultMessage: "Take back all" },
+  takeBackAllTitle: {
+    id: "guided.change.takeBackAll.title",
+    defaultMessage: "Take back every change?",
+  },
   conversation: { id: "guided.conversation", defaultMessage: "Conversation" },
   previewTitle: { id: "guided.previewTitle", defaultMessage: "What your readers will see" },
   previewText: {
@@ -123,6 +166,23 @@ const titleMessage = defineMessage<{ title: string }>({
   defaultMessage: "Set up {title}",
 });
 
+const changeTitleMessage = defineMessage<{ title: string }>({
+  id: "guided.change.title",
+  defaultMessage: "Change {title}",
+});
+
+const changeHelpMessage = defineMessage<{ version: number }>({
+  id: "guided.change.help",
+  defaultMessage:
+    "Say it in your own words. You see each change as you go; the project stays at version {version} until you publish.",
+});
+
+const takeBackAllText = defineMessage<{ version: number }>({
+  id: "guided.change.takeBackAll.text",
+  defaultMessage:
+    "The draft goes back to version {version} and this conversation is cleared, for every admin of the project.",
+});
+
 /** Whether the person asked the system for less motion (the preview's outline is then skipped). */
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -140,8 +200,8 @@ export function changedTasks(before: string, after: string): Set<string> {
 }
 
 /** The models the installation offers for the draft's images. */
-function useModelOffers(projectId: string, text: string): ModelOffer[] {
-  const offered = useQuery({ ...projectOffersQuery(projectId), retry: false });
+function useModelOffers(projectId: string, text: string, enabled: boolean): ModelOffer[] {
+  const offered = useQuery({ ...projectOffersQuery(projectId), retry: false, enabled });
   return useMemo(() => {
     const plugins = new Set(readDraft(text).modalities.map((entry) => entry.plugin));
     return (offered.data ?? [])
@@ -163,8 +223,11 @@ function TopBar({
   onReview,
   previewToggle,
   startOver,
+  onEditor,
 }: {
   project: Project;
+  /** Changing a published project: opens the full editor on its next version's draft. */
+  onEditor?: (() => void) | undefined;
   shared: boolean;
   reviewable: boolean;
   onReview: () => void;
@@ -176,7 +239,9 @@ function TopBar({
     <PageHeader
       compact
       className="min-h-12 border-b border-line bg-surface px-4 py-2 lg:px-6"
-      title={intl.formatMessage(titleMessage, { title: project.title })}
+      title={intl.formatMessage(onEditor ? changeTitleMessage : titleMessage, {
+        title: project.title,
+      })}
       status={
         <span className="text-xs text-fg-muted max-lg:hidden" data-guide="guided-kept">
           {intl.formatMessage(shared ? messages.keptShared : messages.kept)}
@@ -186,23 +251,30 @@ function TopBar({
         <>
           {startOver}
           {previewToggle}
-          <Link
-            to="/projects/$projectId/setup"
-            params={{ projectId: project.id }}
-            search={{ step: "basics" }}
-            className={buttonClasses("secondary")}
-            data-guide="guided-full-editor"
-          >
-            <SlidersHorizontal aria-hidden />
-            {intl.formatMessage(messages.fullEditor)}
-          </Link>
+          {onEditor ? (
+            <Button onPress={onEditor} data-guide="guided-full-editor">
+              <SlidersHorizontal aria-hidden />
+              {intl.formatMessage(messages.fullEditor)}
+            </Button>
+          ) : (
+            <Link
+              to="/projects/$projectId/setup"
+              params={{ projectId: project.id }}
+              search={{ step: "basics" }}
+              className={buttonClasses("secondary")}
+              data-guide="guided-full-editor"
+            >
+              <SlidersHorizontal aria-hidden />
+              {intl.formatMessage(messages.fullEditor)}
+            </Link>
+          )}
           <Button
             variant="primary"
             isDisabled={!reviewable}
             onPress={onReview}
             data-guide="guided-review-open"
           >
-            {intl.formatMessage(messages.review)}
+            {intl.formatMessage(onEditor ? messages.changeReview : messages.review)}
           </Button>
         </>
       }
@@ -264,6 +336,15 @@ function ExampleMenu({
  */
 export type AssistantAbsence = "off" | "encrypted";
 
+const absenceMessage = (absence: AssistantAbsence, changing: boolean) =>
+  absence === "off"
+    ? changing
+      ? messages.changeOff
+      : messages.assistantOff
+    : changing
+      ? messages.changeEncrypted
+      : messages.assistantEncrypted;
+
 /**
  * The first screen: the question, one way in that leads (the box for the project in one's own
  * words, or the questions without an assistant), the others quieter, the five decisions.
@@ -279,7 +360,16 @@ function FirstState({
   absence,
   decisions,
   readOnly,
+  change,
 }: {
+  /** Changing a published project: its version, requests made from it, and the full editor. */
+  change?:
+    | {
+        readonly version: number;
+        readonly examples: readonly RequestExample[];
+        readonly onEditor: () => void;
+      }
+    | undefined;
   brief: string | undefined;
   onExample: (id: string) => void;
   onQuestions: () => void;
@@ -301,10 +391,14 @@ function FirstState({
       <div className="mx-auto flex w-full max-w-[47.5rem] flex-col gap-6 px-4 pt-[clamp(2rem,10vh,7.5rem)] pb-12">
         <div className="flex flex-col gap-2">
           <h2 className="text-2xl font-semibold tracking-tight">
-            {intl.formatMessage(messages.question)}
+            {intl.formatMessage(change ? messages.changeQuestion : messages.question)}
           </h2>
           <p className="text-base text-balance text-fg-muted" data-guide="guided-preview">
-            {intl.formatMessage(own ? messages.helpAssistant : messages.help)}
+            {change && own
+              ? intl.formatMessage(changeHelpMessage, { version: change.version })
+              : intl.formatMessage(
+                  change ? messages.changeHelpEditor : own ? messages.helpAssistant : messages.help,
+                )}
           </p>
         </div>
         {brief && (
@@ -324,6 +418,8 @@ function FirstState({
             driver={driver}
             onSend={onText}
             disabled={readOnly}
+            changing={change !== undefined}
+            {...(change && { examples: change.examples })}
             notice={model && <AssistantNotice model={model} guide="guided-assistant-notice" />}
           />
         )}
@@ -333,13 +429,25 @@ function FirstState({
             data-guide="guided-assistant-absent"
           >
             <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-            {intl.formatMessage(
-              absence === "off" ? messages.assistantOff : messages.assistantEncrypted,
-            )}
+            {intl.formatMessage(absenceMessage(absence, change !== undefined))}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2" data-guide="guided-start">
-          {own ? (
+        <div className="flex flex-wrap items-center gap-2 empty:hidden" data-guide="guided-start">
+          {change ? (
+            // With the assistant, the box leads and the top bar holds the full editor.
+            own || (
+              <Button
+                variant="primary"
+                isDisabled={readOnly}
+                onPress={change.onEditor}
+                autoFocus={!readOnly}
+                data-guide="guided-change-editor"
+              >
+                <SlidersHorizontal aria-hidden />
+                {intl.formatMessage(messages.fullEditor)}
+              </Button>
+            )
+          ) : own ? (
             <>
               <ExampleMenu onExample={onExample} disabled={readOnly} variant="secondary" />
               <Button
@@ -378,6 +486,9 @@ export function GuidedSetup({ project }: { project: Project }) {
   const intl = useIntl();
   const guided = useGuidedDraft(project);
   const { wizard, readOnly } = guided;
+  const navigate = useNavigate();
+  const change = useChange(project, guided.published, wizard.text);
+  const changing = guided.published.version > 0;
   const locale = useLocale();
   // The assistant, when the installation has one and the draft's text may go to it in plaintext
   // (a project that encrypts its manifest's text keeps the scripted questions). The server lets
@@ -394,19 +505,22 @@ export function GuidedSetup({ project }: { project: Project }) {
     () =>
       assistantOn
         ? assistantDriver({ send: guideSender(project.id), locale: locale === "it" ? "it" : "en" })
-        : scriptedDriver(),
-    [assistantOn, project.id, locale],
+        : changing
+          ? changeDriver()
+          : scriptedDriver(),
+    [assistantOn, project.id, locale, changing],
   );
   useEffect(() => () => (driver as { dispose?: () => void }).dispose?.(), [driver]);
-  const models = useModelOffers(project.id, wizard.text);
-  const brief = project.brief?.trim() || undefined;
+  const models = useModelOffers(project.id, wizard.text, !changing);
+  const brief = changing ? undefined : project.brief?.trim() || undefined;
   const facts: PrivacyFacts = {
     titled: project.title.trim() !== "",
     sites: guided.sites,
     declared: wizard.declared,
     keyed: project.epoch > 0,
   };
-  const operations = useMemo(() => ({ registry }), []);
+  const creating = useMemo(() => ({ registry }), []);
+  const operations = change?.context.operations ?? creating;
   const normalise = useMemo(() => normaliseContext({ project }), [project]);
 
   // The driver's view of a state: the decisions derived from it.
@@ -414,15 +528,23 @@ export function GuidedSetup({ project }: { project: Project }) {
   factsRef.current = facts;
   const problemsRef = useRef(guided.problems);
   problemsRef.current = guided.problems;
+  const changeContext = change?.context;
   const contextFor = useCallback(
     (state: { entries: readonly LogEntry[]; memory: Memory; text: string }): DriverContext => {
-      const states = decisionStates({
-        text: state.text,
-        problems: problemsRef.current,
-        memory: state.memory,
-        entries: state.entries,
-        privacy: factsRef.current,
-      });
+      const states = changeContext
+        ? changeStates({
+            entries: state.entries,
+            problems: problemsRef.current,
+            changes: changeContext.changes(state.text),
+            undecided: false,
+          })
+        : decisionStates({
+            text: state.text,
+            problems: problemsRef.current,
+            memory: state.memory,
+            entries: state.entries,
+            privacy: factsRef.current,
+          });
       return {
         text: state.text,
         registry,
@@ -437,10 +559,11 @@ export function GuidedSetup({ project }: { project: Project }) {
         memory: state.memory,
         models,
         ...(brief && { brief }),
+        ...(changeContext && { change: changeContext }),
         format: (say) => formatSay(intl, registry, say),
       };
     },
-    [models, brief, intl],
+    [models, brief, intl, changeContext],
   );
 
   const conversation = useConversation({
@@ -452,19 +575,35 @@ export function GuidedSetup({ project }: { project: Project }) {
     operations,
     normalise,
     readOnly,
+    version: guided.published.version,
+    begun: !changing || wizard.editing,
   });
-  const states = decisionStates({
-    text: wizard.text,
-    problems: guided.problems,
-    memory: conversation.memory,
-    entries: conversation.entries,
-    privacy: facts,
-  });
+  const decisions = existingDecisions(conversation.memory);
+  const undecided = undecidedGroups(change?.survey?.groups ?? [], decisions);
+  const states = change
+    ? changeStates({
+        entries: conversation.entries,
+        problems: guided.problems,
+        changes: change.changes,
+        undecided: undecided.length > 0,
+      })
+    : decisionStates({
+        text: wizard.text,
+        problems: guided.problems,
+        memory: conversation.memory,
+        entries: conversation.entries,
+        privacy: facts,
+      });
   const question = openQuestion(conversation.entries);
   const pending = pendingProposals(conversation.entries).length > 0;
   const draft = useMemo(() => readDraft(wizard.text), [wizard.text]);
+  const now = useMemo(
+    () => (changing ? projectFacts(draft, project.open, registry, intl) : undefined),
+    [changing, draft, project.open, intl],
+  );
   const started =
-    conversation.entries.length > 0 || draft.modalities.length > 0 || draft.tasks.length > 0;
+    conversation.entries.length > 0 ||
+    (change ? change.changes.length > 0 : draft.modalities.length > 0 || draft.tasks.length > 0);
   const loaded = guided.loaded && conversation.loaded && !assistant.isPending;
 
   // A restored draft without a conversation (begun in the full editor): ask what is open.
@@ -476,6 +615,18 @@ export function GuidedSetup({ project }: { project: Project }) {
       void conversation.start();
     }
   }, [loaded, guided.settled, started, question, pending, readOnly, conversation]);
+
+  // Saved annotations concerned by a change made elsewhere (the full editor, another admin): asked
+  // about instead of "Anything else?", once.
+  const waiting = undecided.map((group) => group.key).join(" ");
+  const askedFor = useRef("");
+  useEffect(() => {
+    if (!loaded || readOnly || conversation.thinking !== false) return;
+    if (waiting && askedFor.current !== waiting && question?.question.key.startsWith("change.")) {
+      askedFor.current = waiting;
+      void conversation.advance();
+    }
+  }, [loaded, readOnly, waiting, question, conversation]);
 
   // Privacy decided while its question is open: on to what comes next.
   const advanced = useRef<string | undefined>(undefined);
@@ -499,7 +650,11 @@ export function GuidedSetup({ project }: { project: Project }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const [scrollTo, setScrollTo] = useState(0);
-  const moved = () => setFocusKey((key) => key + 1);
+  const focusWanted = useRef(false);
+  const moved = () => {
+    focusWanted.current = true;
+    setFocusKey((key) => key + 1);
+  };
 
   // What an accepted change touched, outlined in the preview for a moment.
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
@@ -515,7 +670,8 @@ export function GuidedSetup({ project }: { project: Project }) {
     return () => clearTimeout(timer);
   }, [wizard.text]);
 
-  usePageGuide(TOURS["setup.guided"], "setup.guided", { autoStart: loaded });
+  const tour = changing ? "setup.change" : "setup.guided";
+  usePageGuide(TOURS[tour], tour, { autoStart: loaded });
 
   if (guided.error) return <Failure error={guided.error} />;
   if (!loaded) {
@@ -527,11 +683,36 @@ export function GuidedSetup({ project }: { project: Project }) {
   }
 
   const frame = "-mx-4 -my-5 flex flex-col bg-canvas md:h-[calc(100%+2.5rem)] lg:-mx-6";
-  if (!started) {
+  // The full editor on the same draft: a published project's opens ready to edit.
+  const openEditor = () => {
+    wizard.startEditing();
+    void navigate({
+      to: "/projects/$projectId/setup",
+      params: { projectId: project.id },
+      search: { step: "tasks" },
+    });
+  };
+  const onEditor = changing ? openEditor : undefined;
+  if (!started && !reviewing) {
     return (
       <div className={frame} data-guide="guided-setup">
-        <TopBar project={project} shared={guided.remote} reviewable={false} onReview={() => {}} />
+        <TopBar
+          project={project}
+          shared={guided.remote}
+          reviewable={false}
+          onReview={() => {}}
+          onEditor={onEditor}
+        />
         <FirstState
+          change={
+            changing
+              ? {
+                  version: guided.published.version,
+                  examples: requestExamples(wizard.text, intl),
+                  onEditor: openEditor,
+                }
+              : undefined
+          }
           brief={brief}
           driver={driver}
           model={assistantOn ? (assistant.data?.model ?? undefined) : undefined}
@@ -545,24 +726,29 @@ export function GuidedSetup({ project }: { project: Project }) {
           onText={(text) =>
             void conversation.answer({ kind: "text", text }, { plain: text }).then(moved)
           }
-          decisions={<DecisionsRow states={states} />}
+          decisions={<DecisionsRow states={states} facts={now} />}
         />
       </div>
     );
   }
 
   // Back to the first screen, to choose another way in: the conversation and what it set up go.
+  // For a published project: every change taken back, the next version's draft discarded.
   const startOver = () => {
     setAskingStartOver(false);
     setReviewing(false);
     setPreviewOpen(false);
     asked.current = false;
-    conversation.reset(startOverText(wizard.text));
+    const { base, version } = guided.published;
+    conversation.reset(
+      base === undefined ? startOverText(wizard.text) : nextVersionText(base, version + 1),
+    );
+    if (changing) wizard.discardEdits();
   };
-  const startOverButton = !readOnly && (
+  const startOverButton = !readOnly && !changing && (
     <Button
       variant="ghost"
-      isDisabled={conversation.thinking}
+      isDisabled={conversation.thinking !== false}
       onPress={() =>
         startOverLoses(conversation.entries, wizard.text) ? setAskingStartOver(true) : startOver()
       }
@@ -587,7 +773,8 @@ export function GuidedSetup({ project }: { project: Project }) {
       <TopBar
         project={project}
         shared={guided.remote}
-        reviewable={canReview(states)}
+        reviewable={change ? change.changes.length > 0 : canReview(states)}
+        onEditor={onEditor}
         onReview={() => {
           setReviewing(true);
           setPreviewOpen(false);
@@ -607,20 +794,54 @@ export function GuidedSetup({ project }: { project: Project }) {
       />
       <DecisionsStrip
         states={states}
+        facts={now}
         current={reviewing ? undefined : question?.question.decision}
         onSelect={selectDecision}
         readOnly={readOnly}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[clamp(26rem,40%,32.5rem)_minmax(0,1fr)]">
+        {change && !reviewing && (
+          // Always in view: over the preview, or over whichever pane shows on a narrower screen.
+          <ChangesPanel
+            version={guided.published.version}
+            changes={change.changes}
+            describe={change.context.describe}
+            groups={change.survey?.groups ?? []}
+            decisions={decisions}
+            text={wizard.text}
+            onTakeBack={(taken) => void conversation.takeBack([taken])}
+            onTakeBackAll={() => setAskingStartOver(true)}
+            disabled={readOnly || conversation.thinking !== false}
+            className="xl:col-start-2 xl:row-start-1"
+          />
+        )}
         <section
           aria-label={intl.formatMessage(messages.conversation)}
           className={cn(
-            "relative flex min-h-0 w-full flex-col border-line bg-canvas xl:w-[clamp(26rem,40%,32.5rem)] xl:shrink-0 xl:border-e",
+            "relative row-start-2 flex min-h-0 min-w-0 flex-col border-line bg-canvas xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:border-e",
             previewOpen && "max-xl:hidden",
           )}
           data-guide="guided-conversation"
         >
-          {reviewing ? (
+          {reviewing && change ? (
+            <ChangeReview
+              wizard={wizard}
+              version={guided.published.version}
+              changes={change.changes}
+              describe={change.context.describe}
+              survey={change.survey}
+              counting={change.counting}
+              decisions={decisions}
+              problems={guided.problems}
+              waiting={pending}
+              onBack={() => setReviewing(false)}
+              onTakeBack={(taken) => void conversation.takeBack([taken])}
+              onDecide={(group) => {
+                setReviewing(false);
+                void conversation.askAgain(group).then(moved);
+              }}
+            />
+          ) : reviewing ? (
             <Review
               wizard={wizard}
               states={states}
@@ -640,14 +861,20 @@ export function GuidedSetup({ project }: { project: Project }) {
                 brief={brief}
                 readOnly={readOnly}
                 scrollTo={scrollTo}
+                changing={changing}
+                places={(places) => (
+                  <PlaceLinks places={places} projectId={project.id} onEditor={openEditor} />
+                )}
                 answers={
                   <AnswerArea
                     question={question}
                     pending={pending}
                     readOnly={readOnly}
                     focusKey={focusKey}
+                    wanted={focusWanted}
                     onAnswer={(answer, shown) => {
-                      if (answer.kind === "option" && answer.key === "done") {
+                      const leads = answer.kind === "option" && answer.option === "review";
+                      if (leads) {
                         setReviewing(true);
                         return;
                       }
@@ -658,13 +885,23 @@ export function GuidedSetup({ project }: { project: Project }) {
                   />
                 }
               />
+              {changing && absence && (
+                <p
+                  className="flex shrink-0 items-start gap-1.5 border-t border-line bg-surface px-4 py-3 text-sm text-fg-muted lg:px-5"
+                  data-guide="guided-assistant-absent"
+                >
+                  <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  {intl.formatMessage(absenceMessage(absence, true))}
+                </p>
+              )}
               {driver.acceptsText && (
                 // The composer stays at the foot while the assistant leads, as in any chat.
                 <div className="shrink-0 border-t border-line bg-surface px-4 py-3 lg:px-5">
                   <FreeTextComposer
                     driver={driver}
                     disabled={readOnly}
-                    busy={conversation.thinking}
+                    busy={conversation.thinking !== false}
+                    changing={changing}
                     notice={
                       assistant.data?.model && <AssistantNotice model={assistant.data.model} />
                     }
@@ -681,7 +918,7 @@ export function GuidedSetup({ project }: { project: Project }) {
         <section
           aria-labelledby="guided-preview-title"
           className={cn(
-            "relative min-w-0 flex-1 flex-col gap-2 p-4",
+            "relative row-start-2 min-h-0 min-w-0 flex-col gap-2 p-4 xl:col-start-2",
             previewOpen ? "flex" : "hidden xl:flex",
           )}
           data-guide="guided-preview"
@@ -702,14 +939,23 @@ export function GuidedSetup({ project }: { project: Project }) {
       </div>
       {askingStartOver && (
         <Modal isOpen onOpenChange={(open) => !open && setAskingStartOver(false)}>
-          <Dialog title={intl.formatMessage(messages.startOverTitle)} role="alertdialog">
-            <p className="text-sm">{intl.formatMessage(messages.startOverText)}</p>
+          <Dialog
+            title={intl.formatMessage(
+              changing ? messages.takeBackAllTitle : messages.startOverTitle,
+            )}
+            role="alertdialog"
+          >
+            <p className="text-sm">
+              {changing
+                ? intl.formatMessage(takeBackAllText, { version: guided.published.version })
+                : intl.formatMessage(messages.startOverText)}
+            </p>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onPress={() => setAskingStartOver(false)}>
                 {intl.formatMessage(messages.keepGoing)}
               </Button>
               <Button variant="danger" onPress={startOver} data-guide="guided-start-over-confirm">
-                {intl.formatMessage(messages.startOver)}
+                {intl.formatMessage(changing ? messages.takeBackAll : messages.startOver)}
               </Button>
             </div>
           </Dialog>

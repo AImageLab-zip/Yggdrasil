@@ -144,7 +144,6 @@ GATES: dict[str, GateSpec] = {
     # answers 404 while off).
     "llm_get_assistant": Gate.USER,
     "llm_describe_turn": P.MANIFEST_EDIT,
-    "llm_edit_turn": P.MANIFEST_EDIT,
     "llm_texts_turn": P.MANIFEST_EDIT,
     "llm_guide_turn": P.MANIFEST_EDIT,
     # The plugin catalog: enabled plugins and their modules are public.
