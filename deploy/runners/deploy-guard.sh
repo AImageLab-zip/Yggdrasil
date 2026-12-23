@@ -7,7 +7,7 @@ dev) branch=refs/heads/dev ;;
 live) branch=refs/heads/main ;;
 *) echo "deploy-guard: unknown stack '${YGG_RUNNER_STACK:-}'"; exit 1 ;;
 esac
-repo=AImageLab-zip/yggdrasil4
+repo=AImageLab-zip/Yggdrasil
 refuse() { echo "deploy-guard: refused ($1)"; exit 1; }
 [ "${GITHUB_REPOSITORY:-}" = "$repo" ] || refuse "repository ${GITHUB_REPOSITORY:-?}"
 case "${GITHUB_EVENT_NAME:-}" in push | workflow_dispatch) ;; *) refuse "event ${GITHUB_EVENT_NAME:-?}" ;; esac

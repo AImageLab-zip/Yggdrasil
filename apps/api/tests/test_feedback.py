@@ -59,7 +59,7 @@ async def test_member_sends_and_superadmin_reads_and_closes(
     assert item["context"].get("project") is None
     assert item["context"]["user"] == {"name": "Ada Rossi", "email": signed["user"]["email"]}
 
-    issue = "https://github.com/AImageLab-zip/yggdrasil4/issues/123"
+    issue = "https://github.com/AImageLab-zip/Yggdrasil/issues/123"
     closed = await superadmin.patch(
         f"/v1/admin/feedback/{item['id']}", json={"status": "closed", "githubIssueUrl": issue}
     )

@@ -4,7 +4,7 @@
   "name": "Star rating",
   "description": "A task type: a rating from one star to a configured maximum, at any level.",
   "author": "AImageLab, University of Modena and Reggio Emilia",
-  "homepage": "https://github.com/AImageLab-zip/yggdrasil4/tree/main/examples/plugin-template",
+  "homepage": "https://github.com/AImageLab-zip/Yggdrasil/tree/main/examples/plugin-template",
   "license": "AGPL-3.0-only",
   "apiVersion": "1.10.0",
   "module": "plugin.js",

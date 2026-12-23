@@ -81,7 +81,7 @@ test("a member sends feedback and a superadmin closes it", async ({ page, browse
   }
   await expectNoViolations(admin);
 
-  const address = "https://github.com/AImageLab-zip/yggdrasil4/issues/1";
+  const address = "https://github.com/AImageLab-zip/Yggdrasil/issues/1";
   await panel.getByRole("textbox", { name: "Issue address" }).fill(address);
   await panel.getByRole("button", { name: "Link issue" }).click();
   await expect(panel.getByRole("link", { name: address })).toBeVisible();

@@ -10,7 +10,7 @@ abstract: >-
 authors:
   - name: "AImageLab, University of Modena and Reggio Emilia"
     website: "https://aimagelab.unimore.it"
-repository-code: "https://github.com/AImageLab-zip/yggdrasil4"
+repository-code: "https://github.com/AImageLab-zip/Yggdrasil"
 license: AGPL-3.0-only
 keywords:
   - medical imaging

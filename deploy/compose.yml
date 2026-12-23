@@ -116,7 +116,7 @@ services:
       args:
         YGG_VERSION: ${YGG_VERSION:-0.0.0}
         YGG_COMMIT: ${YGG_COMMIT:-unknown}
-        YGG_SOURCE_URL: ${YGG_SOURCE_URL:-https://github.com/AImageLab-zip/yggdrasil4}
+        YGG_SOURCE_URL: ${YGG_SOURCE_URL:-https://github.com/AImageLab-zip/Yggdrasil}
         SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-0}
         # The landing site bakes its links in at build time.
         YGG_SITE_URL: ${YGG_SITE_URL:-}

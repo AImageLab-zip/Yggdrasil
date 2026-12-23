@@ -11,6 +11,28 @@ sudo deploy/runners/setup.sh <token-file>   # tokens: Settings → Actions → R
 sudo deploy/runners/setup.sh                # after changing anything here (runners already registered)
 ```
 
+### Moving the runners to another repository
+
+`setup.sh` moves every runner that is registered with a repository other than its `REPO_URL`
+(this one moved from `AImageLab-zip/yggdrasil4` to `AImageLab-zip/Yggdrasil` in December 2026):
+it checks first that there is a token and that none of them is running a job, installs the new
+guard, then takes them one by one. Stopped half way, run it again (with a new token after an
+hour). The checkouts in `/srv` need nothing: `cd.yml` points their `origin` at the repository it
+runs from. Until the deploy runners have moved nothing is deployed, so the script comes from a
+clone of its own:
+
+```bash
+# On your own machine (gh, signed in as an admin of the repository). One token serves all five.
+gh api -X POST repos/AImageLab-zip/Yggdrasil/actions/runners/registration-token --jq .token \
+  | ssh <server> 'umask 077; cat > runner-token'
+# On the server
+git clone -q --depth 1 -b dev https://github.com/AImageLab-zip/Yggdrasil ygg-setup
+sudo ygg-setup/deploy/runners/setup.sh runner-token && rm -rf ygg-setup runner-token
+```
+
+The old repository keeps listing the runners as offline until they are removed there
+(Settings → Actions → Runners).
+
 ## CI runners (`ygg4-ci@1..3`)
 
 Each runs as its own unprivileged user (`ygg4-ci1..3`) inside RootlessKit (`ci-sandbox.sh`):
