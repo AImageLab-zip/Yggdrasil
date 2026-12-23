@@ -169,9 +169,9 @@ async def test_a_lock_a_stopped_worker_left_is_freed(app: FastAPI) -> None:
         await db.execute(
             text(
                 "INSERT INTO procrastinate_jobs (queue_name, task_name, lock, queueing_lock, args,"
-                " status) VALUES ('purge', :name, :name, :name, '{}', 'doing')"
+                " status) VALUES ('purge', :task, :lock, :queueing, '{}', 'doing')"
             ),
-            {"name": name},
+            {"task": name, "lock": name, "queueing": name},
         )
         await jobs.defer(db, purge.recover_jobs, timestamp=0)
         await db.commit()

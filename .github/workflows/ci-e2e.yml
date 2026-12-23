@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   playwright:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # The serial suite (52 tests) takes about 15 minutes after about 5 of setup.
     timeout-minutes: 60
     steps:

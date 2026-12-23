@@ -158,7 +158,7 @@ test("an open admin's app lets in a person with an account, and their emailed li
 test("an open project's admin invites an account as admin: in at once, no word of keys", async ({
   browser,
 }) => {
-  const project = await FreshProject.create("open-admin", { open: true });
+  const project = await FreshProject.create("open-invite", { open: true });
   const known = await Account.create(uniqueEmail("known-admin"));
   const admin = await adminPage(browser, project);
   await openMembers(admin, project);

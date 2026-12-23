@@ -59,7 +59,7 @@ async def test_the_sweep_takes_exactly_the_unreferenced(
     assets["source"] = await lab.asset(series)
 
     proc = await bench.register()
-    run = await claimed(bench, proc, series, [assets["source"]])
+    run = await claimed(bench, proc, series, [series, assets["source"]])
     assets["job running"] = await run.upload(series_target(series))
 
     async with sessionmaker() as db:
