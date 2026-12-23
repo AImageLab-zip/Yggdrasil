@@ -28,7 +28,7 @@
     /* Anchors land below the sticky header. */
     scroll-padding-block-start: calc(var(--header-h) + 1rem);
   }
-  @media (width < 64rem) {
+  @media (48rem <= width < 64rem) {
     /* The header takes two rows there. */
     html {
       scroll-padding-block-start: 7rem;
@@ -199,8 +199,12 @@
     color: var(--ygg-fg);
     text-decoration: none;
   }
+  .site-menu,
   .site-actions {
     display: contents;
+  }
+  .site-menu-toggle {
+    display: none;
   }
   .site-actions .button {
     order: 2;
@@ -283,6 +287,87 @@
       min-block-size: 2.5rem;
       padding-inline: 1rem;
       font-size: 0.9375rem;
+    }
+  }
+
+  /* A phone: one row, and the links as a menu under it (a popover; where the browser has none, the
+   * rows above). */
+  @media (width < 48rem) {
+    @supports selector(:popover-open) {
+      .site-header-in {
+        flex-wrap: nowrap;
+        gap: 0.25rem;
+        block-size: var(--header-h);
+        padding-block: 0;
+      }
+      .site-header-in::after {
+        display: none;
+      }
+      .site-actions .button {
+        min-block-size: 2.5rem;
+      }
+      .site-menu-toggle {
+        order: 3;
+        display: grid;
+        flex: none;
+        place-items: center;
+        inline-size: 2.75rem;
+        block-size: 2.75rem;
+        /* The icon, not its touch area, ends at the page's margin. */
+        margin-inline-end: -0.75rem;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ygg-fg);
+        cursor: pointer;
+      }
+      .site-menu-toggle path {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.75;
+      }
+      .site-header:has(.site-menu:popover-open) .when-closed,
+      .site-header:not(:has(.site-menu:popover-open)) .when-open {
+        display: none;
+      }
+      .site-menu {
+        position: fixed;
+        inset: calc(var(--header-h) + 1px) 0 auto;
+        display: none;
+        inline-size: auto;
+        block-size: auto;
+        max-block-size: calc(100dvh - var(--header-h) - 1px);
+        margin: 0;
+        padding: 0 var(--page-pad) 0.5rem;
+        border: 0;
+        border-block-end: 1px solid var(--ygg-line-strong);
+        background: var(--ygg-surface);
+        overflow-y: auto;
+      }
+      .site-menu:popover-open {
+        display: grid;
+      }
+      .site-menu ul {
+        display: grid;
+      }
+      .site-menu a {
+        display: flex;
+        min-block-size: 3rem;
+        border-block-end: 1px solid var(--ygg-line);
+        font-size: 1.0625rem;
+      }
+      .site-menu > :last-child {
+        border-block-end: 0;
+      }
+    }
+  }
+  /* The narrowest phones: the longest label takes two lines. */
+  @media (width < 22.5rem) {
+    .site-actions .button {
+      max-inline-size: 7.5rem;
+      font-size: 0.8125rem;
+      text-align: center;
+      white-space: normal;
     }
   }
 
@@ -742,6 +827,16 @@
   .workspace-loop {
     inline-size: 100%;
   }
+  /* On a phone, from edge to edge: the recording needs every pixel. */
+  @media (width < 48rem) {
+    .workspace-loop {
+      inline-size: auto;
+      justify-self: stretch;
+      max-inline-size: none;
+      margin-inline: calc(-1 * var(--page-pad));
+      border-inline: 0;
+    }
+  }
   .workspace-steps {
     display: grid;
     gap: 1.25rem 2rem;
@@ -1191,6 +1286,11 @@
     line-height: 1.5;
     word-spacing: 0.35em;
   }
+  @media (width < 48rem) {
+    .modality-formats {
+      font-size: 0.8125rem;
+    }
+  }
   .numbers {
     display: grid;
     gap: 2rem;
@@ -1591,7 +1691,8 @@
     padding: 0 0.75rem;
     border-inline: 1px solid var(--stage-line);
     cursor: pointer;
-    touch-action: none;
+    /* A finger along it scrubs; across it, the page still scrolls. */
+    touch-action: pan-y;
   }
   .replay-timeline:focus-visible {
     outline-offset: -3px;
@@ -1717,5 +1818,37 @@
     .terms > div {
       grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
     }
+  }
+}
+
+/* Under a finger: what is pressed is about 44 px tall, whatever its text's size. */
+@media (pointer: coarse) {
+  .clip-pause,
+  .hero-pause {
+    inline-size: 2.75rem;
+  }
+  .hero-pause {
+    block-size: 2.75rem;
+  }
+  .clip-bar,
+  .hero-tab,
+  .picker label,
+  .replay-steps summary,
+  .site-footer .site-lang {
+    min-block-size: 2.75rem;
+  }
+  /* A link on its own line: a taller target, the same layout. */
+  .link.go,
+  .link-row .link {
+    position: relative;
+  }
+  .link.go::before,
+  .link-row .link::before {
+    content: "";
+    position: absolute;
+    inset: -0.625rem 0;
+  }
+  .link-row {
+    row-gap: 1.25rem;
   }
 }

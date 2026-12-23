@@ -1,0 +1,29 @@
+---
+/**
+ * Plays the parts of the element just before it once each, on their own clock, when they come into
+ * view. The CSS of a `[data-play]` part holds its animations at their first frame while it is
+ * `wait` and lets them go at `run`; without this script a part keeps the empty value, animates
+ * nothing and shows its end state. Not tied to the scroll position: a wheel moves that in jumps.
+ *
+ * Inline, so the parts wait before their first paint (its CSP hash: `scripts/csp-hashes.ts`).
+ */
+---
+
+<script is:inline>
+  {
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const { isIntersecting, target } of entries) {
+          if (!isIntersecting) continue;
+          seen.unobserve(target);
+          target.dataset.play = "run";
+        }
+      },
+      { rootMargin: "-20% 0px -25%" },
+    );
+    for (const part of document.currentScript.previousElementSibling.querySelectorAll("[data-play]")) {
+      part.dataset.play = "wait";
+      seen.observe(part);
+    }
+  }
+</script>

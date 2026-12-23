@@ -36,6 +36,7 @@ const en = {
     skip: "Skip to content",
     home: "Yggdrasil, home",
     mainNav: "Main",
+    menu: "Menu",
     nav: {
       models: "Models",
       agent: "Agent",
@@ -389,6 +390,7 @@ const it: Dictionary = {
     skip: "Vai al contenuto",
     home: "Yggdrasil, pagina iniziale",
     mainNav: "Principale",
+    menu: "Menu",
     nav: {
       models: "Modelli",
       agent: "Agente",

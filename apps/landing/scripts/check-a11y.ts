@@ -3,7 +3,8 @@
  * rules, in the light and the dark theme, at desktop and phone widths, and checks that no page
  * scrolls sideways and none has a patterned ground (DESIGN.md, the Plain Ground Rule). On windows
  * of 1600 px and more, the home page's rendering and its pause button must end at the header's right
- * margin. The pages are served from `dist/` by a small static server on 127.0.0.1, so
+ * margin. The privacy pictures must play to their end on their own clock once in view, and a phone's
+ * header must keep to one row. The pages are served from `dist/` by a small static server on 127.0.0.1, so
  * nothing else is needed.
  *
  * Exits with status 1 and lists every violation.
@@ -86,6 +87,12 @@ try {
     const page = await context.newPage();
     for (const route of routes) {
       await page.goto(`${origin}${route}`, { waitUntil: "networkidle" });
+      // What plays once has played: axe would measure the contrast of a text half faded in.
+      await page.waitForFunction(() =>
+        document
+          .getAnimations()
+          .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+      );
       const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
       // Nothing may push the page sideways (WCAG 1.4.10 reflow, at phone width above all).
       const overflow = await page.evaluate(
@@ -122,6 +129,34 @@ try {
     if (ends.some((end) => end !== margin)) {
       problems.push(`/ [${width} px] the hero ends at ${ends.join(" and ")}, not at ${margin}`);
     }
+    await page.close();
+  }
+  for (const [route, picture] of [
+    ["/", ".pv"],
+    ["/privacy-by-design/", ".flow"],
+  ] as const) {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    await page.goto(`${origin}${route}`);
+    await page.locator(picture).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(4500);
+    const clocks = await page.locator(picture).evaluate((el) =>
+      el.getAnimations({ subtree: true }).map((animation) => {
+        const own = animation.timeline === document.timeline;
+        return own ? animation.playState : "tied to the scroll";
+      }),
+    );
+    const wrong = new Set(clocks.filter((state) => state !== "finished"));
+    if (clocks.length === 0 || wrong.size > 0) {
+      problems.push(`${route} ${picture} does not play to its end: ${[...wrong].join(", ")}`);
+    }
+    await page.close();
+  }
+  for (const route of ["/", "/it/"]) {
+    const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
+    await page.goto(`${origin}${route}`);
+    const height = await page.locator(".site-header").evaluate((el) => el.clientHeight);
+    if (height > 56)
+      problems.push(`${route} [360 px] the header is ${height} px high, not one row`);
     await page.close();
   }
 } finally {
