@@ -156,7 +156,7 @@
   },
   {
     "name": "add_task",
-    "description": "Add an annotation task of a type (`ygg.segmentation.labelmap@1`) with its items by name (options, ordinal levels from lowest, labels with palette colours, terms). Level: `region` with regionOf; else series when a modality entry is named or is the only one that fits; patient for a type that allows it otherwise. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "description": "Add an annotation task of a type (`ygg.segmentation.labelmap@1`) with its items by name (options, ordinal levels from lowest, labels with palette colours, terms). Level: `region` with regionOf; else series when a modality entry is named or is the only one that fits; patient for a type that allows it otherwise. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`). `shapes`: for a task that marks things on the image with a point, box, outline or mask, the types that would serve. Exactly one when the person said how (outline, segment, box, click, count) or only one fits the goal; otherwise every one that fits, the one you recommend first: the screen then asks the person which, and adds the task with their answer. [] for any other task.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -262,19 +262,32 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ygg.geometry.point@1",
+              "ygg.geometry.box@1",
+              "ygg.geometry.polygon@1",
+              "ygg.segmentation.labelmap@1"
+            ]
+          },
+          "maxItems": 4
         }
       },
       "required": [
         "type",
         "name",
-        "stated"
+        "stated",
+        "shapes"
       ],
       "additionalProperties": false
     }
   },
   {
     "name": "update_task",
-    "description": "Rename a task, make it required or optional, or set its guideline (null removes it). Its ID stays. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "description": "Rename a task, make it required or optional, set its guideline (null removes it), or change how things are marked (`type`: from a point, box, outline or mask task to another of them; labels and readers stay, a correction stage only on a mask). Its ID stays. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -287,6 +300,14 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "type": {
+          "enum": [
+            "ygg.geometry.point@1",
+            "ygg.geometry.box@1",
+            "ygg.geometry.polygon@1",
+            "ygg.segmentation.labelmap@1"
+          ]
         },
         "required": {
           "type": "boolean"

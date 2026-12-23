@@ -10,7 +10,7 @@
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { pluginRef } from "@yggdrasil/plugin-api/refs";
 import { parseManifest } from "../canonical.ts";
-import type { ReadingPlan } from "../operations.ts";
+import { applyOperation, MARK_TYPES, type ReadingPlan } from "../operations.ts";
 import {
   type Answer,
   type ConversationDriver,
@@ -207,9 +207,12 @@ interface DraftShape {
     id: string;
     type: string;
     level?: string;
+    modality?: string;
     readers?: number;
     split?: unknown;
     correction?: boolean;
+    name?: unknown;
+    config?: { labels?: { id: string; name?: unknown }[] };
   }[];
   structure?: { clinicalForm?: unknown[] };
 }
@@ -321,6 +324,116 @@ function imagesQuestion(context: DriverContext): Question {
   };
 }
 
+/** Each way to mark, with what the reader does and what comes out of it. */
+const SHAPES: Readonly<Record<string, { label: GuidedMessageKey; help: GuidedMessageKey }>> = {
+  "ygg.geometry.point@1": { label: "shape.point", help: "shape.point.help" },
+  "ygg.geometry.box@1": { label: "shape.box", help: "shape.box.help" },
+  "ygg.geometry.polygon@1": { label: "shape.outline", help: "shape.outline.help" },
+  "ygg.segmentation.labelmap@1": { label: "shape.mask", help: "shape.mask.help" },
+};
+
+const withType = (operation: ProposedOperation, type: string): ProposedOperation => ({
+  name: operation.name,
+  input: { ...(operation.input as object), type },
+});
+
+/**
+ * Whether readers can paint the mask task `id` (the last one without it): on a volume, or on one
+ * image. A mask of a whole series that is not a volume has no grid to paint on.
+ */
+function paintable(text: string, id: unknown, registry: PluginRegistry): boolean {
+  const { modalities, tasks } = shape(text);
+  const task = tasks.find((candidate) => candidate.id === id) ?? tasks.at(-1);
+  if (!task || !registry.annotationType(task.type)?.labelmap || task.level !== "series")
+    return true;
+  const entry = modalities.find((candidate) => candidate.id === task.modality);
+  const plugin = entry && registry.modality(entry.plugin);
+  return plugin?.descriptor.coordinateSpaces.includes("voxel") ?? false;
+}
+
+/** Those of `types` that `operation` (a task added or changed) can take on this draft. */
+export function shapesFor(
+  operation: ProposedOperation,
+  types: readonly string[],
+  text: string,
+  registry: PluginRegistry,
+): string[] {
+  return [...new Set(types)].filter((type) => {
+    if (!(type in SHAPES)) return false;
+    const { input } = withType(operation, type);
+    const result = applyOperation(text, operation.name, input, { registry });
+    return (
+      result.applied && paintable(result.manifest, (input as { task?: unknown }).task, registry)
+    );
+  });
+}
+
+/**
+ * How things are to be marked: each way is different work and gives different data, so the person
+ * chooses. The answer carries out `operation` with the type chosen: at once, or as a proposal when
+ * the rest of it was inferred (`chosen` false).
+ */
+export function shapeQuestion(
+  operation: ProposedOperation,
+  types: readonly string[],
+  names: readonly string[],
+  context: DriverContext,
+  {
+    chosen = true,
+    recommended,
+    reason,
+  }: { chosen?: boolean; recommended?: string; reason?: string } = {},
+): Question {
+  const things = context.format({ list: names.map((plain) => ({ plain })) });
+  return {
+    key: "marks.shape",
+    decision: "marks",
+    text: say("q.shape", { things }),
+    help: say(operation.name === "update_task" ? "q.shape.changeHelp" : "q.shape.help"),
+    options: types.flatMap((type) => {
+      const shape = SHAPES[type];
+      if (!shape) return [];
+      return {
+        id: type,
+        label: say(shape.label),
+        help: say(shape.help),
+        ...(type === recommended && { recommended: true }),
+      };
+    }),
+    context: {
+      operation: operation.name,
+      input: JSON.stringify(operation.input),
+      ...(!chosen && { inferred: "true" }),
+      ...(reason && { reason }),
+    },
+  };
+}
+
+/** The drawn tasks that could be marked another way, with the ways they could change to. */
+function changeableShapes(context: DriverContext) {
+  return shape(context.text).tasks.flatMap((task) => {
+    if (!(task.type in SHAPES)) return [];
+    const operation: ProposedOperation = { name: "update_task", input: { task: task.id } };
+    const types = shapesFor(
+      operation,
+      MARK_TYPES.filter((type) => type !== task.type),
+      context.text,
+      context.registry,
+    );
+    return types.length > 0 ? [{ task, operation, types }] : [];
+  });
+}
+
+/** What a question about a task names: its labels, or the task itself when they are many or none. */
+export const thingsOf = (labels: readonly string[], task: { id: string; name?: unknown }) =>
+  labels.length > 0 && labels.length <= 5 ? labels : [plainName(task)];
+
+const plainName = (item: { id: string; name?: unknown }) =>
+  typeof item.name === "string" ? item.name : item.id;
+
+/** The option of the marks question that changes how a task's things are marked. */
+const CHANGE_SHAPE = "shape:";
+
 function marksQuestion(context: DriverContext): Question {
   const draft = shape(context.text);
   return {
@@ -330,12 +443,22 @@ function marksQuestion(context: DriverContext): Question {
     help: say("q.marks.help"),
     // Readers can outline, classify and write a note on the same item: each choice is a task.
     multiple: true,
-    options: offeredIntents(context.text, context.registry).map((intent) => ({
-      id: intent.id,
-      label: say(intent.label),
-      help: say(intent.help),
-      group: say(GROUPS[intent.group]),
-    })),
+    options: [
+      ...offeredIntents(context.text, context.registry).map((intent) => ({
+        id: intent.id,
+        label: say(intent.label),
+        help: say(intent.help),
+        group: say(GROUPS[intent.group]),
+      })),
+      ...changeableShapes(context).map(({ task }) => ({
+        id: `${CHANGE_SHAPE}${task.id}`,
+        label: say("shape.change", { task: plainName(task) }),
+        help: say("shape.now", {
+          way: context.format(say(SHAPES[task.type]?.label ?? "shape.mask")),
+        }),
+        exclusive: true,
+      })),
+    ],
   };
 }
 
@@ -554,9 +677,32 @@ export function receive(answer: Answer, context: DriverContext, sink: Conversati
         });
       }
       return;
-    case "marks":
-      addIntents(intentsOf(chosen), context, sink);
+    case "marks": {
+      const change = changeableShapes(context).find(
+        ({ task }) => chosen[0] === `${CHANGE_SHAPE}${task.id}`,
+      );
+      if (change) {
+        const labels = (change.task.config?.labels ?? []).map(plainName);
+        sink.ask(
+          shapeQuestion(change.operation, change.types, thingsOf(labels, change.task), context),
+        );
+      } else addIntents(intentsOf(chosen), context, sink);
       return;
+    }
+    case "marks.shape": {
+      const [type] = chosen;
+      const name = answer.context?.operation;
+      if (!type || (name !== "add_task" && name !== "update_task")) return;
+      const input: unknown = JSON.parse(answer.context?.input ?? "{}");
+      const reason = answer.context?.reason;
+      sink.propose({
+        decision: "marks",
+        chosen: answer.context?.inferred !== "true",
+        operations: [withType({ name, input }, type)],
+        ...(reason && { reason: { plain: reason } }),
+      });
+      return;
+    }
     case "marks.names":
     case "marks.measure": {
       if (answer.kind !== "input") return;

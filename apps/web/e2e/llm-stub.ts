@@ -56,10 +56,31 @@ interface Answer {
   readonly calls?: readonly Call[];
 }
 
-/** The guide: a sentence about the liver gets its stated changes, then one proposal. */
+/**
+ * The guide: a sentence about the liver gets its stated changes, then one proposal; one about
+ * cells, which does not say how to mark them, a task that names every way that serves.
+ */
 function guide(chat: Chat): Answer {
   const first = chat.messages[1]?.content ?? "";
   const tools = chat.messages.filter((m) => m.role === "tool").length;
+  if (/The person wrote: <person>[^<]*cells/i.test(first)) {
+    return {
+      calls: [
+        { id: "c1", name: "add_modality", input: { plugin: "ygg.image2d@1", stated: true } },
+        {
+          id: "c2",
+          name: "add_task",
+          input: {
+            type: "ygg.geometry.polygon@1",
+            name: "Cells",
+            items: ["Pyramidal", "Interneuron", "Glia"],
+            stated: true,
+            shapes: ["ygg.geometry.polygon@1", "ygg.geometry.point@1", "ygg.geometry.box@1"],
+          },
+        },
+      ],
+    };
+  }
   if (/The person wrote: <person>[^<]*liver/i.test(first)) {
     if (tools === 0) {
       return {
@@ -73,6 +94,7 @@ function guide(chat: Chat): Answer {
               type: "ygg.segmentation.labelmap@1",
               name: "Outlines",
               items: ["Liver", "Tumour"],
+              shapes: ["ygg.segmentation.labelmap@1"],
               stated: true,
             },
           },

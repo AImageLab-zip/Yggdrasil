@@ -25,12 +25,17 @@ const m = defineMessages({
   noTasks: { id: "guided.describe.noTasks", defaultMessage: "Readers have nothing to do yet." },
   outline: {
     id: "guided.describe.outline",
-    defaultMessage: "Readers outline {labels}{on, select, yes { on {modality}} other {}}.",
+    defaultMessage: "Readers paint {labels}{on, select, yes { on {modality}} other {}}.",
   },
   boxes: {
     id: "guided.describe.boxes",
     defaultMessage:
       "Readers draw boxes around {labels}{on, select, yes { on {modality}} other {}}.",
+  },
+  outlines: {
+    id: "guided.describe.outlines",
+    defaultMessage:
+      "Readers trace outlines around {labels}{on, select, yes { on {modality}} other {}}.",
   },
   points: {
     id: "guided.describe.points",
@@ -224,7 +229,9 @@ export function describeManifest(
     const values = { task: taskName, per: per(task), ...where(task), labels };
     if (base === "ygg.segmentation.labelmap") sentences.push(formatValues(intl, m.outline, values));
     else if (base === "ygg.geometry.box") sentences.push(formatValues(intl, m.boxes, values));
-    else if (base === "ygg.geometry.point") sentences.push(formatValues(intl, m.points, values));
+    else if (base === "ygg.geometry.polygon") {
+      sentences.push(formatValues(intl, m.outlines, values));
+    } else if (base === "ygg.geometry.point") sentences.push(formatValues(intl, m.points, values));
     else if (base.startsWith("ygg.geometry.")) {
       const type = registry.annotationType(task.type)?.name ?? task.type;
       sentences.push(

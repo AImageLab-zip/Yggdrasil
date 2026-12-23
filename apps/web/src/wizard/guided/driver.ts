@@ -47,6 +47,8 @@ export interface QuestionOption {
    * images", "No models for now"): it answers on its own, at once.
    */
   readonly exclusive?: boolean;
+  /** The one advised for what the person described. */
+  readonly recommended?: boolean;
 }
 
 /** A short typed answer the driver reads itself (not free text for a model). */

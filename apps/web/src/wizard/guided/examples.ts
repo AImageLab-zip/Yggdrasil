@@ -17,13 +17,11 @@ import { readingSet } from "./scripted.ts";
 const m = defineMessages({
   outline: {
     id: "guided.example.outline",
-    defaultMessage: "outline {count, plural, one {# structure} other {# structures}}",
+    defaultMessage: "paint {count, plural, one {# structure} other {# structures}}",
   },
   boxes: { id: "guided.example.boxes", defaultMessage: "draw boxes" },
-  points: {
-    id: "guided.example.points",
-    defaultMessage: "mark {count, plural, one {# point} other {# points}}",
-  },
+  points: { id: "guided.example.points", defaultMessage: "mark points" },
+  outlines: { id: "guided.example.outlines", defaultMessage: "trace outlines" },
   shapes: { id: "guided.example.shapes", defaultMessage: "draw shapes" },
   classify: { id: "guided.example.classify", defaultMessage: "classify" },
   many: { id: "guided.example.many", defaultMessage: "tick findings" },
@@ -78,7 +76,9 @@ export function taskWhat(task: DraftTask, registry: PluginRegistry, intl: IntlSh
     case "ygg.geometry.box":
       return formatValues(intl, m.boxes);
     case "ygg.geometry.point":
-      return formatValues(intl, m.points, { count: count(task, "labels") });
+      return formatValues(intl, m.points);
+    case "ygg.geometry.polygon":
+      return formatValues(intl, m.outlines);
     case "ygg.classification.single":
       return formatValues(intl, m.classify);
     case "ygg.classification.multi":

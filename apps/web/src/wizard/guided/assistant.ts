@@ -8,6 +8,9 @@
  *   shown with Undo; what the model infers waits for Accept, Change or Not now, with its reason.
  *   The driver checks each operation on the draft first: a refused one is shown in the log, the
  *   model is told why, and it may try again a bounded number of times.
+ * - **How things are marked is the person's.** A task on the image whose kind of mark they did not
+ *   say (`shapes` names several, or none) is not applied: the scripted question asks which, once,
+ *   and its answer adds the task.
  * - **One conversation, rebuilt each turn.** The model reads the draft, the decisions and the log
  *   as they are (the person's words and the request brief framed as data), so a reload, an Undo
  *   or the full editor never leaves it behind; nothing of it is kept anywhere else.
@@ -21,6 +24,7 @@ import type { Block, Message, ToolUse, Turn } from "../../assistant/assistant.ts
 import {
   applyOperation,
   checkInput,
+  MARK_TYPES,
   type OperationName,
   type OperationProblem,
 } from "../operations.ts";
@@ -42,7 +46,7 @@ import {
 import type { GuideEvent, SendGuide } from "./guideStream.ts";
 import { partialString } from "./guideStream.ts";
 import { ASK, GUIDE_EXCLUDED, guideTools, OPERATION_DECISION, SAY } from "./guideTools.ts";
-import { scriptedDriver } from "./scripted.ts";
+import { scriptedDriver, shapeQuestion, shapesFor, thingsOf } from "./scripted.ts";
 
 /** Model calls in one turn of the person's (stated changes, then a question or proposal). */
 const MAX_CALLS = 4;
@@ -162,10 +166,44 @@ export function turnMessage(context: DriverContext, happened: string): string {
 const isOperation = (name: string): name is OperationName =>
   name in OPERATION_DECISION && !GUIDE_EXCLUDED.includes(name as OperationName);
 
-/** An operation's own input: without the assistant's `stated` and `reason`. */
+/** An operation's own input: without the assistant's `stated`, `reason` and `shapes`. */
 function operationInput(input: Record<string, unknown>): Record<string, unknown> {
-  const { stated: _stated, reason: _reason, ...rest } = input;
+  const { stated: _stated, reason: _reason, shapes: _shapes, ...rest } = input;
   return rest;
+}
+
+/**
+ * The ways to mark the person still has to choose from, the recommended one first; none when the
+ * assistant names a single one (the person said it, or nothing else serves). Only those that work
+ * on the images: when one is left, it is the `best`. An assistant that does not say which serve is
+ * not taken to know: every way is offered, none recommended.
+ */
+function openShapes(
+  operation: ProposedOperation,
+  given: unknown,
+  text: string,
+  context: DriverContext,
+): { types: string[]; best?: string; recommended?: string } {
+  const { type } = operation.input as { type?: unknown };
+  if (operation.name !== "add_task" || !MARK_TYPES.includes(String(type))) return { types: [] };
+  const named = Array.isArray(given) ? given.map(String) : [];
+  if (named.length === 1) return { types: [] };
+  const types = shapesFor(operation, named.length > 0 ? named : MARK_TYPES, text, context.registry);
+  const [first] = types;
+  if (first === undefined) return { types: [] };
+  if (named.length > 0) return { types, best: first, recommended: first };
+  return { types, best: types.includes(String(type)) ? String(type) : first };
+}
+
+/** The person answered the question on how to mark in their own words: it is not asked again. */
+function askedShape(entries: readonly LogEntry[]): boolean {
+  const last = entries.findLastIndex((entry) => entry.kind === "question");
+  const entry = entries[last];
+  return (
+    entry?.kind === "question" &&
+    entry.question.key === "marks.shape" &&
+    !entries.slice(last).some((after) => after.kind === "proposal")
+  );
 }
 
 /** What a turn showed while it ran: earlier sentences, and the one being written. */
@@ -247,6 +285,8 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
   const operations = { registry: context.registry };
   const prose: string[] = [];
   let inferredText = text;
+  /** How to mark a task, asked before anything else this answer asks. */
+  let shape: Question | undefined;
   for (const block of turn.content) {
     if (block.type === "text") {
       if (block.text.trim()) prose.push(block.text.trim());
@@ -292,11 +332,19 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
       outcome.results.push(result(block, "Not available in this conversation.", true));
       continue;
     }
-    const stated = input.stated === true;
-    const operation: ProposedOperation = { name: block.name, input: operationInput(input) };
+    let operation: ProposedOperation = { name: block.name, input: operationInput(input) };
+    const base = input.stated === true ? outcome.text : inferredText;
+    const open = openShapes(operation, input.shapes, base, context);
+    if (open.best) {
+      operation = { ...operation, input: { ...(operation.input as object), type: open.best } };
+    }
+    // Asked already and answered in other words: the recommended one, for the person to accept.
+    const again = open.types.length > 1 && askedShape(context.entries);
+    const stated = input.stated === true && !again;
     // One proposal at a time: a second, different one waits for the next turn.
     const [waiting] = outcome.inferred;
-    if (!stated && waiting && !together(waiting, operation)) {
+    const asks = open.types.length > 1 && !again;
+    if ((asks || !stated) && (shape || (waiting && !together(waiting, operation)))) {
       outcome.results.push(
         result(
           block,
@@ -305,12 +353,33 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
       );
       continue;
     }
+    if (asks) {
+      const { name, items } = operation.input as { name: string; items?: string[] };
+      shape = shapeQuestion(
+        operation,
+        open.types,
+        thingsOf(items ?? [], { id: name, name }),
+        context,
+        {
+          chosen: stated,
+          ...(open.recommended && { recommended: open.recommended }),
+          ...(typeof input.reason === "string" && { reason: input.reason.trim() }),
+        },
+      );
+      outcome.results.push(result(block, "The person is asked how to mark it."));
+      continue;
+    }
     const applied = applyOperation(
       stated ? outcome.text : inferredText,
       block.name,
       operation.input,
       operations,
     );
+    if (!applied.applied && shape) {
+      // It may need the task that waits for the answer (its readers, a task on its regions).
+      outcome.results.push(result(block, "Not applied: the person is asked how to mark first."));
+      continue;
+    }
     if (!applied.applied) {
       outcome.refusals.push({ operation, stated, problems: [...applied.problems] });
       const why = applied.problems.map((p) => `${p.pointer}: ${p.detail}`).join(" ");
@@ -331,6 +400,7 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
       );
     }
   }
+  if (shape) outcome.question = shape;
   if (outcome.said.length === 0 && prose.length > 0) outcome.said.push(prose.join(" "));
   return outcome;
 }
@@ -525,7 +595,11 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
     },
     async receive(answer, context, sink) {
       const happened = answerText(answer, context);
-      if (happened === undefined) return scripted.receive(answer, context, sink);
+      if (happened === undefined) {
+        // A scripted answer is news to the model: `next` goes on from it.
+        spoke = false;
+        return scripted.receive(answer, context, sink);
+      }
       await turn(context, sink, happened);
     },
     reopen(decision, context, sink) {

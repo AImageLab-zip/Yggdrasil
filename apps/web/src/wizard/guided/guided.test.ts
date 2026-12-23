@@ -37,6 +37,7 @@ import {
   offeredIntents,
   parseNames,
   scriptedDriver,
+  shapesFor,
 } from "./scripted.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
@@ -310,6 +311,80 @@ describe("the scripted driver", () => {
     expect(keyOf(state)).toBe("marks.more");
   });
 
+  it("offers a mask only where readers can paint it", () => {
+    const mask = "ygg.segmentation.labelmap@1";
+    for (const { descriptor } of registry.modalities()) {
+      const images = applyOperations(
+        EMPTY,
+        [{ name: "add_modality", input: { plugin: `${descriptor.id}@1` } }],
+        operations,
+      ).text;
+      for (const level of ["series", "asset"]) {
+        const operation = {
+          name: "add_task" as const,
+          input: { name: "Cells", items: ["Glia"], level },
+        };
+        if (!shapesFor(operation, [mask], images, registry).includes(mask)) continue;
+        const input = { ...operation.input, type: mask };
+        const [task] = readDraft(
+          applyOperations(images, [{ name: "add_task", input }], operations).text,
+        ).tasks;
+        expect(
+          task?.level === "asset" || descriptor.coordinateSpaces.includes("voxel"),
+          `${descriptor.id} at ${level}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("changes how a task's things are marked from What to mark, its labels and readers kept", async () => {
+    let state = await begin();
+    state = await answer(state, { kind: "option", key: "images", option: "ygg.image2d@1" });
+    const cells = applyOperations(
+      state.text,
+      [
+        {
+          name: "add_task",
+          input: { type: "ygg.segmentation.labelmap@1", name: "Cells", items: ["Glia", "Neuron"] },
+        },
+        {
+          name: "set_reading_plan",
+          input: { task: "cells", plan: { kind: "n-independent", n: 2 }, correction: true },
+        },
+      ],
+      operations,
+    );
+    state = { ...state, text: cells.text };
+    const marks = decisionQuestion("marks", contextFor(state));
+    const change = marks.options?.find((option) => option.id === "shape:cells");
+    expect(change).toMatchObject({ exclusive: true, help: { v: { way: "Painted mask" } } });
+    state = await answer(state, { kind: "option", key: "marks", option: "shape:cells" });
+    const question = openQuestion(state.entries)?.question;
+    expect(question && formatSay(intl, registry, question.text)).toBe(
+      "Glia and Neuron: how should they be marked?",
+    );
+    // The three others: the one it has is not a change.
+    expect(question?.options?.map((option) => option.id)).toEqual([
+      "ygg.geometry.point@1",
+      "ygg.geometry.box@1",
+      "ygg.geometry.polygon@1",
+    ]);
+    state = await answer(state, {
+      kind: "option",
+      key: "marks.shape",
+      option: "ygg.geometry.polygon@1",
+      ...(question?.context && { context: question.context }),
+    });
+    const [task, ...others] = readDraft(state.text).tasks;
+    expect(others).toEqual([]);
+    expect(task).toMatchObject({ id: "cells", type: "ygg.geometry.polygon@1", readers: 2 });
+    expect(task?.config?.labels).toEqual(readDraft(cells.text).tasks[0]?.config?.labels);
+    expect(task?.correction).toBeUndefined();
+    expect(describeManifest(readDraft(state.text), registry, intl)).toContain(
+      "Readers trace outlines around Glia and Neuron on 2d images.",
+    );
+  });
+
   it("remembers every model chosen, or none", async () => {
     const base = await begin();
     const context = contextFor(base);
@@ -471,7 +546,7 @@ describe("describeManifest", () => {
     ).text;
     expect(describeManifest(readDraft(text), registry, intl)).toEqual([
       "Readers see CT (volumes).",
-      "Readers outline Liver, Tumour and Portal vein on CT.",
+      "Readers paint Liver, Tumour and Portal vein on CT.",
       "Each item is read by 2 readers, independently.",
       "The data is kept 60 months after the project ends.",
     ]);
@@ -496,7 +571,7 @@ describe("examples", () => {
 
   it("say in one line what they set up", () => {
     expect(exampleLine(brain.text, registry, intl)).toBe(
-      "Brain MRI: outline 3 structures, classify and a patient form of 2 fields",
+      "Brain MRI: paint 3 structures, classify and a patient form of 2 fields",
     );
   });
 
@@ -505,7 +580,7 @@ describe("examples", () => {
     expect(applied.memory).toEqual({ marksDone: true, readersDone: true });
     expect(exampleParts(applied.text, registry, intl)).toEqual([
       "Images: Brain MRI (Volumes), 4 sequences",
-      "Task “Tumour segmentation”: outline 3 structures",
+      "Task “Tumour segmentation”: paint 3 structures",
       "Task “Grade”: classify",
       "Patient form: Age at diagnosis and IDH status",
       "Timepoints: Baseline and Follow-up",

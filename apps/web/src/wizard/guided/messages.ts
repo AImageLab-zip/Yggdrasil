@@ -60,6 +60,45 @@ export const GUIDED_MESSAGES = defineMessages({
     id: "guided.say.more.done.help",
     defaultMessage: "You can still add tasks in the full editor.",
   },
+  "q.shape": {
+    id: "guided.say.q.shape",
+    defaultMessage: "{things}: how should they be marked?",
+  },
+  "q.shape.help": {
+    id: "guided.say.q.shape.help",
+    defaultMessage: "Each way is different work for readers and gives different data.",
+  },
+  "q.shape.changeHelp": {
+    id: "guided.say.q.shape.changeHelp",
+    defaultMessage: "Labels and readers stay. A correction stage works only on a painted mask.",
+  },
+  "shape.point": { id: "guided.say.shape.point", defaultMessage: "Points" },
+  "shape.point.help": {
+    id: "guided.say.shape.point.help",
+    defaultMessage: "One click on each object. Gives counts and positions, not size.",
+  },
+  "shape.box": { id: "guided.say.shape.box", defaultMessage: "Boxes" },
+  "shape.box.help": {
+    id: "guided.say.shape.box.help",
+    defaultMessage: "A rectangle around each object. Gives position and rough size.",
+  },
+  "shape.outline": { id: "guided.say.shape.outline", defaultMessage: "Outlines" },
+  "shape.outline.help": {
+    id: "guided.say.shape.outline.help",
+    defaultMessage:
+      "Trace the edge of each object. Gives the shape and size of each, even where they touch.",
+  },
+  "shape.mask": { id: "guided.say.shape.mask", defaultMessage: "Painted mask" },
+  "shape.mask.help": {
+    id: "guided.say.shape.mask.help",
+    defaultMessage:
+      "Paint areas with a brush. Gives the size of each label; touching objects of one label merge.",
+  },
+  "shape.change": {
+    id: "guided.say.shape.change",
+    defaultMessage: "Mark “{task}” another way",
+  },
+  "shape.now": { id: "guided.say.shape.now", defaultMessage: "Now: {way}" },
   "group.image": { id: "guided.say.group.image", defaultMessage: "On the image" },
   "group.answer": { id: "guided.say.group.answer", defaultMessage: "Answers" },
   "group.time": { id: "guided.say.group.time", defaultMessage: "In time" },

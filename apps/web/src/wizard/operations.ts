@@ -183,7 +183,13 @@ export interface OperationInputs {
     required?: boolean;
     guideline?: string;
   };
-  update_task: { task: string; name?: string; required?: boolean; guideline?: string | null };
+  update_task: {
+    task: string;
+    name?: string;
+    type?: string;
+    required?: boolean;
+    guideline?: string | null;
+  };
   remove_task: { task: string };
   add_items: HolderInput & {
     items?: string[];
@@ -400,6 +406,17 @@ function namedList(existing: readonly Named[], names: readonly string[], base: s
 
 // --- Operations ---------------------------------------------------------------------------------
 
+/**
+ * The ways to mark what readers find on an image that share one encoding (labels), so a task can
+ * change from one to another: a point, a box, an outline of each object, a painted mask.
+ */
+export const MARK_TYPES: readonly string[] = [
+  "ygg.geometry.point@1",
+  "ygg.geometry.box@1",
+  "ygg.geometry.polygon@1",
+  "ygg.segmentation.labelmap@1",
+];
+
 const op = <K extends OperationName>(operation: Operation<K>) => operation;
 
 export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
@@ -612,11 +629,18 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
 
   update_task: op<"update_task">({
     description:
-      "Rename a task, make it required or optional, or set its guideline (null removes it). Its ID stays.",
-    input: object({ task: id, name: str(), required: bool, guideline: orNull(str(20000)) }, [
-      "task",
-    ]),
-    run: (draft, input) => {
+      "Rename a task, make it required or optional, set its guideline (null removes it), or change how things are marked (`type`: from a point, box, outline or mask task to another of them; labels and readers stay, a correction stage only on a mask). Its ID stays.",
+    input: object(
+      {
+        task: id,
+        name: str(),
+        type: { enum: MARK_TYPES },
+        required: bool,
+        guideline: orNull(str(20000)),
+      },
+      ["task"],
+    ),
+    run: (draft, input, registry) => {
       const found = findTask(draft, input.task);
       if (!found) return refuse("/input/task", "unknown-ref", `No task "${input.task}".`);
       const [task] = found;
@@ -624,6 +648,23 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
       if (input.name !== undefined) {
         task.name = input.name;
         said.push(`renamed "${input.name}"`);
+      }
+      if (input.type !== undefined && input.type !== task.type) {
+        if (!MARK_TYPES.includes(task.type)) {
+          return refuse("/input/type", "type", `${task.type} cannot become ${input.type}.`);
+        }
+        if (!entriesFor(draft, input.type, registry).some((entry) => entry.id === task.modality)) {
+          return refuse("/input/type", "modality", `Its images do not offer ${input.type}.`);
+        }
+        task.type = input.type;
+        // The labels are what the four share; the other members belong to one type.
+        task.config = { labels: task.config?.labels ?? [] };
+        if (task.correction && !input.type.startsWith("ygg.segmentation.")) {
+          delete task.correction;
+          if (task.split) delete task.split.correctors;
+          said.push("correction stage removed");
+        }
+        said.push(`now ${input.type}`);
       }
       if (input.required !== undefined) {
         setOrDelete(task, "required", input.required || undefined);

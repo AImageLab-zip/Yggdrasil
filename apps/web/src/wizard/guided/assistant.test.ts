@@ -6,12 +6,22 @@ import { createIntl } from "react-intl";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/client.ts";
 import type { Block, Message, Turn } from "../../assistant/assistant.tsx";
+import italianTexts from "../../i18n/it.json";
 import { registry } from "../../plugins.ts";
 import { serialize } from "../canonical.ts";
 import { readDraft } from "../model.ts";
 import { assistantDriver, turnMessage } from "./assistant.ts";
+import { GUIDE_CASES } from "./bench/cases.ts";
+import { scoreTurn } from "./bench/score.ts";
 import { decisionStates, type PrivacyFacts } from "./decisions.ts";
-import type { DriverContext, LogEntry, Memory, ProposalEntry, QuestionEntry } from "./driver.ts";
+import type {
+  DriverContext,
+  LogEntry,
+  Memory,
+  ProposalEntry,
+  QuestionEntry,
+  Say,
+} from "./driver.ts";
 import { closeQuestions, takeTurn } from "./engine.ts";
 import { partialString, readEvents, type SendGuide } from "./guideStream.ts";
 import { formatSay } from "./say.ts";
@@ -89,7 +99,7 @@ async function play(
   run:
     | "next"
     | { text: string }
-    | { option: string; key: string }
+    | { option: string; key: string; context?: Readonly<Record<string, string>> }
     | { options: string[]; key: string },
   streamed: (string | undefined)[] = [],
 ) {
@@ -104,7 +114,7 @@ async function play(
           ? driver.receive({ kind: "text", text: run.text }, context, sink)
           : "options" in run
             ? driver.receive({ kind: "options", key: run.key, options: run.options }, context, sink)
-            : driver.receive({ kind: "option", key: run.key, option: run.option }, context, sink),
+            : driver.receive({ kind: "option", ...run }, context, sink),
     (next) => contextFor(next),
     operations,
     newId,
@@ -124,18 +134,21 @@ const firstAnswer = () =>
       name: "Outlines",
       items: ["Liver", "Tumour"],
       stated: true,
+      shapes: ["ygg.segmentation.labelmap@1"],
     }),
   ]);
 
-const proposalAnswer = () =>
+const proposalFor = (task: string) =>
   turnOf([
     call("c4", "set_reading_plan", {
-      task: "outlines",
+      task,
       plan: { kind: "n-independent", n: 2 },
       stated: false,
       reason: "Two readers let you measure agreement.",
     }),
   ]);
+
+const proposalAnswer = () => proposalFor("outlines");
 
 describe("the assistant driver", () => {
   it("asks again, once, after an empty answer", async () => {
@@ -324,6 +337,160 @@ describe("the assistant driver", () => {
     expect(limited.entries.at(-2)).toMatchObject({ text: { m: "assistant.limit" } });
     expect((limited.entries.at(-1) as QuestionEntry).question.key).toBe("images");
     expect(sent).toHaveLength(2);
+  });
+});
+
+const POINT = "ygg.geometry.point@1";
+const BOX = "ygg.geometry.box@1";
+const POLYGON = "ygg.geometry.polygon@1";
+const MASK = "ygg.segmentation.labelmap@1";
+const CELLS = ["Piramidale", "Interneurone", "Glia"];
+
+const cells = (task: Record<string, unknown>, plugin = "ygg.image2d@1") =>
+  turnOf([
+    call("c1", "add_modality", { plugin, stated: true }),
+    call("c2", "add_task", { name: "Cellule", items: CELLS, stated: true, ...task }),
+  ]);
+
+const caseOf = (id: string) => {
+  const found = GUIDE_CASES.find((candidate) => candidate.id === id);
+  if (!found) throw new Error(`no case ${id}`);
+  return found;
+};
+
+/** The bench case's score for a turn of the stand-in, without the wording's checks. */
+const score = (id: string, turn: { entries: readonly LogEntry[]; text: string }) =>
+  scoreTurn({ ...caseOf(id), locale: "en" }, { ...turn, shown: "" });
+
+describe("how things are marked", () => {
+  const NOT_SAID = caseOf("cells-shape-not-said").text;
+
+  it("asks when the person did not say it, instead of applying the assistant's type", async () => {
+    // What the assistant did in the owner's session: a mask, as if it had been stated.
+    const { send } = standIn([cells({ type: MASK }), turnOf([], "end")]);
+    const driver = assistantDriver({ send, locale: "it" });
+    const turn = await play(driver, START, { text: NOT_SAID });
+    expect(score("cells-shape-not-said", turn).failures).toEqual([]);
+    expect(readDraft(turn.text).tasks).toEqual([]);
+    const { question } = turn.entries.at(-1) as QuestionEntry;
+    expect(question.options?.map((option) => option.id)).toEqual(
+      expect.arrayContaining([POINT, BOX, POLYGON]),
+    );
+    // It said nothing of what serves: no way is recommended on its word.
+    expect(question.options?.some((option) => option.recommended)).toBe(false);
+  });
+
+  it("asks once, in Italian, and the answer adds the task and goes on", async () => {
+    const { send, sent } = standIn([
+      cells({ type: POLYGON, shapes: [POLYGON, POINT, BOX, MASK], level: "asset" }),
+      proposalFor("cellule"),
+    ]);
+    const driver = assistantDriver({ send, locale: "it" });
+    const asked = await play(driver, START, { text: NOT_SAID });
+    expect(sent).toHaveLength(1);
+    const { question } = asked.entries.at(-1) as QuestionEntry;
+    const italian = createIntl({ locale: "it", messages: italianTexts, onError: () => {} });
+    const shown = (say: Say | undefined) => (say ? formatSay(italian, registry, say) : "");
+    expect(shown(question.text)).toMatch(/: come si segnano sull'immagine\?$/);
+    expect(question.options?.map((option) => shown(option.label))).toEqual([
+      "Contorni",
+      "Punti",
+      "Riquadri",
+      "Maschera colorata",
+    ]);
+    expect(question.options?.every((option) => shown(option.help).length > 20)).toBe(true);
+    expect(question.options?.map((option) => option.recommended === true)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    const context = question.context ?? {};
+    const answered = await play(
+      driver,
+      { ...asked, entries: closeQuestions(asked.entries) },
+      { key: question.key, option: POINT, context },
+    );
+    expect(readDraft(answered.text).tasks).toMatchObject([{ name: "Cellule", type: POINT }]);
+    // The model goes on from the answer, and the question is not asked again.
+    expect(sent).toHaveLength(2);
+    expect(answered.entries.at(-1)).toMatchObject({ kind: "proposal", status: "pending" });
+    expect(answered.entries.filter((entry) => entry.kind === "question")).toHaveLength(1);
+  });
+
+  it("does not ask when the person said it", async () => {
+    const { send } = standIn([
+      cells({ type: POLYGON, shapes: [POLYGON], items: ["Pyramidal", "Interneuron", "Glia"] }),
+      proposalFor("cellule"),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const turn = await play(driver, START, { text: caseOf("cells-outlined").text });
+    expect(score("cells-outlined", turn).failures).toEqual([]);
+  });
+
+  it("offers only what the images take, and does not ask when that leaves one", async () => {
+    const all = { type: POINT, shapes: [POINT, BOX, POLYGON, MASK] };
+    const slide = await play(
+      assistantDriver({ send: standIn([cells(all, "ygg.slide@1")]).send, locale: "en" }),
+      START,
+      { text: NOT_SAID },
+    );
+    const { question } = slide.entries.at(-1) as QuestionEntry;
+    expect(question.options?.map((option) => option.id)).toEqual([POINT, BOX, POLYGON]);
+    const { send } = standIn([cells(all, "ygg.mesh@1"), turnOf([], "end")]);
+    const mesh = await play(assistantDriver({ send, locale: "en" }), START, { text: NOT_SAID });
+    expect(readDraft(mesh.text).tasks).toMatchObject([{ type: POINT }]);
+    // A mask first, on whole slides, which take none: the one that is left.
+    const one = await play(
+      assistantDriver({
+        send: standIn([
+          cells({ type: MASK, shapes: [MASK, POLYGON] }, "ygg.slide@1"),
+          turnOf([], "end"),
+        ]).send,
+        locale: "en",
+      }),
+      START,
+      { text: NOT_SAID },
+    );
+    expect(readDraft(one.text).tasks).toMatchObject([{ type: POLYGON }]);
+  });
+
+  it("answered in other words, takes them; still open, proposes instead of asking again", async () => {
+    const open = { type: POLYGON, shapes: [POLYGON, POINT] };
+    const task = { name: "Cellule", items: CELLS, stated: true };
+    for (const [shapes, status] of [
+      [[POLYGON], "accepted"],
+      [open.shapes, "pending"],
+    ] as const) {
+      const { send } = standIn([
+        cells(open),
+        turnOf([call("c3", "add_task", { ...task, type: POLYGON, shapes })], "end"),
+      ]);
+      const driver = assistantDriver({ send, locale: "it" });
+      const asked = await play(driver, START, { text: NOT_SAID });
+      const reply = [
+        ...closeQuestions(asked.entries),
+        { id: "r", kind: "answer" as const, text: { plain: "Il bordo di ogni cellula." } },
+      ];
+      const turn = await play(driver, { ...asked, entries: reply }, { text: "Il bordo." });
+      expect(
+        turn.entries.findLast((entry) => entry.kind === "proposal"),
+        status,
+      ).toMatchObject({ status });
+      expect(
+        turn.entries.filter(
+          (entry) => entry.kind === "question" && entry.question.key === "marks.shape",
+        ),
+      ).toHaveLength(1);
+    }
+  });
+
+  it("holds back what needs the task until it is answered, without showing it refused", async () => {
+    const first = cells({ type: MASK, shapes: [POLYGON, POINT] });
+    const plan = { task: "cellule", plan: { kind: "n-independent", n: 2 }, stated: true };
+    const { send } = standIn([turnOf([...first.content, call("c3", "set_reading_plan", plan)])]);
+    const turn = await play(assistantDriver({ send, locale: "it" }), START, { text: NOT_SAID });
+    expect(turn.entries.map((entry) => entry.kind)).toEqual(["proposal", "question"]);
   });
 });
 

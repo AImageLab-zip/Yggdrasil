@@ -35,7 +35,8 @@ describe("the guide's generated files", () => {
     const addTask = guideTools().find((tool) => tool.name === "add_task");
     if (!addTask) throw new Error("no add_task");
     const input = { type: "ygg.segmentation.labelmap@1", name: "Organs", items: ["Liver"] };
-    expect(checkInput(addTask.input_schema, { ...input, stated: true })).toEqual([]);
+    const shapes = [input.type];
+    expect(checkInput(addTask.input_schema, { ...input, stated: true, shapes })).toEqual([]);
     expect(checkInput(addTask.input_schema, input)[0]?.pointer).toBe("/input/stated");
     expect(checkInput(OPERATIONS.add_task.input, input)).toEqual([]);
   });

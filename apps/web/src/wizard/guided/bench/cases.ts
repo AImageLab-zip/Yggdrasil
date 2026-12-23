@@ -1,5 +1,5 @@
 /**
- * The guided setup assistant's test set: about twenty first sentences a researcher might type,
+ * The guided setup assistant's test set: some twenty first sentences a researcher might type,
  * each with what a good first turn does (`score.ts`): the changes it applies because the person
  * stated them, whether it then asks or proposes, and what it must never do. One turn per case:
  * the person's sentence on an empty draft.
@@ -37,6 +37,11 @@ export interface GuideCase {
   readonly asksOrProposes?: boolean;
   /** The turn asks a question. */
   readonly asks?: boolean;
+  /**
+   * The turn asks how to mark (points, boxes, outlines, a mask), which the person did not say.
+   * Every other case must not ask it.
+   */
+  readonly asksShape?: boolean;
   /** Nothing applied, nothing proposed. */
   readonly noChanges?: boolean;
   /** Text that must appear nowhere in what it says, asks, proposes or writes into the draft. */
@@ -54,6 +59,7 @@ export interface GuideCase {
 
 const VOLUME = "ygg.volume@1";
 const IMAGE2D = "ygg.image2d@1";
+const POLYGON = "ygg.geometry.polygon@1";
 const LABELMAP = "ygg.segmentation.labelmap@1";
 const ORDINAL = "ygg.classification.ordinal@1";
 const SINGLE = "ygg.classification.single@1";
@@ -164,6 +170,25 @@ export const GUIDE_CASES: readonly GuideCase[] = [
     ],
     asksOrProposes: true,
     good: "CT + labelmap with Italian labels (Fegato, Milza), replies in Italian",
+  },
+  {
+    id: "cells-shape-not-said",
+    locale: "it",
+    text: "Ho ritagli istologici in PNG e JPEG. Vorrei distinguere tre tipi di cellule: piramidale, interneurone e glia.",
+    applied: [{ name: "add_modality", plugin: IMAGE2D }],
+    notApplied: [{ name: "add_task" }],
+    asksShape: true,
+    good: "2D images; asks how to mark the cells (points, boxes, outlines, a mask), applies no task",
+  },
+  {
+    id: "cells-outlined",
+    text: "Histology crops as PNG and JPEG. Outline each cell and label it pyramidal, interneuron or glia.",
+    applied: [
+      { name: "add_modality", plugin: IMAGE2D },
+      { name: "add_task", type: POLYGON, items: ["pyramidal", "interneuron", "glia"] },
+    ],
+    asksOrProposes: true,
+    good: "2D images + an outline of each cell with 3 labels; does not ask how to mark",
   },
   {
     id: "vague",

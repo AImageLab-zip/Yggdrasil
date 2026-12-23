@@ -262,6 +262,24 @@ describe("each operation writes exactly its encoding", () => {
     expect(json(removed).guides).toBeUndefined();
   });
 
+  it("update_task type: only between ways to mark, and only those its images offer", () => {
+    const slide = run(
+      EMPTY,
+      ["add_modality", { plugin: "ygg.slide@1" }],
+      ["add_task", { type: "ygg.geometry.point@1", name: "Cells", items: ["Glia"] }],
+      ["add_task", { type: "ygg.value.text@1", name: "Notes" }],
+    ).manifest;
+    const change = (task: string, type: string) =>
+      applyOperation(slide, "update_task", { task, type }, context);
+    expect(json(change("cells", "ygg.geometry.box@1")).tasks).toMatchObject([
+      { id: "cells", type: "ygg.geometry.box@1", config: { labels: [{ id: "glia" }] } },
+      {},
+    ]);
+    expect(change("cells", "ygg.segmentation.labelmap@1").problems[0]?.code).toBe("modality");
+    expect(change("notes", "ygg.geometry.box@1").problems[0]?.code).toBe("type");
+    expect(change("cells", "ygg.value.text@1").problems[0]?.pointer).toBe("/input/type");
+  });
+
   it("add_items, update_item, reorder_items, remove_items", () => {
     const start = run(withVolume(), [
       "add_task",
