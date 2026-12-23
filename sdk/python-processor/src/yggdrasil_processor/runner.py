@@ -119,6 +119,9 @@ Connector = Callable[[str, dict[str, str]], contextlib.AbstractAsyncContextManag
 """Opens a session's WebSocket: the URL and the headers (the token)."""
 _SEALED_OVERHEAD = 1 + 24 + 16
 """What sealing adds to a session message (YGG1 §4.1)."""
+_WAITING_MESSAGES = 1024
+"""How many messages may wait while the handler answers one: over four minutes of dictated audio.
+Beyond that the connection stops reading, both sides' pings go unanswered and the session ends."""
 
 
 @contextlib.asynccontextmanager
@@ -127,7 +130,11 @@ async def websocket_connect(url: str, headers: dict[str, str]) -> AsyncIterator[
     from websockets.asyncio.client import connect
 
     async with connect(
-        url, additional_headers=headers, max_size=MAX_MESSAGE_BYTES, open_timeout=30
+        url,
+        additional_headers=headers,
+        max_size=MAX_MESSAGE_BYTES,
+        max_queue=_WAITING_MESSAGES,
+        open_timeout=30,
     ) as socket:
         yield socket
 
