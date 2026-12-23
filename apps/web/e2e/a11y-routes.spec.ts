@@ -63,6 +63,7 @@ const MANIFEST = JSON.stringify({
 const ROUTES = [
   "sign-in",
   "sign-up",
+  "new-browser",
   "request",
   "download",
   "/",
@@ -164,6 +165,7 @@ for (const language of LANGUAGES) {
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       await visit(page, "/request", page.getByRole("heading", { name: t("request.title") }));
       await visit(page, "/sign-up", page.getByRole("heading", { name: t("signUp.title") }));
+      await visit(page, "/new-browser", page.getByRole("heading", { name: t("newBrowser.title") }));
       // An export link's page, for a link that is not known (export.spec.ts follows real ones).
       await visit(
         page,
@@ -408,6 +410,9 @@ test("keyboard only: sign in, unlock, open the workspace, answer and submit", as
   await expect(code).toBeVisible();
   await tabTo(page, code);
   await page.keyboard.type(await readOtp(email, asked));
+  await page.keyboard.press("Enter");
+  // An admin is asked to set the second step up, and may still put it off.
+  await tabTo(page, page.locator('[data-guide="second-step-later"]'));
   await page.keyboard.press("Enter");
 
   // The welcome form: profile and research-use terms (spec §9).

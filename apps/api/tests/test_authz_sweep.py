@@ -161,6 +161,8 @@ GATES: dict[str, GateSpec] = {
     "admin_delete_user": Gate.SUPERADMIN,
     "admin_change_superadmin": Gate.SUPERADMIN,
     "admin_change_project_creation": Gate.SUPERADMIN,
+    # With a step-up in the body.
+    "admin_reset_user_second_step": Gate.SUPERADMIN,
     "admin_revoke_user_sign_ins": Gate.SUPERADMIN,
     "admin_remove_user_passkey": Gate.SUPERADMIN,
     "admin_get_console_settings": Gate.SUPERADMIN,
@@ -179,6 +181,9 @@ GATES: dict[str, GateSpec] = {
     "auth_sign_up_challenge": Gate.PUBLIC,
     "auth_start_passkey_sign_in": Gate.PUBLIC,
     "auth_finish_passkey_sign_in": Gate.PUBLIC,
+    # The token from the emailed code, or from the "new browser" email, is the credential.
+    "auth_pass_second_step": Gate.PUBLIC,
+    "auth_sign_out_new_browser": Gate.PUBLIC,
     "auth_refresh": Gate.REFRESH,
     "health_live": Gate.PUBLIC,
     "health_ready": Gate.PUBLIC,
@@ -197,6 +202,14 @@ GATES: dict[str, GateSpec] = {
     "me_start_passkey_confirmation": Gate.USER,
     "me_delete_passkey": Gate.PASSKEY_SESSION,
     "me_rename_passkey": Gate.USER,
+    # The account's own second sign-in step; changes of one that is on need it passed again.
+    "me_get_second_step": Gate.USER,
+    "me_start_authenticator": Gate.USER,
+    "me_set_authenticator": Gate.USER,
+    "me_use_passkeys": Gate.USER,
+    "me_renew_recovery_codes": Gate.USER,
+    "me_confirm": Gate.USER,
+    "me_turn_off_mine": Gate.USER,
     "me_list_my_invitations": Gate.USER,
     "me_invitation_log": Gate.INVITEE,
     "me_get_keys": Gate.USER,

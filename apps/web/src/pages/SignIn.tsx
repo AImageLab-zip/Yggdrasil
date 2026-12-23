@@ -5,10 +5,14 @@ import { FlaskConical, FolderPlus, KeyRound } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { api, type Me, unwrap } from "../api/client.ts";
+import { api, unwrap } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
+import { AfterSignIn } from "../auth/AfterSignIn.tsx";
+import { EmailCode } from "../auth/EmailCode.tsx";
 import { safeRedirect } from "../auth/redirect.ts";
-import { meQuery, signInWithPasskey, takeSessionEnded } from "../auth/session.ts";
+import { SecondStep } from "../auth/SecondStep.tsx";
+import type { SecondStepNeeded } from "../auth/secondStep.ts";
+import { meQuery, type SignedIn, signInWithPasskey, takeSessionEnded } from "../auth/session.ts";
 import { emailFieldError, errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -19,14 +23,11 @@ import { toasts } from "../toasts.ts";
 const messages = defineMessages({
   title: { id: "signIn.title", defaultMessage: "Sign in" },
   emailLabel: { id: "signIn.emailLabel", defaultMessage: "Email" },
-  sendCode: { id: "signIn.sendCode", defaultMessage: "Send code" },
+  continue: { id: "signIn.continue", defaultMessage: "Continue" },
   or: { id: "signIn.or", defaultMessage: "or" },
-  passkey: { id: "signIn.passkey", defaultMessage: "Sign in with passkey" },
-  codeLabel: { id: "signIn.codeLabel", defaultMessage: "Code" },
-  submitCode: { id: "signIn.submitCode", defaultMessage: "Sign in" },
-  resend: { id: "signIn.resend", defaultMessage: "Send a new code" },
+  passkey: { id: "signIn.passkey", defaultMessage: "Sign in with a passkey" },
   resent: { id: "signIn.resent", defaultMessage: "New code sent" },
-  otherEmail: { id: "signIn.otherEmail", defaultMessage: "Use a different email" },
+  expired: { id: "signIn.expired", defaultMessage: "That took too long. Start again." },
   request: { id: "signIn.request", defaultMessage: "Request a project" },
   requestText: {
     id: "signIn.requestText",
@@ -54,12 +55,12 @@ const codeSentMessage = defineMessage<{ email: string }>({
   defaultMessage: "If {email} has an account, a code is on its way (valid 10 min).",
 });
 
-const CODE_LENGTH = 8;
-
-/** Keeps the digits of a typed or pasted code: "1234 5678", "1234-5678" → "12345678". */
-function normalizeCode(value: string): string {
-  return value.replace(/\D/g, "").slice(0, CODE_LENGTH);
-}
+/** Where the sign-in is: each step takes the last one's place, on the same page. */
+type Step =
+  | { at: "email"; expired?: boolean }
+  | { at: "code" }
+  | { at: "second-step"; needed: SecondStepNeeded; remember: boolean }
+  | ({ at: "opened" } & SignedIn);
 
 export function SignInPage() {
   usePageGuide(TOURS["sign-in"]);
@@ -67,9 +68,8 @@ export function SignInPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { redirect } = useSearch({ from: "/sign-in" });
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [step, setStep] = useState<Step>({ at: "email" });
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   // The session ended under a signed-in page (another device signed it out, or it expired).
   const [ended] = useState(takeSessionEnded);
   // Installations that take no project requests hide the form (YGG_PROJECT_REQUESTS).
@@ -78,12 +78,10 @@ export function SignInPage() {
   // Installations that take sign-ups offer them (YGG_PUBLIC_SIGN_UP).
   const signUp = instance?.publicSignUp ?? false;
 
-  const finish = async (me: Me) => {
-    queryClient.setQueryData(meQuery.queryKey, me);
-    // A superadmin's start page is the console.
-    await navigate({ href: safeRedirect(redirect) ?? (me.isSuperadmin ? "/admin" : "/") });
+  const opened = (signedIn: SignedIn) => {
+    queryClient.setQueryData(meQuery.queryKey, signedIn.me);
+    setStep({ at: "opened", ...signedIn });
   };
-
   const requestCode = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -93,136 +91,135 @@ export function SignInPage() {
       ),
   });
   const verifyCode = useMutation({
-    mutationFn: async (value: string) =>
+    mutationFn: async ({ code, remember }: { code: string; remember: boolean }) =>
       unwrap(
         await api.POST("/v1/auth/otp/verify", {
-          body: { email, code: value, purpose: "sign-in" },
+          body: { email, code, purpose: "sign-in", remember, secondStep: true },
         }),
       ),
-    onSuccess: async (result) => {
-      if (result.purpose === "sign-in") await finish(result.user);
+    onSuccess: (result, { remember }) => {
+      if (result.purpose === "sign-in") opened({ me: result.user, remember });
+      if (result.purpose === "second-step") {
+        setStep({ at: "second-step", needed: result, remember });
+      }
     },
   });
-  const passkey = useMutation({ mutationFn: signInWithPasskey, onSuccess: finish });
+  const passkey = useMutation({ mutationFn: signInWithPasskey, onSuccess: opened });
 
   const onEmail = (event: FormEvent) => {
     event.preventDefault();
+    passkey.reset();
     requestCode.mutate(undefined, {
       onSuccess: () => {
-        setCode("");
         verifyCode.reset();
-        setStep("code");
+        setStep({ at: "code" });
       },
     });
   };
-  const onCode = (event: FormEvent) => {
-    event.preventDefault();
-    if (code.length === CODE_LENGTH) verifyCode.mutate(code);
-  };
-  const onCodeChange = (value: string) => {
-    const next = normalizeCode(value);
-    setCode(next);
+  const resend = () => {
     verifyCode.reset();
-    // A pasted or completed code submits itself.
-    if (next.length === CODE_LENGTH && !verifyCode.isPending) verifyCode.mutate(next);
-  };
-  const resend = () =>
     requestCode.mutate(undefined, {
-      onSuccess: () => {
-        setCode("");
-        verifyCode.reset();
-        toasts.add({ title: intl.formatMessage(messages.resent), tone: "ok" }, { timeout: 5000 });
-      },
+      onSuccess: () =>
+        toasts.add({ title: intl.formatMessage(messages.resent), tone: "ok" }, { timeout: 5000 }),
     });
+  };
 
-  const form =
-    step === "email" ? (
-      <>
-        <Form onSubmit={onEmail} className="flex flex-col gap-3">
-          <TextField
-            label={intl.formatMessage(messages.emailLabel)}
-            type="email"
-            name="email"
-            autoComplete="email"
-            isRequired
-            autoFocus
-            value={email}
-            onChange={setEmail}
-            isInvalid={requestCode.isError}
-            errorMessage={emailFieldError(
-              intl,
-              requestCode.isError ? requestCode.error : undefined,
+  const form = (() => {
+    switch (step.at) {
+      case "email":
+        return (
+          <>
+            {step.expired && (
+              <p role="alert" className="text-sm text-error-fg">
+                <FormattedMessage {...messages.expired} />
+              </p>
             )}
-            data-guide="sign-in-email"
+            <Form onSubmit={onEmail} className="flex flex-col gap-3">
+              <TextField
+                label={intl.formatMessage(messages.emailLabel)}
+                type="email"
+                name="email"
+                autoComplete="email"
+                isRequired
+                autoFocus
+                value={email}
+                onChange={setEmail}
+                isInvalid={requestCode.isError}
+                errorMessage={emailFieldError(
+                  intl,
+                  requestCode.isError ? requestCode.error : undefined,
+                )}
+                data-guide="sign-in-email"
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                className="h-10"
+                isPending={requestCode.isPending}
+              >
+                <FormattedMessage {...messages.continue} />
+              </Button>
+            </Form>
+            <div className="flex items-center gap-3 text-xs text-fg-muted">
+              <span className="h-px flex-1 bg-line" />
+              <FormattedMessage {...messages.or} />
+              <span className="h-px flex-1 bg-line" />
+            </div>
+            <Button
+              className="h-10"
+              onPress={() => passkey.mutate()}
+              isPending={passkey.isPending}
+              data-guide="sign-in-passkey"
+            >
+              <KeyRound aria-hidden />
+              <FormattedMessage {...messages.passkey} />
+            </Button>
+            {/* The line keeps its height, so the centred column does not jump when it fills. */}
+            <p role="alert" className="min-h-4 text-xs text-error-fg">
+              {passkey.isError ? errorMessage(intl, passkey.error) : null}
+            </p>
+          </>
+        );
+      case "code":
+        return (
+          <EmailCode
+            sent={<FormattedMessage {...codeSentMessage} values={{ email }} />}
+            onSubmit={(code, remember) => verifyCode.mutate({ code, remember })}
+            isPending={verifyCode.isPending}
+            error={verifyCode.error}
+            onChange={verifyCode.reset}
+            onResend={resend}
+            resending={requestCode.isPending}
+            resendError={requestCode.error}
+            onOtherEmail={() => setStep({ at: "email" })}
+            guide="sign-in-code"
           />
-          <Button
-            type="submit"
-            variant="primary"
-            className="h-10"
-            isPending={requestCode.isPending}
-          >
-            <FormattedMessage {...messages.sendCode} />
-          </Button>
-        </Form>
-        <div className="flex items-center gap-3 text-xs text-fg-muted">
-          <span className="h-px flex-1 bg-line" />
-          <FormattedMessage {...messages.or} />
-          <span className="h-px flex-1 bg-line" />
-        </div>
-        <Button
-          className="h-10"
-          onPress={() => passkey.mutate()}
-          isPending={passkey.isPending}
-          data-guide="sign-in-passkey"
-        >
-          <KeyRound aria-hidden />
-          <FormattedMessage {...messages.passkey} />
-        </Button>
-        {/* The line keeps its height, so the centred column does not jump when it fills. */}
-        <p role="alert" className="min-h-4 text-xs text-error-fg">
-          {passkey.isError ? errorMessage(intl, passkey.error) : null}
-        </p>
-      </>
-    ) : (
-      <Form onSubmit={onCode} className="flex flex-col gap-3">
-        <p className="text-sm text-fg-muted">
-          <FormattedMessage {...codeSentMessage} values={{ email }} />
-        </p>
-        <TextField
-          label={intl.formatMessage(messages.codeLabel)}
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          autoFocus
-          mono
-          value={code}
-          onChange={onCodeChange}
-          isInvalid={verifyCode.isError}
-          errorMessage={verifyCode.isError ? errorMessage(intl, verifyCode.error) : undefined}
-          data-guide="sign-in-code"
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          className="h-10"
-          isDisabled={code.length !== CODE_LENGTH}
-          isPending={verifyCode.isPending || verifyCode.isSuccess}
-        >
-          <FormattedMessage {...messages.submitCode} />
-        </Button>
-        <div className="flex flex-wrap justify-between gap-2">
-          <Button variant="ghost" onPress={resend} isPending={requestCode.isPending}>
-            <FormattedMessage {...messages.resend} />
-          </Button>
-          <Button variant="ghost" onPress={() => setStep("email")}>
-            <FormattedMessage {...messages.otherEmail} />
-          </Button>
-        </div>
-        <p role="alert" className="text-xs text-error-fg empty:hidden">
-          {requestCode.isError ? errorMessage(intl, requestCode.error) : null}
-        </p>
-      </Form>
-    );
+        );
+      case "second-step":
+        return (
+          <SecondStep
+            needed={step.needed}
+            onPassed={(me) => opened({ me, remember: step.remember })}
+            onPasskey={opened}
+            onExpired={() => setStep({ at: "email", expired: true })}
+          />
+        );
+      case "opened":
+        return (
+          <AfterSignIn
+            me={step.me}
+            remember={step.remember}
+            // A superadmin's start page is the console.
+            onDone={() =>
+              void navigate({
+                href: safeRedirect(redirect) ?? (step.me.isSuperadmin ? "/admin" : "/"),
+              })
+            }
+          />
+        );
+    }
+  })();
+  const started = step.at !== "email";
 
   return (
     <PublicFrame guide="sign-in-language">
@@ -230,7 +227,7 @@ export function SignInPage() {
         <h1 className="text-2xl font-semibold">
           <FormattedMessage {...messages.title} />
         </h1>
-        {ended && (
+        {ended && !started && (
           <p role="status" className="text-sm text-fg-muted" data-guide="sign-in-ended">
             <FormattedMessage {...(ended.byOperator ? messages.endedByOperator : messages.ended)} />
             {ended.keptWork && (
@@ -242,7 +239,7 @@ export function SignInPage() {
           </p>
         )}
         {form}
-        {(signUp || requests) && (
+        {!started && (signUp || requests) && (
           <div className="grid gap-3 sm:grid-cols-2">
             {signUp && (
               <Choice
@@ -264,9 +261,11 @@ export function SignInPage() {
             )}
           </div>
         )}
-        <p className="text-sm text-fg-muted">
-          <FormattedMessage {...messages.invited} />
-        </p>
+        {!started && (
+          <p className="text-sm text-fg-muted">
+            <FormattedMessage {...messages.invited} />
+          </p>
+        )}
       </div>
     </PublicFrame>
   );

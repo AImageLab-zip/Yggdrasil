@@ -27,9 +27,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from ygg_api import audit, jobs
-from ygg_api.auth import notices
+from ygg_api.auth import assurance, notices
 from ygg_api.auth.models import DeviceApproval, KeyBundleVersion, KeySlot, SlotKind, User
-from ygg_api.auth.sessions import AppSettings, CurrentAuth, now, revoke_user_sessions
+from ygg_api.auth.models import Session as SessionRow
+from ygg_api.auth.sessions import AppSettings, CurrentAuth, SettingUpAuth, now, revoke_user_sessions
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.projects import log, policy, server
@@ -181,6 +182,20 @@ def _for_signing(
         keys.bundle,
         [ygg1.StoredSlot(s.kind.value, s.id, s.wrapped, s.credential_id) for s in slots],
     )
+
+
+async def proves(db: AsyncSession, user: User, signature: bytes) -> bool:
+    """Whether ``signature`` is the account's identity's over its stored keys, unchanged
+    (specs/ygg1 §11.5): only someone who unlocked them can make it."""
+    stored = _identity(user)
+    if stored is None:
+        return False
+    keys = _for_signing(user.id, stored, await _stored_slots(db, user.id))
+    try:
+        ygg1.verify_bundle_update(stored.ed25519, keys, keys, signature)
+    except ygg1.Ygg1Error:
+        return False
+    return True
 
 
 async def _keep_version(
@@ -362,7 +377,7 @@ async def restore_keys(db: AsyncSession, user: User, *, actor_id: uuid.UUID | No
 
 @me_router.put("")
 async def put_keys(
-    body: KeysIn, auth: CurrentAuth, settings: AppSettings, db: Session
+    body: KeysIn, auth: SettingUpAuth, settings: AppSettings, db: Session
 ) -> StoredKeys:
     """Set the identity (first time), or replace the bundle and slots of the same identity with
     a change the identity signed (specs/ygg1 §11.5)."""
@@ -381,7 +396,7 @@ async def put_keys(
             "The keys changed since this change was prepared; start again from the latest.",
         )
     if stored is None:
-        result = await _set_first_keys(db, user, body)
+        result = await _set_first_keys(db, user, body, auth.session)
         # In open projects they are in at once: the server lets them in in this request (the
         # job deferred above only retries what a lock or a race left waiting).
         if await server.admit_me(db, settings, user):
@@ -412,8 +427,12 @@ async def put_keys(
     return await _store(db, user, body)
 
 
-async def _set_first_keys(db: AsyncSession, user: User, body: Keys) -> StoredKeys:
+async def _set_first_keys(
+    db: AsyncSession, user: User, body: Keys, session: SessionRow
+) -> StoredKeys:
     """Sets an identity on an account that has none (first setup, or after a reset)."""
+    # New keys in place of others: what stands behind them is what stands behind the session.
+    user.keys_vouched = user.key_generation == 0 or assurance.vouches(user, session)
     user.key_generation += 1
     # Invitations now wait for an admin to wrap the project key to these keys; in an open
     # project, the server lets the person in itself once these keys are stored.
@@ -457,7 +476,7 @@ async def _store(db: AsyncSession, user: User, body: Keys) -> StoredKeys:
 
 @me_router.post("/start-over")
 async def start_over(
-    body: StartOver, auth: CurrentAuth, settings: AppSettings, db: Session
+    body: StartOver, auth: SettingUpAuth, settings: AppSettings, db: Session
 ) -> StoredKeys:
     """Replace the account's identity with a new one, for a person who lost every way to unlock
     (no trusted device, no passkey, no device to approve this one): the email code that opened
@@ -481,14 +500,14 @@ async def start_over(
     if body.x25519 == stored.x25519 or body.ed25519 == stored.ed25519:
         raise ProblemError(409, "identity-exists", "Starting over needs a new identity.")
     await reset_identity(db, user, actor_id=user.id, started_over_in=auth.session.id)
-    result = await _set_first_keys(db, user, body)
+    result = await _set_first_keys(db, user, body, auth.session)
     if await server.admit_me(db, settings, user):
         await db.commit()
     return result
 
 
 @me_router.get("")
-async def get_keys(auth: CurrentAuth, db: Session) -> StoredKeys:
+async def get_keys(auth: SettingUpAuth, db: Session) -> StoredKeys:
     """The account's identity and key bundle with all its slots."""
     user = auth.user
     if user.x25519_public is None or user.ed25519_public is None or user.key_bundle is None:

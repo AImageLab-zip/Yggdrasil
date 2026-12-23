@@ -202,14 +202,15 @@ export async function readOtp(email: string, after = new Date(0)): Promise<strin
  */
 export async function addVirtualAuthenticator(
   page: Page,
-  { prf = true } = {},
+  { prf = true, roaming = false } = {},
 ): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: {
       protocol: "ctap2",
-      transport: "internal",
+      // Built into the computer, or a security key carried from one to another.
+      transport: roaming ? "usb" : "internal",
       hasResidentKey: true,
       hasUserVerification: true,
       isUserVerified: true,
@@ -220,22 +221,71 @@ export async function addVirtualAuthenticator(
   return cdp;
 }
 
-/** Signs in through the email-code form and waits until the app has left the sign-in page. */
+/** The sign-in page's step, or the app's screen, that asks for the data password. */
+export const unlockScreen = (page: Page): Locator => page.locator('[data-guide="unlock"]');
+
+/**
+ * Signs in through the email-code form. Resolves once the app has left the sign-in page, or that
+ * page asks for the data password (a new browser of an account with keys: `unlockScreen`). An
+ * admin's second step is put off ("Later"), here and in the app's notice: second-step.spec.ts
+ * covers it. `remember: false`: a shared computer.
+ */
 export async function signInWithOtp(
   page: Page,
   email: string,
-  { sharedComputer = false } = {},
+  { remember = true } = {},
 ): Promise<void> {
   await keepLooseFilesTogether(page);
   passedFirstTimeGuides(email);
   await page.goto("/sign-in");
+  await enterEmailCode(page, email, { remember });
+  await expect.poll(() => secondStepLater(page)).toBe(true);
+  await finishSignIn(page);
+  if (!page.url().includes("/sign-in")) await completeWelcome(page);
+}
+
+/** On the sign-in page: the email, then the code it is sent. */
+export async function enterEmailCode(
+  page: Page,
+  email: string,
+  { remember = true } = {},
+): Promise<void> {
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByLabel("Code")).toBeVisible();
-  await page.getByLabel("Code").fill(await readOtp(email, requested));
-  await expect(page).not.toHaveURL(/\/sign-in/);
-  await completeWelcome(page, { sharedComputer });
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const code = page.getByLabel("Code from the email");
+  await expect(code).toBeVisible();
+  if (!remember) await page.locator('[data-guide="remember-browser"]').click();
+  await code.fill(await readOtp(email, requested));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+}
+
+/**
+ * Hides the app's notice about the second step for this account, as its "Later" does; false while
+ * nobody is signed in yet.
+ */
+async function secondStepLater(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    const response = await fetch("/v1/me", { credentials: "same-origin" });
+    if (!response.ok) return false;
+    const { id } = (await response.json()) as { id: string };
+    localStorage.setItem(`ygg-second-step-later:${id}`, String(Date.now() + 7 * 24 * 3600_000));
+    return true;
+  });
+}
+
+/**
+ * Waits until the sign-in page is over, putting an admin's second step off, or asks for the data
+ * password.
+ */
+export async function finishSignIn(page: Page): Promise<void> {
+  const later = page.locator('[data-guide="second-step-later"]');
+  await expect
+    .poll(async () => {
+      if (await later.isVisible()) await later.click({ timeout: 1000 }).catch(() => undefined);
+      return !page.url().includes("/sign-in") || (await unlockScreen(page).isVisible());
+    })
+    .toBe(true);
 }
 
 /**
@@ -317,7 +367,7 @@ export const PROFILE = {
  * Answers the welcome form (spec §9) when the signed-in account still needs it: a profile and the
  * research-use terms in force. Works in any interface language. Does nothing otherwise.
  */
-export async function completeWelcome(page: Page, { sharedComputer = false } = {}): Promise<void> {
+export async function completeWelcome(page: Page): Promise<void> {
   const needed = await page.evaluate(async () => {
     const response = await fetch("/v1/me", { credentials: "same-origin" });
     if (!response.ok) return false;
@@ -335,7 +385,6 @@ export async function completeWelcome(page: Page, { sharedComputer = false } = {
   await form.locator('[data-guide="profile-affiliation"] label').first().click();
   await form.locator('input[autocomplete="organization"]').fill(PROFILE.institution);
   await form.locator('[data-guide="terms-accept"]').click();
-  if (sharedComputer) await form.locator('[data-guide="welcome-shared-computer"]').click();
   await form.locator('button[type="submit"]').click();
   await expect(form).toHaveCount(0);
 }
@@ -397,6 +446,8 @@ export async function signInWithDevice(page: Page, email: string, key: DeviceKey
 export async function unlockWithDeviceKey(page: Page, key: DeviceKey): Promise<void> {
   await holdDeviceKey(page, key);
   await page.reload();
+  // A new account's welcome comes after the sign-in page, which asked for the keys first.
+  await completeWelcome(page);
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 }
 
@@ -449,12 +500,19 @@ export async function unlockHere(page: Page): Promise<void> {
   if (await ask.isVisible()) await ask.click();
 }
 
+/** The sign-in page keeps the ways in besides the data password behind a disclosure. */
+export async function openOtherWays(page: Page): Promise<void> {
+  const closed = page.locator('[data-guide="unlock-other-ways"]:not([open]) > summary');
+  if (await closed.isVisible()) await closed.click();
+}
+
 /**
  * Approves `fresh`, a browser on its unlock screen, from `trusted`, a browser of the same account
  * that holds its keys (specs/ygg1 §11.6): `fresh` shows a QR code, whose link `trusted` opens;
  * both show the same verification code, and `trusted` confirms. Leaves `fresh` unlocked.
  */
 export async function approveDevice(trusted: Page, fresh: Page): Promise<void> {
+  await openOtherWays(fresh);
   await fresh.getByRole("button", { name: "Approve from another device" }).click();
   const qr = fresh.locator('[data-guide="ask-approval"] svg[data-url]');
   await expect(qr).toBeVisible();
@@ -504,7 +562,7 @@ export async function choosePassword(
   await form.locator('[data-guide="password-save"]').click();
 }
 
-/** On the unlock screen: types the data password and continues. */
+/** On the sign-in page or the unlock screen: types the data password and continues. */
 export async function unlockWithPassword(page: Page, password = SEED_PASSWORD): Promise<void> {
   const form = page.locator('[data-guide="unlock-password"]');
   await form.locator('[data-guide="unlock-password-field"] input').fill(password);
@@ -583,7 +641,8 @@ export async function signInAsSuperadmin(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Add passkey" }).click();
   await expect(page.locator('[data-guide="passkey"]')).toHaveCount(1);
   await accountMenu(page, email, "Sign out");
-  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await finishSignIn(page);
   await expect(page).toHaveURL("/admin");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   return email;

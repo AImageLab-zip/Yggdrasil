@@ -39,6 +39,11 @@ const messages = defineMessages({
     defaultMessage: "New browser: enter your data password.",
   },
   password: { id: "unlock.password", defaultMessage: "Data password" },
+  passwordHint: {
+    id: "unlock.passwordHint",
+    defaultMessage: "This browser is new. The emailed code does not open your data.",
+  },
+  otherWays: { id: "unlock.otherWays", defaultMessage: "Forgot it, or another way in?" },
   withPassword: { id: "unlock.withPassword", defaultMessage: "Continue" },
   wrongPassword: {
     id: "unlock.wrongPassword",
@@ -86,8 +91,23 @@ const messages = defineMessages({
  * Unlocks the key bundle: this device's key, the data password, a passkey, or another device's
  * approval (specs/ygg1 §11.6); a person who has none of them starts over.
  */
-export function Unlock({ bundle, nested = false }: { bundle: StoredBundle; nested?: boolean }) {
-  usePageGuide(TOURS.unlock);
+export function Unlock({
+  bundle,
+  nested = false,
+  onSignIn = false,
+  remember,
+}: {
+  bundle: StoredBundle;
+  nested?: boolean;
+  /**
+   * On the sign-in page (`auth/AfterSignIn.tsx`), as its next field: no panel of its own, and the
+   * ways in besides the main one behind "Other ways".
+   */
+  onSignIn?: boolean;
+  /** What the person said about this browser at sign-in; undefined: ask once the keys are open. */
+  remember?: boolean | undefined;
+}) {
+  usePageGuide(onSignIn ? TOURS["sign-in"] : TOURS.unlock);
   const intl = useIntl();
   const email = useQuery(meQuery).data?.email;
   const queryClient = useQueryClient();
@@ -111,9 +131,16 @@ export function Unlock({ bundle, nested = false }: { bundle: StoredBundle; neste
   const [password, setPassword] = useState("");
 
   const unlocked = (status: KeyStatus, method: UnlockMethod["kind"]) => {
-    // After a passkey, offer to remember this browser, unless the person said it is shared.
-    if (method !== "device" && !hasDevice && !isSharedBrowser(userId)) setTrustOffer(status);
-    else setKeyStatus(queryClient, status);
+    // After a password or a passkey, remember this browser if they said so at sign-in, or offer it,
+    // unless they said it is shared.
+    const forgets = method === "device" || hasDevice || isSharedBrowser(userId);
+    if (forgets || remember === false) setKeyStatus(queryClient, status);
+    else if (remember) {
+      // Failing to remember it is no reason to keep them out: it asks again next time.
+      void trustThisDevice(queryClient, userId)
+        .catch(() => undefined)
+        .then(() => setKeyStatus(queryClient, status));
+    } else setTrustOffer(status);
   };
   const unlock = useMutation({
     mutationFn: async (method: UnlockMethod) => {
@@ -165,6 +192,8 @@ export function Unlock({ bundle, nested = false }: { bundle: StoredBundle; neste
   });
 
   const deviceFailed = unlock.isError && unlock.variables?.kind === "device";
+  const wrongPassword =
+    unlock.isError && unlock.variables?.kind === "password" && unlock.error instanceof RpcError;
   const failure = (() => {
     if (!unlock.isError) return null;
     const error = unlock.error;
@@ -179,7 +208,7 @@ export function Unlock({ bundle, nested = false }: { bundle: StoredBundle; neste
 
   if (trustOffer) {
     return (
-      <Panel title={intl.formatMessage(messages.trustTitle)} nested={nested}>
+      <Panel title={intl.formatMessage(messages.trustTitle)} nested={nested} bare={onSignIn}>
         <p className="text-sm">
           <FormattedMessage {...messages.trustText} />
         </p>
@@ -209,146 +238,208 @@ export function Unlock({ bundle, nested = false }: { bundle: StoredBundle; neste
 
   if (auto) {
     return (
-      <p className="mx-auto max-w-2xl text-sm text-fg-muted" role="status">
+      <p
+        className={onSignIn ? "text-sm text-fg-muted" : "mx-auto max-w-2xl text-sm text-fg-muted"}
+        role="status"
+      >
         <FormattedMessage {...messages.unlocking} />
       </p>
     );
   }
 
+  const intro = hasDevice
+    ? messages.intro
+    : withPassword
+      ? messages.introPassword
+      : passkeySlots.length > 0
+        ? messages.intro
+        : messages.introNew;
+  const wide = onSignIn ? "h-10 w-full" : "";
+  const deviceButton = hasDevice && (
+    <Button
+      variant="primary"
+      className={wide}
+      onPress={() => unlock.mutate({ kind: "device" })}
+      isPending={pending("device")}
+      data-guide="unlock-device"
+    >
+      <MonitorSmartphone aria-hidden />
+      <FormattedMessage {...messages.withDevice} />
+    </Button>
+  );
+  const passkeyButton = passkeySlots.length > 0 && (
+    <Button
+      variant={hasDevice || withPassword ? "secondary" : "primary"}
+      className={wide}
+      onPress={() => unlock.mutate({ kind: "passkey" })}
+      isPending={pending("passkey")}
+      data-guide="unlock-passkey"
+    >
+      <KeyRound aria-hidden />
+      <FormattedMessage {...messages.withPasskey} />
+    </Button>
+  );
+  const alert = (
+    <p role="alert" className="text-xs text-error-fg empty:hidden">
+      {failure}
+    </p>
+  );
+  const passwordForm = withPassword && (
+    <form
+      className={onSignIn ? "flex flex-col gap-3" : "flex flex-wrap items-end gap-2"}
+      onSubmit={unlockWithPassword}
+      data-guide="unlock-password"
+    >
+      {/* Lets a password manager offer the password filed under this account. */}
+      <input
+        type="text"
+        name="username"
+        autoComplete="username"
+        value={email ?? ""}
+        readOnly
+        hidden
+        aria-hidden
+      />
+      <TextField
+        label={intl.formatMessage(messages.password)}
+        type="password"
+        name="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(value) => {
+          setPassword(value);
+          if (unlock.isError) unlock.reset();
+        }}
+        className={onSignIn ? "" : "min-w-64 flex-1"}
+        autoFocus={!hasDevice}
+        {...(onSignIn && {
+          description: intl.formatMessage(messages.passwordHint),
+          isInvalid: wrongPassword,
+          errorMessage: intl.formatMessage(messages.wrongPassword),
+        })}
+        data-guide="unlock-password-field"
+      />
+      <Button
+        type="submit"
+        variant={hasDevice ? "secondary" : "primary"}
+        className={wide}
+        isPending={pending("password")}
+        isDisabled={!password}
+        data-guide="unlock-password-submit"
+      >
+        <LockKeyhole aria-hidden />
+        <FormattedMessage {...messages.withPassword} />
+      </Button>
+    </form>
+  );
+  const otherDevice = (
+    <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
+      <h2 className="text-base font-semibold">
+        <FormattedMessage {...messages.otherDeviceTitle} />
+      </h2>
+      {asking ? (
+        <AskApproval bundle={bundle} onCancel={() => setAsking(false)} />
+      ) : (
+        <>
+          <p className="text-sm text-fg-muted">
+            <FormattedMessage {...messages.otherDeviceText} />
+          </p>
+          <Button
+            variant={hasDevice || withPassword || passkeySlots.length > 0 ? "secondary" : "primary"}
+            onPress={() => setAsking(true)}
+            data-guide="unlock-other-device"
+          >
+            <QrCode aria-hidden />
+            <FormattedMessage {...messages.withOtherDevice} />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+  const forgetDevice = (deviceFailed || staleDevice) && (
+    <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
+      {staleDevice && !deviceFailed && (
+        <p className="text-sm text-fg-muted">
+          <FormattedMessage {...messages.deviceStale} />
+        </p>
+      )}
+      <Button
+        variant="secondary"
+        onPress={() => forget.mutate()}
+        isPending={forget.isPending}
+        data-guide="unlock-forget-device"
+      >
+        <FormattedMessage {...messages.forgetDevice} />
+      </Button>
+      <p role="alert" className="text-xs text-error-fg empty:hidden">
+        {forget.isError ? errorMessage(intl, forget.error) : null}
+      </p>
+    </div>
+  );
+  // After a replacement, approval from the browser that has the new keys is the way in; starting
+  // over again would lock that one too, so it waits behind a disclosure.
+  const startOver =
+    !asking &&
+    (staleDevice ? (
+      <details className="group text-sm" data-guide="unlock-more">
+        <summary className="rounded-control text-xs text-fg-muted outline-none hover:text-fg focus-visible:focus-ring">
+          <FormattedMessage {...messages.more} />
+        </summary>
+        <StartOver bundle={bundle} />
+      </details>
+    ) : (
+      <StartOver bundle={bundle} />
+    ));
+
+  if (onSignIn) {
+    const single = !withPassword && !hasDevice && passkeySlots.length === 0;
+    return (
+      <div className="flex flex-col gap-4" data-guide="unlock">
+        {!withPassword && (
+          <p className="text-sm text-fg-muted">
+            <FormattedMessage {...intro} />
+          </p>
+        )}
+        {deviceButton}
+        {passwordForm}
+        {!withPassword && passkeyButton}
+        {!wrongPassword && alert}
+        {single ? (
+          <>
+            {otherDevice}
+            {forgetDevice}
+            {startOver}
+          </>
+        ) : (
+          <details className="group flex flex-col" data-guide="unlock-other-ways">
+            <summary className="self-start rounded-control text-sm underline underline-offset-2 outline-none hover:text-fg focus-visible:focus-ring">
+              <FormattedMessage {...messages.otherWays} />
+            </summary>
+            <div className="flex flex-col gap-4 pt-4">
+              {withPassword && passkeyButton}
+              {otherDevice}
+              {forgetDevice}
+              {startOver}
+            </div>
+          </details>
+        )}
+      </div>
+    );
+  }
   return (
     <Panel title={intl.formatMessage(messages.title)} guide="unlock" nested={nested}>
       <p className="text-sm text-fg-muted">
-        <FormattedMessage
-          {...(hasDevice
-            ? messages.intro
-            : withPassword
-              ? messages.introPassword
-              : passkeySlots.length > 0
-                ? messages.intro
-                : messages.introNew)}
-        />
+        <FormattedMessage {...intro} />
       </p>
-      {withPassword && (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={unlockWithPassword}
-          data-guide="unlock-password"
-        >
-          {/* Lets a password manager offer the password filed under this account. */}
-          <input
-            type="text"
-            autoComplete="username"
-            value={email ?? ""}
-            readOnly
-            hidden
-            aria-hidden
-          />
-          <TextField
-            label={intl.formatMessage(messages.password)}
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={setPassword}
-            className="min-w-64 flex-1"
-            autoFocus={!hasDevice}
-            data-guide="unlock-password-field"
-          />
-          <Button
-            type="submit"
-            variant={hasDevice ? "secondary" : "primary"}
-            isPending={pending("password")}
-            isDisabled={!password}
-            data-guide="unlock-password-submit"
-          >
-            <LockKeyhole aria-hidden />
-            <FormattedMessage {...messages.withPassword} />
-          </Button>
-        </form>
-      )}
+      {passwordForm}
       <div className="flex flex-wrap gap-2 empty:hidden">
-        {hasDevice && (
-          <Button
-            variant="primary"
-            onPress={() => unlock.mutate({ kind: "device" })}
-            isPending={pending("device")}
-            data-guide="unlock-device"
-          >
-            <MonitorSmartphone aria-hidden />
-            <FormattedMessage {...messages.withDevice} />
-          </Button>
-        )}
-        {passkeySlots.length > 0 && (
-          <Button
-            variant={hasDevice || withPassword ? "secondary" : "primary"}
-            onPress={() => unlock.mutate({ kind: "passkey" })}
-            isPending={pending("passkey")}
-            data-guide="unlock-passkey"
-          >
-            <KeyRound aria-hidden />
-            <FormattedMessage {...messages.withPasskey} />
-          </Button>
-        )}
+        {deviceButton}
+        {passkeyButton}
       </div>
-      <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
-        <h2 className="text-base font-semibold">
-          <FormattedMessage {...messages.otherDeviceTitle} />
-        </h2>
-        {asking ? (
-          <AskApproval bundle={bundle} onCancel={() => setAsking(false)} />
-        ) : (
-          <>
-            <p className="text-sm text-fg-muted">
-              <FormattedMessage {...messages.otherDeviceText} />
-            </p>
-            <Button
-              variant={
-                hasDevice || withPassword || passkeySlots.length > 0 ? "secondary" : "primary"
-              }
-              onPress={() => setAsking(true)}
-              data-guide="unlock-other-device"
-            >
-              <QrCode aria-hidden />
-              <FormattedMessage {...messages.withOtherDevice} />
-            </Button>
-          </>
-        )}
-      </div>
-      <p role="alert" className="text-xs text-error-fg empty:hidden">
-        {failure}
-      </p>
-      {(deviceFailed || staleDevice) && (
-        <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
-          {staleDevice && !deviceFailed && (
-            <p className="text-sm text-fg-muted">
-              <FormattedMessage {...messages.deviceStale} />
-            </p>
-          )}
-          <Button
-            variant="secondary"
-            onPress={() => forget.mutate()}
-            isPending={forget.isPending}
-            data-guide="unlock-forget-device"
-          >
-            <FormattedMessage {...messages.forgetDevice} />
-          </Button>
-          <p role="alert" className="text-xs text-error-fg empty:hidden">
-            {forget.isError ? errorMessage(intl, forget.error) : null}
-          </p>
-        </div>
-      )}
-      {/* After a replacement, approval from the browser that has the new keys is the way in;
-          starting over again would lock that one too, so it waits behind a disclosure. */}
-      {!asking &&
-        (staleDevice ? (
-          <details className="group text-sm" data-guide="unlock-more">
-            <summary className="rounded-control text-xs text-fg-muted outline-none hover:text-fg focus-visible:focus-ring">
-              <FormattedMessage {...messages.more} />
-            </summary>
-            <StartOver bundle={bundle} />
-          </details>
-        ) : (
-          <StartOver bundle={bundle} />
-        ))}
+      {otherDevice}
+      {alert}
+      {forgetDevice}
+      {startOver}
     </Panel>
   );
 }
@@ -357,13 +448,24 @@ function Panel({
   title,
   guide,
   nested = false,
+  bare = false,
   children,
 }: {
   title: string;
   guide?: string;
   nested?: boolean | undefined;
+  /** On the sign-in page, under its own title. */
+  bare?: boolean;
   children: ReactNode;
 }) {
+  if (bare) {
+    return (
+      <div className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {children}
+      </div>
+    );
+  }
   const Heading = nested ? "h2" : "h1";
   return (
     <section

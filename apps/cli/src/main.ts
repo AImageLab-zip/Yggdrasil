@@ -24,7 +24,7 @@ import {
   type Matched,
   match,
 } from "./annotate.ts";
-import { ApiError, type Schemas, Session, serverOrigin, unwrap } from "./api.ts";
+import { ApiError, type Schemas, Session, serverOrigin, unwrap, VERSION } from "./api.ts";
 import { toBase64 } from "./bytes.ts";
 import {
   type Account,
@@ -49,8 +49,6 @@ import { buildPlan, mergeMapping, type PlanPatient } from "./plan.ts";
 import { Project, ProjectError } from "./project.ts";
 import { runUpload, UploadRun } from "./run.ts";
 import { UploadState } from "./state.ts";
-
-export const VERSION = "0.1.0";
 
 const USAGE = `ygg ${VERSION}: bulk uploads to Yggdrasil, de-identified and encrypted on this machine.
 
@@ -149,14 +147,19 @@ async function login(values: Values, out: Terminal): Promise<void> {
     .toLowerCase();
   const previous = await findAccount(server, email);
   let refresh = "";
-  const session = new Session(server, "", (token) => {
-    refresh = token;
-  });
+  const session = new Session(
+    server,
+    "",
+    (token) => {
+      refresh = token;
+    },
+    previous?.browser,
+  );
   const me = await signIn(session, email, out);
-  const base = { server, email, userId: me.id };
+  const base = { server, email, userId: me.id, browser: session.browser };
   if (previous && previous.userId === me.id) {
     try {
-      const account = { ...previous, refresh };
+      const account = { ...previous, refresh, browser: session.browser };
       await unlockWithDevice(session, account);
       await saveAccount({ ...account, refresh });
       out.info(`Signed in to ${server} as ${email}.`);
@@ -190,10 +193,15 @@ async function signedIn(values: Values, out: Terminal): Promise<SignedIn> {
   if (!found) throw new UsageError("Not signed in: run `ygg login --server <url>` first.");
   let account = found;
   // Every refresh token the server rotates in is kept, so the next run continues the session.
-  const session = new Session(account.server, account.refresh, async (refresh) => {
-    account = { ...account, refresh };
-    await saveAccount(account);
-  });
+  const session: Session = new Session(
+    account.server,
+    account.refresh,
+    async (refresh) => {
+      account = { ...account, refresh, browser: session.browser };
+      await saveAccount(account);
+    },
+    account.browser,
+  );
   const me = await session.api.GET("/v1/me");
   if (me.response.status === 401) {
     out.info(`Your session on ${account.server} ended.`);

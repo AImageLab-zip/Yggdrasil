@@ -27,13 +27,12 @@ from yggdrasil_processor.crypto import LogState
 def needs_confirmation(state: LogState, user: User) -> bool:
     """Whether the new keys of ``user``, a member who started over (or whom an operator reset),
     wait for a person in a project whose log the server is an admin of: a superadmin's press in the
-    Console (``server.confirm``), or another admin's app. Only an admin's do. An email code is all
-    it takes to start over, so without this whoever took an admin's mailbox would be an admin of
-    the project at once; annotators and viewers are let back in at once, and so is everyone at
-    their first invitation, whatever the role.
-
-    **The second sign-in step for admins removes this rule**: once starting over takes more than
-    the mailbox, make it return False, and drop the confirmation with it."""
+    Console (``server.confirm``), or another admin's app. Only an admin's do, and only when nothing
+    but the mailbox stands behind them (``users.keys_vouched``): an email code is then all it took
+    to start over, so without this whoever took an admin's mailbox would be an admin of the project
+    at once. An admin whose second sign-in step was on, and was passed by the session that started
+    over, is let back in at once (``auth.assurance``). So are annotators and viewers, and everyone
+    at their first invitation, whatever the role."""
     member = state.members.get(str(user.id))
     return (
         state.server_is_admin()
@@ -41,6 +40,7 @@ def needs_confirmation(state: LogState, user: User) -> bool:
         and member.role == Role.ADMIN
         and user.x25519_public is not None
         and (member.x25519, member.ed25519) != (user.x25519_public, user.ed25519_public)
+        and not user.keys_vouched
     )
 
 

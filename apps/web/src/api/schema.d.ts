@@ -691,9 +691,10 @@ export interface paths {
         /**
          * Confirm Admin
          * @description Let an admin of a server-encrypted project who started over back in, once the superadmin
-         *     made sure it was them: until the second sign-in step for admins exists, an email code is all it
-         *     takes to start over. Never for oneself (409 `own-account`: another superadmin, or `ygg-admin
-         *     confirm-admin`), nor in an end-to-end encrypted project (409 `project-not-open`).
+         *     made sure it was them: an email code was all it took to start over, since their second sign-in
+         *     step was not on, or was turned on without their keys (``policy.needs_confirmation``). Never for
+         *     oneself (409 `own-account`: another superadmin, or `ygg-admin confirm-admin`), nor in an
+         *     end-to-end encrypted project (409 `project-not-open`).
          */
         post: operations["admin_confirm_admin"];
         delete?: never;
@@ -1015,6 +1016,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/users/{user_id}/second-step/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset User Second Step
+         * @description Take a person's second sign-in step away, once the superadmin made sure of them: they lost
+         *     their authenticator app, passkeys and recovery codes. They then sign in with an emailed code,
+         *     and an admin sets it up again before anything else. Needs the caller's own step-up; audited and
+         *     emailed to the person. Never the caller's own (409 `own-account`): that is `ygg-admin
+         *     reset-second-step` on the server.
+         */
+        post: operations["admin_reset_user_second_step"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users/{user_id}/sessions/revoke": {
         parameters: {
             query?: never;
@@ -1069,8 +1094,9 @@ export interface paths {
          * Change Superadmin
          * @description Make an account a superadmin, or stop it being one. Never the caller's own account (the
          *     installation keeps at least one superadmin) and never a demo account. Setting the current
-         *     role changes nothing. Granting the role needs the account's email typed and a fresh passkey
-         *     confirmation by the caller (a step-up: an unattended session cannot mint an operator).
+         *     role changes nothing. Granting the role needs the account's email typed and a fresh
+         *     confirmation by the caller, a passkey or an authenticator code (a step-up: an unattended
+         *     session cannot mint an operator).
          */
         post: operations["admin_change_superadmin"];
         delete?: never;
@@ -1093,6 +1119,27 @@ export interface paths {
          * @description End the current session, whichever of its cookies is still present.
          */
         post: operations["auth_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/new-browser/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign Out New Browser
+         * @description Sign out the browser an email told the account about (``browsers``), signed in or not: the
+         *     link's token names that one session. Again, or once it ended by itself, it changes nothing.
+         */
+        post: operations["auth_sign_out_new_browser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1130,7 +1177,8 @@ export interface paths {
         put?: never;
         /**
          * Verify Code
-         * @description Check a code. Sign-in codes open a session; verify-email codes yield a token.
+         * @description Check a code. Sign-in codes open a session, or ask for the account's second step;
+         *     verify-email codes yield a token.
          */
         post: operations["auth_verify_code"];
         delete?: never;
@@ -1193,6 +1241,28 @@ export interface paths {
          * @description Rotate the refresh token and issue a new access token (cookies only).
          */
         post: operations["auth_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/second-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pass Second Step
+         * @description Finish a sign-in whose emailed code was right, with the second step's code; opens a
+         *     session. 400 `second-step-invalid` for a wrong code, `second-step-expired` once the sign-in has
+         *     to start again.
+         */
+        post: operations["auth_pass_second_step"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1812,7 +1882,8 @@ export interface paths {
         put?: never;
         /**
          * Start Passkey Registration
-         * @description Start registering a passkey.
+         * @description Start registering a passkey. With the second sign-in step on, which a passkey passes, it
+         *     needs that step passed in the last minutes (403 `second-step-required`).
          */
         post: operations["me_start_passkey_registration"];
         delete?: never;
@@ -1864,6 +1935,133 @@ export interface paths {
          */
         put: operations["me_set_profile"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/second-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Second Step
+         * @description The account's second sign-in step.
+         */
+        get: operations["me_get_second_step"];
+        put?: never;
+        post?: never;
+        /**
+         * Turn Off Mine
+         * @description Turn the second step off, for someone who is not an admin (409 `second-step-needed`).
+         */
+        delete: operations["me_turn_off_mine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/second-step/authenticator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Authenticator
+         * @description Turn the second step on with an authenticator app, or move it to another one, with the first
+         *     code the app shows. Changing it needs the second step passed in the last minutes (403
+         *     `second-step-required`).
+         */
+        post: operations["me_set_authenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/second-step/authenticator/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Authenticator
+         * @description A new secret for an authenticator app. Nothing changes until its first code is sent back.
+         */
+        post: operations["me_start_authenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/second-step/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description Pass the second step again in this session, before a change of it.
+         */
+        post: operations["me_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/second-step/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Passkeys
+         * @description Turn the second step on with the account's passkeys alone (409 `no-passkey` without one):
+         *     signing in with an emailed code then needs one of them, or a recovery code.
+         */
+        post: operations["me_use_passkeys"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/second-step/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew Recovery Codes
+         * @description New recovery codes; the earlier ones stop working.
+         */
+        post: operations["me_renew_recovery_codes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5765,6 +5963,17 @@ export interface components {
              * @default 0
              */
             projectsCreated: number;
+            /**
+             * Secondstep
+             * @description Its second sign-in step is on.
+             * @default false
+             */
+            secondStep: boolean;
+            /**
+             * Secondstepdue
+             * @description An admin without it has to turn it on by then.
+             */
+            secondStepDue?: string | null;
             status: components["schemas"]["UserStatus"];
             /** Termsacceptedat */
             termsAcceptedAt?: string | null;
@@ -5837,6 +6046,17 @@ export interface components {
              * @default 0
              */
             projectsCreated: number;
+            /**
+             * Secondstep
+             * @description Its second sign-in step is on.
+             * @default false
+             */
+            secondStep: boolean;
+            /**
+             * Secondstepdue
+             * @description An admin without it has to turn it on by then.
+             */
+            secondStepDue?: string | null;
             /**
              * Sessions
              * @description Sign-in history, newest first: open sessions and those ended in the last 30 days.
@@ -6527,7 +6747,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
+        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
         /**
          * AuditEventOut
          * @description One audit event, with the hashes that chain it.
@@ -6563,6 +6783,38 @@ export interface components {
             reason: components["schemas"]["EncryptedText"] | null;
             /** Seq */
             seq: number;
+        };
+        /** AuthenticatorCode */
+        AuthenticatorCode: {
+            /** Code */
+            code: string;
+            /**
+             * Keysproof
+             * @description The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
+             *     as both the previous and the next), sent when they are unlocked: it shows that more than the
+             *     mailbox stands behind this request.
+             */
+            keysProof?: string | null;
+            /** Setup */
+            setup: string;
+        };
+        /** AuthenticatorSetup */
+        AuthenticatorSetup: {
+            /**
+             * Secret
+             * @description The authenticator app's secret (base32), for typing where the code cannot be scanned.
+             */
+            secret: string;
+            /**
+             * Setup
+             * @description Pass it back with the first code; it holds the secret, encrypted, and expires.
+             */
+            setup: string;
+            /**
+             * Uri
+             * @description The `otpauth://` address the QR code holds.
+             */
+            uri: string;
         };
         /** BackupHealth */
         BackupHealth: {
@@ -9382,6 +9634,16 @@ export interface components {
             /** X25519 */
             x25519: string;
         };
+        /** KeysProof */
+        KeysProof: {
+            /**
+             * Keysproof
+             * @description The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
+             *     as both the previous and the next), sent when they are unlocked: it shows that more than the
+             *     mailbox stands behind this request.
+             */
+            keysProof?: string | null;
+        };
         /**
          * LeaseOut
          * @description `urn:ygg:schema:processor:api:lease:1`.
@@ -9988,6 +10250,11 @@ export interface components {
              */
             projectCreation?: components["schemas"]["ProjectCreation"] | null;
             /**
+             * @description The second sign-in step: on or off, and by when this admin has to turn it on. Null where
+             *     it was not looked up (`GET /v1/me` always does).
+             */
+            secondStep?: components["schemas"]["SecondStepState"] | null;
+            /**
              * Termsacceptedat
              * @description When the account accepted the terms in force; null until it does (again, after a new
              *     version).
@@ -10237,6 +10504,46 @@ export interface components {
             /** Siteid */
             siteId: string | null;
         };
+        /** MySecondStep */
+        MySecondStep: {
+            /** Authenticator */
+            authenticator: boolean;
+            /**
+             * Due
+             * @description Off, and this admin has to turn it on by then; null for everybody else.
+             */
+            due?: string | null;
+            /**
+             * Mayturnoff
+             * @description Admins may not.
+             */
+            mayTurnOff: boolean;
+            /** On */
+            on: boolean;
+            /** Passkeys */
+            passkeys: number;
+            /**
+             * Recoverycodes
+             * @description Recovery codes left.
+             */
+            recoveryCodes: number;
+            /**
+             * Required
+             * @description That time has passed: every other request answers 403 `second-step-setup`.
+             * @default false
+             */
+            required: boolean;
+            /** Since */
+            since: string | null;
+        };
+        /** NewBrowserSignOut */
+        NewBrowserSignOut: {
+            /**
+             * Token
+             * @description What the link of the "opened on a new browser" email carries.
+             */
+            token: string;
+        };
         /** Next */
         Next: {
             /** @description Null when nothing in the caller's scope needs them. */
@@ -10406,6 +10713,19 @@ export interface components {
             /** Email */
             email: string;
             purpose: components["schemas"]["OtpPurpose"];
+            /**
+             * Remember
+             * @description Signing in: whether the person asked to be remembered on this browser (as when it is left
+             *     out). If not, the session ends with the browser, and the next sign-in there is a new browser's
+             *     again.
+             */
+            remember?: boolean | null;
+            /**
+             * Secondstep
+             * @description True: the client can go on with the account's second step (`SecondStepResult`). One that
+             *     cannot gets 403 `second-step-unsupported` for an account that has it on.
+             */
+            secondStep?: boolean | null;
         };
         /** OutputTask */
         OutputTask: {
@@ -12037,6 +12357,11 @@ export interface components {
              */
             next: string | null;
         };
+        /** RecoveryCodes */
+        RecoveryCodes: {
+            /** Recoverycodes */
+            recoveryCodes: string[];
+        };
         /** RecoveryState */
         RecoveryState: {
             /**
@@ -12488,6 +12813,85 @@ export interface components {
             sealedKey: string;
             /** Signature */
             signature?: string | null;
+        };
+        /** SecondStep */
+        SecondStep: {
+            /** Code */
+            code: string;
+            /**
+             * Token
+             * @description From the answer to the emailed code.
+             */
+            token: string;
+        };
+        /** SecondStepOn */
+        SecondStepOn: {
+            /**
+             * Recoverycodes
+             * @description Shown this once: null when the ones the account has stay good.
+             */
+            recoveryCodes: string[] | null;
+            secondStep: components["schemas"]["MySecondStep"];
+        };
+        /** SecondStepReset */
+        SecondStepReset: {
+            /**
+             * @description A fresh assertion by the caller's own passkey, over a challenge from
+             *     `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`).
+             */
+            assertion?: components["schemas"]["PasskeyAssertion"] | null;
+            /**
+             * Code
+             * @description Instead, a code from the caller's authenticator app.
+             */
+            code?: string | null;
+        };
+        /** SecondStepResult */
+        SecondStepResult: {
+            /**
+             * Authenticator
+             * @description The account has an authenticator app; without one, a passkey or a recovery code goes on.
+             */
+            authenticator: boolean;
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /**
+             * Passkey
+             * @description The account has a passkey: signing in with it passes both steps.
+             */
+            passkey: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            purpose: "second-step";
+            /**
+             * Token
+             * @description Pass it to `POST /v1/auth/second-step`.
+             */
+            token: string;
+        };
+        /**
+         * SecondStepState
+         * @description What the app has to ask about the second sign-in step.
+         */
+        SecondStepState: {
+            /**
+             * Due
+             * @description Off, and this admin has to turn it on by then; null for everybody else.
+             */
+            due?: string | null;
+            /** On */
+            on: boolean;
+            /**
+             * Required
+             * @description That time has passed: every other request answers 403 `second-step-setup`.
+             * @default false
+             */
+            required: boolean;
         };
         /** SecretOut */
         SecretOut: {
@@ -13379,6 +13783,19 @@ export interface components {
             status: "submitted";
         };
         /**
+         * StepUp
+         * @description Either of the two.
+         */
+        StepUp: {
+            /**
+             * @description An assertion by one of the caller's passkeys, over a challenge from
+             *     `POST /v1/me/passkeys/confirm/options`.
+             */
+            assertion?: components["schemas"]["PasskeyAssertion"] | null;
+            /** Code */
+            code?: string | null;
+        };
+        /**
          * StorageShare
          * @description Live assets of one modality entry and role.
          */
@@ -13529,9 +13946,14 @@ export interface components {
         SuperadminChange: {
             /**
              * @description Granting: a fresh assertion by the caller's own passkey, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without one).
+             *     `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`).
              */
             assertion?: components["schemas"]["PasskeyAssertion"] | null;
+            /**
+             * Code
+             * @description Granting: instead, a code from the caller's authenticator app.
+             */
+            code?: string | null;
             /**
              * Confirmemail
              * @description Granting: the account's email, typed by the superadmin (422 `email-mismatch`).
@@ -16517,6 +16939,50 @@ export interface operations {
             };
         };
     };
+    admin_reset_user_second_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepReset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_revoke_user_sign_ins: {
         parameters: {
             query?: never;
@@ -16681,6 +17147,46 @@ export interface operations {
             };
         };
     };
+    auth_sign_out_new_browser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewBrowserSignOut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     auth_request_code: {
         parameters: {
             query?: never;
@@ -16740,7 +17246,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["EmailVerifiedResult"];
+                    "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["SecondStepResult"] | components["schemas"]["EmailVerifiedResult"];
                 };
             };
             /** @description Client error */
@@ -16858,6 +17364,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_pass_second_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStep"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
             };
             /** @description Client error */
             "4XX": {
@@ -18319,6 +18867,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountProfile"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_get_second_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySecondStep"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_turn_off_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_set_authenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepOn"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_start_authenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatorSetup"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUp"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_use_passkeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeysProof"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepOn"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_renew_recovery_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
                 };
             };
             /** @description Client error */

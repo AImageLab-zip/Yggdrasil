@@ -48,7 +48,7 @@ export class KeysError extends Error {
   }
 }
 
-/** Asks for an email code and signs in with it. */
+/** Asks for an email code, and the account's second step if it has one, and signs in with them. */
 export async function signIn(
   session: Session,
   email: string,
@@ -62,14 +62,46 @@ export async function signIn(
     try {
       const verified = unwrap(
         await session.api.POST("/v1/auth/otp/verify", {
-          body: { email, purpose: "sign-in", code },
+          body: { email, purpose: "sign-in", code, secondStep: true },
         }),
       );
+      if (verified.purpose === "second-step")
+        return await passSecondStep(session, verified, output);
       if (verified.purpose !== "sign-in") throw new Error("unexpected verification purpose");
       return verified.user;
     } catch (error) {
       if (error instanceof ApiError && error.slug === "otp-invalid") {
         output.info("That code is wrong or expired. Try again.");
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * The second sign-in step of an admin's account: a code from the authenticator app, or a recovery
+ * code. A passkey cannot be used from a terminal.
+ */
+async function passSecondStep(
+  session: Session,
+  needed: Schemas["SecondStepResult"],
+  output: Output,
+): Promise<Schemas["Me"]> {
+  const question = needed.authenticator
+    ? "Code from your authenticator app (or a recovery code): "
+    : "Recovery code (the command line cannot use your passkey; an authenticator app, which you " +
+      "add in the web app under Account, Passkeys, works here too): ";
+  for (;;) {
+    const code = (await output.prompt(question)).trim();
+    if (!code) continue;
+    try {
+      return unwrap(
+        await session.api.POST("/v1/auth/second-step", { body: { token: needed.token, code } }),
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.slug === "second-step-invalid") {
+        output.info("That code is wrong or was already used. Try again.");
         continue;
       }
       throw error;

@@ -784,7 +784,7 @@ export function ConfirmKeyDialog({
 /**
  * Letting an admin of a server-encrypted project who started over back in: another admin says it
  * was them. No numbers here: the server could bind any keys itself (`policy.needs_confirmation` in
- * the API, which the second sign-in step removes, and this dialog with it).
+ * the API, which also says when their second sign-in step makes this needless).
  */
 export function LetBackInDialog({
   projectId,

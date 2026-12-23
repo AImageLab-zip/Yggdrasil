@@ -14,35 +14,40 @@ session is revoked. A refresh token names its session and carries the server's M
 back, is recognised as the server's own and revokes the session too, with nothing more stored.
 
 A session ends when not refreshed for ``session_idle_ttl_seconds``, and in any case
-``session_max_ttl_seconds`` after it was opened.
+``session_max_ttl_seconds`` after it was opened. One opened without "Remember this browser" ends
+with the browser (its cookies have no age), and ``session_forgotten_ttl_seconds`` after it was
+opened.
 """
 
 import base64
 import hashlib
 import hmac
 import ipaddress
-import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
+from pydantic import StringConstraints
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ygg_api.auth.cookies import ACCESS_COOKIE, COOKIE_PATH, REFRESH_COOKIE, clear_cookies
+from ygg_api.auth import assurance, browsers, ratelimit
+from ygg_api.auth.cookies import ACCESS_COOKIE, REFRESH_COOKIE, clear_cookies, set_cookie
 from ygg_api.auth.models import (
     AccessToken,
     ActivityHour,
     KeySlot,
+    KnownBrowser,
     SignInMethod,
     SlotKind,
     User,
     UserStatus,
 )
 from ygg_api.auth.models import Session as SessionRow
+from ygg_api.auth.tokens import new_token, token_hash
 from ygg_api.auth.users import Me, project_creation
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError, problem_response
@@ -63,14 +68,6 @@ async def record_activity(db: AsyncSession, user_id: uuid.UUID, at: datetime) ->
     await db.execute(
         insert(ActivityHour).values(hour=hour, user_id=user_id).on_conflict_do_nothing()
     )
-
-
-def new_token() -> str:
-    return secrets.token_urlsafe(32)
-
-
-def token_hash(token: str) -> bytes:
-    return hashlib.sha256(token.encode()).digest()
 
 
 def _refresh_mac(settings: Settings, body: str) -> str:
@@ -142,47 +139,45 @@ def client_network(request: Request) -> str:
     return str(ipaddress.IPv6Network(f"{address}/64", strict=False))
 
 
-def _set_cookie(response: Response, name: str, value: str, *, max_age: int) -> None:
-    response.set_cookie(
-        name,
-        value,
-        max_age=max_age,
-        path=COOKIE_PATH,
-        secure=True,
-        httponly=True,
-        samesite="strict",
-    )
-
-
 def _issue_access_token(
-    db: AsyncSession, response: Response, session_id: uuid.UUID, settings: Settings
+    db: AsyncSession, response: Response, session: SessionRow, settings: Settings
 ) -> None:
     token = new_token()
     ttl = settings.access_token_ttl_seconds
     db.add(
         AccessToken(
             token_hash=token_hash(token),
-            session_id=session_id,
+            session_id=session.id,
             expires_at=now() + timedelta(seconds=ttl),
         )
     )
-    _set_cookie(response, ACCESS_COOKIE, token, max_age=ttl)
+    set_cookie(response, ACCESS_COOKIE, token, max_age=ttl if session.remembered else None)
 
 
-def _session_end(opened_at: datetime, timestamp: datetime, settings: Settings) -> datetime:
+def _session_end(
+    opened_at: datetime, timestamp: datetime, settings: Settings, *, remembered: bool
+) -> datetime:
     """When a session used at ``timestamp`` ends: after the idle time, but never later than
-    ``session_max_ttl_seconds`` after it was opened."""
+    ``session_max_ttl_seconds`` after it was opened (``session_forgotten_ttl_seconds`` on a
+    browser that is not remembered)."""
+    longest = (
+        settings.session_max_ttl_seconds if remembered else settings.session_forgotten_ttl_seconds
+    )
     return min(
         timestamp + timedelta(seconds=settings.session_idle_ttl_seconds),
-        opened_at + timedelta(seconds=settings.session_max_ttl_seconds),
+        opened_at + timedelta(seconds=longest),
     )
 
 
 def _set_refresh_cookie(
-    response: Response, token: str, expires_at: datetime, timestamp: datetime
+    response: Response, token: str, session: SessionRow, timestamp: datetime
 ) -> None:
-    max_age = max(int((expires_at - timestamp).total_seconds()), 0)
-    _set_cookie(response, REFRESH_COOKIE, token, max_age=max_age)
+    max_age = max(int((session.expires_at - timestamp).total_seconds()), 0)
+    set_cookie(response, REFRESH_COOKIE, token, max_age=max_age if session.remembered else None)
+
+
+def _ends(session: SessionRow, timestamp: datetime, settings: Settings) -> datetime:
+    return _session_end(session.created_at, timestamp, settings, remembered=session.remembered)
 
 
 async def start_session(
@@ -194,9 +189,13 @@ async def start_session(
     settings: Settings,
     *,
     passkey_id: uuid.UUID | None = None,
+    second_step: bool = False,
+    remember: bool = True,
 ) -> Me:
     """Open a session for ``user`` (with ``passkey_id``, the passkey that signed in) and set
-    its cookies. The caller commits."""
+    its cookies. ``second_step``: it passed the account's second step, as a passkey does by
+    itself. ``remember``: whether the person asked to be remembered on this browser; the account is
+    emailed when the browser is new to it (``browsers``). The caller commits."""
     session_id = uuid.uuid7()
     refresh = new_refresh_token(session_id, settings)
     timestamp = now()
@@ -207,18 +206,25 @@ async def start_session(
         passkey_id=passkey_id,
         refresh_hash=token_hash(refresh),
         created_at=timestamp,
-        expires_at=_session_end(timestamp, timestamp, settings),
+        expires_at=_session_end(timestamp, timestamp, settings, remembered=remember),
+        remembered=remember,
+        second_step_at=timestamp if second_step or method is SignInMethod.PASSKEY else None,
         user_agent=(request.headers.get("user-agent") or "")[:MAX_USER_AGENT] or None,
         ip_prefix=ip_prefix(request),
         last_seen_at=timestamp,
     )
     db.add(row)
     await db.flush()
-    _issue_access_token(db, response, row.id, settings)
-    _set_refresh_cookie(response, refresh, row.expires_at, timestamp)
+    _issue_access_token(db, response, row, settings)
+    _set_refresh_cookie(response, refresh, row, timestamp)
+    await browsers.opened(db, request, response, user, row)
     user.last_sign_in_at = timestamp
     await record_activity(db, user.id, timestamp)
-    return Me.of(user, creation=await project_creation(db, user))
+    return Me.of(
+        user,
+        creation=await project_creation(db, user),
+        second_step=await assurance.settle(db, settings, user),
+    )
 
 
 def ensure_active(user: User) -> None:
@@ -239,9 +245,15 @@ async def _signed_in(request: Request, db: Session) -> Auth:
     return await authenticate(db, request.cookies.get(ACCESS_COOKIE))
 
 
-async def authenticate(db: AsyncSession, token: str | None) -> Auth:
+async def _setting_up(request: Request, db: Session) -> Auth:
+    return await authenticate(db, request.cookies.get(ACCESS_COOKIE), setting_up=True)
+
+
+async def authenticate(db: AsyncSession, token: str | None, *, setting_up: bool = False) -> Auth:
     """The session of access token ``token`` (the access cookie's value), as routes see it; for
-    connections that are not requests, such as an interactive session's WebSocket."""
+    connections that are not requests, such as an interactive session's WebSocket. An admin whose
+    time to turn the second step on is over is refused (403 `second-step-setup`), unless
+    ``setting_up``."""
     if not token:
         raise ProblemError(401, "unauthenticated", "Sign in first.")
     timestamp = now()
@@ -262,11 +274,18 @@ async def authenticate(db: AsyncSession, token: str | None) -> Auth:
         raise ProblemError(401, "unauthenticated", "The access token is invalid or expired.")
     user, session = row
     ensure_active(user)
+    if not setting_up and await assurance.overdue(db, user):
+        raise assurance.setup_required()
     return Auth(user=user, session=session)
 
 
 CurrentAuth = Annotated[Auth, Depends(_signed_in)]
 """A valid session, allowed to do everything its user may do. The default for routes."""
+
+SettingUpAuth = Annotated[Auth, Depends(_setting_up)]
+"""Any valid session, that of an admin who has to turn the second step on first included: only for
+the routes that takes, those of the account's own keys (unlocked, they vouch for it) and those that
+say who is signed in and where: nothing of a project."""
 
 
 async def _superadmin(auth: CurrentAuth) -> Auth:
@@ -330,7 +349,7 @@ async def refresh(request: Request, db: Session, settings: AppSettings) -> Respo
     if (
         session.revoked_at is not None
         or session.expires_at <= timestamp
-        or _session_end(session.created_at, timestamp, settings) <= timestamp
+        or _ends(session, timestamp, settings) <= timestamp
     ):
         return _session_ended("session-expired", "Sign in again.")
 
@@ -343,16 +362,18 @@ async def refresh(request: Request, db: Session, settings: AppSettings) -> Respo
         session.previous_refresh_hash = hashed
         session.refresh_hash = token_hash(fresh)
         session.rotated_at = timestamp
-        session.expires_at = _session_end(session.created_at, timestamp, settings)
-        _set_refresh_cookie(response, fresh, session.expires_at, timestamp)
+        session.expires_at = _ends(session, timestamp, settings)
+        _set_refresh_cookie(response, fresh, session, timestamp)
+        await browsers.adopt(db, request, response, session)
 
     user = await db.get_one(User, session.user_id)
     ensure_active(user)
-    session.expires_at = _session_end(session.created_at, timestamp, settings)
+    session.expires_at = _ends(session, timestamp, settings)
     session.last_seen_at = timestamp
     session.ip_prefix = ip_prefix(request)
     await record_activity(db, user.id, timestamp)
-    _issue_access_token(db, response, session.id, settings)
+    await assurance.settle(db, settings, user)
+    _issue_access_token(db, response, session, settings)
     await db.commit()
     return response
 
@@ -379,6 +400,39 @@ async def logout(request: Request, db: Session) -> Response:
     response = Response(status_code=204)
     clear_cookies(response)
     return response
+
+
+class NewBrowserSignOut(ApiModel):
+    token: Annotated[str, StringConstraints(max_length=200)]
+    """What the link of the "opened on a new browser" email carries."""
+
+
+@auth_router.post("/new-browser/sign-out", status_code=204, response_class=Response)
+async def sign_out_new_browser(
+    body: NewBrowserSignOut, request: Request, db: Session, settings: AppSettings
+) -> Response:
+    """Sign out the browser an email told the account about (``browsers``), signed in or not: the
+    link's token names that one session. Again, or once it ended by itself, it changes nothing."""
+    await ratelimit.hit(
+        db, settings, "new-browser-ip", client_network(request), settings.auth_requests_per_ip
+    )
+    session_id = browsers.session_to_end(settings, body.token)
+    if session_id is not None:
+        await _forget_browser(db, SessionRow.id == session_id)
+        await _revoke(db, SessionRow.id == session_id)
+    await db.commit()
+    if session_id is None:
+        raise ProblemError(404, "not-found", "This link is not valid.")
+    return Response(status_code=204)
+
+
+async def _forget_browser(db: AsyncSession, condition: object) -> None:
+    """The browsers of the sessions a person ends are new again to the account."""
+    await db.execute(
+        delete(KnownBrowser).where(
+            KnownBrowser.id.in_(select(SessionRow.browser_id).where(condition))  # type: ignore[arg-type]
+        )
+    )
 
 
 async def revoke_user_sessions(
@@ -413,13 +467,15 @@ async def _revoke(db: AsyncSession, condition: object, by_operator: bool = False
 
 
 @me_router.get("")
-async def get_me(auth: CurrentAuth, db: Session) -> Me:
+async def get_me(auth: SettingUpAuth, db: Session, settings: AppSettings) -> Me:
     """The signed-in account."""
+    second_step = await assurance.settle(db, settings, auth.user)
     return Me.of(
         auth.user,
         session_id=auth.session.id,
         session_started=auth.session.created_at,
         creation=await project_creation(db, auth.user),
+        second_step=second_step,
     )
 
 
@@ -453,7 +509,7 @@ async def _device_slots(db: AsyncSession, user_id: uuid.UUID) -> set[uuid.UUID]:
 
 
 @me_router.get("/sessions")
-async def list_sessions(auth: CurrentAuth, db: Session) -> list[DeviceSession]:
+async def list_sessions(auth: SettingUpAuth, db: Session) -> list[DeviceSession]:
     """The account's open sessions, most recently used first."""
     slots = await _device_slots(db, auth.user.id)
     rows = await db.scalars(
@@ -481,7 +537,7 @@ async def list_sessions(auth: CurrentAuth, db: Session) -> list[DeviceSession]:
 
 
 @me_router.put("/sessions/current/device-slot", status_code=204, response_class=Response)
-async def link_device_slot(body: DeviceSlotLink, auth: CurrentAuth, db: Session) -> Response:
+async def link_device_slot(body: DeviceSlotLink, auth: SettingUpAuth, db: Session) -> Response:
     """Record which of the account's device slots this session's browser holds (none: null), so
     the device list shows each browser once. Plaintext, display and sign-out only: the slot's
     key stays in the browser."""
@@ -497,15 +553,22 @@ async def link_device_slot(body: DeviceSlotLink, auth: CurrentAuth, db: Session)
 
 
 @me_router.post("/sessions/sign-out-others", status_code=204, response_class=Response)
-async def sign_out_others(auth: CurrentAuth, db: Session) -> Response:
+async def sign_out_others(auth: SettingUpAuth, db: Session) -> Response:
     """Sign every other device of the account out; this session stays."""
-    await _revoke(db, and_(SessionRow.user_id == auth.user.id, SessionRow.id != auth.session.id))
+    others = and_(SessionRow.user_id == auth.user.id, SessionRow.id != auth.session.id)
+    await db.execute(
+        delete(KnownBrowser).where(
+            KnownBrowser.user_id == auth.user.id,
+            KnownBrowser.id.is_distinct_from(auth.session.browser_id),
+        )
+    )
+    await _revoke(db, others)
     await db.commit()
     return Response(status_code=204)
 
 
 @me_router.delete("/sessions/{session_id}", status_code=204, response_class=Response)
-async def revoke_session(session_id: uuid.UUID, auth: CurrentAuth, db: Session) -> Response:
+async def revoke_session(session_id: uuid.UUID, auth: SettingUpAuth, db: Session) -> Response:
     """Sign a device out. Revoking the current session also clears its cookies."""
     owned = await db.scalar(
         select(SessionRow.id).where(
@@ -516,6 +579,7 @@ async def revoke_session(session_id: uuid.UUID, auth: CurrentAuth, db: Session) 
     )
     if owned is None:
         raise ProblemError(404, "not-found", "No such session.")
+    await _forget_browser(db, SessionRow.id == session_id)
     await _revoke(db, SessionRow.id == session_id)
     await db.commit()
     response = Response(status_code=204)

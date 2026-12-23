@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -111,6 +112,23 @@ class User(IdMixin, TimestampMixin, Base):
     other sessions show a notice."""
     keys_replaced_session: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     """The session that started over, which needs no notice; null after an operator's reset."""
+    keys_vouched: Mapped[bool] = mapped_column(server_default=true(), default=True)
+    """Whether more than the mailbox stands behind the account's current keys (``auth.assurance``):
+    false once they replaced others from a session that only an emailed code opened. An admin of a
+    server-encrypted project then waits for a person's confirmation (``projects.policy``)."""
+
+    # The second sign-in step (spec §9, ``auth.second_step``), which admins need.
+    second_step_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When the account's second step was turned on; null while it is off."""
+    second_step_due: Mapped[datetime | None] = _ts(nullable=True)
+    """From when this admin cannot go on without one; null for everybody else."""
+    second_step_proven: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    """Whether it was turned on by someone who showed more than the mailbox: a signature by the
+    account's keys, or an account that never had any."""
+    totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    """The authenticator app's secret, encrypted under a key derived from the server's pepper."""
+    totp_counter: Mapped[int | None] = mapped_column(BigInteger)
+    """The 30-second step of the last code accepted: none is accepted twice."""
 
     # Superadmins' console settings.
     request_notices: Mapped[bool] = mapped_column(server_default=true(), default=True)
@@ -284,6 +302,47 @@ class OtpGuard(Base):
     """No code for the address is checked before this time."""
 
 
+class RecoveryCode(Base):
+    """A one-time code that stands in for the second step (``auth.second_step``). Only its hash
+    is stored; using it deletes the row."""
+
+    __tablename__ = "recovery_codes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+
+
+class SecondStepChallenge(IdMixin, Base):
+    """A sign-in that passed the emailed code and waits for the second step."""
+
+    __tablename__ = "second_step_challenges"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+    """Hash of the token the page that passed the emailed code holds."""
+    remember: Mapped[bool]
+    attempts: Mapped[int] = mapped_column(default=0)
+    expires_at: Mapped[datetime] = _ts()
+
+
+class KnownBrowser(IdMixin, Base):
+    """A browser the account signed in on and asked to be remembered: signing in on any other is
+    told by email (``auth.browsers``)."""
+
+    __tablename__ = "known_browsers"
+    __table_args__ = (UniqueConstraint("user_id", "token_hash"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    """Hash of the random value in the browser's ``__Host-ygg_browser`` cookie."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = _ts()
+
+
 class SpentProof(Base):
     """A sign-up proof of work already used (``auth.signup``): each solves one code request.
 
@@ -340,6 +399,15 @@ class Session(IdMixin, Base):
     """The account's device slot (`key_slots.id`) this session's browser holds, as the browser
     reported it: "Your devices" lists the browser once. Not a foreign key: a slot removed since
     is simply not listed."""
+    remembered: Mapped[bool] = mapped_column(server_default=true(), default=True)
+    """Whether the person asked to be remembered on this browser; if not, the session ends with
+    the browser, and soon in any case (``session_forgotten_ttl_seconds``)."""
+    browser_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("known_browsers.id", ondelete="SET NULL")
+    )
+    """The remembered browser it runs in."""
+    second_step_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When this session last passed the second step: at sign-in, or to confirm a change."""
 
 
 class ActivityHour(Base):

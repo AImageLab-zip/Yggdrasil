@@ -32,6 +32,8 @@ export interface Account {
   readonly deviceKey: string;
   /** The refresh cookie of the session; empty when signed out. */
   readonly refresh: string;
+  /** What tells the server that the account knows this machine (`Session.browser`). */
+  readonly browser?: string;
 }
 
 interface Credentials {

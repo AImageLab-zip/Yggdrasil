@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createUser, setUpKeys, signInWithOtp, uniqueEmail } from "./helpers.ts";
+import { createUser, setUpKeys, signInWithOtp, uniqueEmail, unlockScreen } from "./helpers.ts";
 
 test("revoking another session signs that browser out", async ({ browser }) => {
   const email = createUser(uniqueEmail());
@@ -10,7 +10,7 @@ test("revoking another session signs that browser out", async ({ browser }) => {
   await signInWithOtp(a, email);
   await setUpKeys(a);
   await signInWithOtp(b, email);
-  await expect(b.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await expect(unlockScreen(b)).toBeVisible();
 
   await a.goto("/devices");
   const devices = a.locator('[data-guide="device"]');
@@ -27,8 +27,7 @@ test("revoking another session signs that browser out", async ({ browser }) => {
   await expect(devices).toHaveCount(1);
 
   // B's next request fails, the refresh is refused, and B lands on sign-in.
-  await b.getByRole("button", { name: email }).click();
-  await b.getByRole("menuitem", { name: "Devices" }).click();
+  await b.goto("/devices");
   await expect(b).toHaveURL(/\/sign-in\?redirect=/);
   await expect(b.getByRole("heading", { name: "Sign in" })).toBeVisible();
 

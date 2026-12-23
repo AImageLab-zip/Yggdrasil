@@ -21,6 +21,10 @@ an installation keeps at least one). A demo account is never made one. From then
 signs in with a passkey to reach the console (an email-code session may only register one), as
 `ygg-admin create-superadmin` makes them; both changes are audited in the instance chain.
 
+**The second sign-in step** (``auth.second_step``) of a person who lost their authenticator app,
+passkeys and recovery codes is taken away, with the superadmin's own step-up; they set it up again
+at their next sign-in if they are an admin. Audited, and emailed to them.
+
 **Revocation** cuts off a lost device without suspending its owner: ending every
 session of the account, or removing one passkey (with the sessions it opened). Both are
 audited in the instance chain and refused for the superadmin's own account.
@@ -53,6 +57,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
+from ygg_api.auth import second_step
 from ygg_api.auth.keys import reset_identity
 from ygg_api.auth.models import (
     AccountTier,
@@ -63,7 +68,8 @@ from ygg_api.auth.models import (
     UserStatus,
 )
 from ygg_api.auth.models import Session as SessionRow
-from ygg_api.auth.passkeys import PasskeyAssertion, confirm_with_passkey
+from ygg_api.auth.passkeys import PasskeyAssertion
+from ygg_api.auth.second_step import Code, StepUp, step_up
 from ygg_api.auth.sessions import (
     AppSettings,
     Superadmin,
@@ -76,6 +82,7 @@ from ygg_api.errors import ProblemError
 from ygg_api.instance import alerts
 from ygg_api.projects.models import Membership, MembershipState, Project, ProjectStatus
 from ygg_api.schema import ApiModel
+from ygg_api.settings import Settings
 
 router = APIRouter(prefix="/admin/users", tags=["admin"])
 
@@ -108,6 +115,10 @@ class AdminUser(ApiModel):
     """How many projects it may have created on its own."""
     projects_created: int = 0
     """Projects it created on its own that still exist."""
+    second_step: bool = False
+    """Its second sign-in step is on."""
+    second_step_due: datetime | None = None
+    """An admin without it has to turn it on by then."""
     profile: AccountProfile | None = None
     """Who the person said they are; null until given."""
     terms_version: str | None = None
@@ -207,6 +218,8 @@ def _user_out(user: User, passkeys: int, projects: int, created: int = 0) -> dic
         "may_create_projects": user.may_create_projects,
         "project_limit": user.project_limit,
         "projects_created": created,
+        "second_step": user.second_step_at is not None,
+        "second_step_due": user.second_step_due if user.second_step_at is None else None,
         "profile": profile_of(user),
         "terms_version": user.terms_version,
         "terms_accepted_at": user.terms_accepted_at,
@@ -366,6 +379,15 @@ async def change_user_status(
     return await _detail(db, user_id)
 
 
+async def _confirmed(
+    db: AsyncSession, settings: Settings, user: User, body: SuperadminChange | SecondStepReset
+) -> None:
+    """The caller's step-up before an act an unattended session must not do: their passkey, or a
+    code from their authenticator app (a recovery code is for getting in, not for this)."""
+    given = StepUp(assertion=body.assertion, code=body.code)
+    await step_up(db, settings, user, given, recovery=False)
+
+
 class SuperadminChange(ApiModel):
     superadmin: bool
     """`true` makes the account a superadmin; `false` stops it being one."""
@@ -373,7 +395,9 @@ class SuperadminChange(ApiModel):
     """Granting: the account's email, typed by the superadmin (422 `email-mismatch`)."""
     assertion: PasskeyAssertion | None = None
     """Granting: a fresh assertion by the caller's own passkey, over a challenge from
-    `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without one)."""
+    `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`)."""
+    code: Code | None = None
+    """Granting: instead, a code from the caller's authenticator app."""
 
 
 @router.post("/{user_id}/superadmin")
@@ -386,8 +410,9 @@ async def change_superadmin(
 ) -> AdminUserDetail:
     """Make an account a superadmin, or stop it being one. Never the caller's own account (the
     installation keeps at least one superadmin) and never a demo account. Setting the current
-    role changes nothing. Granting the role needs the account's email typed and a fresh passkey
-    confirmation by the caller (a step-up: an unattended session cannot mint an operator)."""
+    role changes nothing. Granting the role needs the account's email typed and a fresh
+    confirmation by the caller, a passkey or an authenticator code (a step-up: an unattended
+    session cannot mint an operator)."""
     if user_id == auth.user.id:
         raise ProblemError(409, "own-account", "Superadmins cannot change their own role.")
     user = await _locked(db, user_id)
@@ -399,7 +424,7 @@ async def change_superadmin(
         typed = (body.confirm_email or "").strip().casefold()
         if typed != user.email.casefold():
             raise ProblemError(422, "email-mismatch", "Type the account's email to confirm.")
-        await confirm_with_passkey(db, auth.user, body.assertion, settings)
+        await _confirmed(db, settings, auth.user, body)
         user = await _locked(db, user_id)  # the confirmation committed: lock the row again
     if user.is_superadmin is not body.superadmin:
         user.is_superadmin = body.superadmin
@@ -524,6 +549,17 @@ async def remove_passkeys(
             object_id=user.id,
             instance=True,
         )
+    left = await db.scalar(select(Passkey.id).where(Passkey.user_id == user.id).limit(1))
+    if removed and left is None and user.second_step_at is not None and user.totp_secret is None:
+        # Their second sign-in step was these passkeys. Taking it away needs the superadmin's own
+        # step-up, which this act does not ask; a command on the server is one.
+        if actor_id is not None:
+            raise ProblemError(
+                409,
+                "last-second-step",
+                "Their passkeys are their second sign-in step: reset that first.",
+            )
+        await second_step.reset(db, user, actor_id=None)
     return len(removed)
 
 
@@ -562,6 +598,38 @@ async def reset_user_identity(
     await reset_identity(db, user, actor_id=auth.user.id)
     if body is not None and body.remove_passkeys:
         await remove_passkeys(db, user, auth.user.id)
+    await db.commit()
+    return await _detail(db, user_id)
+
+
+class SecondStepReset(ApiModel):
+    assertion: PasskeyAssertion | None = None
+    """A fresh assertion by the caller's own passkey, over a challenge from
+    `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`)."""
+    code: Code | None = None
+    """Instead, a code from the caller's authenticator app."""
+
+
+@router.post("/{user_id}/second-step/reset")
+async def reset_user_second_step(
+    user_id: uuid.UUID,
+    body: SecondStepReset,
+    auth: Superadmin,
+    db: Session,
+    settings: AppSettings,
+) -> AdminUserDetail:
+    """Take a person's second sign-in step away, once the superadmin made sure of them: they lost
+    their authenticator app, passkeys and recovery codes. They then sign in with an emailed code,
+    and an admin sets it up again before anything else. Needs the caller's own step-up; audited and
+    emailed to the person. Never the caller's own (409 `own-account`): that is `ygg-admin
+    reset-second-step` on the server."""
+    if user_id == auth.user.id:
+        raise ProblemError(
+            409, "own-account", "Change your own under Account, or reset it from the server."
+        )
+    await _locked(db, user_id)
+    await _confirmed(db, settings, auth.user, body)
+    await second_step.reset(db, await _locked(db, user_id), actor_id=auth.user.id)
     await db.commit()
     return await _detail(db, user_id)
 

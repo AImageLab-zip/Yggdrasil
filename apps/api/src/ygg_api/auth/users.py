@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ygg_api.auth.assurance import SecondStepState
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.i18n import Locale, pick
 from ygg_api.projects.models import Project
@@ -190,6 +191,10 @@ class Me(ApiModel):
     """Whether the account may create its own projects and how many it has; null where it
     was not counted (`GET /v1/me` always counts)."""
 
+    second_step: SecondStepState | None = None
+    """The second sign-in step: on or off, and by when this admin has to turn it on. Null where
+    it was not looked up (`GET /v1/me` always does)."""
+
     @classmethod
     def of(
         cls,
@@ -198,6 +203,7 @@ class Me(ApiModel):
         session_id: uuid.UUID | None = None,
         session_started: datetime | None = None,
         creation: ProjectCreation | None = None,
+        second_step: SecondStepState | None = None,
     ) -> Me:
         replaced = user.keys_replaced_at
         if (
@@ -220,4 +226,5 @@ class Me(ApiModel):
             terms_accepted_at=terms_accepted_at(user),
             maintenance_dismissed=user.maintenance_dismissed,
             project_creation=creation,
+            second_step=second_step,
         )

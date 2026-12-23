@@ -13,6 +13,7 @@ import {
   signInWithDevice,
   signInWithOtp,
   unlockHere,
+  unlockScreen,
   unlockWithDeviceKey,
 } from "./helpers.ts";
 
@@ -400,7 +401,7 @@ test("a Lock during an upload ends its ingest workers; after unlocking the files
   expect(ingestWorkers().length).toBeGreaterThan(0);
 
   await accountMenu(page, email, "Lock");
-  await expect(page.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await expect(unlockScreen(page)).toBeVisible();
   // Every ingest worker, and the de-identified data it held, is gone.
   await expect.poll(() => ingestWorkers().length).toBe(0);
   holdPart = false;

@@ -6,7 +6,9 @@ import { type FormEvent, useRef, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { Card } from "../account/Card.tsx";
+import { SecondStepCard } from "../account/SecondStepCard.tsx";
 import { api, unwrap } from "../api/client.ts";
+import { useStepUp } from "../auth/StepUp.tsx";
 import { meQuery, passkeysQuery } from "../auth/session.ts";
 import { fromBase64, keyStatusQuery, keysQuery, saveBundle, toBase64 } from "../crypto/keys.ts";
 import {
@@ -120,10 +122,13 @@ export function PasskeysPage() {
   const keyStatus = useQuery(keyStatusQuery);
   const locked = !!bundle.data && keyStatus.data?.unlocked === false;
   const warning = useRef<string | undefined>(undefined);
+  // With the second sign-in step on, passkeys are part of it: changing them asks for it again.
+  const { guarded, dialog } = useStepUp();
 
   // With the keys unlocked here, the same ceremony also adds the passkey's key slot.
   const register = useMutation({
-    mutationFn: (passkeyName: string) => addPasskey(queryClient, me?.id ?? "", passkeyName),
+    mutationFn: (passkeyName: string) =>
+      guarded(() => addPasskey(queryClient, me?.id ?? "", passkeyName)),
     onSuccess: async ({ added }) => {
       setName("");
       const title = intl.formatMessage(ADDED[added]);
@@ -176,17 +181,22 @@ export function PasskeysPage() {
           await saveBundle(queryClient, bundle, { ...bundle, slots });
         }
       }
-      unwrap(
-        await api.DELETE("/v1/me/passkeys/{passkey_id}", {
-          params: { path: { passkey_id: passkey.id } },
-        }),
+      await guarded(async () =>
+        unwrap(
+          await api.DELETE("/v1/me/passkeys/{passkey_id}", {
+            params: { path: { passkey_id: passkey.id } },
+          }),
+        ),
       );
     },
     onSuccess: async () => {
       toasts.add({ title: intl.formatMessage(messages.deleted), tone: "ok" }, { timeout: 5000 });
       await queryClient.invalidateQueries({ queryKey: passkeysQuery.queryKey });
     },
-    onError: (error) => toasts.add({ title: errorMessage(intl, error), tone: "error" }),
+    onError: (error) => {
+      const title = errorMessage(intl, error);
+      if (title) toasts.add({ title, tone: "error" });
+    },
   });
   const rename = useMutation({
     mutationFn: async ({ passkey, name }: { passkey: PasskeyCredential; name: string }) =>
@@ -393,6 +403,8 @@ export function PasskeysPage() {
           </div>
         </Form>
       </Card>
+      <SecondStepCard />
+      {dialog}
     </div>
   );
 }

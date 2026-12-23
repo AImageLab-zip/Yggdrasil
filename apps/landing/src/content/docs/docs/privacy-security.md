@@ -29,6 +29,12 @@ It happens by itself at every upload. Patients get pseudonym codes assigned by t
 - In the browser, private keys live in one isolated worker, and decrypted data stays in memory: it is never written to disk caches or browser storage unencrypted. Work in progress that autosaves on the device (answers, shapes, mask strokes) is encrypted under the project key first.
 - All primitives come from audited libraries (libsodium, WebCrypto, HPKE as in RFC 9180). The container format, YGG1, is [published with test vectors](/docs/specs/).
 
+## Signing in
+
+- **One page.** Your email, then the code we send you. On your own computer leave **Remember this browser** ticked; on a shared one untick it, and you are signed out when the browser closes. A **passkey** (fingerprint, face or security key) signs you in without any code.
+- **Admins sign in with a second step**: a passkey, which is the whole sign-in by itself, or a 6-digit code from an authenticator app after the emailed one. Yggdrasil asks project admins and superadmins to set it up; they can put it off for 30 days. You get eight recovery codes for the day you lose your phone or passkey: keep them somewhere safe, each works once. If you lose those too, the operator can reset your second step once they made sure it is you.
+- **A new browser is announced.** Whenever your account is opened on a browser it does not know, you get an email with a button that signs that browser out. If it was not you, someone can read your email: change its password.
+
 ## Membership is signed
 
 Project admins sign every change to a project's membership, keys, manifest and processors. Each browser verifies this signed log and pins the project's first admin on first contact, so the server cannot add a member, swap a key or change the manifest without the clients noticing. When a member's key changes, for example after they lost their devices, an admin compares a short safety code with them out of band before sharing the project key again. The code covers both people's keys and the first record of the project's signed history, so it also tells whether both see the same project. It does not cover the records since: a browser that sees the server hold back or rewrite records it already verified stays blocked until the server serves the whole history again, whatever code is compared.

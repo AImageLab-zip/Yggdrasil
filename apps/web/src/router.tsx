@@ -123,6 +123,14 @@ const requestRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/RequestProject.tsx"), "RequestProjectPage"),
 });
 
+/** What the email about a new browser links to: sign that browser out, signed in here or not. */
+const newBrowserRoute = createRoute({
+  staticData: { title: "newBrowser" },
+  getParentRoute: () => rootRoute,
+  path: "new-browser",
+  component: lazyRouteComponent(() => import("./pages/NewBrowser.tsx"), "NewBrowserPage"),
+});
+
 /**
  * An export link's page (spec §14): signed out, for anyone with the link. The API sends a
  * browser following `/x/<token>` here, with the token in the fragment.
@@ -695,6 +703,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   signUpRoute,
   requestRoute,
+  newBrowserRoute,
   downloadRoute,
   appRoute.addChildren([
     keysRoute.addChildren([

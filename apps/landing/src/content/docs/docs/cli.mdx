@@ -25,7 +25,7 @@ deno task compile        # writes dist/ygg
 ygg login --server https://ygg.example.org --email you@example.org
 ```
 
-You get an email with a sign-in code; type it. The first time, `ygg` asks for your **data password** (typed without being shown), as a new browser does. From a script, give the code and the password on two lines of standard input.
+You get an email with a sign-in code; type it. The first time, `ygg` asks for your **data password** (typed without being shown), as a new browser does. From a script, give the code and the password on two lines of standard input. If your account has a [second sign-in step](/docs/privacy-security/#signing-in), `ygg` asks for a code from your authenticator app, or a recovery code, right after the emailed one: a terminal cannot use a passkey, so add an authenticator app under **Account → Passkeys** if you have only that. An older `ygg` tells you to update it.
 
 An account without a data password approves this machine from a browser where you are already signed in instead:
 

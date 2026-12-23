@@ -51,7 +51,9 @@ export function PublicFrame({
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-1 items-center justify-center px-4 py-10">
-          <div className="flex w-full max-w-sm flex-col gap-6">
+          {/* Fields as tall as the buttons they come with, and on a phone in 16 px: iOS zooms the
+              page into a field with smaller text. */}
+          <div className="flex w-full max-w-sm flex-col gap-6 [&_[data-rac]>input]:h-10 max-sm:[&_[data-rac]>input]:text-base">
             <div className="flex flex-col gap-1 md:hidden">
               <Lockup size="md" />
               <InstitutionName />

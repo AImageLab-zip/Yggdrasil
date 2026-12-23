@@ -148,7 +148,17 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-project \
   --slug chest-ct --title "Chest CT" --admin-email admin@example.org
 ```
 
-The account signs in with an email code, on the web app and on the command line. A passkey is optional, but recommended on the web: register one, preferably a hardware security key, and a second one as a spare. Making another account a superadmin asks for your passkey. The console's **Status** page then checks the database, the object storage, email (SMTP), the job queue, the server-managed keys and the database migrations; its **Overview** sums them up.
+The account signs in with an email code, on the web app and on the command line. Within 30 days it needs a **second sign-in step**, as every superadmin and project admin does: a passkey, preferably a hardware security key with a second one as a spare, or an authenticator app. Yggdrasil offers it at the first sign-in and shows recovery codes once: keep them. Making another account a superadmin, or resetting somebody's second step, asks for yours again. The console's **Status** page then checks the database, the object storage, email (SMTP), the job queue, the server-managed keys and the database migrations; its **Overview** sums them up.
+
+### When somebody loses their second step
+
+Someone who lost their authenticator app, passkeys and recovery codes asks you. Make sure it is them, by phone or in person, then open their account in **Console → Users** and choose **Reset second step**: it is in the audit log, and they are emailed. They sign in with the emailed code and set it up again at once. A superadmin who is locked out, with no other superadmin to ask, is reset from the server:
+
+```bash
+docker compose -f deploy/compose.yml exec api ygg-admin reset-second-step you@example.org
+```
+
+Authenticator apps' secrets are encrypted with a key derived from `deploy/secrets/auth_pepper`: keep that file with your backups. If it is ever lost or changed, authenticator codes stop working; passkeys and recovery codes still do.
 
 ## Processor catalog
 

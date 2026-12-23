@@ -31,6 +31,7 @@ import {
   MonitorSmartphone,
   Play,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserX,
 } from "lucide-react";
@@ -44,10 +45,12 @@ import {
 } from "react-intl";
 import { affiliationNames } from "../account/profile.tsx";
 import { ApiError, type Schemas } from "../api/client.ts";
+import { useStepUp } from "../auth/StepUp.tsx";
 import { meQuery } from "../auth/session.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
+import { formatDateTime } from "../i18n/DateTime.tsx";
 import { RoleName, StatusBadge } from "../projects/ProjectBadges.tsx";
 import { toasts } from "../toasts.ts";
 import { browserName } from "./browser.ts";
@@ -60,6 +63,7 @@ import {
   type ProjectCreationRight,
   removePasskey,
   resetIdentity,
+  resetSecondStep,
   revokeSessions,
   setProjectCreation,
   setSuperadmin,
@@ -204,14 +208,14 @@ const messages = defineMessages({
     defaultMessage:
       "Full console access, and can add an admin to any server-encrypted project. Every superadmin is emailed.",
   },
-  grantNoPasskey: {
-    id: "admin.user.grantNoPasskey",
-    defaultMessage: "No passkey yet: they must set one up at their next sign-in.",
+  grantNoSecondStep: {
+    id: "admin.user.grantNoSecondStep",
+    defaultMessage: "No second sign-in step yet: they are asked to set one up, within 30 days.",
   },
   grantEmail: { id: "admin.user.grantEmail", defaultMessage: "Type the account's email" },
   grantEmailHelp: {
     id: "admin.user.grantEmailHelp",
-    defaultMessage: "Your passkey confirms the change next.",
+    defaultMessage: "You confirm it with your second sign-in step next.",
   },
   grantConfirm: { id: "admin.user.grantConfirm", defaultMessage: "Make superadmin" },
   granted: { id: "admin.user.granted", defaultMessage: "Now a superadmin." },
@@ -261,6 +265,24 @@ const messages = defineMessages({
     id: "admin.user.resetPasskeysHelp",
     defaultMessage: "For a lost device. They re-register with an email code.",
   },
+  secondStep: { id: "admin.user.secondStep", defaultMessage: "Second sign-in step" },
+  secondStepOn: { id: "admin.user.secondStepOn", defaultMessage: "On" },
+  secondStepOff: { id: "admin.user.secondStepOff", defaultMessage: "Off" },
+  secondStepReset: { id: "admin.user.secondStepReset", defaultMessage: "Reset second step" },
+  secondStepTitle: {
+    id: "admin.user.secondStepTitle",
+    defaultMessage: "Reset their second sign-in step?",
+  },
+  secondStepText: {
+    id: "admin.user.secondStepText",
+    defaultMessage:
+      "Only once you made sure it is them, by phone or in person. They sign in with the emailed code alone, and an admin sets the second step up again right after. They are emailed.",
+  },
+  secondStepConfirm: {
+    id: "admin.user.secondStepConfirm",
+    defaultMessage: "Reset second step",
+  },
+  secondStepDone: { id: "admin.user.secondStepDone", defaultMessage: "Second step reset." },
   signOut: { id: "admin.user.signOut", defaultMessage: "Sign out all sessions" },
   signOutTitle: {
     id: "admin.user.signOutTitle",
@@ -306,6 +328,11 @@ const messages = defineMessages({
     id: "admin.user.notDeletable",
     defaultMessage: "Only unused accounts can be deleted. Suspend instead.",
   },
+});
+
+const secondStepDue = defineMessage<{ date: string }>({
+  id: "admin.user.secondStepDue",
+  defaultMessage: "Off, needed from {date}",
 });
 
 const removeNamed = defineMessage<{ name: string }>({
@@ -398,8 +425,12 @@ function SuperadminDialog({ user, close }: { user: AdminUserDetail; close: () =>
   const grant = !user.isSuperadmin;
   const [typed, setTyped] = useState("");
   const matches = typed.trim().toLowerCase() === user.email.toLowerCase();
+  const { ask, dialog } = useStepUp();
   const change = useMutation({
-    mutationFn: () => setSuperadmin(queryClient, user.id, grant, grant ? typed.trim() : undefined),
+    mutationFn: () =>
+      grant
+        ? ask((proof) => setSuperadmin(queryClient, user.id, true, typed.trim(), proof))
+        : setSuperadmin(queryClient, user.id, false),
     onSuccess: () => {
       toasts.add(
         { title: intl.formatMessage(grant ? messages.granted : messages.revoked), tone: "ok" },
@@ -420,9 +451,9 @@ function SuperadminDialog({ user, close }: { user: AdminUserDetail; close: () =>
       <p className="text-sm">
         <FormattedMessage {...(grant ? messages.grantText : messages.revokeText)} />
       </p>
-      {grant && user.passkeys.length === 0 && (
-        <p className="text-sm" data-guide="console-superadmin-no-passkey">
-          <FormattedMessage {...messages.grantNoPasskey} />
+      {grant && !user.secondStep && (
+        <p className="text-sm" data-guide="console-superadmin-no-second-step">
+          <FormattedMessage {...messages.grantNoSecondStep} />
         </p>
       )}
       {grant && (
@@ -448,6 +479,7 @@ function SuperadminDialog({ user, close }: { user: AdminUserDetail; close: () =>
           <FormattedMessage {...(grant ? messages.grantConfirm : messages.revokeConfirm)} />
         </Button>
       </Footer>
+      {dialog}
     </ActionDialog>
   );
 }
@@ -521,6 +553,49 @@ function ResetDialog({ user, close }: { user: AdminUserDetail; close: () => void
           <FormattedMessage {...messages.resetConfirm} />
         </Button>
       </Footer>
+    </ActionDialog>
+  );
+}
+
+/** For a person who lost their authenticator app, passkeys and recovery codes. */
+function SecondStepDialog({ user, close }: { user: AdminUserDetail; close: () => void }) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const { ask, dialog } = useStepUp();
+  const reset = useMutation({
+    mutationFn: () => ask((proof) => resetSecondStep(queryClient, user.id, proof)),
+    onSuccess: () => {
+      toasts.add(
+        { title: intl.formatMessage(messages.secondStepDone), tone: "ok" },
+        { timeout: 8000 },
+      );
+      close();
+    },
+  });
+  return (
+    <ActionDialog
+      title={intl.formatMessage(messages.secondStepTitle)}
+      isOpen
+      close={close}
+      guide="console-second-step-dialog"
+      alert
+    >
+      <p className="text-sm font-medium break-all">{user.email}</p>
+      <p className="text-sm">
+        <FormattedMessage {...messages.secondStepText} />
+      </p>
+      <Failure error={reset.error} />
+      <Footer close={close}>
+        <Button
+          variant="danger"
+          onPress={() => reset.mutate()}
+          isPending={reset.isPending}
+          data-guide="console-second-step-confirm"
+        >
+          <FormattedMessage {...messages.secondStepConfirm} />
+        </Button>
+      </Footer>
+      {dialog}
     </ActionDialog>
   );
 }
@@ -641,7 +716,7 @@ function DeleteDialog({ user, close }: { user: AdminUserDetail; close: () => voi
 
 function UserActions({ user }: { user: AdminUserDetail }) {
   const [open, setOpen] = useState<
-    "status" | "reset" | "sign-out" | "superadmin" | "delete" | null
+    "status" | "reset" | "second-step" | "sign-out" | "superadmin" | "delete" | null
   >(null);
   const close = () => setOpen(null);
   const active = user.status === "active";
@@ -669,6 +744,14 @@ function UserActions({ user }: { user: AdminUserDetail }) {
         >
           <KeyRound aria-hidden />
           <FormattedMessage {...messages.reset} />
+        </Button>
+        <Button
+          onPress={() => setOpen("second-step")}
+          isDisabled={!user.secondStep}
+          data-guide="console-user-second-step"
+        >
+          <Smartphone aria-hidden />
+          <FormattedMessage {...messages.secondStepReset} />
         </Button>
         <Button
           onPress={() => setOpen("sign-out")}
@@ -714,6 +797,7 @@ function UserActions({ user }: { user: AdminUserDetail }) {
         <StatusDialog user={user} to={active ? "suspended" : "active"} close={close} />
       )}
       {open === "reset" && <ResetDialog user={user} close={close} />}
+      {open === "second-step" && <SecondStepDialog user={user} close={close} />}
       {open === "sign-out" && <SignOutDialog user={user} close={close} />}
       {!deletable && (
         <p className="text-xs text-fg-muted">
@@ -1102,6 +1186,17 @@ export function AdminUserPage() {
               </Fact>
               <Fact label={intl.formatMessage(messages.lastSignIn)}>
                 {formatWhen(intl, user.lastSignInAt, never)}
+              </Fact>
+              <Fact label={intl.formatMessage(messages.secondStep)}>
+                <span data-guide="console-user-second-step-state">
+                  {user.secondStep
+                    ? intl.formatMessage(messages.secondStepOn)
+                    : user.secondStepDue
+                      ? intl.formatMessage(secondStepDue, {
+                          date: formatDateTime(intl, user.secondStepDue, "date"),
+                        })
+                      : intl.formatMessage(messages.secondStepOff)}
+                </span>
               </Fact>
               <Fact label={intl.formatMessage(messages.keys)}>
                 <span data-guide="console-user-keys">

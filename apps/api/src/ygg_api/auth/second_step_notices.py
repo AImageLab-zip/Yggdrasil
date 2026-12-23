@@ -1,0 +1,113 @@
+"""The emails about an account's second sign-in step: turned on, changed, reset, turned off, or a
+recovery code used. Whoever took the mailbox reads them too, but so does its owner."""
+
+import html
+import logging
+import uuid
+from datetime import UTC, datetime
+from typing import Literal
+
+import procrastinate
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ygg_api import jobs, mail
+from ygg_api.auth.models import User
+from ygg_api.i18n import catalog, format_datetime, pick
+from ygg_api.settings import get_settings
+
+Kind = Literal["on", "changed", "reset", "off", "recovery-code"]
+
+TEXTS = catalog(
+    "second-step",
+    {
+        "en": {
+            "on.subject": "Second sign-in step turned on",
+            "on.body": "The second sign-in step of your Yggdrasil account was turned on, {when}.",
+            "changed.subject": "Second sign-in step changed",
+            "changed.body": "Your Yggdrasil account got another authenticator app or new recovery "
+            "codes, {when}. The earlier ones no longer work.",
+            "reset.subject": "Second sign-in step reset",
+            "reset.body": "An operator took away the second sign-in step of your Yggdrasil "
+            "account, {when}. If you are an admin, you set it up again at your next sign-in.",
+            "off.subject": "Second sign-in step turned off",
+            "off.body": "The second sign-in step of your Yggdrasil account was turned off, {when}.",
+            "recovery-code.subject": "A recovery code was used",
+            "recovery-code.body": "Someone signed in to your Yggdrasil account with one of its "
+            "recovery codes, {when}. Codes left: {left}.",
+            "you": "If this was you, or you asked for it, nothing else is needed.",
+            "not-you": "If not, change the password of your email, sign out the other browsers "
+            "here and tell the operator of this installation:",
+            "button": "See signed-in browsers",
+        },
+        "it": {
+            "on.subject": "Secondo passaggio di accesso attivato",
+            "on.body": "Il secondo passaggio di accesso del tuo account Yggdrasil è stato attivato "
+            "il {when}.",
+            "changed.subject": "Secondo passaggio di accesso cambiato",
+            "changed.body": "Il tuo account Yggdrasil ha un'altra app di autenticazione o nuovi "
+            "codici di recupero dal {when}. Quelli di prima non funzionano più.",
+            "reset.subject": "Secondo passaggio di accesso azzerato",
+            "reset.body": "Un gestore ha tolto il secondo passaggio di accesso del tuo account "
+            "Yggdrasil il {when}. Se sei amministratore, lo configuri di nuovo al prossimo "
+            "accesso.",
+            "off.subject": "Secondo passaggio di accesso disattivato",
+            "off.body": "Il secondo passaggio di accesso del tuo account Yggdrasil è stato "
+            "disattivato il {when}.",
+            "recovery-code.subject": "È stato usato un codice di recupero",
+            "recovery-code.body": "Qualcuno ha eseguito l'accesso al tuo account Yggdrasil con uno "
+            "dei suoi codici di recupero il {when}. Codici rimasti: {left}.",
+            "you": "Se sei stato tu, o l'hai chiesto tu, non serve altro.",
+            "not-you": "Altrimenti cambia la password della tua email, disconnetti gli altri "
+            "browser da qui e avvisa il gestore di questa installazione:",
+            "button": "Vedi i browser connessi",
+        },
+    },
+)
+
+logger = logging.getLogger(__name__)
+
+
+async def notify(db: AsyncSession, user: User, kind: Kind, *, left: int | None = None) -> None:
+    """Queue the email in the caller's transaction."""
+    await jobs.defer(
+        db,
+        send_second_step_email,
+        user_id=str(user.id),
+        kind=kind,
+        at=datetime.now(UTC).isoformat(),
+        left=left,
+    )
+
+
+@jobs.app.task(
+    name="auth.send_second_step_email",
+    retry=procrastinate.RetryStrategy(max_attempts=4, wait=15),
+)
+async def send_second_step_email(user_id: str, kind: str, at: str, left: int | None = None) -> None:
+    async with jobs.session() as db:
+        found = (
+            await db.execute(select(User.email, User.locale).where(User.id == uuid.UUID(user_id)))
+        ).one_or_none()
+    if found is None:
+        logger.info("Second-step email dropped: the account no longer exists")
+        return
+    to, chosen = found
+    settings = get_settings()
+    locale = pick(chosen, settings.default_locale)
+    texts = TEXTS[locale]
+    when = format_datetime(datetime.fromisoformat(at), locale)
+    body = texts[f"{kind}.body"].format(when=when, left=left)
+    url = f"{settings.web_origins[0]}/account/devices"
+    text = f"{body}\n\n{texts['you']}\n\n{texts['not-you']} {url}\n"
+    page = (
+        f"<p>{html.escape(body)}</p><p>{html.escape(texts['you'])}</p>"
+        f"<p>{html.escape(texts['not-you'])} "
+        f'<a href="{html.escape(url)}">{html.escape(url)}</a></p>'
+        f"{mail.button(url, texts['button'])}"
+    )
+    msg = mail.message(
+        settings, to=to, subject=texts[f"{kind}.subject"], text=text, html=page, locale=locale
+    )
+    await mail.send(settings, msg)
+    logger.info("Second-step email sent", extra={"kind": kind})

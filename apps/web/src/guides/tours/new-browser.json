@@ -1,0 +1,21 @@
+{
+  "id": "new-browser",
+  "steps": [
+    {
+      "anchor": "new-browser-sign-out",
+      "body": [
+        {
+          "message": "guide.newBrowser.signOut"
+        }
+      ]
+    },
+    {
+      "anchor": "new-browser-language",
+      "body": [
+        {
+          "message": "guide.signIn.language"
+        }
+      ]
+    }
+  ]
+}

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.auth.models import DeviceApproval as ApprovalRow
 from ygg_api.auth.models import User
-from ygg_api.auth.sessions import Auth, CurrentAuth, now
+from ygg_api.auth.sessions import Auth, SettingUpAuth, now
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.schema import UUID7, ApiModel, Base64Bytes, byte_length
@@ -137,7 +137,7 @@ def _out_of_order(detail: str) -> ProblemError:
 
 @router.post("", status_code=201)
 async def create_approval(
-    body: DeviceApprovalRequest, auth: CurrentAuth, db: Session
+    body: DeviceApprovalRequest, auth: SettingUpAuth, db: Session
 ) -> DeviceApproval:
     """A new device asks a trusted device of the account for the keys (step 1)."""
     user = await db.get_one(User, auth.user.id, with_for_update=True)
@@ -175,7 +175,7 @@ async def create_approval(
 
 @router.post("/lookup")
 async def lookup_approval(
-    body: DeviceApprovalLookup, auth: CurrentAuth, db: Session
+    body: DeviceApprovalLookup, auth: SettingUpAuth, db: Session
 ) -> DeviceApproval:
     """A trusted device finds the request whose code the person typed (or opened by QR code)."""
     row = await db.scalar(
@@ -191,14 +191,14 @@ async def lookup_approval(
 
 
 @router.get("/{approval_id}")
-async def get_approval(approval_id: uuid.UUID, auth: CurrentAuth, db: Session) -> DeviceApproval:
+async def get_approval(approval_id: uuid.UUID, auth: SettingUpAuth, db: Session) -> DeviceApproval:
     """The request as it stands, for either device to follow."""
     return _view(await _live(db, auth, approval_id), auth)
 
 
 @router.post("/{approval_id}/nonce")
 async def send_nonce(
-    approval_id: uuid.UUID, body: DeviceApprovalNonce, auth: CurrentAuth, db: Session
+    approval_id: uuid.UUID, body: DeviceApprovalNonce, auth: SettingUpAuth, db: Session
 ) -> DeviceApproval:
     """The trusted device's nonce, once it has read the commitment (step 2)."""
     row = await _live(db, auth, approval_id, lock=True)
@@ -215,7 +215,7 @@ async def send_nonce(
 
 @router.post("/{approval_id}/reveal")
 async def reveal_key(
-    approval_id: uuid.UUID, body: DeviceApprovalReveal, auth: CurrentAuth, db: Session
+    approval_id: uuid.UUID, body: DeviceApprovalReveal, auth: SettingUpAuth, db: Session
 ) -> DeviceApproval:
     """The new device reveals its public key, once it has the nonce (step 3)."""
     row = await _live(db, auth, approval_id, lock=True)
@@ -233,7 +233,7 @@ async def reveal_key(
 
 @router.post("/{approval_id}/approve")
 async def approve(
-    approval_id: uuid.UUID, body: DeviceApprovalKey, auth: CurrentAuth, db: Session
+    approval_id: uuid.UUID, body: DeviceApprovalKey, auth: SettingUpAuth, db: Session
 ) -> DeviceApproval:
     """The trusted device sends the sealed bundle key, once the person confirmed the codes
     match (step 4)."""
@@ -249,7 +249,7 @@ async def approve(
 
 
 @router.delete("/{approval_id}", status_code=204, response_class=Response)
-async def cancel_approval(approval_id: uuid.UUID, auth: CurrentAuth, db: Session) -> Response:
+async def cancel_approval(approval_id: uuid.UUID, auth: SettingUpAuth, db: Session) -> Response:
     """Cancel a request (either device), or delete it once the new device has its keys."""
     await db.execute(
         delete(ApprovalRow).where(

@@ -67,11 +67,20 @@ export const passkeysQuery = queryOptions({
   queryFn: async () => unwrap(await api.GET("/v1/me/passkeys")),
 });
 
+export interface SignedIn {
+  me: Me;
+  /**
+   * Whether to remember this browser's way into the data: as the person said, or true for a passkey
+   * this computer itself holds. Undefined for one on a phone or a security key: the page asks.
+   */
+  remember: boolean | undefined;
+}
+
 /**
  * Runs the WebAuthn ceremony with any passkey of this site and opens a session. The same
  * ceremony evaluates PRF, so a passkey slot can unlock the keys without a second prompt.
  */
-export async function signInWithPasskey(): Promise<Me> {
+export async function signInWithPasskey(): Promise<SignedIn> {
   const { challengeId, options } = unwrap(await api.POST("/v1/auth/passkey/options"));
   const optionsJSON = options as unknown as PublicKeyCredentialRequestOptionsJSON;
   const credential = await startAuthentication({
@@ -88,7 +97,10 @@ export async function signInWithPasskey(): Promise<Me> {
     if (output) {
       await handOverPrfOutput(new Uint8Array(base64URLStringToBuffer(credential.rawId)), output);
     }
-    return me;
+    return {
+      me,
+      remember: credential.authenticatorAttachment === "platform" ? true : undefined,
+    };
   } finally {
     wipe(output);
   }

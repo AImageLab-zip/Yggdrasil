@@ -117,7 +117,8 @@ Members and project admins never need to learn what a key, slot, safety code, id
 | --- | --- | --- |
 | Unlock screen (keys locked) | Confirm it's you; Continue on this browser; Continue with a passkey | Conferma che sei tu; Continua su questo browser; Continua con una passkey |
 | First-time key setup | Getting ready; One moment… | Preparazione; Un momento… |
-| Shared-computer choice at the first sign-in | Shared computer: don't remember this browser | Computer condiviso: non ricordare questo browser |
+| At the emailed code of each sign-in | Remember this browser | Ricorda questo browser |
+| Second sign-in step; authenticator app | Second sign-in step; authenticator app | Secondo passaggio di accesso; app di autenticazione |
 | Device slots and passkey slots | Your devices; way to sign in | I tuoi dispositivi; modo per accedere |
 | A single slot | Add a second way to sign in | Aggiungi un secondo modo per accedere |
 | Trust / remove a device | Remember this browser; Forget this browser | Ricorda questo browser; Dimentica questo browser |

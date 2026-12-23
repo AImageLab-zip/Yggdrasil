@@ -73,7 +73,7 @@ from ygg_api.processors.schema import (
     is_none,
     utc,
 )
-from ygg_api.projects import epochs, escrow, log, policy
+from ygg_api.projects import epochs, escrow, log, policy, server
 from ygg_api.projects.log import SignedRecord
 from ygg_api.projects.models import KeyEpoch, LogRecord, Project, ProjectStatus
 from ygg_api.schema import UUID7, ApiModel, Base64Bytes, SignedStatement
@@ -793,7 +793,7 @@ async def _vouch(db: AsyncSession, settings: Settings, project: Project, job: Jo
         return
     seed = escrow.signer_seed(settings)
     state = await log.log_state(db, project.id)
-    if seed is None or state is None or state.escrow_signer != escrow.signer_public_key(settings):
+    if seed is None or state is None or not server.signs(settings, state):
         return
     statement = decode_job_statement(job.statement)
     try:

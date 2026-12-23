@@ -8,7 +8,8 @@ export type Me = Schemas["Me"];
 
 /**
  * Fired when the session has ended under the app (revoked, expired, or reused refresh token): an
- * `ended` event, or `ended-by-operator` when an operator ended it.
+ * `ended` event, or `ended-by-operator` when an operator ended it; and `second-step-setup` when the
+ * server wants an admin's second sign-in step set up before anything else.
  */
 export const sessionEvents = new EventTarget();
 
@@ -50,6 +51,12 @@ function isProblem(value: unknown): value is Problem {
 
 /** Unwraps an openapi-fetch result: the data, or an `ApiError`. */
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  if (!result.response.ok) throw new ApiError(result.response, result.error);
+  if (!result.response.ok) {
+    const error = new ApiError(result.response, result.error);
+    if (error.slug === "second-step-setup") {
+      sessionEvents.dispatchEvent(new Event("second-step-setup"));
+    }
+    throw error;
+  }
   return result.data as T;
 }

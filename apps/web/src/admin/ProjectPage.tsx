@@ -464,8 +464,8 @@ const backMessages = defineMessages({
 
 /**
  * An admin of a server-encrypted project who started over, whom the superadmin lets back in with
- * one press (`policy.needs_confirmation` in the API, which the second sign-in step removes, and
- * this with it).
+ * one press (`policy.needs_confirmation` in the API, which also says when their second sign-in step
+ * makes this needless).
  */
 function LetBackIn({
   projectId,

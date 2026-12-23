@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Modal, ModalOverlay } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { needsProfile } from "../account/needs.ts";
+import { asksSecondStep } from "../auth/secondStep.ts";
 import { meQuery } from "../auth/session.ts";
 import { keyStatusQuery } from "../crypto/keys.ts";
 import { GuideOffer } from "../guides/GuideContext.tsx";
@@ -15,11 +16,17 @@ import { Footer } from "./Footer.tsx";
 import { usePhone, usePhoneScope, WiderScreen } from "./phone.tsx";
 import { Rail } from "./Rail.tsx";
 import { InLayout } from "./RouteStates.tsx";
+import { SecondStepNotice } from "./SecondStepNotice.tsx";
 
 export { AccountMenu } from "./AccountMenu.tsx";
 
 /** The welcome form loads only for the accounts that need it. */
 const Welcome = lazy(async () => ({ default: (await import("../account/Welcome.tsx")).Welcome }));
+
+/** So does the second step's set-up, which asks more code than it is worth to everybody else. */
+const SecondStepSetup = lazy(async () => ({
+  default: (await import("../auth/SecondStepSetup.tsx")).SecondStepSetup,
+}));
 
 const messages = defineMessages({
   skipToContent: { id: "shell.skipToContent", defaultMessage: "Skip to content" },
@@ -122,7 +129,10 @@ export function Layout() {
   });
   // The welcome form (profile and terms) comes before any page, the workspace included.
   const welcome = !!me && needsProfile(me);
-  if (immersive && keyStatus?.unlocked && !welcome) return <Outlet />;
+  // An admin whose time to set the second step up is over does that before anything else (the server
+  // answers nothing else either).
+  const secondStep = !!me?.secondStep?.required;
+  if (immersive && keyStatus?.unlocked && !welcome && !secondStep) return <Outlet />;
 
   const toggle = () => {
     setChosen(!collapsed);
@@ -162,7 +172,14 @@ export function Layout() {
         >
           <InLayout value={true}>
             {keysReplaced && <KeysReplacedNotice key={keysReplaced} at={keysReplaced} />}
-            {welcome ? (
+            {!secondStep && me && asksSecondStep(me) && <SecondStepNotice me={me} />}
+            {secondStep ? (
+              <div className="mx-auto max-w-md py-6">
+                <Suspense fallback={null}>
+                  <SecondStepSetup heading="h1" onDone={() => {}} />
+                </Suspense>
+              </div>
+            ) : welcome ? (
               <Suspense fallback={null}>
                 <Welcome />
               </Suspense>

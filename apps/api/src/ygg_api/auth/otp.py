@@ -30,6 +30,10 @@ Purpose ``verify-email`` proves control of an address that may have no account (
 requests): a correct code yields a single-use verification token, redeemed with
 ``redeem_email_verification``.
 
+An account whose second step is on (``auth.second_step``) gets a challenge in place of a session.
+Before the emailed code was right, nothing in the answers or in their timing tells whether an
+address has an account, or what it needs.
+
 The email job carries the code encrypted under a key derived from the pepper, so the job
 table is no weaker than the hashed codes.
 """
@@ -38,7 +42,6 @@ import base64
 import hashlib
 import hmac
 import logging
-import math
 import os
 import secrets
 import uuid
@@ -50,27 +53,20 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Request, Response
 from pydantic import Field, StringConstraints
 from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import jobs, mail
-from ygg_api.auth import ratelimit, signup
+from ygg_api.auth import guard, ratelimit, signup
 from ygg_api.auth.models import (
     OtpChallenge,
-    OtpGuard,
     OtpPurpose,
     SignInMethod,
     User,
     UserStatus,
 )
-from ygg_api.auth.sessions import (
-    AppSettings,
-    client_network,
-    new_token,
-    now,
-    start_session,
-    token_hash,
-)
+from ygg_api.auth.second_step import SecondStepNeeded, ask
+from ygg_api.auth.sessions import AppSettings, client_network, now, start_session
+from ygg_api.auth.tokens import new_token, token_hash
 from ygg_api.auth.users import Email, Me, mailbox_key
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
@@ -82,7 +78,6 @@ EMAIL_VERIFICATION_TTL = timedelta(hours=1)
 CODE_DIGITS = 8
 LIVE_CODES = 3
 """Live codes kept per address and purpose; a check tries each of them."""
-FIRST_FAILURE_DELAY_SECONDS = 60
 
 router = APIRouter(prefix="/auth/otp", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -197,6 +192,13 @@ class OtpVerify(ApiModel):
     email: Email
     purpose: OtpPurpose
     code: Code
+    remember: bool | None = None
+    """Signing in: whether the person asked to be remembered on this browser (as when it is left
+    out). If not, the session ends with the browser, and the next sign-in there is a new browser's
+    again."""
+    second_step: bool | None = None
+    """True: the client can go on with the account's second step (`SecondStepResult`). One that
+    cannot gets 403 `second-step-unsupported` for an account that has it on."""
 
 
 class SignedInResult(ApiModel):
@@ -212,6 +214,10 @@ class SignedUpResult(ApiModel):
     in."""
 
 
+class SecondStepResult(SecondStepNeeded):
+    purpose: Literal["second-step"]
+
+
 class EmailVerifiedResult(ApiModel):
     purpose: Literal["verify-email"]
     verification_token: str
@@ -220,7 +226,8 @@ class EmailVerifiedResult(ApiModel):
 
 
 OtpResult = Annotated[
-    SignedInResult | SignedUpResult | EmailVerifiedResult, Field(discriminator="purpose")
+    SignedInResult | SignedUpResult | SecondStepResult | EmailVerifiedResult,
+    Field(discriminator="purpose"),
 ]
 
 
@@ -296,7 +303,8 @@ async def request_code(
 async def verify_code(
     body: OtpVerify, request: Request, response: Response, db: Session, settings: AppSettings
 ) -> OtpResult:
-    """Check a code. Sign-in codes open a session; verify-email codes yield a token."""
+    """Check a code. Sign-in codes open a session, or ask for the account's second step;
+    verify-email codes yield a token."""
     await ratelimit.hit(
         db, settings, "otp-verify-ip", client_network(request), settings.auth_requests_per_ip
     )
@@ -317,23 +325,23 @@ async def verify_code(
         )
     ).all()
     mailbox = mailbox_key(body.email)
-    guard = await _guard(db, settings, "otp-failures", mailbox, timestamp)
+    address = await guard.of(db, settings, "otp-failures", mailbox, timestamp)
     # The codes this network asked for, and its own failures for the address (audit SEC2-04).
     tag = ratelimit.subject_hash(settings, "otp-network", network)
     own = [c for c in challenges if c.network_tag == tag]
     own_guard = (
-        await _guard(db, settings, "otp-failures-network", f"{mailbox}\0{network}", timestamp)
+        await guard.of(db, settings, "otp-failures-network", f"{mailbox}\0{network}", timestamp)
         if own
         else None
     )
-    if _delayed(guard, timestamp):
+    if guard.delayed(address, timestamp):
         # Past the address's budget only a network that asked for a live code may still check
         # it, its own codes only and within its own budget: someone else's wrong guesses must not
         # keep the owner out.
-        if own_guard is None or _delayed(own_guard, timestamp):
+        if own_guard is None or guard.delayed(own_guard, timestamp):
             await db.commit()  # the attempt counts against the client network
-            delayed = guard if own_guard is None else own_guard
-            raise _rate_limited(delayed, timestamp)
+            delayed = address if own_guard is None else own_guard
+            raise guard.refused(delayed, timestamp)
         challenges = own
     expected = code_hash(settings, body.purpose, body.email, body.code)
     matches = [c for c in challenges if hmac.compare_digest(c.code_hash, expected)]
@@ -343,9 +351,9 @@ async def verify_code(
             challenge.attempts += 1
             if challenge.attempts >= settings.otp_max_attempts:
                 challenge.used_at = timestamp
-        _count_failure(guard, settings, timestamp)
+        guard.count_failure(address, settings, timestamp)
         if own_guard is not None:
-            _count_failure(own_guard, settings, timestamp)
+            guard.count_failure(own_guard, settings, timestamp)
         await db.commit()
         raise _invalid_code()
     challenge = matches[0]
@@ -373,57 +381,25 @@ async def verify_code(
     if refusal is not None or user is None:
         await db.commit()  # the code is spent either way
         raise refusal or _invalid_code()
-    me = await start_session(db, request, response, user, SignInMethod.OTP, settings)
+    remember = body.remember is not False
+    if user.second_step_at is not None:
+        # The code is spent either way: it says no more than that the mailbox is theirs.
+        needed = await ask(db, user, remember=remember) if body.second_step else None
+        await db.commit()
+        if needed is None:
+            raise ProblemError(
+                403,
+                "second-step-unsupported",
+                "This account signs in with a second step: reload the page, or update ygg.",
+            )
+        return SecondStepResult(purpose="second-step", **needed.model_dump())
+    me = await start_session(
+        db, request, response, user, SignInMethod.OTP, settings, remember=remember
+    )
     await db.commit()
     if body.purpose is OtpPurpose.SIGN_UP:
         return SignedUpResult(purpose="sign-up", user=me, created=created)
     return SignedInResult(purpose="sign-in", user=me)
-
-
-def _delayed(guard: OtpGuard, timestamp: datetime) -> bool:
-    return guard.next_at is not None and guard.next_at > timestamp
-
-
-def _rate_limited(guard: OtpGuard, timestamp: datetime) -> ProblemError:
-    wait = math.ceil((guard.next_at - timestamp).total_seconds()) if guard.next_at else 1
-    return ProblemError(
-        429,
-        "rate-limited",
-        "Too many wrong codes for this address; try again later.",
-        headers={"Retry-After": str(wait)},
-    )
-
-
-async def _guard(
-    db: AsyncSession, settings: Settings, kind: str, key: str, timestamp: datetime
-) -> OtpGuard:
-    """A failure count (the address's, or an address's from one network), locked until the
-    caller commits."""
-    subject = ratelimit.subject_hash(settings, kind, key)
-    await db.execute(
-        insert(OtpGuard)
-        .values(subject=subject, day=timestamp.date(), failures=0)
-        .on_conflict_do_nothing(index_elements=[OtpGuard.subject])
-    )
-    guard = await db.scalar(select(OtpGuard).where(OtpGuard.subject == subject).with_for_update())
-    if guard is None:  # pragma: no cover - the insert above guarantees a row
-        raise RuntimeError("OTP guard row missing after insert")
-    return guard
-
-
-def _count_failure(guard: OtpGuard, settings: Settings, timestamp: datetime) -> None:
-    """One more failed check; past the daily budget, delay the next one (1 minute, doubling)."""
-    if guard.day != timestamp.date():
-        guard.day = timestamp.date()
-        guard.failures = 0
-    guard.failures += 1
-    over = guard.failures - settings.otp_failures_per_day
-    if over > 0:
-        delay = min(
-            FIRST_FAILURE_DELAY_SECONDS * 2 ** min(over - 1, 16),
-            settings.otp_failure_max_delay_seconds,
-        )
-        guard.next_at = timestamp + timedelta(seconds=delay)
 
 
 def _invalid_code() -> ProblemError:

@@ -32,7 +32,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from ygg_api.auth import ratelimit
+from ygg_api.auth import assurance, ratelimit
 from ygg_api.auth.models import (
     CeremonyKind,
     KeyBundleVersion,
@@ -46,6 +46,7 @@ from ygg_api.auth.sessions import (
     AppSettings,
     Auth,
     CurrentAuth,
+    SettingUpAuth,
     client_network,
     ensure_active,
     now,
@@ -168,9 +169,11 @@ def _timeout_ms() -> int:
 
 @me_router.post("/options")
 async def start_passkey_registration(
-    auth: CurrentAuth, db: Session, settings: AppSettings
+    auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> CeremonyOptions:
-    """Start registering a passkey."""
+    """Start registering a passkey. With the second sign-in step on, which a passkey passes, it
+    needs that step passed in the last minutes (403 `second-step-required`)."""
+    assurance.require_recent(auth.user, auth.session)
     existing = await db.scalars(
         select(Passkey.credential_id).where(Passkey.user_id == auth.user.id)
     )
@@ -192,9 +195,10 @@ async def start_passkey_registration(
 
 @me_router.post("", status_code=201)
 async def register_passkey(
-    body: PasskeyRegistration, auth: CurrentAuth, db: Session, settings: AppSettings
+    body: PasskeyRegistration, auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> PasskeyCredential:
     """Finish registering a passkey."""
+    assurance.require_recent(auth.user, auth.session)
     challenge = await _take_challenge(db, body.challenge_id, CeremonyKind.REGISTER, auth.user.id)
     try:
         verified = verify_registration_response(
@@ -235,7 +239,7 @@ async def register_passkey(
 
 @me_router.post("/confirm/options")
 async def start_passkey_confirmation(
-    auth: CurrentAuth, db: Session, settings: AppSettings
+    auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> CeremonyOptions:
     """Start confirming a sensitive action with one of the caller's own passkeys (a step-up:
     the person at the keyboard proves it is them now). The assertion goes with the action's
@@ -312,7 +316,7 @@ def _prf_enabled(credential: dict[str, Any]) -> bool:
 
 
 @me_router.get("")
-async def list_passkeys(auth: CurrentAuth, db: Session) -> list[PasskeyCredential]:
+async def list_passkeys(auth: SettingUpAuth, db: Session) -> list[PasskeyCredential]:
     """The account's passkeys, oldest first."""
     rows = list(
         await db.scalars(
@@ -376,6 +380,18 @@ async def delete_passkey(passkey_id: uuid.UUID, auth: CurrentAuth, db: Session) 
             "passkey-session-required",
             "Sign in with a passkey that unlocks your keys to delete passkeys.",
         )
+    user = await db.get_one(User, auth.user.id, with_for_update=True)
+    assurance.require_recent(user, auth.session)
+    if user.second_step_at is not None and user.totp_secret is None:
+        others = await db.scalar(
+            select(Passkey.id).where(Passkey.user_id == user.id, Passkey.id != passkey_id).limit(1)
+        )
+        if others is None:
+            raise ProblemError(
+                409,
+                "last-second-step",
+                "This passkey is your second sign-in step: set up an authenticator app first.",
+            )
     await revoke_passkey_sessions(db, auth.user.id, passkey_id)
     deleted = await db.scalar(
         delete(Passkey)

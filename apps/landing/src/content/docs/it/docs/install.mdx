@@ -148,7 +148,17 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-project \
   --slug chest-ct --title "Chest CT" --admin-email admin@example.org
 ```
 
-L'account accede con un codice via email, dall'app web e dalla riga di comando. La passkey è facoltativa, ma consigliata sul web: registrane una, preferibilmente una chiave di sicurezza hardware, e una seconda come scorta. Rendere superamministratore un altro account richiede la tua passkey. La pagina **Stato** della console controlla poi il database, lo storage degli oggetti, l'email (SMTP), la coda dei job, le chiavi gestite dal server e le migrazioni del database; la sua **Panoramica** li riassume.
+L'account accede con un codice via email, dall'app web e dalla riga di comando. Entro 30 giorni gli serve un **secondo passaggio di accesso**, come a ogni superamministratore e amministratore di progetto: una passkey, preferibilmente una chiave di sicurezza hardware con una seconda di scorta, oppure un'app di autenticazione. Yggdrasil lo propone al primo accesso e mostra una volta i codici di recupero: conservali. Rendere superamministratore un altro account, o azzerare il secondo passaggio di qualcuno, richiede di nuovo il tuo. La pagina **Stato** della console controlla poi il database, lo storage degli oggetti, l'email (SMTP), la coda dei job, le chiavi gestite dal server e le migrazioni del database; la sua **Panoramica** li riassume.
+
+### Quando qualcuno perde il secondo passaggio
+
+Chi ha perso l'app di autenticazione, le passkey e i codici di recupero si rivolge a te. Assicurati che sia davvero quella persona, per telefono o di persona, poi apri il suo account in **Console → Utenti** e scegli **Azzera il secondo passaggio**: resta nel registro di audit e la persona riceve un'email. Accede con il codice via email e ne configura subito uno nuovo. Un superamministratore rimasto fuori, senza un altro a cui chiedere, si azzera dal server:
+
+```bash
+docker compose -f deploy/compose.yml exec api ygg-admin reset-second-step tu@example.org
+```
+
+I segreti delle app di autenticazione sono cifrati con una chiave derivata da `deploy/secrets/auth_pepper`: conserva quel file con i backup. Se va perso o cambia, i codici delle app non funzionano più; le passkey e i codici di recupero sì.
 
 ## Catalogo dei processori
 

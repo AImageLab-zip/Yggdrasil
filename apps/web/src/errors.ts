@@ -146,9 +146,37 @@ const messages = defineMessages({
   },
   passkeyConfirmationRequired: {
     id: "errors.passkeyConfirmationRequired",
-    defaultMessage: "Confirm with your passkey.",
+    defaultMessage: "Confirm with your second sign-in step.",
   },
-  noPasskey: { id: "errors.noPasskey", defaultMessage: "Register a passkey first." },
+  secondStepRequired: {
+    id: "errors.secondStepRequired",
+    defaultMessage: "Confirm it's you with your second sign-in step.",
+  },
+  secondStepInvalid: {
+    id: "errors.secondStepInvalid",
+    defaultMessage: "Wrong code, or already used.",
+  },
+  secondStepExpired: {
+    id: "errors.secondStepExpired",
+    defaultMessage: "That took too long. Start again.",
+  },
+  secondStepSetup: {
+    id: "errors.secondStepSetup",
+    defaultMessage: "Set up your second sign-in step first.",
+  },
+  secondStepNeeded: {
+    id: "errors.secondStepNeeded",
+    defaultMessage: "Admins sign in with a second step.",
+  },
+  lastSecondStep: {
+    id: "errors.lastSecondStep",
+    defaultMessage:
+      "This passkey is the second sign-in step. Set up another one, or reset it, first.",
+  },
+  noPasskey: {
+    id: "errors.noPasskey",
+    defaultMessage: "Set up your second sign-in step first, under Account, Passkeys.",
+  },
   noReplyAddress: {
     id: "errors.noReplyAddress",
     defaultMessage: "No reply address is set (YGG_PROJECT_REQUESTS_REPLY_TO).",
@@ -300,6 +328,18 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.emailMismatch);
       case "confirmation-required":
         return intl.formatMessage(messages.passkeyConfirmationRequired);
+      case "second-step-required":
+        return intl.formatMessage(messages.secondStepRequired);
+      case "second-step-invalid":
+        return intl.formatMessage(messages.secondStepInvalid);
+      case "second-step-expired":
+        return intl.formatMessage(messages.secondStepExpired);
+      case "second-step-setup":
+        return intl.formatMessage(messages.secondStepSetup);
+      case "second-step-needed":
+        return intl.formatMessage(messages.secondStepNeeded);
+      case "last-second-step":
+        return intl.formatMessage(messages.lastSecondStep);
       case "no-passkey":
         return intl.formatMessage(messages.noPasskey);
       case "no-reply-address":
@@ -374,6 +414,8 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
     return intl.formatMessage(unexpectedMessage, { detail: error.message });
   }
   if (error instanceof Error) {
+    // They closed "Confirm it's you" (`auth/StepUp.tsx`): nothing went wrong.
+    if (error.name === "StepUpCancelled") return "";
     // WebAuthn: NotAllowedError when the user cancels or the prompt times out;
     // InvalidStateError when the authenticator already holds a passkey for this account.
     if (error.name === "NotAllowedError" || error.name === "AbortError") {

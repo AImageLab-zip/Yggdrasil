@@ -7,6 +7,7 @@ import {
   setUpKeys,
   signInWithOtp,
   uniqueEmail,
+  unlockScreen,
 } from "./helpers.ts";
 
 test("sign-in page has no axe violations", async ({ page }) => {
@@ -15,7 +16,7 @@ test("sign-in page has no axe violations", async ({ page }) => {
   await expectNoViolations(page);
 
   await page.getByLabel("Email").fill(uniqueEmail());
-  await page.getByRole("button", { name: "Send code" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("Code")).toBeVisible();
   await expectNoViolations(page);
 });
@@ -89,7 +90,7 @@ test("key setup, unlock and security pages have no axe violations", async ({ pag
   await expectNoViolations(page);
 
   await accountMenu(page, email, "Lock");
-  await expect(page.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await expect(unlockScreen(page)).toBeVisible();
   await expect(page.locator('[data-guide="unlock-password"]')).toBeVisible();
   await expectNoViolations(page);
   // The new device's side of an approval: its QR code and code.

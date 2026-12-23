@@ -293,7 +293,7 @@ test("an instance that takes no requests hides the form", async ({ page }) => {
     route.fulfill({ json: { projectRequests: false, termsUrl: null, privacyUrl: null } }),
   );
   await page.goto("/sign-in");
-  await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
   await expect(page.locator('[data-guide="sign-in-request"]')).toHaveCount(0);
   // Without a landing site (YGG_SITE_URL unset) there are no legal texts to link.
   await expect(page.locator('[data-guide="legal-links"]')).toHaveCount(0);

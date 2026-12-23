@@ -349,7 +349,9 @@ class Settings(BaseSettings):
     # --- Authentication -------------------------------------------------------------------
     auth_pepper: SecretStr = Field(
         description="Server secret (at least 32 characters) keying the OTP code hashes and the "
-        "encryption of codes waiting in the email queue. Changing it invalidates pending codes.",
+        "encryption of codes waiting in the email queue and of authenticator apps' secrets. "
+        "Changing it invalidates pending codes, and every authenticator app: their owners then "
+        "sign in with a passkey or a recovery code.",
         min_length=32,
     )
     otp_ttl_seconds: int = Field(600, ge=60, description="Lifetime of an email code.")
@@ -512,6 +514,19 @@ class Settings(BaseSettings):
         description="A session ends this long after it was opened, however often it is "
         "refreshed (30 days by default); then its device signs in again. Refreshes never push "
         "a session's end past it (an absolute timeout besides the idle one, ASVS 3.3).",
+    )
+    session_forgotten_ttl_seconds: int = Field(
+        43200,
+        ge=600,
+        description='A session opened without "Remember this browser" ends this long after it was '
+        "opened (12 hours by default), if the browser is not closed before.",
+    )
+    second_step_grace_days: int = Field(
+        30,
+        ge=0,
+        description="Days an admin has to turn on the second sign-in step, counted from the first "
+        "time they use Yggdrasil as one (the upgrade that introduced it gave everyone who was one "
+        "30 days).",
     )
     refresh_grace_seconds: int = Field(
         30,
