@@ -10,7 +10,7 @@ Please include the affected component and version or commit, steps to reproduce,
 
 ## Supported versions
 
-Only the `main` branch is supported.
+The latest release of version 4, and the `main` branch. Version 3 (branch `v3`) ended at the tag `yggdrasil-3-final`.
 
 ## Scope
 

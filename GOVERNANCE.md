@@ -4,7 +4,7 @@ Yggdrasil is developed by [AImageLab](https://aimagelab.unimore.it) at the Unive
 
 ## Maintainers
 
-- Lorenzo ([@lorenzobrg](https://github.com/lorenzobrg)) — lead developer
+- Lorenzo Borghi ([@lorenzobrg](https://github.com/lorenzobrg)) — lead developer
 - Omar Carpentiero ([@homarone00](https://github.com/homarone00))
 
 Maintainers review and merge pull requests, decide on the roadmap, and handle security reports and code-of-conduct reports.
@@ -14,6 +14,10 @@ Maintainers review and merge pull requests, decide on the roadmap, and handle se
 - Product behaviour follows the specification in `docs/spec/`. Changes to it are made by the maintainers and recorded in the document's version history.
 - Technical decisions that span components are recorded in [docs/architecture.md](docs/architecture.md), together with any deviation from the specification and the reason for it.
 - Public contracts (manifest, annotation, processor and `YGG1` formats) are versioned with semantic versioning. Breaking changes require a new major version.
+
+## Version 3
+
+This repository holds version 4 on `main` and `dev`. Version 3, a different code base under its own research-only licence, ended at the tag `yggdrasil-3-final` and stays on the branch `v3`; nothing here applies to its code.
 
 ## Licensing (decided)
 

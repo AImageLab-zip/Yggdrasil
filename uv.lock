@@ -3109,7 +3109,7 @@ wheels = [
 
 [[package]]
 name = "ygg-api"
-version = "0.0.0"
+version = "4.0.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "alembic" },

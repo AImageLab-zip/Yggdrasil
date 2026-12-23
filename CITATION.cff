@@ -1,12 +1,12 @@
 # Citation metadata (https://citation-file-format.github.io), shown by GitHub as "Cite this repository".
 cff-version: 1.2.0
-message: "If you use Yggdrasil in your research, please cite it as below."
+message: "If you use Yggdrasil in your research, please cite the paper below and name the version you used."
 type: software
 title: "Yggdrasil by AImageLab"
 abstract: >-
-  An open-source platform to collect, view, annotate, process and export 2D and
-  3D medical images. Files are de-identified and end-to-end encrypted in the
-  browser, so the hosting operator stores only ciphertext.
+  An open-source research platform to collect, view, annotate, process and export
+  2D and 3D medical images. Files are de-identified and encrypted in the browser;
+  a project can be end-to-end encrypted, so that its operator stores only ciphertext.
 authors:
   - name: "AImageLab, University of Modena and Reggio Emilia"
     website: "https://aimagelab.unimore.it"
@@ -18,3 +18,17 @@ keywords:
   - DICOM
   - end-to-end encryption
   - de-identification
+url: "https://yggdrasil4.unimore.it"
+version: 4.0.0
+preferred-citation:
+  type: article
+  title: "Is an AI Agent a Medical Reader? A Controlled Human-Agent Annotation Study for Medical Image Segmentation"
+  authors:
+    - family-names: Borghi
+      given-names: Lorenzo
+    - family-names: Bolelli
+      given-names: Federico
+  year: 2026
+  journal: "arXiv preprint arXiv:2612.04626"
+  doi: 10.48550/arXiv.2612.04626
+  url: "https://arxiv.org/abs/2612.04626"
