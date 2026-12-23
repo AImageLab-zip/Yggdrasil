@@ -62,7 +62,7 @@ build() {
     --file "$root/deploy/docker/$image.Dockerfile" \
     --build-arg YGG_VERSION="$version" \
     --build-arg YGG_COMMIT="$commit" \
-    --build-arg YGG_SOURCE_URL="${YGG_SOURCE_URL:-https://github.com/AImageLab-zip/yggdrasil4}" \
+    --build-arg YGG_SOURCE_URL="${YGG_SOURCE_URL:-https://github.com/AImageLab-zip/Yggdrasil}" \
     --build-arg SOURCE_DATE_EPOCH="$epoch" \
     --build-arg YGG_SITE_URL="${YGG_SITE_URL:-}" \
     --build-arg YGG_APP_URL="${YGG_APP_URL:-}" \

@@ -782,7 +782,7 @@ Phases are sequential but not to scale. The crypto review gate decided when the 
 
 Versions, licences and project status were checked on 3 October 2026.
 
-- [Yggdrasil 3 repository (AImageLab-zip/Yggdrasil)](https://github.com/AImageLab-zip/Yggdrasil)
+- [Yggdrasil 3 (branch `v3` of this repository)](https://github.com/AImageLab-zip/Yggdrasil/tree/v3)
 - [DICOM PS3.15, Security and System Management Profiles (Annex E)](https://dicom.nema.org/medical/dicom/current/output/html/part15.html)
 - [DICOM Supplement 243, Label Map Segmentation](https://www.dicomstandard.org/News-dir/ftsup/docs/sups/sup243.pdf)
 - [Cornerstone3D releases](https://github.com/cornerstonejs/cornerstone3D/releases)

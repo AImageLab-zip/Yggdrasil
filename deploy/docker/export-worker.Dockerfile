@@ -69,7 +69,7 @@ ARG YGG_VERSION=0.0.0
 # The labels release.yml publishes, from the build arguments, so a rebuild with the release's
 # arguments gives the same image configuration.
 ARG YGG_COMMIT=unknown
-ARG YGG_SOURCE_URL=https://github.com/AImageLab-zip/yggdrasil4
+ARG YGG_SOURCE_URL=https://github.com/AImageLab-zip/Yggdrasil
 LABEL org.opencontainers.image.title="Yggdrasil export worker" \
       org.opencontainers.image.source="${YGG_SOURCE_URL}" \
       org.opencontainers.image.revision="${YGG_COMMIT}" \

@@ -51,7 +51,7 @@ export default defineConfig({
       version: process.env.YGG_VERSION ?? "0.0.0-dev",
       commit: commit(),
       // A modified deployment must link its own source: set YGG_SOURCE_URL when building it.
-      sourceUrl: process.env.YGG_SOURCE_URL ?? "https://github.com/AImageLab-zip/yggdrasil4",
+      sourceUrl: process.env.YGG_SOURCE_URL ?? "https://github.com/AImageLab-zip/Yggdrasil",
     }),
   },
   // Cornerstone3D (docs/spikes/cs3d-loaders.md), a dependency of @yggdrasil/cornerstone: the DICOM

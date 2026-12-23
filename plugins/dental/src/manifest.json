@@ -4,7 +4,7 @@
   "name": "Dental charting",
   "description": "An FDI odontogram (tooth chart) task, tooth markers on images and volume slices, and the intraoral photo set modality with its five standard views. The worked example of every extension point of the plugin API.",
   "author": "AImageLab, University of Modena and Reggio Emilia",
-  "homepage": "https://github.com/AImageLab-zip/yggdrasil4/tree/main/plugins/dental",
+  "homepage": "https://github.com/AImageLab-zip/Yggdrasil/tree/main/plugins/dental",
   "license": "AGPL-3.0-only",
   "apiVersion": "1.10.0",
   "module": "plugin.js",

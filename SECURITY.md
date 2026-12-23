@@ -4,7 +4,7 @@ Yggdrasil protects medical data with client-side de-identification and end-to-en
 
 ## Reporting a vulnerability
 
-Report vulnerabilities **privately** through GitHub's private vulnerability reporting on this repository: [report a vulnerability](https://github.com/AImageLab-zip/yggdrasil4/security/advisories/new) (**Security → Report a vulnerability**). Do not open a public issue, pull request or discussion.
+Report vulnerabilities **privately** through GitHub's private vulnerability reporting on this repository: [report a vulnerability](https://github.com/AImageLab-zip/Yggdrasil/security/advisories/new) (**Security → Report a vulnerability**). Do not open a public issue, pull request or discussion.
 
 Please include the affected component and version or commit, steps to reproduce, and the impact you expect. We acknowledge reports within 5 working days and agree on a disclosure date with you once a fix is available.
 

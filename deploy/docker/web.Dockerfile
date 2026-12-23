@@ -34,7 +34,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 
 ARG YGG_VERSION=0.0.0
 ARG YGG_COMMIT=unknown
-ARG YGG_SOURCE_URL=https://github.com/AImageLab-zip/yggdrasil4
+ARG YGG_SOURCE_URL=https://github.com/AImageLab-zip/Yggdrasil
 ARG SOURCE_DATE_EPOCH=0
 RUN YGG_VERSION="${YGG_VERSION}" YGG_COMMIT="${YGG_COMMIT}" YGG_SOURCE_URL="${YGG_SOURCE_URL}" \
     pnpm --filter @yggdrasil/web build \
@@ -134,7 +134,7 @@ ARG YGG_VERSION=0.0.0
 # The labels release.yml publishes, from the build arguments, so a rebuild with the release's
 # arguments gives the same image configuration.
 ARG YGG_COMMIT=unknown
-ARG YGG_SOURCE_URL=https://github.com/AImageLab-zip/yggdrasil4
+ARG YGG_SOURCE_URL=https://github.com/AImageLab-zip/Yggdrasil
 LABEL org.opencontainers.image.title="Yggdrasil web" \
       org.opencontainers.image.source="${YGG_SOURCE_URL}" \
       org.opencontainers.image.revision="${YGG_COMMIT}" \
