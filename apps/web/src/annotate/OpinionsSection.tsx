@@ -27,6 +27,7 @@ import {
   ruleOf,
 } from "./consensus.ts";
 import type { WorkspaceLabelmaps } from "./labelmaps.ts";
+import { ImportedBy } from "./Origin.tsx";
 import { PublishToggle } from "./Publish.tsx";
 import { statusMessages, statusTones } from "./status.ts";
 import type { Section } from "./tasks.ts";
@@ -250,6 +251,7 @@ export function OpinionsSection({
           {canPublish && <PublishToggle projectId={projectId} item={item} />}
         </div>
         <AuthorProblem item={item} />
+        <ImportedBy item={item} names={names} />
         {item.body === undefined ? (
           <p className="text-sm text-error-fg" data-guide="review-unverifiable">
             <FormattedMessage {...messages.unreadable} />

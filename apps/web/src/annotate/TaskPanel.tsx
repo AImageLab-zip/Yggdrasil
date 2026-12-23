@@ -1627,6 +1627,7 @@ export function TaskPanel({
             assignedTo={(task) => others?.get(task.id)}
             labelmaps={labelmaps}
             annotations={annotations.data ?? []}
+            names={names}
             parents={parents.filter((parent) => parent.targetId === section.target.id)}
             regionTasks={regionTasksFor}
             attach={attachFor(section)}

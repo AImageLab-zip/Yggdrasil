@@ -759,7 +759,7 @@ async function annotateAnswers(
     }
     if (differing.length > 0) {
       out.info(
-        `${plural(differing.length, "annotation")} differ from what the dataset has there, ` +
+        `${plural(differing.length, "annotation differs", "annotations differ")} from what the dataset has there, ` +
           "which stays as it is:",
       );
       listProblems(

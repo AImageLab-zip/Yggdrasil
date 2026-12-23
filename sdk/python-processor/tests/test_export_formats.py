@@ -1611,3 +1611,48 @@ def test_an_imported_annotation_is_named_by_its_dataset() -> None:
     assert document["dataset"] == "CholecSeg8k"
     assert document["creator"]["id"] == f"urn:uuid:{importer}"
     assert _Export.reader(envelope) == "dataset-CholecSeg8k"
+
+
+def test_exports_say_who_made_an_imported_annotation(tmp_path: Path) -> None:
+    """The payload's `origin` (contracts 1.79.0) goes into the document and a column of the
+    task's table, of imported annotations only: a reader's own payload claiming one says nothing."""
+    origin = {
+        "system": "Yggdrasil 3",
+        "authorKind": "person",
+        "author": "Federico Rizzo",
+        "created": "2025-11-02T09:14:07Z",
+    }
+    fake = FakeExportApi()
+    built = build(fake)
+    target = {"kind": "series", "id": built["series"][0]}
+    made = [
+        fake.annotation(
+            "comment@3",
+            target,
+            {"body": {"text": text}, "origin": origin},
+            type_="ygg.value.text@1",
+        )
+        for text in ("imported", "claimed")
+    ]
+    made[0]["envelope"]["dataset"] = "Yggdrasil 3: FR"
+    imported, claimed = (str(item["envelope"]["id"]) for item in made)
+    export = fake.add_export([*built["objects"], *made], PARAMETERS)
+    run_one(fake, tmp_path)
+    assert fake.exports[export]["status"] == "ready"
+    (data,) = fake.parts[export].values()
+    files = files_of(data)
+    documents = {
+        document["id"].removeprefix("urn:uuid:"): document
+        for path, content in files.items()
+        if path.startswith("annotations/") and path.endswith(".json")
+        for document in [json.loads(content)]
+        if "id" in document
+    }
+    mine, theirs = documents[imported], documents[claimed]
+    assert (mine["dataset"], mine["origin"]) == ("Yggdrasil 3: FR", origin)
+    assert mine["signedBy"]["id"] == mine["creator"]["id"]  # The importer's, never the author's.
+    assert "origin" not in theirs
+    rows = {row["annotation"]: row for row in all_formats(files, "tables/tasks/comment")}
+    assert json.loads(rows[imported]["origin"]) == origin
+    assert rows[imported]["reader"] == "Yggdrasil 3: FR"
+    assert rows[claimed]["origin"] is None
