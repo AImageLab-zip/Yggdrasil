@@ -150,7 +150,7 @@ DIGEST_LIMIT = 50
 
 
 @jobs.app.periodic(cron="7 7 * * *")
-@jobs.app.task(name=DIGEST_TASK, queueing_lock=DIGEST_TASK)
+@jobs.app.task(name=DIGEST_TASK, **jobs.alone(DIGEST_TASK))
 async def send_request_digests(timestamp: int) -> int:
     """Once a day: each superadmin who chose the digest gets it (`send_digests`)."""
     del timestamp

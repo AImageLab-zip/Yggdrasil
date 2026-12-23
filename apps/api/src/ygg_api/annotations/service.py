@@ -22,7 +22,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
-from sqlalchemy import Exists, Select, exists, func, or_, select, update
+from sqlalchemy import CTE, Exists, Select, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -707,11 +707,36 @@ def referenced(asset: Any) -> Exists:
     or the column ``Asset.id`` in a correlated query) among its derived assets. Such an asset
     is in use: nobody deletes it (review finding M7) and no sweep removes it. So is one a
     revision of an annotation a member deleted in an annotation session names, which deleting or
-    restoring a session can bring back, until the purge removes its tombstone."""
+    restoring a session can bring back, until the purge removes its tombstone.
+
+    For one asset, or a few: over many rows it searches the revisions' arrays once per row
+    (`referenced_assets` reads them once)."""
     return exists().where(
         AnnotationRevision.assets.contains(array([asset])),
         Annotation.id == AnnotationRevision.annotation_id,
         kept() | restorable(),
+    )
+
+
+def referenced_assets(among: Sequence[uuid.UUID] | None = None) -> CTE:
+    """The IDs (column ``id``) of every asset for which `referenced` holds, as one set to join:
+    each revision is read once, however many assets are checked against it. ``among`` limits it
+    to the revisions naming one of those assets (the set may hold others they name too)."""
+    revisions = [Annotation.id == AnnotationRevision.annotation_id, kept() | restorable()]
+    if among is not None:
+        revisions.append(AnnotationRevision.assets.overlap(list(among)))
+    return named_assets(*revisions)
+
+
+def named_assets(*where: Any) -> CTE:
+    """The IDs (column ``id``) of the assets the revisions matching ``where`` name."""
+    return (
+        select(func.unnest(AnnotationRevision.assets).label("id"))
+        .where(func.cardinality(AnnotationRevision.assets) > 0, *where)
+        .distinct()
+        .cte("named_assets")
+        # Computed once, never pushed back into a search per row.
+        .prefix_with("MATERIALIZED")
     )
 
 

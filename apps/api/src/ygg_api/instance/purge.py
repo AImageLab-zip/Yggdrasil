@@ -27,11 +27,13 @@ the project existed) are only reported in the log: nothing here proves they are 
 - multipart uploads under `p/` started more than a day ago are aborted, as the bucket's
   lifecycle rule does on storage that honours it, and their assets forget them, so asking for
   the slot again starts a new upload;
-- jobs a worker left running when it stopped without finishing them (a deploy's restart kills
-  the worker once its grace period is over) are queued again when their task retries and
-  attempts remain, and marked failed otherwise, so that no row stays `doing` for ever (a periodic
-  task simply runs at its next tick);
 - Procrastinate's finished job rows older than three days are deleted.
+
+**Stalled jobs** (`recover_jobs`, every minute): jobs a worker left running when it stopped without
+finishing them (a deploy's restart kills the worker once its grace period is over) are queued again
+when their task retries and attempts remain, and marked failed otherwise, so that no row stays
+`doing` for ever, holding the lock its next run waits for (a periodic task simply runs at its next
+tick).
 
 Nothing here lists or deletes under `exports/` except `purge_project`: export archives have their
 own sweep (`exports.sweep`).
@@ -39,18 +41,20 @@ own sweep (`exports.sweep`).
 
 import logging
 import uuid
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 
 from procrastinate import App, JobContext, RetryStrategy
 from procrastinate.jobs import Status
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import Select, exists, func, select, update
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
-from ygg_api.annotations.service import referenced
+from ygg_api.annotations.service import referenced_assets
 from ygg_api.audit import AuditEvent
 from ygg_api.data.models import Asset, AssetRole, AssetState, Series
 from ygg_api.db import locked_now
@@ -72,8 +76,9 @@ URL_MARGIN = timedelta(minutes=1)
 PURGE_BATCH = 500
 JOB_RETENTION_HOURS = 72
 """Finished background jobs are kept this long (failures included) for health reports."""
+STALLED_AFTER = 60
+"""Seconds without a heartbeat (one every 10) after which a worker is taken for gone."""
 OBJECT_PREFIX = "p/"
-PURGE_QUEUE = "purge"
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +126,7 @@ async def purge_project(db: AsyncSession, storage: Storage, project_id: uuid.UUI
 
 @jobs.app.task(
     name="instance.purge_project",
-    queue=PURGE_QUEUE,
+    queue=jobs.PURGE_QUEUE,
     retry=RetryStrategy(max_attempts=20, wait=60),
 )
 async def purge_project_task(project_id: str) -> None:
@@ -213,7 +218,9 @@ async def reconcile_prefixes(
 
 @jobs.app.periodic(cron="23 4 * * *")
 @jobs.app.task(
-    name="instance.reconcile_storage", queue=PURGE_QUEUE, queueing_lock="instance.reconcile_storage"
+    name="instance.reconcile_storage",
+    queue=jobs.PURGE_QUEUE,
+    **jobs.alone("instance.reconcile_storage"),
 )
 async def reconcile_storage(timestamp: int) -> None:
     del timestamp  # the scheduled time; ages are relative to now
@@ -225,55 +232,69 @@ async def reconcile_storage(timestamp: int) -> None:
 # --- Sweep ------------------------------------------------------------------------------------
 
 
-async def tombstone_orphans(db: AsyncSession, now: datetime | None = None) -> int:
-    """Tombstone derived assets older than `ORPHAN_AFTER` that no revision of a live annotation
-    references and no unfinished job wrote, committing per project. Each is audited
-    `asset.delete` with no actor.
-
-    Each project's assets are tombstoned under its row lock, which annotation writes hold too,
-    so a revision that names an asset while the sweep runs either commits first (the asset is
-    then referenced and kept) or waits and then finds the asset deleted (unconfirmed item 5 of
-    the review)."""
-    moment = now or _now()
-    in_flight = exists().where(
-        JobOutput.object_id == Asset.id,
-        JobOutput.kind == OutputKind.ASSET,
-        Job.id == JobOutput.job_id,
-        Job.status.not_in(FINAL),
-    )
-    orphaned = (
+def orphans(
+    moment: datetime, among: Sequence[uuid.UUID] | None = None
+) -> Select[uuid.UUID, uuid.UUID]:
+    """The ID and project of each complete derived asset older than `ORPHAN_AFTER` at ``moment``
+    that no revision of a live annotation references and no unfinished job wrote; with ``among``,
+    only of those assets."""
+    named = referenced_assets(among)
+    query = select(Asset.id, Asset.project_id).where(
         Asset.role == AssetRole.DERIVED,
         # Complete ones only: a pending upload is the abandoned-upload rule's, which
         # goes by when its URLs were last issued, so an old slot its creator re-issues is kept.
         Asset.state == AssetState.COMPLETE,
         Asset.deleted_at.is_(None),
         Asset.created_at < moment - ORPHAN_AFTER,
-        ~referenced(Asset.id),
-        ~in_flight,
+        ~exists().where(named.c.id == Asset.id),
+        ~exists().where(
+            JobOutput.object_id == Asset.id,
+            JobOutput.kind == OutputKind.ASSET,
+            Job.id == JobOutput.job_id,
+            Job.status.not_in(FINAL),
+        ),
     )
-    projects = list(await db.scalars(select(Asset.project_id).where(*orphaned).distinct()))
+    return query if among is None else query.where(Asset.id.in_(among))
+
+
+async def tombstone_orphans(db: AsyncSession, now: datetime | None = None) -> int:
+    """Tombstone the assets `orphans` finds, committing after each batch of a project's. Each is
+    audited `asset.delete` with no actor.
+
+    The candidates are found without a lock. Each project's are checked again, by the same
+    conditions, and tombstoned under its row lock, which annotation writes hold too, so a
+    revision that names an asset while the sweep runs either commits first (the asset is
+    then referenced and kept) or waits and then finds the asset deleted (unconfirmed item 5 of
+    the review)."""
+    moment = now or _now()
+    candidates: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    for asset_id, project_id in (await db.execute(orphans(moment))).all():
+        candidates[project_id].append(asset_id)
     await db.commit()
     tombstoned = 0
-    for project_id in sorted(projects):
-        # The lock first; the check then sees every revision committed before it.
-        locked = await db.scalar(
-            select(Project.id).where(Project.id == project_id).with_for_update()
-        )
-        if locked is None:
-            await db.rollback()
-            continue
-        stamp = now if now is not None else await locked_now(db)
-        rows = (
-            await db.execute(
-                update(Asset)
-                .where(Asset.project_id == project_id, *orphaned)
-                .values(deleted_at=stamp)
-                .returning(Asset.id, Asset.project_id, Asset.site_id, Asset.role)
+    for project_id in sorted(candidates):
+        for batch in batched(candidates[project_id], PURGE_BATCH, strict=False):
+            # The lock first; the check, a statement of its own, then sees every revision
+            # committed before it.
+            locked = await db.scalar(
+                select(Project.id).where(Project.id == project_id).with_for_update()
             )
-        ).all()
-        await _audit_deletions(db, rows)
-        await db.commit()
-        tombstoned += len(rows)
+            if locked is None:
+                await db.rollback()
+                break
+            stamp = now if now is not None else await locked_now(db)
+            still = orphans(moment, batch).with_only_columns(Asset.id)
+            rows = (
+                await db.execute(
+                    update(Asset)
+                    .where(Asset.id.in_(still.scalar_subquery()))
+                    .values(deleted_at=stamp)
+                    .returning(Asset.id, Asset.project_id, Asset.site_id, Asset.role)
+                )
+            ).all()
+            await _audit_deletions(db, rows)
+            await db.commit()
+            tombstoned += len(rows)
     return tombstoned
 
 
@@ -420,7 +441,7 @@ async def recover_stalled_jobs(app: App) -> tuple[int, int]:
     when its task retries and has attempts left (a task without a queueing lock, so that it
     cannot clash with a newer copy), and marked failed otherwise. Returns (retried, failed)."""
     retried = failed = 0
-    for job in await app.job_manager.get_stalled_jobs():
+    for job in await app.job_manager.get_stalled_jobs(seconds_since_heartbeat=STALLED_AFTER):
         if job.id is None:  # a row read from the table always has one
             continue
         task = app.tasks.get(job.task_name)
@@ -449,8 +470,24 @@ async def recover_stalled_jobs(app: App) -> tuple[int, int]:
     return retried, failed
 
 
+@jobs.app.periodic(cron="* * * * *")
+@jobs.app.task(
+    name="instance.recover_jobs", queueing_lock="instance.recover_jobs", pass_context=True
+)
+async def recover_jobs(context: JobContext, timestamp: int) -> None:
+    """`recover_stalled_jobs`, every minute. It takes no `lock`: a job left running holds its
+    own, so whatever frees the others must never wait for one."""
+    del timestamp
+    await recover_stalled_jobs(context.app)
+
+
 @jobs.app.periodic(cron="*/15 * * * *")
-@jobs.app.task(name="instance.purge_sweep", queueing_lock="instance.purge_sweep", pass_context=True)
+@jobs.app.task(
+    name="instance.purge_sweep",
+    queue=jobs.PURGE_QUEUE,
+    pass_context=True,
+    **jobs.alone("instance.purge_sweep"),
+)
 async def purge_sweep(context: JobContext, timestamp: int) -> None:
     del timestamp  # the scheduled time; ages are relative to now
     settings = get_settings()
@@ -462,7 +499,6 @@ async def purge_sweep(context: JobContext, timestamp: int) -> None:
         await db.commit()
         purged = await purge_assets(db, storage, upload_grace(settings))
         aborted = await abort_stale_uploads(db, storage)
-    await recover_stalled_jobs(context.app)
     await context.app.job_manager.delete_old_jobs(
         nb_hours=JOB_RETENTION_HOURS,
         include_failed=True,

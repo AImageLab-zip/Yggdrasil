@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 @jobs.app.periodic(cron="*/15 * * * *")
-@jobs.app.task(name="auth.cleanup", queueing_lock="auth.cleanup")
+@jobs.app.task(name="auth.cleanup", **jobs.alone("auth.cleanup"))
 async def cleanup(timestamp: int) -> None:
     """Delete expired codes, past days' failure counts, ceremonies, rate-limit windows, access
     tokens, spent sign-up proofs, old sessions and activity hours."""

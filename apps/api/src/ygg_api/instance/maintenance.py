@@ -555,7 +555,7 @@ logger = logging.getLogger(__name__)
 
 
 @jobs.app.periodic(cron="*/5 * * * *")
-@jobs.app.task(name=EXPIRE_TASK, queueing_lock=EXPIRE_TASK)
+@jobs.app.task(name=EXPIRE_TASK, **jobs.alone(EXPIRE_TASK))
 async def expire_maintenance(timestamp: int) -> int:
     """Every five minutes: scheduled windows no deploy began become `missed` (`expire_missed`)."""
     del timestamp

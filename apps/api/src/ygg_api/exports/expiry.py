@@ -98,7 +98,7 @@ async def delete_stale_drafts(
 
 
 @jobs.app.periodic(cron="*/15 * * * *")
-@jobs.app.task(name="exports.delete_stale_drafts", queueing_lock="exports.delete_stale_drafts")
+@jobs.app.task(name="exports.delete_stale_drafts", **jobs.alone("exports.delete_stale_drafts"))
 async def delete_stale_drafts_task(timestamp: int) -> None:
     del timestamp
     async with jobs.session() as db:

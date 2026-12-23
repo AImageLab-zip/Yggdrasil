@@ -1,3 +1,7 @@
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import procrastinate
 from fastapi import FastAPI
 from sqlalchemy import text
@@ -83,3 +87,100 @@ async def test_jobs_of_a_stopped_worker_are_recovered(app: FastAPI) -> None:
         # A live worker's job is still running.
         "tests.record_run": "doing",
     }
+
+
+started = asyncio.Event()
+release = asyncio.Event()
+quick_ran = asyncio.Event()
+finished: list[str] = []
+
+
+@jobs.app.task(name="tests.long_purge", queue=jobs.PURGE_QUEUE)
+async def long_purge() -> None:
+    started.set()
+    await release.wait()
+    finished.append("long")
+
+
+@jobs.app.task(name="tests.quick")
+async def quick() -> None:
+    quick_ran.set()
+
+
+@asynccontextmanager
+async def running_workers() -> AsyncIterator[asyncio.Task[None]]:
+    """`ygg-worker`'s workers, with their events new for this test's loop."""
+    global started, release, quick_ran
+    started, release, quick_ran = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    finished.clear()
+    workers = asyncio.create_task(jobs.run_workers(jobs.app))
+    try:
+        yield workers
+    finally:
+        release.set()
+        workers.cancel()
+        await asyncio.gather(workers, return_exceptions=True)
+
+
+async def test_a_long_purge_does_not_hold_back_the_other_jobs(app: FastAPI) -> None:
+    """The purge sweep once took ten minutes, and an invitation's email waited for it."""
+    sessionmaker: async_sessionmaker[AsyncSession] = app.state.sessionmaker
+    async with sessionmaker() as db:
+        await jobs.defer(db, long_purge)
+        await db.commit()
+    async with running_workers() as workers:
+        await asyncio.wait_for(started.wait(), 20)
+        async with sessionmaker() as db:
+            await jobs.defer(db, quick)
+            await db.commit()
+        await asyncio.wait_for(quick_ran.wait(), 20)
+        assert finished == []  # The long one still runs.
+
+        # A stop lets it finish.
+        workers.cancel()
+        await asyncio.sleep(0.2)
+        assert not workers.done()
+        release.set()
+        await asyncio.wait([workers], timeout=20)
+        assert workers.done() and finished == ["long"]
+
+
+def test_every_queue_has_a_worker_and_no_periodic_task_overlaps_itself() -> None:
+    jobs.app.perform_import_paths()  # type: ignore[no-untyped-call]
+    ours = [task for task in jobs.app.tasks.values() if task.queue != "builtin"]
+    assert {task.queue for task in ours} == set(jobs.WORKERS)
+    periodic = {each.task for each in jobs.app.periodic_registry.periodic_tasks.values()}
+    assert len(periodic) >= 12
+    # Recovery frees the locks of jobs that were cut short, so it cannot wait for one itself.
+    assert {task.name for task in periodic if task.lock is None} == {"instance.recover_jobs"}
+    assert all(task.queueing_lock for task in periodic)
+    long = {"instance.purge_sweep", "instance.reconcile_storage", "instance.retention_sweep"}
+    assert {task.queue for task in ours if task.name in long | {"exports.sweep"}} == {
+        jobs.PURGE_QUEUE
+    }
+
+
+async def test_a_lock_a_stopped_worker_left_is_freed(app: FastAPI) -> None:
+    """A deploy kills the worker mid-sweep: the lock its job holds must not stop the next ones."""
+    sessionmaker: async_sessionmaker[AsyncSession] = app.state.sessionmaker
+    name = "instance.purge_sweep"
+    async with sessionmaker() as db:
+        await db.execute(text("DELETE FROM procrastinate_jobs"))
+        await db.execute(
+            text(
+                "INSERT INTO procrastinate_jobs (queue_name, task_name, lock, queueing_lock, args,"
+                " status) VALUES ('purge', :name, :name, :name, '{}', 'doing')"
+            ),
+            {"name": name},
+        )
+        await jobs.defer(db, purge.recover_jobs, timestamp=0)
+        await db.commit()
+    await jobs.app.run_worker_async(
+        queues=["default"], wait=False, install_signal_handlers=False, listen_notify=False
+    )
+    async with sessionmaker() as db:
+        left = await db.scalar(
+            text("SELECT count(*) FROM procrastinate_jobs WHERE status = 'doing' AND lock = :name"),
+            {"name": name},
+        )
+    assert left == 0
