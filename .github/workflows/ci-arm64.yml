@@ -1,13 +1,12 @@
 name: arm64
 
-# The smoke suite on linux/arm64 images: the whole stack of deploy/compose.yml (its
-# third-party images' arm64 variants included) under QEMU, the browser and the test scripts
-# natively. Run by release.yml before publishing, and by hand. A GitHub-hosted runner, not the
-# self-hosted ones (vars.RUNNER): registering QEMU's binfmt handler is a change to the host's
-# kernel, which an ephemeral virtual machine can take and a shared machine should not. A native
-# arm64 runner (vars.ARM64_RUNNER) needs no emulation.
+# The smoke suite on linux/arm64 images: the whole stack of deploy/compose.yml (its third-party
+# images' arm64 variants included), the browser and the test scripts, on GitHub's own arm64 machine
+# (free for a public repository; `vars.ARM64_RUNNER` names another). Not under emulation: there the
+# API's workers take longer to start than the 5 seconds uvicorn gives them, and never come up
+# (24 December 2026). Run by release.yml before publishing, and by hand.
 on:
-  # Not on pull requests: GitHub-hosted minutes. The `deploy` workflow's `reproducible` job builds
+  # Not on pull requests: the `deploy` workflow's `reproducible` job builds
   # every image for linux/arm64 on each PR (no emulation needed); this runs the stack on them.
   workflow_dispatch:
   workflow_call:
@@ -21,7 +20,7 @@ concurrency:
 
 jobs:
   smoke:
-    runs-on: ${{ vars.ARM64_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.ARM64_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,11 +31,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @yggdrasil/web exec playwright install --with-deps chromium
-      - if: runner.arch != 'ARM64'
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-          platforms: arm64
       - run: echo "127.0.0.1 app.ygg.localhost ygg-data.localhost www.ygg.localhost" | sudo tee -a /etc/hosts
       # Compose builds and pulls for this platform; the images' architecture is checked after
       # the build (YGG_SMOKE_BUILD=0 then reuses them).

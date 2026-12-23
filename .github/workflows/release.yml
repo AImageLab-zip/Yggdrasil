@@ -5,8 +5,8 @@ name: release
 #
 # 0. the tag must be the version in apps/api/pyproject.toml and have a section in
 #    CHANGELOG.md, which opens the release's notes;
-# 1. the smoke suite runs on the tagged commit (ci-deploy.yml), on linux/amd64 and, emulated, on
-#    linux/arm64 (ci-arm64.yml);
+# 1. the smoke suite runs on the tagged commit (ci-deploy.yml), on linux/amd64 and on
+#    linux/arm64 (ci-arm64.yml, on GitHub's arm64 machine);
 # 2. each image is built for linux/amd64 and linux/arm64 (no emulation) with the tag's version,
 #    commit and commit time, pushed by digest, given a build provenance attestation and a keyless Sigstore
 #    signature;
