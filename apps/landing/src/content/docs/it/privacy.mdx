@@ -5,6 +5,7 @@ description: Informativa sulla privacy di questo servizio Yggdrasil e di questo 
 
 import OperatorEmail from "../../../components/OperatorEmail.astro";
 import {
+  assistantRecipientIt,
   demoAccountRetentionIt as demoAccountRetention,
   llmProviderName,
   operatorIt as operator,
@@ -79,12 +80,12 @@ Nessuna decisione che ti riguarda è presa con mezzi automatizzati. Il gestore n
 
 - **Hosting:** il servizio è ospitato su {privacy.hosting}, nell'Unione europea.
 - **Email:** i codici di accesso, gli inviti e le risposte alle richieste sono inviati tramite {privacy.emailProvider}, che vede l'indirizzo del destinatario e il messaggio.
-- **Modelli di IA:** il servizio può usare modelli di intelligenza artificiale per aiutare in alcune attività, come configurare un progetto o tradurne i testi. Ciò che scrivi al suo assistente e il testo su cui lavora vanno al fornitore del modello{llmProviderName ? ` (${llmProviderName})` : ""}, mai immagini, annotazioni o chiavi.
+- **Modelli di IA:** il servizio può usare modelli di intelligenza artificiale per aiutare in alcune attività, come configurare un progetto o tradurne i testi. Ciò che scrivi al suo assistente e il testo su cui lavora vanno {assistantRecipientIt ?? `al fornitore del modello${llmProviderName ? ` (${llmProviderName})` : ""}`}. Tra questi non ci sono mai immagini, annotazioni o chiavi.
 - **Processori scelti da un progetto:** gli amministratori di un progetto possono registrare servizi di elaborazione, che ricevono le chiavi dei soli dati necessari a ciascuna attività. Agiscono per conto del gestore. Alcuni, come gli agenti di IA che leggono le immagini, inviano parte di ciò su cui lavorano (per esempio immagini delle sezioni di un esame) a un fornitore di IA esterno; a chi ne avvia uno viene chiesto prima di consentirlo.
 - **Chiunque possieda un link di esportazione:** gli amministratori di un progetto decidono a chi dare il link di un'esportazione (e il suo codice, se lo proteggono con uno); chiunque lo possieda può scaricare l'archivio fino alla sua scadenza.
 - **Autorità**, quando la legge lo richiede.
 
-I dati dei progetti sono conservati nell'Unione europea. Ciò che va a un fornitore di IA, come descritto sopra, può essere elaborato al di fuori.
+I dati dei progetti sono conservati nell'Unione europea. Ciò che va a un fornitore di IA esterno, come descritto sopra, può essere elaborato al di fuori.
 
 ## I tuoi diritti
 
