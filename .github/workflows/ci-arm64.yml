@@ -32,24 +32,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @yggdrasil/web exec playwright install --with-deps chromium
       - run: echo "127.0.0.1 app.ygg.localhost ygg-data.localhost www.ygg.localhost" | sudo tee -a /etc/hosts
-      # Compose builds and pulls for this platform; the images' architecture is checked after
-      # the build (YGG_SMOKE_BUILD=0 then reuses them).
-      - name: Build the images for linux/arm64
+      # Builds the images with the smoke stack's version and host names, as ci-deploy.yml does.
+      - run: deploy/smoke.sh
         env:
-          DOCKER_DEFAULT_PLATFORM: linux/arm64
+          CI: "1"
+      - name: The images were linux/arm64
         run: |
-          make images
           for image in yggdrasil-api:local yggdrasil-web:local yggdrasil-export-worker:local; do
             arch="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
             echo "$image: $arch"
             test "$arch" = linux/arm64
           done
-      - name: Smoke suite on linux/arm64
-        run: deploy/smoke.sh
-        env:
-          CI: "1"
-          DOCKER_DEFAULT_PLATFORM: linux/arm64
-          YGG_SMOKE_BUILD: "0"
       - if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
