@@ -14,10 +14,12 @@ reset to the environment (`DELETE`), and its last change undone once (`…/undo`
 "instance-setting-secret")`, the associated data naming the group (`ygg-instance-setting\\0llm`),
 so a sealed key cannot be moved to another group. They are never returned (only whether one is
 set and its last four characters), never logged, and never written to the audit chain. Changing
-the pepper makes them unreadable: the page then says so and asks for the key again. A key from
-the environment is never used with an endpoint set here: an override names its own key, and a
-kept key follows its endpoint only while the base URL stays the same (otherwise the console
-could send it to a new address).
+the pepper makes them unreadable: the page then says so and asks for the key again. Changing the
+model or the limits never asks for the key, wherever it came from; a kept key follows its
+endpoint only while the base URL stays the same (otherwise the console could send it to a new
+address). A key kept from the environment stays there: the row only says so (`"key":
+"environment"`), so the key is never copied into the database, a key rotated in the environment
+applies here too, and it is used only while the environment names the row's own address.
 
 **Test connection** makes one minimal call with the settings being edited, superadmins only and
 rate-limited; nothing of it is stored. For the LLM, a tiny prompt that must come back with one
@@ -38,7 +40,7 @@ import uuid
 import wave
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NamedTuple
 
 import httpx2
 from cryptography.exceptions import InvalidTag
@@ -67,6 +69,9 @@ public_router = APIRouter(tags=["instance"])
 
 LLM = "llm"
 STT = "speech-to-text"
+
+ENVIRONMENT_KEY = "environment"
+"""A row's `key`: the environment's key, used from there and never copied into the row."""
 
 LlmPreset = Literal["anthropic", "openai", "openrouter", "mistral", "custom"]
 PRESET_URLS: dict[str, str] = {
@@ -143,6 +148,9 @@ class KeyState(ApiModel):
     last4: str | None = None
     unreadable: bool = False
     """Stored, but it cannot be opened: the server's pepper changed. Enter the key again."""
+    from_environment: bool = False
+    """The key is the environment's. With `set` false: the settings made here rely on it, but the
+    environment no longer has a key for this address. Enter one."""
 
 
 class LlmLimits(ApiModel):
@@ -215,13 +223,14 @@ class InstallationSettings(ApiModel):
 
 
 class LlmApply(ApiModel):
-    """The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key set here
-    is kept while the base URL stays the same."""
+    """The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key that
+    applies now (set here or the environment's) is kept while the base URL stays the same."""
 
     provider: LlmPreset | None
     """Null turns the assistant off."""
     base_url: BaseUrl | None = None
-    """Required for `custom`; a preset's own URL (or nothing) otherwise."""
+    """Required for `custom`; otherwise a preset's own URL (or nothing), or the one that preset
+    already has in the environment (a gateway)."""
     model: ModelId | None = None
     api_key: ApiKey | None = None
     remove_api_key: bool = False
@@ -259,13 +268,19 @@ def adapter_of(preset: str) -> Literal["anthropic", "openai"]:
     return "anthropic" if preset == "anthropic" else "openai"
 
 
-def _key_state(key: SecretStr | None, unreadable: bool = False) -> KeyState:
+def _key_state(
+    key: SecretStr | None, unreadable: bool = False, from_environment: bool = False
+) -> KeyState:
     if unreadable:
         return KeyState(set=True, unreadable=True)
     if key is None:
-        return KeyState(set=False)
+        return KeyState(set=False, from_environment=from_environment)
     secret = key.get_secret_value()
-    return KeyState(set=True, last4=secret[-4:] if len(secret) >= 8 else None)
+    return KeyState(
+        set=True,
+        last4=secret[-4:] if len(secret) >= 8 else None,
+        from_environment=from_environment,
+    )
 
 
 def _env_limits(settings: Settings) -> LlmLimits:
@@ -289,6 +304,8 @@ class Llm:
     key: SecretStr | None
     key_unreadable: bool
     limits: LlmLimits
+    key_from_environment: bool = False
+    """The key is the environment's, or was meant to be (then `key` is None)."""
     adapter: Literal["anthropic", "openai"] | None = None
     """The adapter: the environment's own (`YGG_LLM_PROVIDER`), else the preset's."""
 
@@ -297,7 +314,7 @@ class Llm:
             provider=self.preset,
             base_url=self.base_url,
             model=self.model,
-            api_key=_key_state(self.key, self.key_unreadable),
+            api_key=_key_state(self.key, self.key_unreadable, self.key_from_environment),
             limits=self.limits,
         )
 
@@ -347,6 +364,7 @@ def env_llm(settings: Settings) -> Llm:
         key=settings.llm_api_key if preset is not None else None,
         key_unreadable=False,
         limits=_env_limits(settings),
+        key_from_environment=preset is not None and settings.llm_api_key is not None,
         adapter=settings.llm_provider,
     )
 
@@ -372,6 +390,11 @@ def _opened(settings: Settings, name: str, sealed: bytes | None) -> tuple[Secret
 def _llm_of_row(settings: Settings, row: InstanceSetting) -> Llm:
     value = row.value or {}
     key, unreadable = _opened(settings, LLM, row.secret)
+    from_environment = value.get("key") == ENVIRONMENT_KEY
+    if from_environment:
+        # Read where it is, and only for the address the environment has it for.
+        env = env_llm(settings)
+        key = env.key if env.base_url == value.get("baseUrl") else None
     return Llm(
         source="set-here",
         preset=value.get("provider"),
@@ -380,6 +403,7 @@ def _llm_of_row(settings: Settings, row: InstanceSetting) -> Llm:
         key=key,
         key_unreadable=unreadable,
         limits=LlmLimits.model_validate(value.get("limits") or {}),
+        key_from_environment=from_environment,
     )
 
 
@@ -527,7 +551,48 @@ def _kept_secret(
     return row.secret
 
 
-def _llm_url(body: LlmApply) -> str | None:
+class _KeptKey(NamedTuple):
+    secret: bytes | None
+    """The sealed key, for one set here."""
+    from_environment: bool = False
+
+
+def _applies_to(current: Llm, env: Llm, base_url: str) -> Llm | None:
+    """The settings whose key goes to `base_url` already: what applies now, else the
+    environment's (its endpoint chosen again after another, or after Off)."""
+    if current.preset is not None and current.base_url == base_url:
+        return current
+    if env.preset is not None and env.base_url == base_url:
+        return env
+    return None
+
+
+def _kept_llm_key(row: InstanceSetting, base_url: str, settings: Settings) -> _KeptKey:
+    """The key kept for `base_url` when the change names none: refused for another address, where
+    the console would send it somewhere new."""
+    env = env_llm(settings)
+    current = env if row.value is None else _llm_of_row(settings, row)
+    source = _applies_to(current, env, base_url)
+    if source is None:
+        if current.key is None and not current.key_unreadable:
+            return _KeptKey(None)
+        raise ProblemError(
+            422, "api-key-needed", "The address changed: enter the API key again, or remove it."
+        )
+    if source.key_from_environment:
+        if source.key is None:
+            raise ProblemError(
+                422,
+                "api-key-needed",
+                "The environment no longer has an API key for this address: enter it.",
+            )
+        return _KeptKey(None, from_environment=True)
+    if source.key_unreadable:
+        raise ProblemError(422, "api-key-needed", "The stored API key cannot be read: enter it.")
+    return _KeptKey(row.secret if source.key is not None else None)
+
+
+def _llm_url(body: LlmApply, settings: Settings, current: Llm) -> str | None:
     if body.provider is None:
         return None
     if body.provider == "custom":
@@ -535,15 +600,26 @@ def _llm_url(body: LlmApply) -> str | None:
             raise ProblemError(422, "base-url-needed", "A custom endpoint needs its base URL.")
         return body.base_url.rstrip("/")
     preset_url = PRESET_URLS[body.provider]
-    if body.base_url is not None and body.base_url.rstrip("/") != preset_url:
+    if body.base_url is not None and (url := body.base_url.rstrip("/")) != preset_url:
+        # A preset's gateway comes from the environment only; what applies may keep it.
+        for known in (current, env_llm(settings)):
+            if known.preset == body.provider and known.base_url == url:
+                return url
         raise ProblemError(422, "preset-url", f"The {body.provider} preset uses {preset_url}.")
     return preset_url
 
 
-def _key_change(body: LlmApply | SttApply, before: bytes | None, after: bytes | None) -> str:
+def _key_change(
+    body: LlmApply | SttApply,
+    before: bytes | None,
+    after: bytes | None,
+    from_environment: bool = False,
+) -> str:
     """What happened to the key, for the audit note: never the key itself."""
     if body.api_key is not None:
         return "key replaced"
+    if from_environment:
+        return "the environment's key"
     if body.remove_api_key and before is not None:
         return "key removed"
     return "key kept" if after is not None else "no key"
@@ -564,20 +640,23 @@ async def apply_llm_setting(
 ) -> LlmSetting:
     """Set the LLM endpoint here, in place of the environment's; it applies at once. Presets
     lock the base URL; `custom` names any OpenAI-compatible endpoint. A preset needs an API
-    key. Changing the address needs the key again."""
-    base_url = _llm_url(body)
+    key. Without `apiKey`, the key that applies now is kept, wherever it came from (the
+    environment's stays there), but only for its own address."""
+    base_url = _llm_url(body, settings, await current_llm(db, settings))
     if body.provider is not None and body.model is None:
         raise ProblemError(422, "model-needed", "Name the model.")
     row = await _locked_row(db, LLM)
-    if body.provider is None:
+    kept = _KeptKey(None)
+    if base_url is None:
         secret = None
     elif body.api_key is not None:
         secret = seal(settings, LLM, body.api_key)
     elif body.remove_api_key:
         secret = None
     else:
-        secret = _kept_secret(row, base_url, settings, LLM)
-    if body.provider not in (None, "custom") and secret is None:
+        kept = _kept_llm_key(row, base_url, settings)
+        secret = kept.secret
+    if body.provider not in (None, "custom") and secret is None and not kept.from_environment:
         raise ProblemError(422, "api-key-needed", "This provider needs an API key.")
     value = {
         "provider": body.provider,
@@ -585,10 +664,13 @@ async def apply_llm_setting(
         "model": body.model if body.provider else None,
         "limits": body.limits.model_dump(mode="json", by_alias=True),
     }
+    if kept.from_environment:
+        value["key"] = ENVIRONMENT_KEY
     before = row.secret if row.value is not None else None
     _store(row, value, secret, auth.user.id, undoable=not _purges_key(body, before))
     summary = (
-        f"llm: {body.provider} · {body.model} · {_key_change(body, before, secret)}"
+        f"llm: {body.provider} · {body.model} · "
+        f"{_key_change(body, before, secret, kept.from_environment)}"
         if body.provider
         else "llm: off"
     )
@@ -803,16 +885,22 @@ async def test_llm_setting(
     body: LlmApply, auth: Superadmin, db: Session, settings: AppSettings
 ) -> ConnectionTest:
     """Call the endpoint being edited once, with a tiny prompt that must come back with one
-    tool call. Uses the key typed, or the one that applies now for the same address. Neither
+    tool call. Uses the key typed, or the one Apply would keep for the same address. Neither
     the prompt nor the answer is stored. A few per hour."""
     if body.provider is None:
         raise ProblemError(422, "assistant-off", "Choose a provider to test.")
-    base_url = _llm_url(body) or ""
+    current = await current_llm(db, settings)
+    base_url = _llm_url(body, settings, current) or ""
     if body.model is None:
         raise ProblemError(422, "model-needed", "Name the model.")
-    current = await current_llm(db, settings)
     await _count_test(db, settings, auth)
-    key = _test_key(body.api_key, body.remove_api_key, current.base_url, current.key, base_url)
+    if body.api_key is not None:
+        key: SecretStr | None = SecretStr(body.api_key)
+    elif body.remove_api_key:
+        key = None
+    else:
+        applies = _applies_to(current, env_llm(settings), base_url)
+        key = applies.key if applies is not None else None
     if key is None and body.provider != "custom":
         return _result(LLM_STEPS, 1, "no-key")
     probe = Llm(

@@ -8737,6 +8737,12 @@
         "additionalProperties": false,
         "description": "An API key, never returned: whether one is set, and its last four characters.",
         "properties": {
+          "fromEnvironment": {
+            "default": false,
+            "description": "The key is the environment's. With `set` false: the settings made here rely on it, but the\nenvironment no longer has a key for this address. Enter one.",
+            "title": "Fromenvironment",
+            "type": "boolean"
+          },
           "last4": {
             "anyOf": [
               {
@@ -9118,7 +9124,7 @@
       },
       "LlmApply": {
         "additionalProperties": false,
-        "description": "The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key set here\nis kept while the base URL stays the same.",
+        "description": "The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key that\napplies now (set here or the environment's) is kept while the base URL stays the same.",
         "properties": {
           "apiKey": {
             "anyOf": [
@@ -9145,7 +9151,7 @@
                 "type": "null"
               }
             ],
-            "description": "Required for `custom`; a preset's own URL (or nothing) otherwise.",
+            "description": "Required for `custom`; otherwise a preset's own URL (or nothing), or the one that preset\nalready has in the environment (a gateway).",
             "title": "Baseurl"
           },
           "limits": {
@@ -21139,7 +21145,7 @@
         ]
       },
       "put": {
-        "description": "Set the LLM endpoint here, in place of the environment's; it applies at once. Presets\nlock the base URL; `custom` names any OpenAI-compatible endpoint. A preset needs an API\nkey. Changing the address needs the key again.",
+        "description": "Set the LLM endpoint here, in place of the environment's; it applies at once. Presets\nlock the base URL; `custom` names any OpenAI-compatible endpoint. A preset needs an API\nkey. Without `apiKey`, the key that applies now is kept, wherever it came from (the\nenvironment's stays there), but only for its own address.",
         "operationId": "admin_apply_llm_setting",
         "requestBody": {
           "content": {
@@ -21191,7 +21197,7 @@
     },
     "/v1/admin/settings/llm/test": {
       "post": {
-        "description": "Call the endpoint being edited once, with a tiny prompt that must come back with one\ntool call. Uses the key typed, or the one that applies now for the same address. Neither\nthe prompt nor the answer is stored. A few per hour.",
+        "description": "Call the endpoint being edited once, with a tiny prompt that must come back with one\ntool call. Uses the key typed, or the one Apply would keep for the same address. Neither\nthe prompt nor the answer is stored. A few per hour.",
         "operationId": "admin_test_llm_setting",
         "requestBody": {
           "content": {

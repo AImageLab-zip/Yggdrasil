@@ -69,6 +69,39 @@ export function baseUrlOf(provider: LlmPreset | null, typed: string): string | n
   return PRESET_URLS[provider];
 }
 
+/** The two readings a setting gives of an endpoint: what applies now, and the environment's. */
+type Endpoints = Pick<LlmSetting, "value" | "environment">;
+
+/**
+ * The address the assistant's form stands for: as `baseUrlOf`, but a preset the environment sends
+ * through a gateway keeps that address (only the environment can name one).
+ */
+export function llmAddress(
+  setting: Endpoints,
+  provider: LlmPreset | null,
+  typed: string,
+): string | null {
+  if (provider !== null && provider !== "custom") {
+    for (const known of [setting.value, setting.environment]) {
+      if (known?.provider === provider && known.baseUrl) return known.baseUrl;
+    }
+  }
+  return baseUrlOf(provider, typed);
+}
+
+/**
+ * The key that stays with `address` when none is typed (the server decides the same): the one
+ * that applies now, else the environment's for its own address. Null: that address has none, and
+ * a key never moves to another one.
+ */
+export function keptKey(setting: Endpoints, address: string | null): KeyState | null {
+  if (address === null) return null;
+  for (const known of [setting.value, setting.environment]) {
+    if (known?.provider && known.baseUrl === address) return known.apiKey;
+  }
+  return null;
+}
+
 /** Why an address is refused, before the server is asked: http or https, no credentials. */
 export function addressProblem(url: string): "scheme" | "credentials" | "query" | null {
   let parsed: URL;

@@ -3,7 +3,9 @@
  * speech-to-text endpoint, set here instead of in the server's `.env`. Each section shows its
  * state at a glance (off, or which provider and model, and where that comes from), then its
  * fields; an endpoint and its key change together, on Apply, with Undo where the server keeps
- * the previous state. Keys are write-only. "Test connection" calls the endpoint being edited once
+ * the previous state. The assistant's fields are editable at once, wherever they come from, and
+ * its key stays as long as the address does: changing the model is typing it and Apply. Keys are
+ * write-only. "Test connection" calls the endpoint being edited once
  * and shows a short checklist.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,12 +46,14 @@ import {
   installationQuery,
   type KeyChange,
   type KeyState,
+  keptKey,
   keyBody,
   type LlmApply,
   type LlmLimits,
   type LlmPreset,
   type LlmSetting,
   type LlmValues,
+  llmAddress,
   PRESET_URLS,
   PRESETS,
   resetSetting,
@@ -89,6 +93,10 @@ const messages = defineMessages({
     id: "admin.settings.envHint",
     defaultMessage: "To change it in the app, override it here: this page then takes precedence.",
   },
+  envApplies: {
+    id: "admin.settings.envApplies",
+    defaultMessage: "A change applied here takes precedence over it.",
+  },
   override: { id: "admin.settings.override", defaultMessage: "Override here" },
   useEnvironment: {
     id: "admin.settings.useEnvironment",
@@ -98,6 +106,10 @@ const messages = defineMessages({
   endpoint: { id: "admin.settings.endpoint", defaultMessage: "Endpoint" },
   baseUrl: { id: "admin.settings.baseUrl", defaultMessage: "Base URL" },
   baseUrlLocked: { id: "admin.settings.baseUrlLocked", defaultMessage: "Set by the preset." },
+  baseUrlEnvironment: {
+    id: "admin.settings.baseUrlEnvironment",
+    defaultMessage: "Set by the server's environment.",
+  },
   baseUrlCustom: {
     id: "admin.settings.baseUrlCustom",
     defaultMessage: "The address before /chat/completions; for most servers it ends in /v1.",
@@ -116,6 +128,16 @@ const messages = defineMessages({
   keyOptional: {
     id: "admin.settings.keyOptional",
     defaultMessage: "Optional. Stored encrypted; never shown again.",
+  },
+  keyNewAddress: {
+    id: "admin.settings.keyNewAddress",
+    defaultMessage:
+      "The current key stays with its own address. Enter this one's key, or leave it empty if it needs none.",
+  },
+  keyGone: {
+    id: "admin.settings.keyGone",
+    defaultMessage:
+      "The server's environment no longer has a key for this address. Enter one here.",
   },
   replace: { id: "admin.settings.replace", defaultMessage: "Replace" },
   remove: { id: "admin.settings.remove", defaultMessage: "Remove" },
@@ -206,6 +228,11 @@ const sourceSetHereAnonymous = defineMessage<{ when: string }>({
 const keySet = defineMessage<{ last4: string }>({
   id: "admin.settings.keySet",
   defaultMessage: "Set, ends in ••••{last4}",
+});
+
+const keyEnvironment = defineMessage<{ last4: string }>({
+  id: "admin.settings.keyEnvironment",
+  defaultMessage: "From the server's environment, ends in ••••{last4}",
 });
 
 const presetNames: Record<LlmPreset, MessageDescriptor> = defineMessages({
@@ -394,7 +421,9 @@ function keyText(intl: IntlShape, key: KeyState): string {
   if (key.unreadable) return intl.formatMessage(messages.keyUnreadable);
   if (!key.set) return intl.formatMessage(messages.off);
   return key.last4
-    ? intl.formatMessage(keySet, { last4: key.last4 })
+    ? key.fromEnvironment
+      ? intl.formatMessage(keyEnvironment, { last4: key.last4 })
+      : intl.formatMessage(keySet, { last4: key.last4 })
     : intl.formatMessage(messages.on);
 }
 
@@ -404,6 +433,7 @@ function KeyField({
   change,
   onChange,
   optional,
+  moved = false,
   error,
   guide,
 }: {
@@ -412,6 +442,8 @@ function KeyField({
   change: KeyChange;
   onChange: (change: KeyChange) => void;
   optional: boolean;
+  /** Another address has a key, which stays there. */
+  moved?: boolean;
   error?: string | undefined;
   guide: string;
 }) {
@@ -446,9 +478,11 @@ function KeyField({
                 <Button variant="ghost" onPress={() => onChange({ mode: "replace", value: "" })}>
                   {intl.formatMessage(messages.replace)}
                 </Button>
-                <Button variant="ghost" onPress={() => onChange({ mode: "remove" })}>
-                  {intl.formatMessage(messages.remove)}
-                </Button>
+                {!current.fromEnvironment && (
+                  <Button variant="ghost" onPress={() => onChange({ mode: "remove" })}>
+                    {intl.formatMessage(messages.remove)}
+                  </Button>
+                )}
               </>
             )}
           </span>
@@ -467,6 +501,9 @@ function KeyField({
       {current?.unreadable && (
         <p className="text-xs text-error-fg">{intl.formatMessage(messages.keyUnreadable)}</p>
       )}
+      {current?.fromEnvironment && !current.set && (
+        <p className="text-xs text-error-fg">{intl.formatMessage(messages.keyGone)}</p>
+      )}
       <div className="flex items-end gap-2">
         <TextField
           label={label}
@@ -475,7 +512,9 @@ function KeyField({
           spellCheck="false"
           value={value}
           onChange={(next) => onChange({ mode: "replace", value: next })}
-          description={intl.formatMessage(optional ? messages.keyOptional : messages.keyHelp)}
+          description={intl.formatMessage(
+            !optional ? messages.keyHelp : moved ? messages.keyNewAddress : messages.keyOptional,
+          )}
           isInvalid={!!error}
           errorMessage={error}
           isRequired={!optional}
@@ -677,27 +716,33 @@ interface LlmDraft {
   limits: LlmLimits;
 }
 
-function llmDraft(values: LlmValues, keepKey: boolean): LlmDraft {
+function llmDraft(values: LlmValues): LlmDraft {
   return {
     provider: values.provider ?? null,
     customUrl: values.provider === "custom" ? (values.baseUrl ?? "") : "",
     model: values.model ?? "",
-    key:
-      keepKey && values.apiKey.set && !values.apiKey.unreadable
-        ? { mode: "keep" }
-        : { mode: "replace", value: "" },
+    key: { mode: "keep" },
     limits: { ...DEFAULT_LIMITS, ...values.limits },
   };
 }
 
-function llmBody(draft: LlmDraft): LlmApply {
+/** The key this draft would keep, when it can be used. */
+function usableKey(setting: LlmSetting, draft: LlmDraft): KeyState | null {
+  const kept = keptKey(setting, llmAddress(setting, draft.provider, draft.customUrl));
+  return kept?.set && !kept.unreadable ? kept : null;
+}
+
+function llmBody(setting: LlmSetting, draft: LlmDraft): LlmApply {
   if (draft.provider === null) return { provider: null, removeApiKey: false };
+  // With no key to keep, an empty field means none.
+  const key: KeyChange =
+    draft.key.mode === "keep" && !usableKey(setting, draft) ? { mode: "remove" } : draft.key;
   return {
     provider: draft.provider,
-    baseUrl: baseUrlOf(draft.provider, draft.customUrl),
+    baseUrl: llmAddress(setting, draft.provider, draft.customUrl),
     model: draft.model.trim() || null,
     limits: draft.limits,
-    ...keyBody(draft.key),
+    ...keyBody(key),
   };
 }
 
@@ -723,41 +768,23 @@ function llmSummary(intl: IntlShape, values: LlmValues): string | null {
   return [provider, values.model].filter(Boolean).join(" · ");
 }
 
-function AssistantForm({
-  setting,
-  overriding,
-  onDone,
-}: {
-  setting: LlmSetting;
-  /** Starting from the environment's values: its key is not carried over. */
-  overriding: boolean;
-  onDone: () => void;
-}) {
+function AssistantForm({ setting }: { setting: LlmSetting }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
-  const start = overriding ? (setting.environment ?? setting.value) : setting.value;
-  const initial = llmDraft(start, !overriding);
+  const initial = llmDraft(setting.value);
   const [draft, setDraft] = useState<LlmDraft>(initial);
   const [shown, setShown] = useState(false);
   const notify = useUndoToast("llm");
-  // The key that would be kept: the one set here, for an unchanged address.
-  const current = !overriding && setting.source === "set-here" ? setting.value.apiKey : null;
-  const sameAddress =
-    baseUrlOf(draft.provider, draft.customUrl) === (setting.value.baseUrl ?? null);
-  const keepable = !!current?.set && !current.unreadable && sameAddress;
-  const problems = llmProblems(intl, draft, keepable);
+  const body = llmBody(setting, draft);
+  const address = body.baseUrl ?? null;
+  const kept = keptKey(setting, address);
+  const problems = llmProblems(intl, draft, !!usableKey(setting, draft));
   const apply = useMutation({
-    mutationFn: () => applyLlm(queryClient, llmBody(draft)),
-    onSuccess: (next) => {
-      notify(intl.formatMessage(messages.assistantApplied), next.undoable);
-      onDone();
-    },
+    mutationFn: () => applyLlm(queryClient, body),
+    onSuccess: (next) => notify(intl.formatMessage(messages.assistantApplied), next.undoable),
   });
-  // The environment's key may be tested with its own address.
-  const testCurrent =
-    setting.source === "environment" ? (setting.environment?.apiKey ?? null) : current;
-  const test = useMutation({ mutationFn: () => testLlm(llmBody(draft)) });
-  const dirty = overriding || JSON.stringify(llmBody(draft)) !== JSON.stringify(llmBody(initial));
+  const test = useMutation({ mutationFn: () => testLlm(body) });
+  const dirty = JSON.stringify(body) !== JSON.stringify(llmBody(setting, initial));
   const server = apply.error ? serverErrors(intl, apply.error, draft.key.mode === "keep") : {};
   const errors: FieldErrors = { ...(shown ? problems : {}), ...server };
   const set = (change: Partial<LlmDraft>) => {
@@ -772,9 +799,7 @@ function AssistantForm({
   };
   const onTest = () => {
     setShown(true);
-    const { apiKey, ...rest } = problems;
-    // A test may run without a key the server would keep for the same address.
-    if (Object.keys(rest).length === 0 && (!apiKey || testCurrent?.set)) test.mutate();
+    if (Object.keys(problems).length === 0) test.mutate();
   };
   const provider = draft.provider;
   return (
@@ -789,9 +814,14 @@ function AssistantForm({
           const [key] = [...keys];
           if (key === undefined) return;
           const next = key === "off" ? null : (key as LlmPreset);
+          if (next === provider) return;
+          // A model and a typed key belong to one provider; one already set up brings its own.
+          const known = [setting.value, setting.environment].find((v) => v?.provider === next);
           set({
             provider: next,
-            ...(next !== null && provider !== null && next !== provider && { model: "" }),
+            key: { mode: "keep" },
+            model: known?.model ?? "",
+            ...(next === "custom" && { customUrl: known?.baseUrl ?? "" }),
           });
         }}
         data-guide="settings-provider"
@@ -806,6 +836,18 @@ function AssistantForm({
       {provider !== null && (
         <>
           <div className="grid gap-3 lg:grid-cols-2">
+            <TextField
+              label={intl.formatMessage(messages.model)}
+              description={intl.formatMessage(messages.modelHelp)}
+              value={draft.model}
+              onChange={(model) => set({ model })}
+              placeholder={MODEL_EXAMPLES[provider]}
+              isRequired
+              isInvalid={!!errors.model}
+              errorMessage={errors.model}
+              mono
+              data-guide="settings-model"
+            />
             {provider === "custom" ? (
               <TextField
                 label={intl.formatMessage(messages.baseUrl)}
@@ -826,31 +868,24 @@ function AssistantForm({
                   label={intl.formatMessage(messages.baseUrl)}
                   icon={<Lock aria-hidden className="size-3.5 shrink-0 text-fg-muted" />}
                 >
-                  <span className="font-mono text-xs">{PRESET_URLS[provider]}</span>
+                  <span className="font-mono text-xs">{address}</span>
                 </ReadOnly>
                 <span className="text-xs text-fg-muted">
-                  {intl.formatMessage(messages.baseUrlLocked)}
+                  {intl.formatMessage(
+                    address === PRESET_URLS[provider]
+                      ? messages.baseUrlLocked
+                      : messages.baseUrlEnvironment,
+                  )}
                 </span>
               </div>
             )}
-            <TextField
-              label={intl.formatMessage(messages.model)}
-              description={intl.formatMessage(messages.modelHelp)}
-              value={draft.model}
-              onChange={(model) => set({ model })}
-              placeholder={MODEL_EXAMPLES[provider]}
-              isRequired
-              isInvalid={!!errors.model}
-              errorMessage={errors.model}
-              mono
-              data-guide="settings-model"
-            />
           </div>
           <KeyField
-            current={keepable ? current : current?.unreadable ? current : null}
+            current={kept}
             change={draft.key}
             onChange={(key) => set({ key })}
             optional={provider === "custom"}
+            moved={kept === null && setting.value.apiKey.set}
             error={errors.apiKey}
             guide="settings-key"
           />
@@ -919,17 +954,16 @@ function AssistantForm({
         testing={test.isPending}
         onTest={provider !== null ? onTest : undefined}
         onDiscard={
-          overriding || dirty
+          dirty
             ? () => {
                 setDraft(initial);
                 setShown(false);
                 apply.reset();
                 test.reset();
-                if (overriding) onDone();
               }
             : undefined
         }
-        discardLabel={overriding ? messages.cancel : messages.discard}
+        discardLabel={messages.discard}
         guide="settings-actions"
       />
       {errors.form && (
@@ -1000,14 +1034,8 @@ function useReset(group: "llm" | "speech-to-text") {
 
 function AssistantSection({ setting }: { setting: LlmSetting }) {
   const intl = useIntl();
-  const [overriding, setOverriding] = useState(false);
   const reset = useReset("llm");
-  const envTest = useMutation({
-    mutationFn: () => testLlm(llmBody(llmDraft(setting.environment ?? setting.value, true))),
-  });
   const on = !!setting.value.provider;
-  const env = setting.source === "environment" && !overriding;
-  const values = setting.value;
   return (
     <Panel
       title={intl.formatMessage(messages.assistant)}
@@ -1022,8 +1050,13 @@ function AssistantSection({ setting }: { setting: LlmSetting }) {
       guide="settings-assistant"
     >
       <Glance
-        summary={llmSummary(intl, values)}
-        source={<SourceLine source={setting.source} setting={setting} variables="YGG_LLM_*" />}
+        summary={llmSummary(intl, setting.value)}
+        source={
+          <>
+            <SourceLine source={setting.source} setting={setting} variables="YGG_LLM_*" />
+            {setting.source === "environment" && ` ${intl.formatMessage(messages.envApplies)}`}
+          </>
+        }
         onReset={
           setting.source === "set-here" && setting.environment ? () => reset.mutate() : undefined
         }
@@ -1033,40 +1066,7 @@ function AssistantSection({ setting }: { setting: LlmSetting }) {
       <p className="text-sm text-fg-muted" data-guide="settings-assistant-leaves">
         {intl.formatMessage(messages.assistantLeaves)}
       </p>
-      {env ? (
-        <EnvironmentView
-          rows={[
-            [
-              intl.formatMessage(messages.provider),
-              values.provider ? intl.formatMessage(presetNames[values.provider]) : "–",
-            ],
-            [
-              intl.formatMessage(messages.baseUrl),
-              <span key="url" className="font-mono text-xs">
-                {values.baseUrl}
-              </span>,
-            ],
-            [
-              intl.formatMessage(messages.model),
-              <span key="model" className="font-mono text-xs">
-                {values.model}
-              </span>,
-            ],
-            [intl.formatMessage(messages.apiKey), keyText(intl, values.apiKey)],
-          ]}
-          onOverride={() => setOverriding(true)}
-          onTest={() => envTest.mutate()}
-          test={envTest}
-          guide="settings-environment"
-        />
-      ) : (
-        <AssistantForm
-          key={`${stamp(setting)}:${overriding}`}
-          setting={setting}
-          overriding={overriding}
-          onDone={() => setOverriding(false)}
-        />
-      )}
+      <AssistantForm key={stamp(setting)} setting={setting} />
     </Panel>
   );
 }

@@ -729,7 +729,8 @@ export interface paths {
          * Apply Llm Setting
          * @description Set the LLM endpoint here, in place of the environment's; it applies at once. Presets
          *     lock the base URL; `custom` names any OpenAI-compatible endpoint. A preset needs an API
-         *     key. Changing the address needs the key again.
+         *     key. Without `apiKey`, the key that applies now is kept, wherever it came from (the
+         *     environment's stays there), but only for its own address.
          */
         put: operations["admin_apply_llm_setting"];
         post?: never;
@@ -755,7 +756,7 @@ export interface paths {
         /**
          * Test Llm Setting
          * @description Call the endpoint being edited once, with a tiny prompt that must come back with one
-         *     tool call. Uses the key typed, or the one that applies now for the same address. Neither
+         *     tool call. Uses the key typed, or the one Apply would keep for the same address. Neither
          *     the prompt nor the answer is stored. A few per hour.
          */
         post: operations["admin_test_llm_setting"];
@@ -9217,6 +9218,13 @@ export interface components {
          * @description An API key, never returned: whether one is set, and its last four characters.
          */
         KeyState: {
+            /**
+             * Fromenvironment
+             * @description The key is the environment's. With `set` false: the settings made here rely on it, but the
+             *     environment no longer has a key for this address. Enter one.
+             * @default false
+             */
+            fromEnvironment: boolean;
             /** Last4 */
             last4?: string | null;
             /** Set */
@@ -9415,15 +9423,16 @@ export interface components {
         };
         /**
          * LlmApply
-         * @description The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key set here
-         *     is kept while the base URL stays the same.
+         * @description The LLM endpoint, applied as a whole. `apiKey` replaces the key; absent, the key that
+         *     applies now (set here or the environment's) is kept while the base URL stays the same.
          */
         LlmApply: {
             /** Apikey */
             apiKey?: string | null;
             /**
              * Baseurl
-             * @description Required for `custom`; a preset's own URL (or nothing) otherwise.
+             * @description Required for `custom`; otherwise a preset's own URL (or nothing), or the one that preset
+             *     already has in the environment (a gateway).
              */
             baseUrl?: string | null;
             limits?: components["schemas"]["LlmLimits"];
