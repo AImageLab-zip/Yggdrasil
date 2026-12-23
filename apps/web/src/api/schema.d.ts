@@ -3227,6 +3227,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/annotations/remove-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Import
+         * @description Deletes every annotation a dataset's import brought in (`annotations.import`, `ygg
+         *     annotate --remove`), as deleting each does: tombstones the purge removes in time, the
+         *     region-level answers on their shapes with them; what readers started from them stays theirs.
+         *     At most 5000 a call. With the last ones, the processors' annotations the dataset had
+         *     superseded come back. Audited as deletions, once per call and site (`annotation.delete`).
+         */
+        post: operations["annotations_remove_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/annotations/stages": {
         parameters: {
             query?: never;
@@ -12644,6 +12668,42 @@ export interface components {
             /** @description The next epoch, signed after the removal; required when a member who held keys leaves. */
             rotation?: components["schemas"]["Rotation"] | null;
         };
+        /** RemoveImportIn */
+        RemoveImportIn: {
+            /**
+             * Dataset
+             * @description The dataset whose annotations are deleted.
+             */
+            dataset: string;
+            /**
+             * Dryrun
+             * @description Count only.
+             * @default false
+             */
+            dryRun: boolean;
+        };
+        /** RemoveImportOut */
+        RemoveImportOut: {
+            /**
+             * Left
+             * @description How many are still there: call again until none is.
+             */
+            left: number;
+            /**
+             * Restored
+             * @description Processors' annotations the dataset had superseded, brought back by the last call (with
+             *     `dryRun`, how many it would bring back).
+             */
+            restored: number;
+            /**
+             * Tasks
+             * @description How many annotations of the dataset this call deleted (with `dryRun`, how many there are),
+             *     by task ID.
+             */
+            tasks: {
+                [key: string]: number;
+            };
+        };
         /**
          * RemovedPlugin
          * @description A removed catalog entry, as its removal record keeps it.
@@ -21830,6 +21890,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    annotations_remove_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoveImportOut"];
                 };
             };
             /** @description Client error */

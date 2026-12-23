@@ -14924,6 +14924,60 @@
         "title": "Removal",
         "type": "object"
       },
+      "RemoveImportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "description": "The dataset whose annotations are deleted.",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*\\S[^\\x00-\\x1f\\x7f]*$",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Count only.",
+            "title": "Dryrun",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "RemoveImportIn",
+        "type": "object"
+      },
+      "RemoveImportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "description": "How many are still there: call again until none is.",
+            "title": "Left",
+            "type": "integer"
+          },
+          "restored": {
+            "description": "Processors' annotations the dataset had superseded, brought back by the last call (with\n`dryRun`, how many it would bring back).",
+            "title": "Restored",
+            "type": "integer"
+          },
+          "tasks": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many annotations of the dataset this call deleted (with `dryRun`, how many there are),\nby task ID.",
+            "title": "Tasks",
+            "type": "object"
+          }
+        },
+        "required": [
+          "tasks",
+          "left",
+          "restored"
+        ],
+        "title": "RemoveImportOut",
+        "type": "object"
+      },
       "RemovedPlugin": {
         "additionalProperties": false,
         "description": "A removed catalog entry, as its removal record keeps it.",
@@ -29723,6 +29777,70 @@
           }
         },
         "summary": "Get Progress",
+        "tags": [
+          "annotations"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/annotations/remove-import": {
+      "post": {
+        "description": "Deletes every annotation a dataset's import brought in (`annotations.import`, `ygg\nannotate --remove`), as deleting each does: tombstones the purge removes in time, the\nregion-level answers on their shapes with them; what readers started from them stays theirs.\nAt most 5000 a call. With the last ones, the processors' annotations the dataset had\nsuperseded come back. Audited as deletions, once per call and site (`annotation.delete`).",
+        "operationId": "annotations_remove_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Remove Import",
         "tags": [
           "annotations"
         ]
