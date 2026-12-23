@@ -115,7 +115,7 @@ ygg annotate --answers answers.jsonl --project my-study
 ygg annotate --remove "Old platform: F. Rizzo" --project my-study
 ```
 
-It counts the dataset's annotations by task, asks you to type the dataset's name (`--yes` does not ask) and deletes them. Answers readers started from them stay theirs, and a processor's annotations the dataset had superseded come back. `--dry-run` only counts. Importing needs the same permission; the audit log records the deletion.
+It counts the dataset's annotations by task, asks you to type the dataset's name (`--yes` does not ask) and deletes them. Answers readers started from them stay theirs, and a processor's annotations the dataset had superseded come back. `--dry-run` only counts. It needs the same permission as importing, and the audit log records the deletion. To import the dataset again from a plan, add `--restart`; ready answers need nothing.
 
 ## Check what is stored
 

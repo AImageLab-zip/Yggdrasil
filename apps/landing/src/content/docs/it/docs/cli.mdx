@@ -115,7 +115,7 @@ ygg annotate --answers answers.jsonl --project my-study
 ygg annotate --remove "Old platform: F. Rizzo" --project my-study
 ```
 
-Conta le annotazioni del dataset per task, chiede di scrivere il nome del dataset (`--yes` non lo chiede) e le elimina. Le risposte che i lettori hanno iniziato da queste restano loro, e le annotazioni di un processore che il dataset aveva sostituito tornano. `--dry-run` conta soltanto. Serve lo stesso permesso dell'importazione; il registro di audit riporta l'eliminazione.
+Conta le annotazioni del dataset per task, chiede di scrivere il nome del dataset (`--yes` non lo chiede) e le elimina. Le risposte che i lettori hanno iniziato da queste restano loro, e le annotazioni di un processore che il dataset aveva sostituito tornano. `--dry-run` conta soltanto. Serve lo stesso permesso dell'importazione; il registro di audit riporta l'eliminazione. Per importare di nuovo il dataset da un piano aggiungi `--restart`; per le risposte pronte non serve nulla.
 
 ## Controllare ciò che è conservato
 

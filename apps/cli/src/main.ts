@@ -828,6 +828,8 @@ async function removeImport(
         continue;
       }
       out.info(`Removed ${plural(removed, "annotation")} of ${dataset}.`);
+      // What a plan's import stored is kept on this machine, where it still reads as done.
+      out.info("To import it again from a plan, add --restart.");
       if (restored > 0) out.info(`${plural(restored, "annotation")} of processors brought back.`);
       return 0;
     }
