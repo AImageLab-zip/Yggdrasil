@@ -13,11 +13,11 @@ One drawing, one filled path on a 64 x 64 view box:
 - `logo.png`: the same, 1000 px wide, in the light theme's green.
 - `apple-touch-icon.png`: the home-screen icon of both sites, 180 px, the mark on white.
 
-The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (`logo.svg` and `favicon.svg` switch with `prefers-color-scheme`, so the icon shows on light and dark tabs). The name beside it stays in ink. `python3 docs/brand/mark.py` draws every file here, `lockup.svg` included, and writes the path into `packages/ui/src/components/Logo.tsx` (it needs Inkscape on the PATH for the pictures); then `pnpm --filter @yggdrasil/landing og` redraws the link-preview pictures.
+The mark is the accent green, `signal-600`: #00775b on light, #36c9a1 on dark (`logo.svg` and `favicon.svg` switch with `prefers-color-scheme`, so the icon shows on light and dark tabs). The name beside it stays in ink. `uv run --no-project --with "fonttools[woff]" python docs/brand/mark.py` draws every file here but `social-preview.png` (the repository's link preview on GitHub: `og.png` on a 1280 x 640 ground), `lockup.svg` included, and writes the path into `packages/ui/src/components/Logo.tsx` (it needs Inkscape on the PATH for the pictures); then `pnpm --filter @yggdrasil/landing og` redraws the link-preview pictures.
 
 ## Lockup
 
-"Yggdrasil by AImageLab": the mark in green, the wordmark "Yggdrasil" in ink, in Host Grotesk with tight tracking (semibold in the app, bold on the landing site), and "by AImageLab" in Host Grotesk regular, smaller, in muted ink (#565c69). In the app use the `Lockup` component; its text is fixed, a brand mark rather than translated copy. `lockup.svg` uses live text and needs Host Grotesk installed; outline the text before using it outside the web.
+"Yggdrasil by AImageLab": the mark in green, the wordmark "Yggdrasil" in ink, in Host Grotesk with tight tracking (semibold in the app, bold on the landing site), and "by AImageLab" in Host Grotesk regular, smaller, in muted ink (#565c69). In the app use the `Lockup` component; its text is fixed, a brand mark rather than translated copy. `lockup.svg` uses live text and needs Host Grotesk installed; outside the web use `lockup-light.svg` or `lockup-dark.svg`, whose text is outlined (the README's header).
 
 It appears on the landing site and docs, the signed-out pages (sign-in, request, download), the app's rail and the About dialog. The credit "Developed by AImageLab, University of Modena and Reggio Emilia" stays in every installation's footer.
 

@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability, in private
+    url: https://github.com/AImageLab-zip/Yggdrasil/security/advisories/new
+    about: Never in a public issue.
+  - name: Request a project on our installation
+    url: https://app.yggdrasil4.unimore.it/request
+    about: For research groups that want AImageLab to host their project.
+  - name: Documentation
+    url: https://yggdrasil4.unimore.it/docs/
+    about: Installing, annotating, exporting, and connecting a model.

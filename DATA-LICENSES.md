@@ -62,6 +62,9 @@ de-identified by its authors.
 | `plugins/modality-signal/samples/ecg.edf` | PTB-XL 1.0.3 | The 12 leads converted to EDF with anonymous patient and recording fields. |
 | `plugins/modality-ultrasound/samples/kidney.webm`, `plugins/modality-video/samples/laparoscopy.webm` | "Human Kidney Ultrasound Scan"; laparoscopic perforated ulcer video | A few seconds cut, cropped or resized, re-encoded as VP9 without sound or tags. |
 | `plugins/modality-mesh/samples/heart.stl` | "3D model of a human heart" | Scaled to 120 mm and centred; the header text cleared. |
+| `docs/images/workspace-*.webp` | UPENN-GBM (`UPENN-GBM-00003`), ISIC Archive (`ISIC_0000002`) | The README's screenshots of the application with these images open. Made by `apps/web/e2e/readme-pictures.spec.ts`. |
+| `docs/images/guided-setup.webp` | UPENN-GBM | A screenshot of the application showing the setup wizard's brain MRI samples (`plugins/modality-volume/samples/`). Same script. |
+| `docs/brand/social-preview.png` | ToothFairy3 | `apps/landing/public/og.png` on a wider ground. Non-commercial, share-alike. |
 | `apps/landing/src/assets/screenshots/**` | LIDC-IDRI, UPENN-GBM, ISIC Archive | Screenshots and a screen recording of the application with these images open (a chest CT, a four-sequence brain MRI, a dermoscopy photo). Made by `apps/web/e2e/landing-screenshots.spec.ts`. |
 
 The segmentation masks, prompts and captions shown with these images were produced by AI agents in

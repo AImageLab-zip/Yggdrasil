@@ -3,8 +3,10 @@ name: release
 # A tag `vX.Y.Z` publishes the API, web and export worker images to GHCR (spec §8 honest limits: signed releases
 # with published hashes; docs: "Reproducible builds"):
 #
-# 1. the smoke suite runs on the tagged commit (ci-deploy.yml), on linux/amd64 and, emulated, on
-#    linux/arm64 (ci-arm64.yml);
+# 0. the tag must be the version in apps/api/pyproject.toml and have a section in
+#    CHANGELOG.md, which opens the release's notes;
+# 1. the smoke suite runs on the tagged commit (ci-deploy.yml), on linux/amd64 and on
+#    linux/arm64 (ci-arm64.yml, on GitHub's arm64 machine);
 # 2. each image is built for linux/amd64 and linux/arm64 (no emulation) with the tag's version,
 #    commit and commit time, pushed by digest, given a build provenance attestation and a keyless Sigstore
 #    signature;
@@ -21,10 +23,20 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag, the version and the changelog agree
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}"
+
   smoke:
+    needs: version
     uses: ./.github/workflows/ci-deploy.yml
 
   smoke-arm64:
+    needs: version
     uses: ./.github/workflows/ci-arm64.yml
 
   publish:
@@ -117,6 +129,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: release-*
@@ -132,6 +145,10 @@ jobs:
           # The identity Sigstore certifies: this workflow file, on the tag being released.
           workflow="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/release.yml"
           {
+            scripts/release-notes.sh "${GITHUB_REF_NAME#v}"
+            echo
+            echo "## Install or upgrade"
+            echo
             echo "Images (pin these digests in deploy/.env: YGG_API_IMAGE, YGG_WEB_IMAGE and"
             echo "YGG_EXPORT_WORKER_IMAGE, the hosting server's export worker, which runs by default;"
             echo "institutions run the last one for their own export workers too):"
@@ -179,7 +196,7 @@ jobs:
             echo "registration as stale, and institution-run workers need the new descriptor too."
           } > release/notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes-file release/notes.md \
+            --title "Yggdrasil ${GITHUB_REF_NAME#v}" --notes-file release/notes.md \
             release/web-app-SHA256SUMS release/api.digest release/web.digest \
             release/export-worker.digest release/api.platforms release/web.platforms \
             release/export-worker.platforms
