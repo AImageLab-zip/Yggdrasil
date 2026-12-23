@@ -91,7 +91,7 @@ const messages = defineMessages({
   publishTitle: { id: "wizard.review.publishTitle", defaultMessage: "Publish" },
   keyFirst: {
     id: "wizard.review.keyFirst",
-    defaultMessage: "Record the declarations and turn on encryption first.",
+    defaultMessage: "Record the declarations first.",
   },
   fixFirst: {
     id: "wizard.review.fixFirst",
@@ -100,10 +100,6 @@ const messages = defineMessages({
   waiting: {
     id: "wizard.review.waiting",
     defaultMessage: "Active once two admins have access: invite a second admin in Members.",
-  },
-  waitingOpen: {
-    id: "wizard.review.waitingOpen",
-    defaultMessage: "Active once encryption is on; one admin is enough.",
   },
   toMembers: { id: "wizard.review.toMembers", defaultMessage: "Go to People" },
   toProcessors: { id: "wizard.review.toProcessors", defaultMessage: "Go to processors" },
@@ -723,10 +719,11 @@ function Publish({ wizard }: { wizard: WizardState }) {
           </Link>
         </div>
       )}
+      {/* Only an end-to-end encrypted project waits, for its second admin. */}
       {wizard.readOnly && (project.status === "shell" || project.status === "keyed") && (
         <div className="flex flex-col items-start gap-2">
           <Notice tone="warn" guide="project-waiting">
-            <FormattedMessage {...(project.open ? messages.waitingOpen : messages.waiting)} />
+            <FormattedMessage {...messages.waiting} />
           </Notice>
           <Link
             to="/projects/$projectId/setup"

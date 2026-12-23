@@ -34,6 +34,7 @@ import {
   type LogRecord,
   type LogState,
   openBoundObject,
+  openEpochChain,
   openKey,
   type RecordBody,
   ready,
@@ -254,12 +255,17 @@ export class FreshProject {
   }
 
   /**
-   * A keyed project; `open`: made open first (not end-to-end encrypted, YGG1 1.10), which its one
-   * admin's key already makes active (the server's escrow keeps the key).
+   * A keyed project. End-to-end encrypted unless `open`: then server-encrypted, set up by the
+   * server as it is created, or with `legacy` by its admin, as before the server did (YGG1 1.16):
+   * its log then names the server's escrow key only, and an admin's app has yet to convert it.
    */
-  static async create(label: string, { open = false } = {}): Promise<FreshProject> {
-    const project = await FreshProject.createShell(label);
-    await project.key({ open });
+  static async create(label: string, { open = false, legacy = false } = {}): Promise<FreshProject> {
+    const founded = open && !legacy;
+    const project = await FreshProject.createShell(label, founded ? "server" : "e2e");
+    if (legacy) yggAdmin("set-encryption", (await project.read()).slug, "server");
+    if (founded) await project.openKey();
+    else await project.key({ open });
+    await project.writeTexts();
     return project;
   }
 
@@ -300,8 +306,14 @@ export class FreshProject {
     return { project, sites };
   }
 
-  /** A project shell whose admin has keys, as a superadmin creates it: no log, no epoch. */
-  static async createShell(label: string): Promise<FreshProject> {
+  /**
+   * A project whose admin has keys, as a superadmin creates it: end-to-end encrypted, a shell with
+   * no log and no epoch; `server`, set up by the server and active.
+   */
+  static async createShell(
+    label: string,
+    encryption: "server" | "e2e" = "e2e",
+  ): Promise<FreshProject> {
     const admin = await Account.create(uniqueEmail(`${label}-admin`));
     const suffix = randomUUID().slice(0, 8);
     const title = `E2E ${label} ${suffix}`;
@@ -313,6 +325,8 @@ export class FreshProject {
       title,
       "--admin-email",
       admin.email,
+      "--encryption",
+      encryption,
     );
     return new FreshProject(id, title, admin);
   }
@@ -445,9 +459,25 @@ export class FreshProject {
     };
   }
 
+  /** The key of a project the server founded, from the admin's own wrap. */
+  private async openKey(): Promise<void> {
+    const state = await this.replay();
+    const wrap = ok(
+      await this.admin.session.api.GET("/v1/projects/{project_id}/wrap", { params: this.params }),
+      "reading the admin's wrap",
+    );
+    const keys = await openEpochChain(
+      this.id,
+      this.admin.identity.x25519.privateKey,
+      { epoch: wrap.epoch, key: fromBase64(wrap.key), chain: [] },
+      state.epochs,
+    );
+    this.epoch = keys.get(1);
+  }
+
   /**
-   * Genesis, epoch 1 wrapped to the admin, and a project secret under it; `open`: the `escrow`
-   * record before the epoch, whose key is then sealed to the server's escrow key too.
+   * Genesis and epoch 1 wrapped to the admin; `open`: the `escrow` record before the epoch, whose
+   * key is then sealed to the server's escrow key too.
    */
   private async key({ open = false } = {}): Promise<void> {
     const { api } = this.admin.session;
@@ -503,6 +533,13 @@ export class FreshProject {
       }),
       "creating epoch 1",
     );
+  }
+
+  /** A project secret and a protocol, under epoch 1. */
+  private async writeTexts(): Promise<void> {
+    const { api } = this.admin.session;
+    const { epoch } = this;
+    if (!epoch) throw new Error("the project is not keyed");
     const secretId = uuidv7();
     const secret = randomBytes(32);
     const enc = sealBoundObject(
@@ -1475,6 +1512,8 @@ export class FreshProject {
       }),
       `inviting ${member.email}`,
     );
+    // Where the server is an admin of the log, it let them in as they were invited.
+    if (invited.state === "active") return;
     await this.replay();
     const { x25519, ed25519 } = member.identity;
     ok(

@@ -230,7 +230,10 @@ What keeps the right-hand column true is in the format, not in this server's goo
 
 - replay refuses every record the server signs in a log without an `escrow` record, and refuses the server as a member there even by an admin's own record (vectors `keys-log-server.json`). The API's own replay refuses them before storing, every browser and every processor again;
 - an admin's app makes the server an admin only on the log it verified. A server that calls an end-to-end encrypted project server-encrypted, in its column or its answers, gets no signature (`crypto/setup.test.ts`, `AutoAdmit.test.tsx`), changes none of its own rules (`tests/test_server_admin.py` sets the columns by hand) and hides no numbers to compare on a page that has read the log (`panels.test.tsx`);
+- the browser that makes an end-to-end encrypted project's key does so only on a history it founded itself, with no other member and no key of the server's (YGG1 §14.2; `not-the-founder`), so a server cannot have it key a history the server prepared;
 - what a member's keys become in a server-encrypted project counts nowhere else: each project's log binds its own keys, and keys seen there can only add a comparison elsewhere, never spare one.
+
+**At creation** a superadmin chooses the kind (owner decision, 23 December 2026), and the server founds a server-encrypted project's log. A malicious server could found a project as server-encrypted although the superadmin chose end-to-end encryption. It could not hide it: every member's badge says what the history says that their own browser verified, and the superadmin's choice is in the audit log and in the first admin's email, which would then differ from the badge. Before, the project's admin made the choice in their own browser, which runs the code this same server delivers. The kind never changes afterwards, in either direction.
 
 ## Questions for the reviewers
 

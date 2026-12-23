@@ -24,7 +24,7 @@ export interface PrivacyFacts {
   readonly sites: number | undefined;
   /** The admin's declarations are recorded. */
   readonly declared: boolean;
-  /** The project key exists (encryption chosen and on). */
+  /** The project key exists (a server-encrypted project has it from its creation). */
   readonly keyed: boolean;
 }
 

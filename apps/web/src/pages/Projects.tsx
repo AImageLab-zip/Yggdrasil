@@ -41,7 +41,12 @@ import {
   sortParam,
   sortProjects,
 } from "../projects/home.ts";
-import { type Invitation, InvitationCodes, WAITING_POLL_MS } from "../projects/InvitationCodes.tsx";
+import {
+  type Invitation,
+  InvitationCodes,
+  InvitationEncryption,
+  WAITING_POLL_MS,
+} from "../projects/InvitationCodes.tsx";
 import { NeedItem } from "../projects/NeedItem.tsx";
 import { NewProjectAction, useProjectCreation } from "../projects/NewProject.tsx";
 import { canSetUp, NEEDS_SHOWN, sortNeeds, useNeeds } from "../projects/needs.ts";
@@ -186,6 +191,9 @@ function InvitationItem({ invitation, card = false }: { invitation: Invitation; 
                 : messages.awaitingKeyText)}
         />
       </p>
+      {awaiting && !invitation.needsConfirmation && (
+        <InvitationEncryption invitation={invitation} />
+      )}
       {awaiting && !invitation.open && invitation.admins.length > 0 && (
         <InvitationCodes invitation={invitation} />
       )}

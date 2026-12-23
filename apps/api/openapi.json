@@ -901,6 +901,10 @@
             "title": "Demo",
             "type": "boolean"
           },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "What was chosen when the project was created."
+          },
           "epoch": {
             "title": "Epoch",
             "type": "integer"
@@ -1000,6 +1004,7 @@
           "quotas",
           "manifestVersion",
           "epoch",
+          "encryption",
           "open",
           "serverAdmin",
           "demo",
@@ -1045,6 +1050,10 @@
             "description": "A demo project, which every demo account may view (spec \u00a79).",
             "title": "Demo",
             "type": "boolean"
+          },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "What was chosen when the project was created."
           },
           "epoch": {
             "title": "Epoch",
@@ -1195,6 +1204,7 @@
           "quotas",
           "manifestVersion",
           "epoch",
+          "encryption",
           "open",
           "serverAdmin",
           "demo",
@@ -2380,6 +2390,10 @@
         "additionalProperties": false,
         "description": "The project shell to create for the requester.",
         "properties": {
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "Who holds the project's key, as in ``CreateProject``."
+          },
           "quotas": {
             "$ref": "#/components/schemas/Quotas",
             "description": "Storage, member and processor quotas agreed with the requester (spec \u00a716)."
@@ -2413,7 +2427,8 @@
           }
         },
         "required": [
-          "slug"
+          "slug",
+          "encryption"
         ],
         "title": "Approval",
         "type": "object"
@@ -3076,6 +3091,7 @@
           "project.update",
           "project.genesis",
           "project.epoch",
+          "project.encryption",
           "project.open",
           "project.escrow-signer",
           "project.server-admin",
@@ -4036,6 +4052,11 @@
             "description": "Where requesters' answers go (`YGG_PROJECT_REQUESTS_REPLY_TO`); asking for details is\nrefused while it is unset.",
             "title": "Requestreplyto"
           },
+          "serverEncryption": {
+            "description": "Whether this server holds a key for server-encrypted projects (YGG_OPEN_PROJECTS_KEY):\nwithout one, only end-to-end encrypted projects can be created.",
+            "title": "Serverencryption",
+            "type": "boolean"
+          },
           "unreadRequests": {
             "description": "Pending requests that arrived after this superadmin last opened the inbox.",
             "title": "Unreadrequests",
@@ -4048,6 +4069,7 @@
           "feedbackNotices",
           "unreadRequests",
           "openRequests",
+          "serverEncryption",
           "requestReplyTo"
         ],
         "title": "ConsoleSettings",
@@ -4258,7 +4280,7 @@
         "additionalProperties": false,
         "properties": {
           "adminEmail": {
-            "description": "The first admin, who keys the project. Created as an account if needed.",
+            "description": "The first admin. Created as an account if needed.",
             "title": "Adminemail",
             "type": "string"
           },
@@ -4274,6 +4296,10 @@
             ],
             "description": "What was asked for, as plain text, which the project's admins read to start the setup\n(a request's approval copies the request's own project fields here). Never sent anywhere.",
             "title": "Brief"
+          },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "Who holds the project's key, for good (spec \u00a78). `server`: this server, which sets the\nproject up at once (409 `open-projects-off` when it holds no key for such projects). `e2e`:\nonly the members' devices; the first admin's app makes the key."
           },
           "quotas": {
             "$ref": "#/components/schemas/Quotas"
@@ -4300,7 +4326,8 @@
         "required": [
           "slug",
           "title",
-          "adminEmail"
+          "adminEmail",
+          "encryption"
         ],
         "title": "CreateProject",
         "type": "object"
@@ -4359,7 +4386,7 @@
       },
       "Declarations": {
         "additionalProperties": false,
-        "description": "What a project admin declares before keying a project (spec \u00a77, \u00a78).",
+        "description": "What a project admin declares before the project holds data (spec \u00a77, \u00a78).",
         "properties": {
           "anonymization": {
             "const": true,
@@ -4368,15 +4395,14 @@
             "type": "boolean"
           },
           "unrecoverableData": {
-            "const": true,
-            "description": "The data cannot be recovered by anyone if every admin loses access (spec \u00a78).",
+            "default": false,
+            "description": "The data cannot be recovered by anyone if every admin loses access (spec \u00a78): required in\nan end-to-end encrypted project (422 `declaration-required`), not true in another.",
             "title": "Unrecoverabledata",
             "type": "boolean"
           }
         },
         "required": [
-          "anonymization",
-          "unrecoverableData"
+          "anonymization"
         ],
         "title": "Declarations",
         "type": "object"
@@ -5351,6 +5377,15 @@
         ],
         "title": "EncryptedText",
         "type": "object"
+      },
+      "Encryption": {
+        "description": "Who holds a project's key (spec \u00a78): chosen when the project is created, for good.",
+        "enum": [
+          "server",
+          "e2e"
+        ],
+        "title": "Encryption",
+        "type": "string"
       },
       "EndNotice": {
         "additionalProperties": false,
@@ -11064,6 +11099,11 @@
       "OwnProject": {
         "additionalProperties": false,
         "properties": {
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "default": "server",
+            "description": "Always `server` but for a superadmin, who may choose (403 `encryption-choice`)."
+          },
           "summary": {
             "default": "",
             "description": "Public summary, which members see; it can be written later in the setup.",
@@ -12718,6 +12758,10 @@
             "title": "Demo",
             "type": "boolean"
           },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "What was chosen when the project was created. The verified log says what it is (`open`)."
+          },
           "epoch": {
             "description": "The current key epoch; 0 until the project is keyed.",
             "title": "Epoch",
@@ -12857,6 +12901,7 @@
           "quotas",
           "manifestVersion",
           "epoch",
+          "encryption",
           "open",
           "serverAdmin",
           "demo",
@@ -20605,7 +20650,7 @@
         ]
       },
       "post": {
-        "description": "Create a project shell, make `adminEmail` its first admin (on-prem path) and email them.",
+        "description": "Create a project with the encryption the superadmin chose, make `adminEmail` its first\nadmin and email them.",
         "operationId": "admin_create_project",
         "requestBody": {
           "content": {
@@ -26883,7 +26928,7 @@
         ]
       },
       "post": {
-        "description": "Create a project shell with the caller as its first admin, for an account a superadmin\nallowed to (403 `not-allowed-to-create`), while it has fewer than its limit of such projects\n(409 `project-limit-reached`; superadmins have none). The slug comes from the title (a\nnumber is added when another project has it) and the quotas are the installation's\ndefaults; the instance chain records `project.create` with the note `self`.",
+        "description": "Create a server-encrypted project with the caller as its first admin, for an account a\nsuperadmin allowed to (403 `not-allowed-to-create`), while it has fewer than its limit of\nsuch projects (409 `project-limit-reached`; superadmins have none). The slug comes from the\ntitle (a number is added when another project has it) and the quotas are the installation's\ndefaults; the instance chain records `project.create` with a note that begins with `self`.",
         "operationId": "projects_create_own_project",
         "requestBody": {
           "content": {

@@ -72,10 +72,14 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 class AuditAction(StrEnum):
     PROJECT_CREATE = "project.create"
     """A project shell was created: by a superadmin (from the console or a request's approval),
-    by a command (no actor), or by its first admin on their own (note `self`)."""
+    by a command (no actor), or by its first admin on their own (the note begins with `self`).
+    The note ends with the encryption chosen, `server` or `e2e`."""
     PROJECT_UPDATE = "project.update"
     PROJECT_GENESIS = "project.genesis"
     PROJECT_EPOCH = "project.epoch"
+    PROJECT_ENCRYPTION = "project.encryption"
+    """An operator's command changed the encryption chosen for a project that has no key yet (the
+    note names it)."""
     PROJECT_OPEN = "project.open"
     PROJECT_ESCROW_SIGNER = "project.escrow-signer"
     """An open project named the server's key that admits its members (specs/ygg1 1.11)."""

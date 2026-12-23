@@ -126,7 +126,11 @@ test("a request is approved and its requester sets the project up", async ({ bro
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(
     page.locator('[data-guide="console-project"] [data-guide="project-status"]'),
-  ).toHaveText("New");
+  ).toHaveText("Active");
+  // Nobody asked the superadmin to change it: server-encrypted, so set up by the server already.
+  await expect(
+    page.locator('[data-guide="console-project"] [data-guide="project-encryption"]'),
+  ).toHaveText("Server encrypted");
 
   // The requester is invited, signs in, sets up keys and opens the wizard.
   const invitation = await readMail(email, /^Set up your project /, asked);

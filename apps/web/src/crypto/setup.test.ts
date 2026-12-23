@@ -43,9 +43,11 @@ describe("project setup", () => {
 
   it("creates epoch 1 wrapped to the log's members, once", async () => {
     const { keys, bundle, log } = await creator();
-    expect((await rejection(keys.createFirstEpoch(log.projectId))).code).toBe("log-unverified");
+    expect((await rejection(keys.createFirstEpoch(log.projectId, "e2e"))).code).toBe(
+      "log-unverified",
+    );
     await sync(keys, log);
-    const first = await keys.createFirstEpoch(log.projectId);
+    const first = await keys.createFirstEpoch(log.projectId, "e2e");
     expect(first.wraps.map((wrap) => wrap.recipientId)).toEqual([bundle.userId]);
     await log.push(first.record);
     const status = await sync(keys, log);
@@ -58,20 +60,22 @@ describe("project setup", () => {
     const { epoch, sealed } = await keys.sealSmall(log.projectId, object, new Uint8Array([7]));
     expect(epoch).toBe(1);
     expect(await keys.openSmall(log.projectId, 1, object, sealed)).toEqual(new Uint8Array([7]));
-    expect((await rejection(keys.createFirstEpoch(log.projectId))).code).toBe("record-refused");
+    expect((await rejection(keys.createFirstEpoch(log.projectId, "e2e"))).code).toBe(
+      "record-refused",
+    );
   });
 
   it("wraps every epoch to the escrow key of an open project's log, and only then", async () => {
     const { keys, log } = await creator();
     await sync(keys, log);
-    const plain = await keys.createFirstEpoch(log.projectId);
+    const plain = await keys.createFirstEpoch(log.projectId, "e2e");
     expect(plain.escrow).toBeNull();
 
     const escrow = generateIdentity().x25519;
     await log.push(await keys.signEscrow(log.projectId, escrow.publicKey));
     const status = await sync(keys, log);
     expect(status.alert === null && status.open).toBe(true);
-    const first = await keys.createFirstEpoch(log.projectId);
+    const first = await keys.createFirstEpoch(log.projectId, "server");
     if (!first.escrow) throw new Error("no escrow wrap");
     await log.push(first.record);
     const state = await replayLog(log.projectId, log.entries);
@@ -87,6 +91,58 @@ describe("project setup", () => {
     expect((await rejection(keys.signEscrow(log.projectId, escrow.publicKey))).code).toBe(
       "record-refused",
     );
+  });
+
+  it("keys an end-to-end encrypted project only on a log this account founded", async () => {
+    const refusal = async (keys: Awaited<ReturnType<typeof creator>>["keys"], log: ProjectLog) => {
+      expect((await sync(keys, log)).alert).toBeNull();
+      const error = await rejection(keys.createFirstEpoch(log.projectId, "e2e"));
+      expect(error.code).toBe("not-the-founder");
+    };
+    // The server's key named in the creator's own history: it would hold the project key.
+    const named = await creator();
+    await sync(named.keys, named.log);
+    const server = generateIdentity();
+    await named.log.push(await named.keys.signEscrow(named.log.projectId, server.x25519.publicKey));
+    await refusal(named.keys, named.log);
+
+    // A history someone else started, in which this account is an ordinary admin.
+    const { keys, bundle } = await member();
+    const founder = person();
+    const log = new ProjectLog(uuidv7(), founder);
+    const invitationId = uuidv7();
+    await log.append({
+      type: "genesis",
+      x25519: founder.identity.x25519.publicKey,
+      ed25519: founder.identity.ed25519.publicKey,
+    });
+    await log.append({ type: "invitation", invitationId, email: "a@example.org", role: "admin" });
+    await log.append({
+      type: "member-key",
+      userId: bundle.userId,
+      invitationId,
+      x25519: bundle.x25519,
+      ed25519: bundle.ed25519,
+    });
+    await refusal(keys, log);
+
+    // Under this account's own ID, but with keys that are not this browser's.
+    const other = await member();
+    const impostor = { userId: other.bundle.userId, identity: generateIdentity() };
+    const forged = new ProjectLog(uuidv7(), impostor);
+    await forged.append({
+      type: "genesis",
+      x25519: impostor.identity.x25519.publicKey,
+      ed25519: impostor.identity.ed25519.publicKey,
+    });
+    await refusal(other.keys, forged);
+  });
+
+  it("never keys a server-encrypted project end to end", async () => {
+    const { keys, log } = await creator();
+    await sync(keys, log);
+    const error = await rejection(keys.createFirstEpoch(log.projectId, "server"));
+    expect(error.code).toBe("not-the-founder");
   });
 
   it("makes the server an admin only where the verified log is open (YGG1 1.16)", async () => {
@@ -114,7 +170,7 @@ describe("project setup", () => {
     expect((await rejection(keys.signServerAdmin(log.projectId, signer))).code).toBe(
       "record-refused",
     );
-    const first = await keys.createFirstEpoch(log.projectId);
+    const first = await keys.createFirstEpoch(log.projectId, "server");
     await log.push(first.record);
     await sync(keys, log);
     const own = first.wraps[0];
@@ -168,7 +224,7 @@ describe("project setup", () => {
       await log.push(record);
     }
     await sync(keys, log);
-    const first = await keys.createFirstEpoch(log.projectId);
+    const first = await keys.createFirstEpoch(log.projectId, "server");
     // The server is wrapped the key as any member of the log.
     expect(first.wraps.map((wrap) => wrap.recipientId)).toContain(log.projectId);
     await log.push(first.record);
@@ -222,7 +278,7 @@ describe("project setup", () => {
   it("stops trusting an end-to-end encrypted project whose server signs as an admin", async () => {
     const { keys, bundle, log } = await creator();
     await sync(keys, log);
-    await log.push((await keys.createFirstEpoch(log.projectId)).record);
+    await log.push((await keys.createFirstEpoch(log.projectId, "e2e")).record);
     await sync(keys, log);
     const server = { userId: log.projectId, identity: generateIdentity() };
     expect(
@@ -246,7 +302,7 @@ describe("project setup", () => {
   it("refuses a server-signed admission in an end-to-end encrypted log", async () => {
     const { keys, log } = await creator();
     await sync(keys, log);
-    await log.push((await keys.createFirstEpoch(log.projectId)).record);
+    await log.push((await keys.createFirstEpoch(log.projectId, "e2e")).record);
     await sync(keys, log);
     const invitee = person();
     const invitationId = uuidv7();

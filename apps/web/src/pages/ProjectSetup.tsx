@@ -78,7 +78,7 @@ import { offersBrief, RequestBrief } from "../wizard/RequestBrief.tsx";
 import { ReviewStep } from "../wizard/ReviewStep.tsx";
 import { RemovalUndo } from "../wizard/removal.tsx";
 import { StructureStep } from "../wizard/StructureStep.tsx";
-import { declarationsQuery, manifestCheckQuery } from "../wizard/setup.ts";
+import { declarationsQuery, manifestCheckQuery, useProjectKey } from "../wizard/setup.ts";
 import {
   groupIndexOf,
   STEP_GROUPS,
@@ -768,6 +768,21 @@ export function ProjectSetupPage() {
       />
     );
   }
-  if (guided) return <GuidedSetup project={project.data} />;
-  return <Wizard project={project.data} step={step} />;
+  return (
+    <>
+      {project.data.epoch === 0 && <KeyMaker project={project.data} />}
+      {guided ? (
+        <GuidedSetup project={project.data} />
+      ) : (
+        <Wizard project={project.data} step={step} />
+      )}
+    </>
+  );
+}
+
+/** Makes the project's key while its setup is open, on any step (`useProjectKey`). */
+function KeyMaker({ project }: { project: Project }) {
+  const declared = useQuery(declarationsQuery(project.id));
+  useProjectKey(project, !!declared.data);
+  return null;
 }

@@ -315,7 +315,7 @@ const pageTours = defineMessages({
   "guide.setupFirst.page": {
     id: "guide.setupFirst.page",
     defaultMessage:
-      "This page opens once the setup is finished: encryption on, enough admins with access and the first version published. Until then, a project has its home, its members and its setup.",
+      "This page opens once the setup is finished and the first version published. Until then, a project has its home, its members and its setup.",
   },
   "guide.setupFirst.links": {
     id: "guide.setupFirst.links",
@@ -882,7 +882,7 @@ const pageTours = defineMessages({
   },
   "guide.setup.keys.key": {
     id: "guide.setup.keys.key",
-    defaultMessage: "Choose who can read the data, then turn on encryption in this browser.",
+    defaultMessage: "Who can read the project's files. It was chosen when the project was created.",
   },
   "guide.setup.structure.timepoints": {
     id: "guide.setup.structure.timepoints",

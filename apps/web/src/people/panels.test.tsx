@@ -33,11 +33,17 @@ const member = (userId: string, state: Member["state"], role = "annotator", back
   }) as unknown as Member;
 
 const project = (open: boolean) =>
-  ({ id: "p1", title: "Knees", open, status: "keyed", epoch: 1 }) as unknown as Project;
+  ({
+    id: "p1",
+    title: "Knees",
+    encryption: open ? "server" : "e2e",
+    status: "keyed",
+    epoch: 1,
+  }) as unknown as Project;
 
 const keysOf = (open: boolean) =>
   ({
-    log: { alert: null, open, members: ["ada", "bruno"] },
+    log: { alert: null, open, epoch: 1, members: ["ada", "bruno"] },
     epochs: [1],
   }) as unknown as ProjectKeys;
 

@@ -1079,15 +1079,22 @@ async function seedOpenDemo(apiUrl: string, ada: Person, bruno: Person): Promise
   const listed = ok(await ada.session.api.GET("/v1/projects"), "listing projects");
   let projectId = listed.find((p) => p.slug === OPEN_SLUG)?.id;
   if (!projectId) {
-    projectId = admin(
-      "create-project",
-      "--slug",
-      OPEN_SLUG,
-      "--title",
-      OPEN_TITLE,
-      "--admin-email",
-      ADA,
-    );
+    try {
+      projectId = admin(
+        "create-project",
+        "--slug",
+        OPEN_SLUG,
+        "--title",
+        OPEN_TITLE,
+        "--admin-email",
+        ADA,
+        "--encryption",
+        "server",
+      );
+    } catch {
+      log(`${OPEN_SLUG} left out: the server takes no open projects (YGG_OPEN_PROJECTS_KEY)`);
+      return;
+    }
     log(`project ${OPEN_SLUG} (${projectId})`);
   }
   const project = new Project(projectId, ada);
@@ -1156,6 +1163,8 @@ async function seed(apiUrl: string): Promise<void> {
       "Demo: synthetic imaging",
       "--admin-email",
       ADA,
+      "--encryption",
+      "e2e",
     );
     log(`project ${SLUG} (${projectId})`);
   }

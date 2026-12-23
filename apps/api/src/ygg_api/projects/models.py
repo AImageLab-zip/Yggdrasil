@@ -43,6 +43,15 @@ class ProjectStatus(StrEnum):
     SUSPENDED = "suspended"
 
 
+class Encryption(StrEnum):
+    """Who holds a project's key (spec §8): chosen when the project is created, for good."""
+
+    SERVER = "server"
+    """Server-encrypted: this server does."""
+    E2E = "e2e"
+    """End-to-end encrypted: only its members' devices do."""
+
+
 class MembershipState(StrEnum):
     INVITED = "invited"
     AWAITING_KEY = "awaiting_key"
@@ -63,6 +72,10 @@ class Project(IdMixin, TimestampMixin, Base):
             "(status = 'suspended') = (resume_status IS NOT NULL)", name="suspension_resumes"
         ),
         CheckConstraint("server_admin_at IS NULL OR open", name="server_admin_only_open"),
+        one_of("encryption", Encryption),
+        CheckConstraint(
+            "epoch = 0 OR open = (encryption = 'server')", name="open_is_server_encrypted"
+        ),
     )
 
     slug: Mapped[str] = mapped_column(String(63), unique=True)
@@ -86,11 +99,14 @@ class Project(IdMixin, TimestampMixin, Base):
     epoch: Mapped[int] = mapped_column(default=0)
     """The current key epoch; 0 until the project is keyed."""
     creator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    """The first admin, who signs the genesis record."""
+    """The first admin, who signs the genesis record unless the server does (server-encrypted)."""
     protocol: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Full protocol text: `EncryptedText`."""
     notes: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Internal notes: `EncryptedText`."""
+    encryption: Mapped[Encryption] = mapped_column(enum_column(Encryption))
+    """What was chosen for the project when it was created (by a superadmin; always `server` for
+    one a person creates on their own). The log says what it is: they agree once it has a key."""
     open: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """Open, not end-to-end encrypted (spec §8): the log's `escrow` record made it so, before the
     first epoch, and nothing makes it end-to-end encrypted again."""

@@ -140,7 +140,7 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-superadmin you@ex
 
 People outside the institution only request a project; they never talk to the assistant. A superadmin can also let an account create its own projects: on the account's page in **Console → Users**, tick **May create projects** and set how many (3 unless you change it; demo accounts never can, superadmins always can). It applies at once, with Undo, and every change is in the instance audit log. That account then has **New project** on its Projects page: a title and an optional summary create an empty project with it as admin and the default quotas (100 GiB, 50 members, 5 processors), and open its setup.
 
-The console also creates a project directly (**Console → Projects → New project**). To create one from the command line (with `YGG_PROJECT_REQUESTS=false`, for example), name its first admin, who then sets it up and makes its key in the web app:
+The console also creates a project directly (**Console → Projects → New project**). To create one from the command line (with `YGG_PROJECT_REQUESTS=false`, for example), name its first admin, who then sets it up in the web app. It is server-encrypted unless you add `--encryption e2e` (see [Privacy and security](/docs/privacy-security/)):
 
 ```bash
 docker compose -f deploy/compose.yml exec api ygg-admin create-project \

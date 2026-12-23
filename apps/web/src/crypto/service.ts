@@ -447,6 +447,11 @@ export type KeyErrorCode =
   | "no-epoch-key"
   /** A record to sign does not apply to the verified log (stale page data, or a bad request). */
   | "record-refused"
+  /**
+   * The project's log is not the one this account founded, or is not of the kind the project was
+   * created as (specs/ygg1 §14.2, 1.16): no key is made on it.
+   */
+  | "not-the-founder"
   /** Wrapping to these keys needs the admin's confirmation of the safety code. */
   | "confirmation-required"
   /** The verified log has no active processor with that ID (or not with the access needed). */
@@ -2494,10 +2499,30 @@ export function createKeyService() {
       return { ...signRecord(identity.ed25519.privateKey, record), signer: userId };
     },
 
-    /** Keys the project: epoch 1 signed on the verified head and wrapped to the log's members. */
-    async createFirstEpoch(projectId: string): Promise<FirstEpoch> {
+    /**
+     * Keys the project: epoch 1 signed on the verified head and wrapped to the log's members.
+     *
+     * For an end-to-end encrypted project (`e2e`) the log must be this account's own: founded with
+     * these keys, with no other member and no server key (§14.2, 1.16). A server that started the
+     * history itself, or named its key in it, would otherwise be given the project key here. For a
+     * `server` one the log must name the server's key, so that neither kind is keyed as the other.
+     */
+    async createFirstEpoch(projectId: string, kind: "server" | "e2e"): Promise<FirstEpoch> {
+      const { identity, userId } = requireUnlocked();
       const { state } = requireProject(projectId).trust;
       if (state.epoch !== 0) throw keyError("record-refused", "the project is keyed already");
+      const me = state.members.get(userId);
+      const mine =
+        state.members.size === 1 &&
+        !!me &&
+        sameBytes(me.x25519, identity.x25519.publicKey) &&
+        sameBytes(me.ed25519, identity.ed25519.publicKey);
+      if (kind === "e2e" && (!mine || state.escrow || state.escrowSigner)) {
+        throw keyError("not-the-founder", "someone else started this history, or it names a key");
+      }
+      if (kind === "server" && !state.escrow) {
+        throw keyError("not-the-founder", "the history names no key of the server");
+      }
       const key = createProjectEpoch();
       try {
         const epoch = await signOnHead(projectId, state, {

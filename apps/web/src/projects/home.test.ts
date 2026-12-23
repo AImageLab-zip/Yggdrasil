@@ -31,6 +31,7 @@ function project(overrides: Partial<Project>, permissions: Permission[] = []): P
     } as unknown as Project["membership"],
     notes: null,
     open: false,
+    encryption: "e2e",
     serverAdmin: false,
     protocol: null,
     publicTasks: [],

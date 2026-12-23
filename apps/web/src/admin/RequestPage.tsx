@@ -14,6 +14,8 @@ import { ApiError } from "../api/client.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
+import { EncryptionChoice, useServerEncryption } from "../projects/EncryptionChoice.tsx";
+import type { Encryption } from "../projects/encryption.ts";
 import { toasts } from "../toasts.ts";
 import { ConsolePage, Panel } from "./ConsolePage.tsx";
 import {
@@ -232,6 +234,10 @@ export function ApproveDialog({ request, close }: { request?: ProjectRequest; cl
   const [storage, setStorage] = useState(Number.NaN);
   const [members, setMembers] = useState(50);
   const [processors, setProcessors] = useState(5);
+  const available = useServerEncryption();
+  const [chosen, setEncryption] = useState<Encryption>("server");
+  // A server without a key for it leaves one kind to create.
+  const encryption = available === false ? "e2e" : chosen;
   const approve = useMutation({
     mutationFn: async () => {
       const fields = {
@@ -239,6 +245,7 @@ export function ApproveDialog({ request, close }: { request?: ProjectRequest; cl
         title: title.trim() || request?.projectTitle || slug,
         summary: summary.trim(),
         quotas: { storageBytes: Math.round(storage * GIB), members, processors },
+        encryption,
       };
       if (request) await approveRequest(queryClient, request.id, fields);
       else
@@ -339,6 +346,7 @@ export function ApproveDialog({ request, close }: { request?: ProjectRequest; cl
             data-guide="console-new-project-brief"
           />
         )}
+        <EncryptionChoice value={encryption} available={available} onChange={setEncryption} />
         <NumberField
           label={intl.formatMessage(messages.storage)}
           unit="GiB"

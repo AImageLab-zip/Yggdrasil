@@ -476,6 +476,7 @@ export interface Approval {
   title: string;
   summary: string;
   quotas: Quotas;
+  encryption: "server" | "e2e";
 }
 
 /** Creates the shell with the requester as its first admin, who is emailed the invitation. */

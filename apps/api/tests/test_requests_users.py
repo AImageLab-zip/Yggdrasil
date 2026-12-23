@@ -305,7 +305,7 @@ async def test_inbox_and_users_are_for_superadmins_with_a_passkey_session(
         ("GET", "/v1/admin/project-requests", None),
         ("GET", base, None),
         ("POST", f"{base}/ask", {"message": "Which scanners?"}),
-        ("POST", f"{base}/approve", {"slug": f"r-{uuid.uuid4().hex[:8]}"}),
+        ("POST", f"{base}/approve", {"encryption": "e2e", "slug": f"r-{uuid.uuid4().hex[:8]}"}),
         ("GET", "/v1/admin/users", None),
         ("GET", f"/v1/admin/users/{user_id}", None),
         ("POST", f"/v1/admin/users/{user_id}/reset-identity", None),
@@ -368,13 +368,19 @@ async def test_approving_creates_the_shell_and_invites_the_requester(
     assert [r["id"] for r in after.json()] == [other["id"]]
 
     url = f"/v1/admin/project-requests/{sent['id']}"
-    clash = await superadmin.post(f"{url}/approve", json={"slug": existing.body["slug"]})
+    clash = await superadmin.post(
+        f"{url}/approve", json={"encryption": "e2e", "slug": existing.body["slug"]}
+    )
     assert (clash.status_code, problem_type(clash)) == (409, "slug-taken")
     assert (await superadmin.get(url)).json()["status"] == "pending"
     slug = f"glioma-{uuid.uuid4().hex[:6]}"
     approved = await superadmin.post(
         f"{url}/approve",
-        json={"slug": slug, "quotas": {"storageBytes": 2**40, "members": 12, "processors": 2}},
+        json={
+            "encryption": "e2e",
+            "slug": slug,
+            "quotas": {"storageBytes": 2**40, "members": 12, "processors": 2},
+        },
     )
     assert approved.status_code == 200, approved.text
     body = approved.json()
@@ -400,7 +406,9 @@ async def test_approving_creates_the_shell_and_invites_the_requester(
     assert ("project.create", project_id) in events
     assert events[-1] == ("project-request.approve", sent["id"])
 
-    again = await superadmin.post(f"{url}/approve", json={"slug": f"x-{uuid.uuid4().hex[:6]}"})
+    again = await superadmin.post(
+        f"{url}/approve", json={"encryption": "e2e", "slug": f"x-{uuid.uuid4().hex[:6]}"}
+    )
     assert (again.status_code, problem_type(again)) == (409, "request-closed")
     declined = await superadmin.post(f"{url}/decline", json={})
     assert (declined.status_code, problem_type(declined)) == (409, "request-closed")
@@ -426,7 +434,8 @@ async def test_the_approved_title_and_an_existing_account(
     sent = await submit(client, queued_code, email)
     url = f"/v1/admin/project-requests/{sent['id']}"
     approved = await superadmin.post(
-        f"{url}/approve", json={"slug": f"t-{uuid.uuid4().hex[:6]}", "title": "Glioma cohort"}
+        f"{url}/approve",
+        json={"encryption": "e2e", "slug": f"t-{uuid.uuid4().hex[:6]}", "title": "Glioma cohort"},
     )
     assert approved.status_code == 200, approved.text
     # The requester's existing account becomes the first admin and sees the shell.
@@ -439,7 +448,7 @@ async def test_the_approved_title_and_an_existing_account(
     by_superadmin = await submit(client, queued_code, me["email"])
     own = await superadmin.post(
         f"/v1/admin/project-requests/{by_superadmin['id']}/approve",
-        json={"slug": f"s-{uuid.uuid4().hex[:6]}"},
+        json={"encryption": "e2e", "slug": f"s-{uuid.uuid4().hex[:6]}"},
     )
     assert own.status_code == 200, own.text
     mine = (await superadmin.get(f"/v1/projects/{own.json()['projectId']}")).json()

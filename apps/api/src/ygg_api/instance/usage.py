@@ -49,6 +49,7 @@ from ygg_api.processors.models import (
 from ygg_api.projects import log, policy
 from ygg_api.projects.authz import Role
 from ygg_api.projects.models import (
+    Encryption,
     KeyWrap,
     Membership,
     MembershipState,
@@ -123,6 +124,8 @@ class AdminProject(ApiModel):
     quotas: Quotas
     manifest_version: int | None
     epoch: int
+    encryption: Encryption
+    """What was chosen when the project was created."""
     open: bool
     """Open, not end-to-end encrypted (spec §8)."""
     server_admin: bool
@@ -310,6 +313,7 @@ def _project_out(
         quotas=Quotas.of(project),
         manifest_version=project.manifest_version,
         epoch=project.epoch,
+        encryption=project.encryption,
         open=project.open,
         server_admin=project.server_admin_at is not None,
         demo=project.demo,

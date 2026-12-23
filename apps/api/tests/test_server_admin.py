@@ -538,7 +538,7 @@ async def test_the_server_is_no_admin_of_an_end_to_end_project(
 
     await refuses()
     async with sessionmaker() as db:
-        lie = {"open": True, "server_admin_at": func.now()}
+        lie = {"encryption": "server", "open": True, "server_admin_at": func.now()}
         await db.execute(update(Project).where(Project.id == ring.setup.id).values(**lie))
         await db.commit()
     await refuses()

@@ -3,12 +3,18 @@
  * signed log and epoch 1 (specs/ygg1 §12.1, §13.3), and the first manifest version. Records are
  * signed by the crypto worker on the log it verified.
  */
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import type { Manifest } from "@yggdrasil/specs";
-import { api, type Schemas, unwrap } from "../api/client.ts";
+import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import { KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
 import { processorsQuery } from "../processors/api.ts";
-import { auditQuery, latestEventQuery, projectKeysQuery, projectQuery } from "../projects/data.ts";
+import {
+  auditQuery,
+  latestEventQuery,
+  type Project,
+  projectKeysQuery,
+  projectQuery,
+} from "../projects/data.ts";
 import { ensureDeidSecret } from "../projects/deidSecret.ts";
 import {
   ensureServerAdmin,
@@ -29,45 +35,59 @@ export const DECLARE = "project.declare" as const;
 /** The latest declarations made in the project, from its audit chain (newest first). */
 export const declarationsQuery = (projectId: string) => latestEventQuery(projectId, DECLARE);
 
-/** Records the anonymization declaration and the unrecoverable-data acknowledgement. */
-export async function declare(queryClient: QueryClient, projectId: string): Promise<void> {
+/**
+ * Records the anonymization declaration and, in an end-to-end encrypted project, the
+ * acknowledgement that its data is lost if every admin loses access.
+ */
+export async function declare(queryClient: QueryClient, project: Project): Promise<void> {
   unwrap(
     await api.POST("/v1/projects/{project_id}/declarations", {
-      ...path(projectId),
-      body: { anonymization: true, unrecoverableData: true },
+      ...path(project.id),
+      body: { anonymization: true, unrecoverableData: project.encryption === "e2e" },
     }),
   );
-  await queryClient.invalidateQueries({ queryKey: auditQuery(projectId).queryKey });
+  await queryClient.invalidateQueries({ queryKey: auditQuery(project.id).queryKey });
+}
+
+/** Runs `submit`; a record that lost a race to another tab of this account has done its work. */
+async function unlessDone(submit: () => Promise<void>): Promise<void> {
+  try {
+    await submit();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.slug === "log-conflict")) throw error;
+  }
 }
 
 /**
- * Keys the project as its creator: the genesis record if the log has not started, then, for an
- * open project (`open`, not end-to-end encrypted), the `escrow` record naming the server's
- * escrow key, then epoch 1 wrapped to the log's members (the creator, and anyone admitted before)
- * and, in an open project, to that key. Last, the server becomes an admin of an open project's
- * log and lets in whoever was invited meanwhile (YGG1 1.16).
+ * Keys a project the server did not found, as its creator: the genesis record if the log has not
+ * started, then epoch 1 wrapped to the log's members. An end-to-end encrypted project's worker
+ * refuses a log it did not found (`createFirstEpoch`). A server-encrypted project from before the
+ * server founded them (contracts of 23 December 2026) is made what it was marked: the `escrow`
+ * record naming the server's escrow key before the epoch, whose key is then also wrapped to it,
+ * and the server an admin of the log after it (YGG1 1.16).
  */
 export async function keyProject(
   queryClient: QueryClient,
-  projectId: string,
-  { open = false }: { open?: boolean } = {},
+  { id: projectId, encryption }: Pick<Project, "id" | "encryption">,
 ): Promise<void> {
   const worker = keyWorker();
-  let keys = await queryClient.fetchQuery({ ...projectKeysQuery(projectId), staleTime: 0 });
-  if (keys.log === null) {
-    const genesis = await worker.signGenesis(projectId);
-    unwrap(
-      await api.POST("/v1/projects/{project_id}/genesis", {
-        ...path(projectId),
-        body: signed(genesis),
-      }),
-    );
-    keys = await queryClient.fetchQuery({ ...projectKeysQuery(projectId), staleTime: 0 });
+  const read = () => queryClient.fetchQuery({ ...projectKeysQuery(projectId), staleTime: 0 });
+  let { log } = await read();
+  if (log === null) {
+    await unlessDone(async () => {
+      const genesis = await worker.signGenesis(projectId);
+      unwrap(
+        await api.POST("/v1/projects/{project_id}/genesis", {
+          ...path(projectId),
+          body: signed(genesis),
+        }),
+      );
+    });
+    ({ log } = await read());
   }
-  const log = keys.log;
-  if (open && !(log && !log.alert && log.open)) {
+  if (encryption === "server" && !(log && log.alert === null && log.open)) {
     const escrow = await queryClient.fetchQuery(escrowKeyQuery(projectId));
-    if (!escrow) throw new Error("This server takes no open projects.");
+    if (!escrow) throw new Error("This server takes no server-encrypted projects.");
     await onLatestLog(queryClient, projectId, async () => {
       const record = await worker.signEscrow(projectId, escrow.x25519);
       unwrap(
@@ -79,8 +99,11 @@ export async function keyProject(
     });
   }
   await onLatestLog(queryClient, projectId, async () => {
-    const first = await worker.createFirstEpoch(projectId);
-    return unwrap(
+    const keys = queryClient.getQueryData(projectKeysQuery(projectId).queryKey);
+    // Another tab of this account made it meanwhile.
+    if (keys?.log && keys.log.alert === null && keys.log.epoch > 0) return;
+    const first = await worker.createFirstEpoch(projectId, encryption);
+    unwrap(
       await api.POST("/v1/projects/{project_id}/epochs", {
         ...path(projectId),
         body: {
@@ -95,12 +118,46 @@ export async function keyProject(
     );
   });
   // The project is set up already: if this fails, the app does it when it next opens.
-  if (open) await ensureServerAdmin(queryClient, projectId).catch(() => undefined);
+  if (encryption === "server") {
+    await ensureServerAdmin(queryClient, projectId).catch(() => undefined);
+  }
   await Promise.all([
     refreshMembers(queryClient, projectId),
     queryClient.invalidateQueries({ queryKey: ["projects", projectId] }),
     queryClient.invalidateQueries({ queryKey: auditQuery(projectId).queryKey }),
   ]);
+}
+
+/**
+ * `keyProject` as a query, run by itself while the project's setup is open (`useProjectKey`):
+ * nobody has to turn encryption on.
+ */
+const projectKeyQuery = (project: Pick<Project, "id" | "encryption">) =>
+  queryOptions({
+    queryKey: [...KEYED, project.id, "make-key"],
+    queryFn: async ({ client }) => {
+      await keyProject(client, project);
+      return null;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+
+/**
+ * Makes the project's key as soon as it may be: an end-to-end encrypted project's once its admin
+ * recorded the declarations, a server-encrypted one's (from before the server made them) at once.
+ * Returns how that stands, and `retry` after a failure.
+ */
+export function useProjectKey(project: Project, declared: boolean) {
+  const due = project.epoch === 0 && (project.encryption === "server" || declared);
+  const made = useQuery({ ...projectKeyQuery(project), enabled: due });
+  return {
+    done: project.epoch > 0,
+    /** It is being made, or the page is about to read that it was. */
+    making: due && !made.isError,
+    error: due ? made.error : null,
+    retry: () => void made.refetch(),
+  };
 }
 
 /**
@@ -232,5 +289,4 @@ export const manifestCheckQuery = (
     retry: false,
   });
 
-export { escrowKeyQuery } from "../projects/members.ts";
 export { manifestQuery } from "../projects/published.ts";

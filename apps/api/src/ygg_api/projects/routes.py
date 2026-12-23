@@ -25,7 +25,7 @@ from ygg_api.auth.sessions import AppSettings, CurrentAuth, Superadmin
 from ygg_api.auth.users import Email, get_or_create_user, projects_created
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
-from ygg_api.projects import epochs
+from ygg_api.projects import epochs, policy, server
 from ygg_api.projects.authz import (
     VISITOR,
     VISITOR_STATUSES,
@@ -39,6 +39,7 @@ from ygg_api.projects.authz import (
     visitor_membership,
 )
 from ygg_api.projects.models import (
+    Encryption,
     JoinRequest,
     Membership,
     MembershipState,
@@ -48,6 +49,7 @@ from ygg_api.projects.models import (
 )
 from ygg_api.projects.notify import send_invitation_email
 from ygg_api.schema import ApiModel, EncryptedText
+from ygg_api.settings import Settings
 
 GIB = 2**30
 
@@ -151,6 +153,8 @@ class ProjectOut(ApiModel):
     are still its manifest's entries."""
     epoch: int
     """The current key epoch; 0 until the project is keyed."""
+    encryption: Encryption
+    """What was chosen when the project was created. The verified log says what it is (`open`)."""
     open: bool
     """Open, not end-to-end encrypted: the server holds the project key (spec §8). Clients take
     it from the log they verify, not from here, before wrapping any key to the server."""
@@ -200,6 +204,7 @@ class ProjectOut(ApiModel):
             manifest_version=project.manifest_version,
             pipeline_version=project.pipeline_version,
             epoch=project.epoch,
+            encryption=project.encryption,
             open=project.open,
             server_admin=project.server_admin_at is not None,
             demo=project.demo,
@@ -239,7 +244,11 @@ class CreateProject(ApiModel):
     title: Title
     summary: Summary = ""
     admin_email: Email
-    """The first admin, who keys the project. Created as an account if needed."""
+    """The first admin. Created as an account if needed."""
+    encryption: Encryption
+    """Who holds the project's key, for good (spec §8). `server`: this server, which sets the
+    project up at once (409 `open-projects-off` when it holds no key for such projects). `e2e`:
+    only the members' devices; the first admin's app makes the key."""
     quotas: Quotas = Field(default_factory=Quotas)
     brief: Brief | None = None
     """What was asked for, as plain text, which the project's admins read to start the setup
@@ -249,11 +258,13 @@ class CreateProject(ApiModel):
 admin_router = APIRouter(prefix="/admin/projects", tags=["admin"])
 
 SELF_CREATED = "self"
-"""The note of a `project.create` event whose first admin created the project on their own."""
+"""In the note of a `project.create` event, before the encryption chosen: its first admin created
+the project on their own."""
 
 
 async def create_shell(
     db: AsyncSession,
+    settings: Settings,
     body: CreateProject,
     *,
     actor_id: uuid.UUID | None,
@@ -261,7 +272,9 @@ async def create_shell(
     from_request: bool = False,
     self_created: bool = False,
 ) -> Project:
-    """Create a project shell with `adminEmail` as its first admin and queue their email (the
+    """Create a project with `adminEmail` as its first admin: a server-encrypted one is set up and
+    active at once (``server.found``), an end-to-end encrypted one is a shell until the first
+    admin's app makes its key. Queues their email (the
     first admin's text: set the project up; ``from_request``: their request was approved, in the
     request form's language ``request_locale``); the caller commits. ``actor_id`` is the
     superadmin, or None for an operator's command. ``self_created``: the first admin creates it
@@ -275,6 +288,7 @@ async def create_shell(
         quota_storage_bytes=body.quotas.storage_bytes,
         quota_members=body.quotas.members,
         quota_processors=body.quotas.processors,
+        encryption=body.encryption,
         creator_id=admin.id,
         self_created=self_created,
         brief=body.brief or None,
@@ -284,14 +298,10 @@ async def create_shell(
         await db.flush()
     except IntegrityError:
         raise ProblemError(409, "slug-taken", "Another project uses this slug.") from None
-    db.add(
-        Membership(
-            project_id=project.id,
-            user_id=admin.id,
-            role=Role.ADMIN,
-            state=MembershipState.ACTIVE,
-        )
+    membership = Membership(
+        project_id=project.id, user_id=admin.id, role=Role.ADMIN, state=MembershipState.ACTIVE
     )
+    db.add(membership)
     if not self_created:
         await jobs.defer(
             db,
@@ -311,15 +321,20 @@ async def create_shell(
         object_id=project.id,
         project_id=project.id,
         instance=True,
-        note=SELF_CREATED if self_created else None,
+        note=f"{SELF_CREATED}, {body.encryption}" if self_created else body.encryption.value,
     )
+    if body.encryption is Encryption.SERVER:
+        await server.found(db, settings, project, membership, admin)
     return project
 
 
 @admin_router.post("", status_code=201)
-async def create_project(body: CreateProject, auth: Superadmin, db: Session) -> ProjectOut:
-    """Create a project shell, make `adminEmail` its first admin (on-prem path) and email them."""
-    project = await create_shell(db, body, actor_id=auth.user.id)
+async def create_project(
+    body: CreateProject, auth: Superadmin, settings: AppSettings, db: Session
+) -> ProjectOut:
+    """Create a project with the encryption the superadmin chose, make `adminEmail` its first
+    admin and email them."""
+    project = await create_shell(db, settings, body, actor_id=auth.user.id)
     await db.commit()
     await db.refresh(project)
     return ProjectOut.of(project, None)
@@ -393,17 +408,19 @@ class OwnProject(ApiModel):
     title: OwnTitle
     summary: OwnSummary = ""
     """Public summary, which members see; it can be written later in the setup."""
+    encryption: Encryption = Encryption.SERVER
+    """Always `server` but for a superadmin, who may choose (403 `encryption-choice`)."""
 
 
 @router.post("", status_code=201)
 async def create_own_project(
     body: OwnProject, auth: CurrentAuth, db: Session, settings: AppSettings
 ) -> ProjectOut:
-    """Create a project shell with the caller as its first admin, for an account a superadmin
-    allowed to (403 `not-allowed-to-create`), while it has fewer than its limit of such projects
-    (409 `project-limit-reached`; superadmins have none). The slug comes from the title (a
-    number is added when another project has it) and the quotas are the installation's
-    defaults; the instance chain records `project.create` with the note `self`."""
+    """Create a server-encrypted project with the caller as its first admin, for an account a
+    superadmin allowed to (403 `not-allowed-to-create`), while it has fewer than its limit of
+    such projects (409 `project-limit-reached`; superadmins have none). The slug comes from the
+    title (a number is added when another project has it) and the quotas are the installation's
+    defaults; the instance chain records `project.create` with a note that begins with `self`."""
     user = await db.scalar(select(User).where(User.id == auth.user.id).with_for_update())
     if user is None:  # pragma: no cover - the session's account exists
         raise ProblemError(401, "unauthenticated", "Sign in again.")
@@ -412,6 +429,13 @@ async def create_own_project(
             403,
             "not-allowed-to-create",
             "This account may not create projects; request one, or ask a superadmin.",
+        )
+    if body.encryption is not Encryption.SERVER and not user.is_superadmin:
+        raise ProblemError(
+            403,
+            "encryption-choice",
+            "Projects people create themselves are server-encrypted; ask a superadmin for an "
+            "end-to-end encrypted one.",
         )
     await ratelimit.hit(
         db, settings, "own-project", str(user.id), PROJECTS_PER_DAY, window_seconds=DAY
@@ -426,11 +450,13 @@ async def create_own_project(
         )
     project = await create_shell(
         db,
+        settings,
         CreateProject(
             slug=await free_slug(db, body.title),
             title=body.title,
             summary=body.summary,
             admin_email=user.email,
+            encryption=body.encryption,
         ),
         actor_id=user.id,
         self_created=True,
@@ -570,12 +596,13 @@ async def update_project(
 
 
 class Declarations(ApiModel):
-    """What a project admin declares before keying a project (spec §7, §8)."""
+    """What a project admin declares before the project holds data (spec §7, §8)."""
 
     anonymization: Literal[True]
     """Only properly anonymized data will be distributed through the project (spec §7)."""
-    unrecoverable_data: Literal[True]
-    """The data cannot be recovered by anyone if every admin loses access (spec §8)."""
+    unrecoverable_data: bool = False
+    """The data cannot be recovered by anyone if every admin loses access (spec §8): required in
+    an end-to-end encrypted project (422 `declaration-required`), not true in another."""
 
 
 @router.post("/{project_id}/declarations", status_code=204)
@@ -586,6 +613,13 @@ async def declare(
     db: Session,
 ) -> Response:
     """Record the admin's declarations as a `project.declare` audit event."""
+    if policy.declares_loss(access.project) and not body.unrecoverable_data:
+        raise ProblemError(
+            422,
+            "declaration-required",
+            "Declare that the data of an end-to-end encrypted project is lost if every admin "
+            "loses access.",
+        )
     await audit.append(
         db,
         audit.AuditAction.PROJECT_DECLARE,

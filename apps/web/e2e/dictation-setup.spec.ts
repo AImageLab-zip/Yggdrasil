@@ -136,11 +136,7 @@ async function setUpWithNote(browser: Browser, project: FreshProject): Promise<P
   }
   await page.getByRole("button", { name: "Record declarations" }).click();
   await expect(page.locator('[data-guide="declarations-recorded"]')).toBeVisible();
-  await page.locator('[data-guide="guided-privacy-encryption"]').click();
-  const choice = page.locator('[data-guide="project-open-choice"]');
-  await choice.waitFor({ timeout: 10_000 }).catch(() => undefined);
-  if (await choice.isVisible()) await page.getByText(/For your lab's own work/).click();
-  await page.locator('[data-guide="project-key-create"]').click();
+  // The encryption was chosen when the project was created: the key makes itself.
   await expect(decision(page, "privacy")).toHaveAttribute("data-state", "decided", {
     timeout: 30_000,
   });

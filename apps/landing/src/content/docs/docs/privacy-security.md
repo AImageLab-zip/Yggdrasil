@@ -47,9 +47,14 @@ A processor is given the project's **root** (the hash that starts its signed his
 
 Only project admins export. An **export worker** the project registered decrypts exactly the data the admin chose and writes a plain zip, kept behind a link until it expires (1 to 30 days) and then deleted. With this server's export worker, the operator can see the data while it is packaged, and the archive is readable on the server until it expires; a worker the institution runs keeps the host out. The Releases page tells the admin which before the release starts, and the audit log records every step. See [Releases and exports](/docs/export/).
 
-## Server-managed keys are not end-to-end encrypted
+## Server-encrypted projects are not end-to-end encrypted
 
-When a project is set up, before its key exists, its admin chooses who holds the key: **server-managed keys** (the default, for a lab's own work; such a project is called open) or **end-to-end encryption** (for data from outside groups). With server-managed keys the server holds the project key and gives it to members itself, so the operator can read everything in that project. It also lets in whoever is invited as soon as they set up keys, admins included, and lets someone who lost their password back in, without waiting for an admin to open the app. Only an admin who lost their password waits, until another admin or the operator confirms it was them. The server states who is a member and who wrote each annotation, and the operator can add an admin; the project's admins are then emailed. Whoever controls the mailbox of an annotator or a viewer can get into that person's open projects. Removing a member of an open project does not change its key, and one admin is enough to start it: its key cannot be lost. Data is still de-identified on your device and encrypted at rest, and the choice is signed into the project's history, where every member's browser sees it; it can never be undone, and a project keyed end-to-end can never be made open. Every open project shows the badge **Server encrypted**: its data is stored encrypted, but the server holds its key. Every other project shows **E2E encrypted**: only members' browsers hold its key.
+Whoever runs the installation chooses, when a project is created, who holds its key: **server encryption** (the default) or **end-to-end encryption** (for data from outside groups, for example). It can't be changed later. The project's page says which one it has, in a badge and one sentence.
+
+- **Server encrypted.** Files are stored encrypted, and the server holds the key: its operator can read everything in the project. Nobody waits for another person: whoever is invited gets in as soon as they sign in, admins included, and someone who lost their password gets back in by themselves. Only an admin who lost their password waits, until another admin or the operator confirms it was them. The server also states who is a member and who wrote each annotation, and the operator can add an admin; the project's admins are then emailed. Whoever controls the mailbox of an annotator or a viewer can get into that person's server-encrypted projects.
+- **E2E encrypted.** Only members' browsers hold the key: the operator cannot read the files, cannot let anyone in, and cannot recover them. It needs two admins, and people invited wait until an admin has the app open.
+
+In both, data is de-identified on your device before it leaves it. The kind is signed into the project's history, which every member's browser checks: the badge shows what that history says, not what the server says. An end-to-end encrypted project can never become server-encrypted.
 
 ## What the operator can see
 
@@ -74,7 +79,7 @@ Clinical values, pseudonyms, descriptions, images, annotation content and proces
 - **Invitees' email addresses** are in the project's signed history, which every member and processor reads.
 - **The email code alone can start over.** Whoever takes over your mailbox can give your account new keys. They open nothing until an admin of each project compares a safety code with you, so never confirm a safety code you did not see yourself, and tell your admins if you get a notice you did not expect.
 - **An approved device gets your keys.** Approve only your own devices, and only when both screens show the same code.
-- **Projects with server-managed keys** are readable by the operator, by design (above).
+- **Server-encrypted projects** are readable by the operator, by design (above).
 - **Export archives are not encrypted.** Until it expires, an archive on the server can be read by whoever holds its link (and its code, when the link has one), by the operator, and by anyone with access to the server's storage.
 - **Lost keys mean lost data.** If every admin of a project loses access to their keys, nobody can recover the data, including the operator. End-to-end encrypted projects need at least two admins, and every member keeps a data password.
 

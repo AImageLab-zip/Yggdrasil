@@ -33,18 +33,26 @@ QUERIES_COLUMN = {
 }
 
 
+def _code(path: Path) -> str:
+    """A module's text without the output models' fields that say what the kind is."""
+    text = path.read_text()
+    for shown in ("open=project.open,", "encryption=project.encryption,"):
+        text = text.replace(shown, "")
+    return text
+
+
 def _users(pattern: str) -> set[str]:
-    """Modules whose code matches ``pattern``, but for output models that say what the kind is."""
+    """Modules whose code matches ``pattern``."""
     return {
         str(path.relative_to(SOURCE))
         for path in SOURCE.rglob("*.py")
-        if "migrations" not in path.parts
-        and re.search(pattern, path.read_text().replace("open=project.open,", ""))
+        if "migrations" not in path.parts and re.search(pattern, _code(path))
     }
 
 
 def test_only_the_policy_asks_which_kind_a_project_is() -> None:
     assert _users(r"\bstate\.(escrow|escrow_signer|server_is_admin)\b") <= READS_LOG
-    # Not the audit action of that name.
-    assert _users(r"(?<!\")\bproject\.open\b") <= READS_COLUMN
+    # Not the audit actions of those names, nor what sets the columns.
+    assert _users(r"(?<!\")\bproject\.open\b(?! = )") <= READS_COLUMN
+    assert _users(r"(?<!\")\bproject\.encryption\b(?! = )") <= {"projects/policy.py"}
     assert _users(r"\bProject\.open\b") <= QUERIES_COLUMN

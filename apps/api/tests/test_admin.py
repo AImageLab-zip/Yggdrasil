@@ -16,7 +16,7 @@ from ygg_api.admin import create_account, create_project, stored_objects, worker
 from ygg_api.audit import AuditEvent
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.errors import ProblemError
-from ygg_api.projects.models import Membership, MembershipState, Project, ProjectStatus
+from ygg_api.projects.models import Encryption, Membership, MembershipState, Project, ProjectStatus
 from ygg_api.projects.routes import CreateProject
 from ygg_api.settings import Settings
 from ygg_api.storage import Storage
@@ -65,7 +65,9 @@ async def test_create_account_makes_demo_accounts_but_never_demotes(
 async def test_create_project_makes_a_shell_for_its_first_admin(
     settings: Settings, sessionmaker: async_sessionmaker[AsyncSession]
 ) -> None:
-    body = CreateProject(slug="demo", title="Demo", admin_email="first@example.org")
+    body = CreateProject(
+        slug="demo", title="Demo", admin_email="first@example.org", encryption=Encryption.E2E
+    )
     project_id = await create_project(settings, body)
 
     async with sessionmaker() as db:

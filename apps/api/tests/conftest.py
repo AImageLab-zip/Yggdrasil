@@ -260,6 +260,7 @@ class ProjectSetup:
     """The creator's view of the signed log."""
     body: dict[str, Any]
     """The creation response."""
+    settings: Settings
 
     @property
     def url(self) -> str:
@@ -274,6 +275,7 @@ async def new_project(
     superadmin: httpx2.AsyncClient,
     sign_in: SignIn,
     sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
 ) -> NewProject:
     async def run(*, genesis: bool = True, site: bool = True, **fields: Any) -> ProjectSetup:
         """A project with its genesis record and, unless `site` is false, a site named "Main"
@@ -284,6 +286,7 @@ async def new_project(
             "slug": f"p-{uuid.uuid4().hex[:10]}",
             "title": "Glioma follow-up",
             "adminEmail": signed_in["user"]["email"],
+            "encryption": "e2e",
             **fields,
         }
         created = await superadmin.post("/v1/admin/projects", json=body)
@@ -296,6 +299,7 @@ async def new_project(
             identity=await give_identity(sessionmaker, admin_id),
             log=Log(project_id),
             body=created.json(),
+            settings=settings,
         )
         register(admin, admin_id, setup.identity)
         if genesis:

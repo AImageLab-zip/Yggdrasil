@@ -1,12 +1,13 @@
 /**
  * Step 7, members (spec §8, §11 step 7): the members page's invite flow and table. An end-to-end
- * encrypted project needs at least two admins holding its key and becomes active once they do;
- * an open one is active once its key exists, the server's escrow keeping the key. Split tasks
+ * encrypted project needs at least two admins holding its key and becomes active once they do; a
+ * server-encrypted one is active from its creation. Split tasks
  * show how their items would be shared among the annotators.
  */
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { InviteDialog } from "../people/dialogs.tsx";
 import { MembersPanel } from "../people/panels.tsx";
+import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
 import { HelpTip, Notice, type WizardState } from "./parts.tsx";
 import { SplitPreview } from "./SplitPreview.tsx";
 
@@ -24,21 +25,18 @@ const messages = defineMessages({
   whyOpen: {
     id: "wizard.members.whyOpen",
     defaultMessage:
-      "The server can always let people back into this open project, so one admin is enough. A second admin can still manage members when you cannot.",
+      "One admin is enough: the server lets people in, and back in, by itself. A second admin can manage the project when you cannot.",
   },
   active: {
     id: "wizard.members.active",
     defaultMessage: "Two admins have access: the project is active.",
-  },
-  activeOpen: {
-    id: "wizard.members.activeOpen",
-    defaultMessage: "Encryption is on: the project is active.",
   },
 });
 
 export function MembersStep({ wizard }: { wizard: WizardState }) {
   const intl = useIntl();
   const { project } = wizard;
+  const waits = waitsForPeople(useEncryption(project));
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -46,14 +44,14 @@ export function MembersStep({ wizard }: { wizard: WizardState }) {
           <FormattedMessage {...messages.line} />
         </p>
         <HelpTip topic={intl.formatMessage(messages.topic)}>
-          <FormattedMessage {...(project.open ? messages.whyOpen : messages.why)} />
+          <FormattedMessage {...(waits ? messages.why : messages.whyOpen)} />
         </HelpTip>
         <div className="flex-1" />
         <InviteDialog project={project} />
       </div>
-      {project.status === "active" ? (
+      {waits && project.status === "active" ? (
         <Notice tone="ok" guide="wizard-active">
-          <FormattedMessage {...(project.open ? messages.activeOpen : messages.active)} />
+          <FormattedMessage {...messages.active} />
         </Notice>
       ) : null}
       <MembersPanel project={project} />

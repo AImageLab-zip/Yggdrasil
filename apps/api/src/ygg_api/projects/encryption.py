@@ -66,7 +66,7 @@ async def make_open(
         raise ProblemError(409, "project-keyed", "A keyed project stays end-to-end encrypted.")
     if record.bytes_field("x25519") != key:
         raise ProblemError(422, "escrow-rejected", "Name this server's escrow key.")
-    await log.append(db, project, body, record)
+    policy.check_choice(project, await log.append(db, project, body, record))
     project.open = True
     await audit.append(
         db,

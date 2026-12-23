@@ -67,6 +67,7 @@ async def test_a_new_request_emails_each_superadmin_once_and_counts_as_unread(
         "feedbackNotices": True,
         "unreadRequests": 0,
         "openRequests": 0,
+        "serverEncryption": True,
         "requestReplyTo": get_settings().project_requests_reply_to,
     }
     async with make_client() as public:

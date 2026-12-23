@@ -45,7 +45,7 @@ const messages = defineMessages({
   permanent: {
     id: "guided.review.permanent",
     defaultMessage:
-      "Creating publishes version 1. Tasks and settings can change later as new versions; the encryption choice cannot.",
+      "Creating publishes version 1. Tasks and settings can change later as new versions.",
   },
   title_: { id: "guided.review.missing.title", defaultMessage: "Give the project a title." },
   sites: { id: "guided.review.missing.sites", defaultMessage: "Add at least one site." },
@@ -55,7 +55,7 @@ const messages = defineMessages({
   },
   encryption: {
     id: "guided.review.missing.encryption",
-    defaultMessage: "Choose and turn on encryption.",
+    defaultMessage: "The encryption is still being set up.",
   },
 });
 

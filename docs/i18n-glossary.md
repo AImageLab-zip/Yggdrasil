@@ -128,7 +128,7 @@ Members and project admins never need to learn what a key, slot, safety code, id
 | Waiting for a wrapped project key | Waiting for access; waiting to join | In attesa di accesso; attende di entrare |
 | Wrap the project key to a member | let in; Access granted | far entrare; Accesso concesso |
 | Rotation offered after a confirmed key change | Lock out old devices | Escludi i vecchi dispositivi |
-| Creating the project key (setup) | Turn on encryption; Encryption | Attiva la cifratura; Cifratura |
+| The project's kind (chosen by a superadmin) | Server encryption, Server encrypted; End-to-end encryption, E2E encrypted | Cifratura del server, Cifrato dal server; Cifratura end-to-end, Cifrato end-to-end |
 | Two admins hold the key | two admins have access | due amministratori hanno accesso |
 | Log alert | This browser stopped trusting this project; Confirm with an admin | Questo browser non si fida più di questo progetto; Conferma con un admin |
 | An answer's signature | Author not verified | Autore non verificato |

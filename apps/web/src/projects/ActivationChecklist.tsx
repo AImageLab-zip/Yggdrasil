@@ -1,11 +1,12 @@
 /**
  * What the project's setup still needs (spec §8, §11), as a checklist on the project home and on
- * the pages that wait for it: a site, the project key, unless the project is open a second admin
- * holding it, and the first published manifest, each with its state and the step that does it.
+ * the pages that wait for it: a site and the first published manifest, and, in an end-to-end
+ * encrypted project only, its key and a second admin holding it; each with its state and the step
+ * that does it.
  *
- * The project becomes active once enough admins hold the key (architecture §4: two, or one in an
- * open project, whose key the server's escrow keeps), which can be before the first manifest is
- * published: the setup is finished only then, so the checklist shows until both are done.
+ * A server-encrypted project is active from its creation, an end-to-end encrypted one once two
+ * admins hold the key (architecture §4), which can be before the first manifest is published: the
+ * setup is finished only then, so the checklist shows until both are done.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -20,6 +21,7 @@ import {
 } from "react-intl";
 import type { StepId } from "../wizard/steps.ts";
 import { type Project, sitesQuery } from "./data.ts";
+import { useEncryption, waitsForPeople } from "./encryption.ts";
 import { needsSetup } from "./home.ts";
 import { membersQuery } from "./members.ts";
 
@@ -28,10 +30,6 @@ const messages = defineMessages({
   text: {
     id: "activation.text",
     defaultMessage: "Active once two admins have access.",
-  },
-  textOpen: {
-    id: "activation.textOpen",
-    defaultMessage: "Active once encryption is on. One admin is enough.",
   },
   textActive: {
     id: "activation.textActive",
@@ -42,7 +40,7 @@ const messages = defineMessages({
   site: { id: "activation.site", defaultMessage: "At least one site" },
   siteTodo: { id: "activation.siteTodo", defaultMessage: "Add a site" },
   keys: { id: "activation.keys", defaultMessage: "Encryption turned on" },
-  keysTodo: { id: "activation.keysTodo", defaultMessage: "Turn on encryption" },
+  keysTodo: { id: "activation.keysTodo", defaultMessage: "Record the declarations" },
   admin: { id: "activation.admin", defaultMessage: "A second admin has access" },
   adminTodo: { id: "activation.adminTodo", defaultMessage: "Invite a second admin" },
   done: { id: "activation.done", defaultMessage: "Done" },
@@ -78,10 +76,15 @@ export function useSetupItems(project: Project): {
     enabled: canManage && needsSetup(project),
   });
   const active = project.status === "active";
+  const encryption = useEncryption(project);
   const items: SetupItem[] = [
     { id: "site", done: !!sites.data?.length, step: "basics" },
-    { id: "keys", done: project.epoch > 0, step: "keys" },
-    ...(project.open ? [] : [{ id: "admin", done: active, step: "members" } as const]),
+    ...(waitsForPeople(encryption)
+      ? ([
+          { id: "keys", done: project.epoch > 0, step: "keys" },
+          { id: "admin", done: active, step: "members" },
+        ] as const)
+      : []),
     { id: "manifest", done: (project.manifestVersion ?? 0) > 0, step: "review" },
   ];
   const holding = members.data
@@ -153,11 +156,9 @@ export function ActivationChecklist({
       </Link>
     ) : undefined;
   const text =
-    project.status === "active"
+    project.status === "active" || project.encryption === "server"
       ? messages.textActive
-      : project.open
-        ? messages.textOpen
-        : messages.text;
+      : messages.text;
   return (
     <section
       className="flex flex-col gap-2 rounded-panel border border-warn/40 bg-warn/10 p-4"

@@ -11,8 +11,8 @@ In an open project (``escrow``) every epoch also comes with its key sealed to th
 escrow key, which the server checks and keeps.
 
 Epoch 1 keys the project (`shell → keyed`). A keyed project becomes `active` once enough admins
-hold wraps of the current epoch (spec §8): two, so the key survives one admin losing access, or
-one in an open project, whose escrow copy already keeps the key (decided 10 November 2026). Until
+hold wraps of the current epoch (spec §8): two, so the key survives one admin losing access; an
+open project, whose escrow copy already keeps the key, is active at once. Until
 then no data can be written.
 """
 
@@ -117,6 +117,8 @@ async def rotate(
             f"The current epoch is {project.epoch}: read the log again and rotate from there.",
         )
     state = await log.append(db, project, rotation.record, record)
+    if epoch == 1:
+        policy.check_choice(project, state)
     if (rotation.chain is None) != (epoch == 1):
         raise ProblemError(
             422, "chain-entry", "Send the chain entry from epoch 2 on, and only from then."
@@ -166,7 +168,7 @@ async def activate_if_ready(
     db: AsyncSession, project: Project, state: LogState, actor_id: uuid.UUID
 ) -> None:
     """Move a keyed project to `active` once enough admins of ``state`` hold current wraps
-    (``policy``: two, or one in an open project)."""
+    (``policy``: two, or none in an open project, whose key the server keeps)."""
     if project.status is not ProjectStatus.KEYED:
         return
     admins = [uuid.UUID(user_id) for user_id, m in state.members.items() if m.role == Role.ADMIN]

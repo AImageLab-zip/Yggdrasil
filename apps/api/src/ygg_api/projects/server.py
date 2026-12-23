@@ -3,8 +3,9 @@ and 1.16).
 
 The server is an **admin of the log**: the member whose ID is the project's own, with the keys the
 log's `escrow` and `escrow-signer` records name. An admin's app makes it one with two ordinary
-records, once and without asking anything (``encryption.make_server_admin``). From then on the
-server signs what a member would otherwise wait for: it admits everyone invited, admins included,
+records, once and without asking anything (``encryption.make_server_admin``), or the server
+founded the project itself (``found``), as every project created since. From then on the server
+signs what a member would otherwise wait for: it admits everyone invited, admins included,
 binds the new keys of a member who started over (an admin's once a person confirmed that it was
 them, ``policy.needs_confirmation``), and appoints an admin for a superadmin (``appoint``).
 
@@ -19,7 +20,9 @@ can never gain one.
 """
 
 import logging
+import secrets
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import procrastinate
@@ -29,11 +32,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api import audit, jobs
 from ygg_api.auth.models import User
 from ygg_api.errors import ProblemError
-from ygg_api.projects import escrow, log, notices, policy
+from ygg_api.projects import escrow, log, notices, policy, status
 from ygg_api.projects.authz import Role
-from ygg_api.projects.models import Membership, MembershipState, Project
+from ygg_api.projects.models import (
+    KeyEpoch,
+    Membership,
+    MembershipState,
+    Project,
+    ProjectStatus,
+)
 from ygg_api.settings import Settings, get_settings
-from yggdrasil_processor.crypto import LogState, Record, sign_record
+from yggdrasil_processor.crypto import (
+    LogState,
+    Record,
+    public_key_of,
+    record_hash,
+    seal_key,
+    sign_record,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +71,21 @@ def is_admin(settings: Settings, state: LogState) -> bool:
     return state.server_is_admin() and _signs(settings, state)
 
 
+def _record(
+    seed: bytes, project: Project, seq: int, previous: bytes, type_: str, fields: dict[str, Any]
+) -> tuple[log.SignedRecord, Record]:
+    record = Record(
+        type=type_,
+        project_id=str(project.id),
+        seq=seq,
+        previous=previous,
+        signer=str(project.id),
+        fields=fields,
+    )
+    data, signature = sign_record(seed, record)
+    return log.SignedRecord(record=data, signature=signature, signer=project.id), record
+
+
 async def _sign(
     db: AsyncSession,
     settings: Settings,
@@ -68,16 +99,7 @@ async def _sign(
     seed = escrow.signer_seed(settings)
     if seed is None:  # pragma: no cover - the callers checked the log against this server's key
         raise ProblemError(409, "escrow-key-missing", "The server holds no signing key.")
-    record = Record(
-        type=type_,
-        project_id=str(project.id),
-        seq=state.head_seq + 1,
-        previous=state.head_hash,
-        signer=str(project.id),
-        fields=fields,
-    )
-    data, signature = sign_record(seed, record)
-    signed = log.SignedRecord(record=data, signature=signature, signer=project.id)
+    signed, record = _record(seed, project, state.head_seq + 1, state.head_hash, type_, fields)
     return await log.append(db, project, signed, record)
 
 
@@ -268,6 +290,99 @@ async def share_with_processors(
         )
 
 
+async def _invite_admin(
+    db: AsyncSession,
+    settings: Settings,
+    project: Project,
+    state: LogState,
+    membership: Membership,
+    user: User,
+) -> LogState:
+    """Invite ``user`` as admin with a record the server signs; ``admit_waiting`` then lets them
+    in, if they have keys."""
+    membership.invitation_id = uuid.uuid7()
+    state = await _sign(
+        db,
+        settings,
+        project,
+        state,
+        "invitation",
+        invitationId=str(membership.invitation_id),
+        email=user.email,
+        role=Role.ADMIN.value,
+    )
+    membership.state = (
+        MembershipState.INVITED if user.x25519_public is None else MembershipState.AWAITING_KEY
+    )
+    membership.record_seq = state.head_seq
+    return state
+
+
+async def found(
+    db: AsyncSession, settings: Settings, project: Project, membership: Membership, admin: User
+) -> None:
+    """Set up a new server-encrypted project: the server starts its log as its first admin, makes
+    its key, and invites ``admin``, who is in now if they have keys, else as soon as they do. The
+    project is active at once. 409 `open-projects-off` when this server holds no key for it. The
+    caller created ``project`` and ``membership`` in this transaction, and commits."""
+    escrow_key, seed = escrow.public_key(settings), escrow.signer_seed(settings)
+    signer = escrow.signer_public_key(settings)
+    if escrow_key is None or seed is None or signer is None:
+        raise ProblemError(
+            409,
+            "open-projects-off",
+            "This server holds no key for server-encrypted projects (YGG_OPEN_PROJECTS_KEY).",
+        )
+    records: list[tuple[log.SignedRecord, Record]] = []
+    previous = bytes(32)
+    first: tuple[tuple[str, dict[str, Any]], ...] = (
+        ("genesis", {"x25519": escrow_key, "ed25519": signer}),
+        ("escrow", {"x25519": escrow_key}),
+        ("escrow-signer", {"ed25519": signer}),
+    )
+    for seq, (type_, fields) in enumerate(first, start=1):
+        signed, record = _record(seed, project, seq, previous, type_, fields)
+        records.append((signed, record))
+        previous = record_hash(signed.record)
+    state = await log.append_all(db, project, records)
+    project.open = True
+    project.server_admin_at = datetime.now(UTC)
+
+    private_key = secrets.token_bytes(32)
+    public_key = public_key_of(private_key)
+    state = await _sign(db, settings, project, state, "epoch", epoch=1, publicKey=public_key)
+    db.add(
+        KeyEpoch(
+            project_id=project.id,
+            epoch=1,
+            public_key=public_key,
+            log_seq=state.head_seq,
+            chain=None,
+            escrow=seal_key(
+                escrow_key,
+                private_key,
+                purpose="bound-epoch-key",
+                subject_id=str(project.id),
+                epoch=1,
+                root=state.root,
+            ),
+        )
+    )
+    project.epoch = 1
+    for action in (
+        audit.AuditAction.PROJECT_GENESIS,
+        audit.AuditAction.PROJECT_OPEN,
+        audit.AuditAction.PROJECT_SERVER_ADMIN,
+        audit.AuditAction.PROJECT_EPOCH,
+    ):
+        await audit.append(db, action, actor_id=None, object_id=project.id, project_id=project.id)
+    for reached in (ProjectStatus.KEYED, ProjectStatus.ACTIVE):
+        await status.set_status(db, project, reached, actor_id=None, instance=False)
+    state = await _invite_admin(db, settings, project, state, membership, admin)
+    await db.flush()
+    await admit_waiting(db, settings, project, state, admin.id)
+
+
 async def appoint(
     db: AsyncSession, settings: Settings, project: Project, state: LogState, user: User
 ) -> tuple[LogState, bool]:
@@ -308,20 +423,7 @@ async def appoint(
             state = await _sign(
                 db, settings, project, state, "removal", subjectId=str(membership.invitation_id)
             )
-        membership.invitation_id = uuid.uuid7()
-        state = await _sign(
-            db,
-            settings,
-            project,
-            state,
-            "invitation",
-            invitationId=str(membership.invitation_id),
-            email=user.email,
-            role=Role.ADMIN.value,
-        )
-        membership.state = (
-            MembershipState.INVITED if user.x25519_public is None else MembershipState.AWAITING_KEY
-        )
+        state = await _invite_admin(db, settings, project, state, membership, user)
         if not present:
             membership.can_upload = membership.can_run_processors = False
             membership.site_id = None

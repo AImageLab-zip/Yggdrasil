@@ -155,7 +155,13 @@ async def test_visitors_read_images_only_within_their_limit(
     async with sessionmaker() as db:
         # The flags only: reading data needs no escrow.
         await db.execute(
-            update(Project).where(Project.id == lab.data.ring.setup.id).values(open=True, demo=True)
+            update(Project)
+            .where(Project.id == lab.data.ring.setup.id)
+            .values(
+                encryption="server",
+                open=True,
+                demo=True,
+            )
         )
         await db.commit()
     http, _, _ = await visitor(sign_in, sessionmaker)
@@ -285,7 +291,13 @@ async def test_visitors_see_what_a_demo_project_publishes(
     assert refused.status_code == 409 and problem_type(refused) == "project-not-open"
     async with sessionmaker() as db:
         await db.execute(
-            update(Project).where(Project.id == lab.data.ring.setup.id).values(open=True, demo=True)
+            update(Project)
+            .where(Project.id == lab.data.ring.setup.id)
+            .values(
+                encryption="server",
+                open=True,
+                demo=True,
+            )
         )
         await db.commit()
     http, _, _ = await visitor(sign_in, sessionmaker)

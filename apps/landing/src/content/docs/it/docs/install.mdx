@@ -140,7 +140,7 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-superadmin you@ex
 
 Chi è esterno all'istituzione può solo richiedere un progetto; non parla mai con l'assistente. Un superamministratore può anche consentire a un account di creare i propri progetti: nella pagina dell'account in **Console → Utenti**, spunta **Può creare progetti** e imposta quanti (3 se non lo cambi; gli account demo non possono mai, i superamministratori sempre). Vale subito, con Annulla, e ogni modifica è nel registro di audit dell'istanza. Quell'account ha poi **Nuovo progetto** nella sua pagina Progetti: un titolo e un riepilogo facoltativo creano un progetto vuoto con l'account come amministratore e le quote predefinite (100 GiB, 50 membri, 5 processori), e ne aprono le impostazioni.
 
-La console crea anche un progetto direttamente (**Console → Progetti → Nuovo progetto**). Per crearne uno dalla riga di comando (per esempio con `YGG_PROJECT_REQUESTS=false`), indica il suo primo amministratore, che poi lo configura e ne crea la chiave nell'app web:
+La console crea anche un progetto direttamente (**Console → Progetti → Nuovo progetto**). Per crearne uno dalla riga di comando (per esempio con `YGG_PROJECT_REQUESTS=false`), indica il suo primo amministratore, che poi lo configura nell'app web. È cifrato dal server, a meno di aggiungere `--encryption e2e` (vedi [Privacy e sicurezza](/it/docs/privacy-security/)):
 
 ```bash
 docker compose -f deploy/compose.yml exec api ygg-admin create-project \

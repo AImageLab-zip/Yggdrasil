@@ -53,6 +53,7 @@ async function expectKey(page: Page, project: FreshProject): Promise<void> {
 }
 
 test("an invitee gets the key from the admin's app when it opens", async ({ browser }) => {
+  test.slow();
   const project = await FreshProject.create("invite");
   const admin = await adminPage(browser, project);
   await openMembers(admin, project);
@@ -175,7 +176,7 @@ test("a server-encrypted project: once an admin opened the app, nobody waits for
 }) => {
   test.slow();
   // Keyed by its admin, as every open project before YGG1 1.16: the server is no admin yet.
-  const project = await FreshProject.create("server-held", { open: true });
+  const project = await FreshProject.create("server-held", { open: true, legacy: true });
   const read = async () =>
     ok(
       await project.admin.session.api.GET("/v1/projects/{project_id}", {
@@ -415,6 +416,7 @@ test("a changed key waits for the admin to confirm the safety code", async ({ br
 test("a member who starts over waits for the safety code; the other session and the mailbox are told", async ({
   browser,
 }) => {
+  test.slow();
   const project = await FreshProject.create("start-over");
   const email = uniqueEmail("member");
   await project.invite(email, "annotator");

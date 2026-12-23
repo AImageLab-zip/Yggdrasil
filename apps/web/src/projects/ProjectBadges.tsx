@@ -8,14 +8,9 @@ import {
   type MessageDescriptor,
 } from "react-intl";
 import { FullAccessBadges } from "../processors/ProcessorBadges.tsx";
-import {
-  isVisitor,
-  type Project,
-  type ProjectStatus,
-  projectKeysQuery,
-  sitesQuery,
-} from "./data.ts";
+import { isVisitor, type Project, type ProjectStatus, sitesQuery } from "./data.ts";
 import { DemoBadge } from "./demo.tsx";
+import { type Encryption, useVerifiedEncryption } from "./encryption.ts";
 
 export const statusMessages = defineMessages({
   shell: { id: "projects.status.shell", defaultMessage: "New" },
@@ -89,30 +84,72 @@ function SiteBadges({ project }: { project: Project }) {
   return siteId ? <SiteBadge projectId={project.id} siteId={siteId} /> : null;
 }
 
+/** The badge of a kind: both store files encrypted, hence both locks are closed. */
+function KindBadge({ kind }: { kind: Encryption }) {
+  const server = kind === "server";
+  return (
+    <Badge
+      tone={server ? "neutral" : "ok"}
+      data-guide="project-encryption"
+      data-open={server ? "true" : "false"}
+    >
+      <LockKeyhole aria-hidden />
+      <FormattedMessage {...(server ? messages.serverEncrypted : messages.endToEnd)} />
+    </Badge>
+  );
+}
+
+/** What a kind means, in one sentence: the same words wherever a member reads it. */
+export const encryptionSentences = defineMessages({
+  server: {
+    id: "projects.encryption.server",
+    defaultMessage:
+      "Files are stored encrypted. This server holds the key, so its operator can read them.",
+  },
+  e2e: {
+    id: "projects.encryption.e2e",
+    defaultMessage:
+      "Only members' devices can read the files. The operator cannot, and cannot recover them.",
+  },
+}) satisfies Record<Encryption, MessageDescriptor>;
+
 /**
- * Whether the project is end-to-end encrypted or open (spec §8): the server's word, or the
- * verified log's when this browser has replayed it and it says open. Both are stored encrypted;
- * an open project's key is also wrapped to the server's escrow key, hence "Server encrypted".
- * Shown only where it is configured (the project's settings) and in the Console: project pages
- * say nothing of it.
+ * A project's encryption for its members: from the log this browser verified, never the server's
+ * word (spec §8), so nothing until it is read. `project` reads it where the page has not.
  */
-export function EncryptionBadge({ project }: { project: Pick<Project, "id" | "open" | "epoch"> }) {
-  // Only what this browser already verified: never a fetch, so lists stay cheap.
-  const keys = useQuery({ ...projectKeysQuery(project.id), enabled: false });
-  // Open or not is chosen with the key: nothing to claim before it exists.
-  if (project.epoch === 0) return null;
-  const log = keys.data?.log;
-  const open = project.open || (!!log && !log.alert && log.open);
-  return open ? (
-    <Badge data-guide="project-encryption" data-open="true">
-      <LockKeyhole aria-hidden />
-      <FormattedMessage {...messages.serverEncrypted} />
-    </Badge>
-  ) : (
-    <Badge tone="ok" data-guide="project-encryption" data-open="false">
-      <LockKeyhole aria-hidden />
-      <FormattedMessage {...messages.endToEnd} />
-    </Badge>
+export function EncryptionBadge({ project }: { project: Pick<Project, "id" | "epoch"> }) {
+  const kind = useVerifiedEncryption(project);
+  return kind && <KindBadge kind={kind} />;
+}
+
+/** The badge as the Console shows it, whose superadmin reads no log: what the server says. */
+export function ConsoleEncryptionBadge({ project }: { project: Pick<Project, "encryption"> }) {
+  return <KindBadge kind={project.encryption} />;
+}
+
+/** The badge with its sentence. A project without a key shows what it was created as. */
+export function EncryptionNote({
+  project,
+}: {
+  project: Pick<Project, "id" | "epoch" | "encryption">;
+}) {
+  const verified = useVerifiedEncryption(project);
+  const kind = project.epoch === 0 ? project.encryption : verified;
+  return kind && <KindNote kind={kind} />;
+}
+
+/** The badge and the sentence of `kind`. */
+export function KindNote({ kind }: { kind: Encryption }) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted"
+      data-guide="project-encryption-note"
+    >
+      <KindBadge kind={kind} />
+      <p className="min-w-0">
+        <FormattedMessage {...encryptionSentences[kind]} />
+      </p>
+    </div>
   );
 }
 

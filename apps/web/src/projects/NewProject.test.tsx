@@ -7,6 +7,8 @@ import { messages } from "../i18n/index.ts";
 
 const posted: { path: string; body: unknown }[] = [];
 const navigated: unknown[] = [];
+let superadmin = false;
+let serverEncryption = true;
 let creation: { allowed: boolean; created: number; limit: number | null } | null = null;
 let refusal: { status: number; type: string } | null = null;
 
@@ -27,8 +29,15 @@ vi.mock("../api/client.ts", async (original) => {
         Promise.resolve({
           data:
             path === "/v1/me"
-              ? { id: "u1", email: "ada@example.org", projectCreation: creation }
-              : { operatorEmail: null },
+              ? {
+                  id: "u1",
+                  email: "ada@example.org",
+                  isSuperadmin: superadmin,
+                  projectCreation: creation,
+                }
+              : path === "/v1/admin/me"
+                ? { serverEncryption }
+                : { operatorEmail: null },
           response: new Response(null, { status: 200 }),
         }),
       POST: (path: string, init: { body: unknown }) => {
@@ -54,6 +63,8 @@ afterEach(() => {
   posted.length = 0;
   navigated.length = 0;
   refusal = null;
+  superadmin = false;
+  serverEncryption = true;
 });
 
 async function show() {
@@ -75,13 +86,45 @@ describe("New project (an account allowed to create)", () => {
     await user.click(await screen.findByRole("button", { name: "New project" }));
     await screen.findByRole("dialog", { name: "New project" });
     expect(screen.getByText("1 of 3 projects used")).toBeTruthy();
+    // Their project is server-encrypted: nothing asks, nothing says there was a choice.
+    expect(screen.queryByRole("radio")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create project" }));
     expect(posted).toEqual([]);
     await user.type(screen.getByRole("textbox", { name: /Title/ }), " Knee MRI ");
     await user.click(screen.getByRole("button", { name: "Create project" }));
     await waitFor(() => expect(navigated).toHaveLength(1));
-    expect(posted).toEqual([{ path: "/v1/projects", body: { title: "Knee MRI", summary: "" } }]);
+    const body = { title: "Knee MRI", summary: "", encryption: "server" };
+    expect(posted).toEqual([{ path: "/v1/projects", body }]);
     expect(navigated[0]).toEqual({ to: "/projects/$projectId/setup", params: { projectId: "p1" } });
+    // The first test also loads the dialog's modules: slow under a full parallel run.
+  }, 30_000);
+
+  it("lets a superadmin choose the encryption, server encryption chosen at first", async () => {
+    creation = { allowed: true, created: 0, limit: null };
+    superadmin = true;
+    await show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New project" }));
+    await user.type(screen.getByRole("textbox", { name: /Title/ }), "Knee MRI");
+    const server = screen.getByRole<HTMLInputElement>("radio", { name: /^Server encryption/ });
+    expect(server.checked).toBe(true);
+    await user.click(screen.getByRole("radio", { name: /^End-to-end encryption/ }));
+    await user.click(screen.getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]?.body).toMatchObject({ encryption: "e2e" });
+  });
+
+  it("says why server encryption cannot be chosen on a server without a key for it", async () => {
+    creation = { allowed: true, created: 0, limit: null };
+    superadmin = true;
+    serverEncryption = false;
+    await show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New project" }));
+    const server = await screen.findByRole<HTMLInputElement>("radio", { name: /Not available/ });
+    expect(server.disabled).toBe(true);
+    const e2e = screen.getByRole<HTMLInputElement>("radio", { name: /^End-to-end encryption/ });
+    expect(e2e.checked).toBe(true);
   });
 
   it("says why when the server refuses", async () => {

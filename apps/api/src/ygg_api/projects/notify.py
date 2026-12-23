@@ -49,9 +49,15 @@ TEXTS = catalog(
             "first.created": "An operator created the Yggdrasil project “{title}” for you.",
             "appointed": "An operator made you an admin of the Yggdrasil project “{title}”.",
             "first.role": "You are its first admin: nobody else can open it yet.",
-            "first.sign-in": "Sign in at {url} with this email address and set the project up: "
-            "turn on encryption, add its sites and tasks, and invite a second admin, who can let "
-            "you back in if you lose your devices.",
+            "first.sign-in.server": "Sign in at {url} with this email address and set the project "
+            "up: add its sites and tasks, and publish.",
+            "first.sign-in.e2e": "Sign in at {url} with this email address and set the project "
+            "up: add its sites and tasks, and invite a second admin, who can let you back in if "
+            "you lose your devices.",
+            "first.encryption.server": "It is server encrypted: files are stored encrypted. This "
+            "server holds the key, so its operator can read them.",
+            "first.encryption.e2e": "It is end-to-end encrypted: only members' devices can read "
+            "the files. The operator cannot, and cannot recover them.",
         },
         "it": {
             "subject": "Invito a {title}",
@@ -74,9 +80,15 @@ TEXTS = catalog(
             "first.created": "Un operatore ha creato per te il progetto Yggdrasil “{title}”.",
             "appointed": "Un gestore ti ha reso amministratore del progetto Yggdrasil “{title}”.",
             "first.role": "Ne sei il primo amministratore: nessun altro può ancora aprirlo.",
-            "first.sign-in": "Accedi su {url} con questo indirizzo email e configura il "
-            "progetto: attiva la cifratura, aggiungi centri e attività e invita un secondo "
-            "amministratore, che può riammetterti se perdi i tuoi dispositivi.",
+            "first.sign-in.server": "Accedi su {url} con questo indirizzo email e configura il "
+            "progetto: aggiungi centri e attività, e pubblica.",
+            "first.sign-in.e2e": "Accedi su {url} con questo indirizzo email e configura il "
+            "progetto: aggiungi centri e attività e invita un secondo amministratore, che può "
+            "riammetterti se perdi i tuoi dispositivi.",
+            "first.encryption.server": "È cifrato dal server: i file sono conservati cifrati. "
+            "Questo server ha la chiave, quindi il suo gestore può leggerli.",
+            "first.encryption.e2e": "È cifrato end-to-end: solo i dispositivi dei membri possono "
+            "leggere i file. Il gestore non può, e non può recuperarli.",
         },
     },
 )
@@ -164,7 +176,10 @@ async def send_invitation_email(
     else:
         invited = texts["invited"].format(title=title, role=shown_role)
     opens = project is not None and policy.is_open(project)
-    sign_key = "first.sign-in" if first else "sign-in.open" if opens else "sign-in"
+    kind = "server" if opens else "e2e"
+    sign_key = f"first.sign-in.{kind}" if first else "sign-in.open" if opens else "sign-in"
+    if first:
+        invited = f"{invited} {texts[f'first.encryption.{kind}']}"
     sign_in = texts[sign_key].format(url=url)
     lines = [sign_in, texts["first-visit"]] if first_visit else [sign_in]
     text = "\n\n".join([invited, *lines, texts["ignore"]]) + "\n"

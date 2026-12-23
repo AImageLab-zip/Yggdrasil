@@ -83,9 +83,11 @@ test("a seeded member opens the project and sees its decrypted texts and secret"
 
   await card(page).getByRole("link", { name: SEED_TITLE }).click();
   await expect(page.getByRole("heading", { name: SEED_TITLE })).toBeVisible();
-  // No protection mode inside a project: the settings say it where it is chosen.
   await expect(page.locator('[data-guide="project-badges"]')).toContainText("Annotator");
-  await expect(page.locator('[data-guide="project-encryption"]')).toHaveCount(0);
+  // Which encryption it has, in one sentence, from the history this browser checked.
+  await expect(page.locator('[data-guide="project-encryption-note"]')).toHaveText(
+    "E2E encryptedOnly members' devices can read the files. The operator cannot, and cannot recover them.",
+  );
   // The landing: the workspace first, each required task's progress from the server's counts
   // within her sites, and the pages an annotator opens; no tabs. The one required task reads CT
   // series, and Bologna has only photos: a task with no targets there says nothing.
