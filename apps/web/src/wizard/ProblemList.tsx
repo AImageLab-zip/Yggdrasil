@@ -42,6 +42,11 @@ const ruleMessages: Readonly<Record<string, MessageDescriptor>> = defineMessages
     defaultMessage:
       "Nobody could annotate this task at this level: choose another. A mask on 2D images needs the level “Image”.",
   },
+  "area-unsupported": {
+    id: "wizard.problem.areaUnsupported",
+    defaultMessage:
+      "Only tasks on 2D images (level “Image”) and slides can be limited to an area. Choose “The whole image”.",
+  },
   "used-by-pipeline": {
     id: "wizard.problem.usedByPipeline",
     defaultMessage: "A step of the project's pipeline uses this. Change the pipeline first.",
@@ -70,6 +75,10 @@ const messages = defineMessages({
   regionOf: {
     id: "wizard.problem.regionOf",
     defaultMessage: "Choose the task whose regions this task describes.",
+  },
+  within: {
+    id: "wizard.problem.within",
+    defaultMessage: "Choose an outline or box task on the same images, at the same level.",
   },
   plugin: { id: "wizard.problem.plugin", defaultMessage: "Choose a modality from the catalog." },
   choose: { id: "wizard.problem.choose", defaultMessage: "Choose one of the offered values." },
@@ -381,6 +390,9 @@ function describeUses(intl: ReturnType<typeof useIntl>, uses: DraftUses): string
 export function describeProblem(intl: ReturnType<typeof useIntl>, problem: DraftProblem): string {
   if (problem.source === "json") return intl.formatMessage(messages.json);
   if (problem.source === "uses" && problem.uses) return describeUses(intl, problem.uses);
+  if (problem.code === "unknown-ref" && problem.pointer.endsWith("/within")) {
+    return intl.formatMessage(messages.within);
+  }
   const rule = problem.source === "schema" ? undefined : ruleMessages[problem.code];
   if (rule) return intl.formatMessage(rule);
   if (problem.source === "check" && problem.code === "json") {

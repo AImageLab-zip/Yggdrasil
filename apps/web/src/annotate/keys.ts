@@ -51,6 +51,10 @@ export const MODE_KEYS: Record<BrushMode, string> = {
 /** "Paint over other classes" of the labelmap task on screen, on or off. */
 export const PAINT_OVER_KEY = "shift+b";
 
+/** The area to annotate: hiding it for a moment (beside Q, every overlay), and zooming to it. */
+export const AREA_KEY = "shift+q";
+export const AREA_ZOOM_KEY = "shift+z";
+
 /** Slice interpolation of the armed labelmap. */
 export const INTERPOLATE_KEY = "i";
 

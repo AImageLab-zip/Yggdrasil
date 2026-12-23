@@ -19,7 +19,7 @@ import type { ModalityPlugin } from "./modality.ts";
  * one breaks it. A plugin's package manifest names the version it was built against
  * (`apiVersion`), and the app loads it when the major is the same and the minor not newer.
  */
-export const PLUGIN_API_VERSION = "1.17.0";
+export const PLUGIN_API_VERSION = "1.18.0";
 
 /** What a plugin registers: its modality plugins and annotation types. */
 export interface PluginContribution {

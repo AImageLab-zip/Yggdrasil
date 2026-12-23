@@ -23,13 +23,13 @@ A modality plugin is described by a modality descriptor (schema <a href={sourceF
 
 `accept` lists the file signatures (first bytes) and names the plugin takes; the upload page routes each file to the first plugin of the manifest that accepts it.
 
-`ingest()` starts a **worker** that serves an `IngestPipeline` (`@yggdrasil/plugin-api` documents each step): `scan` groups files into series, `review` lists what de-identification changes, `describe` gives the de-identified study and series metadata and the receipt, and `prepare` gives each asset's de-identified bytes and metadata, which the app then encrypts and uploads. Every step runs in the uploader's browser: nothing leaves it before it is de-identified and encrypted. Steps must be deterministic for the same files.
+`ingest()` starts a **worker** that serves an `IngestPipeline` (`@yggdrasil/plugin-api` documents each step): `scan` groups files into series (and says with `matched` when it knows which of several modalities a series is; otherwise the upload page asks), `describe` gives the de-identified study and series metadata and the receipt, and `prepare` gives each asset's de-identified bytes and metadata, which the app then encrypts and uploads. Every step runs in the uploader's browser: nothing leaves it before it is de-identified and encrypted. Steps must be deterministic for the same files.
 
 **Never convert at ingest.** The platform stores the files as they came, with only what identifies the patient removed; viewers read the stored format.
 
 `scan` lists the files it leaves out with a short code. The upload page explains its own codes (`format`, `too-large`…); for any other, give a `reason`, a message of the plugin's catalog with its values (plugin API 1.10.0), and the page shows it in the interface's language instead of "could not be read". The worker has no host: it returns the message, the page formats it.
 
-**Thumbnails.** The app makes each series a thumbnail at upload, a small PNG encrypted like the series' files. For a series `scan` marks `pixels`, it scales the review's pixel preview down. A plugin can draw its own: mark the series `thumbnail` and give the pipeline a `thumbnail(series, context)` step that returns the series' picture as RGBA pixels, de-identified and upright (plugin API 1.10.0); the app scales it down, encodes it and uploads it. A failed thumbnail never fails the upload.
+**Thumbnails.** The app makes each series a thumbnail at upload, a small PNG encrypted like the series' files. For a series `scan` marks `pixels`, it scales their pixel preview down. A plugin can draw its own: mark the series `thumbnail` and give the pipeline a `thumbnail(series, context)` step that returns the series' picture as RGBA pixels, de-identified and upright (plugin API 1.10.0); the app scales it down, encodes it and uploads it. A failed thumbnail never fails the upload.
 
 A catalog plugin is one module, so its ingest worker is the same module started again:
 

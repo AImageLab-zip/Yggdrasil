@@ -69,19 +69,16 @@ const MAX_BATCH = 1000;
 /** Rounds of re-uploading an asset whose stored object the server refused at completion. */
 const MAX_ROUNDS = 3;
 
-/**
- * Bounds the number of operations running at once; the rest wait their turn, an `urgent` one
- * (something a person waits on) ahead of the others.
- */
+/** Bounds the number of operations running at once; the rest wait their turn. */
 export class Limit {
   private running = 0;
   private readonly queue: (() => void)[] = [];
 
   constructor(private readonly size: number) {}
 
-  async run<T>(operation: () => Promise<T>, urgent = false): Promise<T> {
+  async run<T>(operation: () => Promise<T>): Promise<T> {
     if (this.running >= this.size) {
-      await new Promise<void>((go) => (urgent ? this.queue.unshift(go) : this.queue.push(go)));
+      await new Promise<void>((go) => this.queue.push(go));
     }
     this.running++;
     try {

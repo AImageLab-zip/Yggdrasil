@@ -189,6 +189,27 @@ describe("export statements (§6.3)", () => {
   });
 });
 
+describe("an export of a former admin (§6.3, 1.15)", () => {
+  // In keys-log.json alice was an admin until epoch 2 and is a member since, under the same key.
+  const alice = load<{ positive: { name: string; seed: string; fields: { signer: string } }[] }>(
+    "annotation-signatures.json",
+  ).positive.find((p) => p.name === "reader");
+
+  test.each([
+    ["an open project, parameters of her last epoch as an admin", true, 2, "no error"],
+    ["an open project, parameters of a later epoch", true, 3, "rejected"],
+    ["an end-to-end encrypted project", false, 2, "rejected"],
+  ])("%s", async (_, open, epoch, error) => {
+    if (!alice) throw new Error("no vector");
+    const base = exportOf((v.export.positive[0] as Positive<ExportFields>).fields);
+    const { root, ...fields } = { ...base, parameters: { ...base.parameters, epoch } };
+    const signer = alice.fields.signer;
+    const signed = signExportStatement(fromHex(alice.seed), { root, ...fields, signer });
+    const s = { ...state, escrow: open ? new Uint8Array(32) : null };
+    expect(await errorCode(() => verifyExportStatement(s, signed, fields))).toBe(error);
+  });
+});
+
 describe("job statements (§6.3)", () => {
   test.each(v.job.positive)("$name encodes, signs and verifies", (p) => {
     const fields = jobOf(p.fields);

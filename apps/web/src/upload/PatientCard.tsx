@@ -8,7 +8,13 @@ import type { FormField, ManifestModality, Structure } from "@yggdrasil/specs";
 import { Badge, cn, IconButton, TextField } from "@yggdrasil/ui";
 import { missingSeries } from "@yggdrasil/upload/structure";
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
-import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import {
+  defineMessage,
+  defineMessages,
+  FormattedMessage,
+  type IntlShape,
+  useIntl,
+} from "react-intl";
 import type { ProjectIndex } from "../data/projectIndex.ts";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
 import { registry } from "../plugins.ts";
@@ -30,10 +36,6 @@ const messages = defineMessages({
   },
   noRealId: { id: "upload.patient.noRealId", defaultMessage: "No patient in the files." },
   pseudonym: { id: "upload.patient.pseudonym", defaultMessage: "Pseudonym" },
-  generated: {
-    id: "upload.patient.generated",
-    defaultMessage: "Generated. Editable.",
-  },
   existing: { id: "upload.patient.existing", defaultMessage: "Existing patient" },
   new: { id: "upload.patient.new", defaultMessage: "New patient" },
   formsOnly: { id: "upload.patient.formsOnly", defaultMessage: "Clinical form only." },
@@ -80,6 +82,15 @@ const pseudonymErrors: Partial<Record<PlanProblemCode, keyof typeof messages>> =
   "pseudonym-other-site": "otherSite",
   "pseudonym-dicom": "dicom",
 };
+
+/** What is wrong with a patient's pseudonym, if anything. */
+export function pseudonymError(
+  intl: IntlShape,
+  problems: readonly PlanProblemCode[],
+): string | undefined {
+  const message = problems.map((code) => pseudonymErrors[code]).find(Boolean);
+  return message && intl.formatMessage(messages[message]);
+}
 
 /**
  * The plan table's columns, shared by its header and every row so they line up (from lg; below
@@ -130,7 +141,7 @@ export function PatientCard({
 }: PatientCardProps) {
   const intl = useIntl();
   const existing = existingPatient(index, patient.pseudonym);
-  const pseudonymError = problems.map((code) => pseudonymErrors[code]).find(Boolean);
+  const codeError = pseudonymError(intl, problems);
   const otherProblems = problems.filter((code) => !pseudonymErrors[code]).length;
   const fromFiles = !isAdded(patient);
   const seriesCount = patient.studies.flatMap(included).length;
@@ -190,19 +201,14 @@ export function PatientCard({
           label={intl.formatMessage(messages.pseudonym)}
           hideLabel
           value={patient.pseudonym}
-          description={
-            patient.pseudonymSource === "generated"
-              ? intl.formatMessage(messages.generated)
-              : undefined
-          }
           onChange={(pseudonym) =>
             onChange((current) => ({ ...current, pseudonym, pseudonymSource: "typed" }))
           }
           isRequired
           maxLength={64}
           onBlur={onPseudonymBlur}
-          isInvalid={!!pseudonymError}
-          errorMessage={pseudonymError && intl.formatMessage(messages[pseudonymError])}
+          isInvalid={!!codeError}
+          errorMessage={codeError}
           mono
           data-guide="upload-pseudonym"
         />

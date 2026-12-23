@@ -8,12 +8,13 @@ import hashlib
 import hmac
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import ColumnElement, and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.errors import ProblemError
 from ygg_api.exports.models import BundledWorker
-from ygg_api.processors.models import Deployment, Processor
+from ygg_api.processors.models import Deployment, Processor, ProcessorKind
+from ygg_api.projects.models import Project
 from ygg_api.settings import Settings
 
 
@@ -81,12 +82,27 @@ def runs_descriptor(worker: Processor, bundled: BundledWorker | None) -> bool:
     )
 
 
-def is_stale(worker: Processor, bundled: BundledWorker | None) -> bool:
+def is_stale(worker: Processor, bundled: BundledWorker | None, project: Project) -> bool:
     """A `bundled` registration whose keys the bundled worker no longer announces (it lost its
     volume and made new ones), or whose descriptor it no longer runs (it was upgraded): nothing
-    can package its exports until an admin registers the worker again."""
+    can package its exports until an admin registers the worker again.
+
+    In an open project an upgrade changes nothing: the worker goes on under the descriptor the
+    registration signed (``BundledClaim.descriptor_bytes``), so what waits is still packaged."""
     return worker.deployment is Deployment.BUNDLED and not (
-        holds_keys(worker, bundled) and runs_descriptor(worker, bundled)
+        holds_keys(worker, bundled) and (project.open or runs_descriptor(worker, bundled))
+    )
+
+
+def packages(bundled: BundledWorker) -> ColumnElement[bool]:
+    """The `bundled` registrations (joined with their project) that are not stale (``is_stale``)."""
+    return and_(
+        Processor.kind == ProcessorKind.EXPORT_WORKER,
+        Processor.deployment == Deployment.BUNDLED,
+        Processor.x25519_public == bundled.x25519_public,
+        Processor.ed25519_public == bundled.ed25519_public,
+        Project.open
+        | (Processor.descriptor_sha256 == hashlib.sha256(bundled.descriptor_bytes).digest()),
     )
 
 

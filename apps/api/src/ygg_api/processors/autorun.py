@@ -15,6 +15,11 @@ runs those passes itself, every minute, and nobody needs to keep a page open:
   derivation chain is this one (no loops; ``CHAIN_DEPTH``); it is then recorded chained.
 - **Stacked processors.** For each such registration whose descriptor reads annotations, one
   job per target the server lists as ready (``inputs.ready_targets``).
+- **Never on older data.** Both passes take only data that arrived since
+  ``projects.automatic_since`` (``inputs.arrived_since``): the project's creation or, for a
+  project older than migration 0084, the moment that migration ran. Until then the worker had no
+  key and started nothing; giving it one must not start years of uploads. Members run a processor
+  on older data themselves ("Run on every series").
 
 Each job is what a member's client would create: the descriptor's default parameters, sealed
 under their derived key and granted to the processor (`bound-job-parameters`, §4.2), the keys of
@@ -35,7 +40,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ScalarResult, and_, exists, select
+from sqlalchemy import ScalarResult, Select, and_, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,7 +65,14 @@ from ygg_api.processors.models import (
 from ygg_api.processors.schema import JobTarget
 from ygg_api.projects import escrow, log
 from ygg_api.projects.authz import Permission, ProjectAccess, Role
-from ygg_api.projects.models import KeyEpoch, KeyWrap, Membership, Project, ProjectStatus
+from ygg_api.projects.models import (
+    KeyEpoch,
+    KeyWrap,
+    LogRecord,
+    Membership,
+    Project,
+    ProjectStatus,
+)
 from ygg_api.settings import Settings, get_settings
 from yggdrasil_processor.crypto import (
     BoundContext,
@@ -71,6 +83,7 @@ from yggdrasil_processor.crypto import (
     StatementGrant,
     StatementTarget,
     Ygg1Error,
+    decode_record,
     derive_object_key,
     epoch_secret,
     grants_digest,
@@ -386,9 +399,9 @@ async def _new_targets(
     db: AsyncSession, project: Project, processor: Processor
 ) -> list[tuple[JobTarget, Series]]:
     """New data for an automatic processor that reads no annotations: series of its modalities
-    created after its registration, uploaded completely and quiet for ``SETTLE`` (a derived
-    series once its job succeeded and before it was chained), each with its target at the
-    processor's level that has no automatic job of the processor yet."""
+    created after its registration and the project's ``automatic_since``, uploaded completely and
+    quiet for ``SETTLE`` (a derived series once its job succeeded and before it was chained), each
+    with its target at the processor's level that has no automatic job of the processor yet."""
     descriptor = processor.descriptor
     level: str = descriptor["inputs"]["level"]
     settled = datetime.now(UTC) - SETTLE
@@ -419,6 +432,7 @@ async def _new_targets(
             Series.pending.is_(False),
             Series.plugin.in_(descriptor["inputs"]["modalities"]),
             Series.created_at >= processor.created_at,
+            inputs.arrived_since(project.automatic_since),
             ~incomplete,
             ~recent,
             ~triggered,
@@ -505,7 +519,9 @@ async def run_project(db: AsyncSession, settings: Settings, project: Project) ->
         ):
             continue
         if descriptor["inputs"].get("annotations"):
-            targets = await inputs.ready_targets(db, access, processor, entry, None, MAX_TARGETS)
+            targets = await inputs.ready_targets(
+                db, access, processor, entry, None, MAX_TARGETS, since=project.automatic_since
+            )
         else:
             targets = [target for target, _ in await _new_targets(db, project, processor)]
         complete = complete and len(targets) < MAX_TARGETS
@@ -531,28 +547,61 @@ async def run_project(db: AsyncSession, settings: Settings, project: Project) ->
     return started
 
 
+_reported: frozenset[uuid.UUID] = frozenset()
+"""The projects this worker last said it holds no key of: said once, not every minute."""
+
+
+async def _without_key(db: AsyncSession, settings: Settings) -> frozenset[uuid.UUID]:
+    """Active open projects with a processor whose log names an escrow key this worker does not
+    hold: nothing starts there by itself. Logged when that changes; the console's Status page says
+    it too (`instance.project_keys`)."""
+    global _reported
+    held = escrow.public_key(settings)
+    rows = await db.execute(
+        select(LogRecord.project_id, LogRecord.record).where(
+            LogRecord.type == "escrow", LogRecord.project_id.in_(_with_processors())
+        )
+    )
+    missing = frozenset(
+        project_id
+        for project_id, record in rows
+        if decode_record(record).bytes_field("x25519") != held
+    )
+    if missing and missing != _reported:
+        logger.error(
+            "Automatic processors do not start in %d open project(s): this worker does not hold "
+            "their key. Give the worker service the API's YGG_OPEN_PROJECTS_KEY",
+            len(missing),
+            extra={"projects": sorted(map(str, missing))},
+        )
+    elif _reported and not missing:
+        logger.info("This worker holds the key of every open project")
+    _reported = missing
+    return missing
+
+
+def _with_processors() -> Select[uuid.UUID]:
+    """The active open projects with an active processor."""
+    return select(Project.id).where(
+        Project.open.is_(True),
+        Project.status == ProjectStatus.ACTIVE,
+        Project.epoch > 0,
+        exists().where(
+            Processor.project_id == Project.id,
+            Processor.status == ProcessorStatus.ACTIVE,
+        ),
+    )
+
+
 @jobs.app.periodic(cron="* * * * *")
 @jobs.app.task(name=TASK, **jobs.alone(TASK))
 async def autorun_task(timestamp: int) -> None:
     """The server's pass over every active open project, each in its own transaction."""
     del timestamp
     settings = get_settings()
-    if escrow.signer_seed(settings) is None:
-        return
     async with jobs.session() as db:
-        project_ids = list(
-            await db.scalars(
-                select(Project.id).where(
-                    Project.open.is_(True),
-                    Project.status == ProjectStatus.ACTIVE,
-                    Project.epoch > 0,
-                    exists().where(
-                        Processor.project_id == Project.id,
-                        Processor.status == ProcessorStatus.ACTIVE,
-                    ),
-                )
-            )
-        )
+        missing = await _without_key(db, settings)
+        project_ids = [i for i in await db.scalars(_with_processors()) if i not in missing]
     for project_id in project_ids:
         async with jobs.session() as db:
             project = await db.scalar(

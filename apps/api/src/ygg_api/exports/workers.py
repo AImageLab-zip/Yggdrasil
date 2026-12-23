@@ -45,6 +45,7 @@ from ygg_api.processors.registration import (
 from ygg_api.processors.schema import ProcessorOut
 from ygg_api.projects import log
 from ygg_api.projects.authz import Permission, ProjectAccess, allowed
+from ygg_api.projects.models import Project
 from ygg_api.schema import ApiModel, Base64Bytes
 
 WORKER_DESCRIPTOR = "urn:ygg:schema:export:worker-descriptor:1"
@@ -80,12 +81,14 @@ class ExportWorkerOut(ProcessorOut):
     revoked_at: datetime | None
 
     @classmethod
-    def of_row(cls, row: Processor, bundled: BundledWorker | None) -> ExportWorkerOut:
+    def of_row(
+        cls, row: Processor, bundled: BundledWorker | None, project: Project
+    ) -> ExportWorkerOut:
         return cls(
             **ProcessorOut.fields_of(row),
             kind=row.kind,
             deployment=row.deployment,
-            stale=instance.is_stale(row, bundled),
+            stale=instance.is_stale(row, bundled, project),
             descriptor_document=row.descriptor,
             descriptor_bytes=row.descriptor_bytes,
             revoked_at=row.revoked_at,
@@ -213,7 +216,7 @@ async def list_export_workers(
         .order_by(Processor.id)
     )
     bundled = await instance.announced(db)
-    return [ExportWorkerOut.of_row(row, bundled) for row in rows]
+    return [ExportWorkerOut.of_row(row, bundled, access.project) for row in rows]
 
 
 @router.get("/{worker_id}")
@@ -223,7 +226,7 @@ async def get_export_worker(
     db: Session,
 ) -> ExportWorkerOut:
     row = await registration.find(db, access.project, worker_id, ProcessorKind.EXPORT_WORKER)
-    return ExportWorkerOut.of_row(row, await instance.announced(db))
+    return ExportWorkerOut.of_row(row, await instance.announced(db), access.project)
 
 
 @router.post("/{worker_id}/token")

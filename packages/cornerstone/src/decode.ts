@@ -12,6 +12,7 @@
  */
 import { getWebWorkerManager } from "@cornerstonejs/core";
 import { decodeHeic } from "@yggdrasil/deid/heic-decode";
+import { checkImageSize } from "./imageSize.ts";
 import { decodePng8, decodePng16, isPng16 } from "./png.ts";
 
 export interface DecodedImage {
@@ -49,6 +50,7 @@ export async function decodeImage(
     try {
       const width = image.displayWidth;
       const height = image.displayHeight;
+      checkImageSize(width, height);
       const canvas = new OffscreenCanvas(width, height);
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) throw new Error("no 2D context to read the decoded image");

@@ -306,7 +306,7 @@ async def create_export(
     if worker.status is not ProcessorStatus.ACTIVE:
         raise ProblemError(409, "processor-revoked", "The export worker was revoked.")
     if worker.deployment is Deployment.BUNDLED:
-        if instance.is_stale(worker, await instance.announced(db)):
+        if instance.is_stale(worker, await instance.announced(db), project):
             raise instance.stale_problem()
         if body.destination is not Destination.HOST:
             raise _problem(
@@ -402,6 +402,7 @@ async def _check_statement(
             parameters=statement_parameters(
                 str(parameters.id), parameters.epoch, parameters.ciphertext
             ),
+            current=True,
         )
     except Ygg1Error as error:
         raise _problem(
@@ -693,7 +694,7 @@ async def start_export(
     worker = await db.get_one(Processor, export.worker_id)
     if worker.status is not ProcessorStatus.ACTIVE:
         raise ProblemError(409, "processor-revoked", "The export worker was revoked.")
-    if instance.is_stale(worker, await instance.announced(db)):
+    if instance.is_stale(worker, await instance.announced(db), project):
         raise instance.stale_problem()
     if export.objects_total == 0:
         raise ProblemError(422, "no-inputs", "Add the objects to export first.")

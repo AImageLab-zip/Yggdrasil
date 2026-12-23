@@ -80,6 +80,18 @@ describe("inReading", () => {
       "region",
     ]);
   });
+
+  it("keeps the area to annotate in a second reading: it is no reading", () => {
+    const repeat = { target: "c", tasks: ["finding"] };
+    const area = { row: { ...row("area", "other").row, task: "area@3" } } as OpenedAnnotation;
+    const all = [...rows, area];
+    expect(ids(inReading(all, repeat, "me"))).not.toContain("area");
+    expect(ids(inReading(all, repeat, "me", new Set(["area"])))).toEqual([
+      "second",
+      "proposal",
+      "area",
+    ]);
+  });
 });
 
 describe("slotInReading", () => {

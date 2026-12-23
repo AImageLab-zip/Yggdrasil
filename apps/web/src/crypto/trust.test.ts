@@ -120,6 +120,90 @@ describe("trust reset", () => {
     expect((await again.keyHistory(log.projectId)).resets).toHaveLength(1);
   });
 
+  /** An open project of `log` (4 records) with this member. */
+  async function openProject() {
+    const admin = person();
+    const log = await ProjectLog.create(admin);
+    const { keys, bundle } = await member();
+    await log.append({ type: "escrow", x25519: generateIdentity().x25519.publicKey });
+    await log.admit(bundle);
+    return { admin, log, keys, bundle };
+  }
+
+  /** Fetches and syncs as the page does: once more when the worker asks for another cursor. */
+  async function page(keys: Awaited<ReturnType<typeof member>>["keys"], log: ProjectLog) {
+    try {
+      return await sync(keys, log);
+    } catch (error) {
+      if ((error as { code?: string }).code !== "log-stale") throw error;
+      return sync(keys, log);
+    }
+  }
+
+  it("takes an open project's history again after a restore from a backup", async () => {
+    const { admin, log, keys, bundle } = await openProject();
+    await log.publishEpoch(createProjectEpoch());
+    await log.append({ type: "role-change", userId: bundle.userId, role: "viewer" });
+    expect(await page(keys, log)).toMatchObject({ alert: null, head: 6 });
+
+    // The backup was made before the last two records: a shorter history of the same project.
+    await log.truncate(5);
+    expect(await page(keys, log)).toMatchObject({ alert: null, head: 4, open: true });
+    // Work goes on from there, here and in a browser that meets the new records at once.
+    await log.publishEpoch(createProjectEpoch());
+    expect(await page(keys, log)).toMatchObject({ alert: null, head: 5, epoch: 1 });
+    await log.append({ type: "role-change", userId: bundle.userId, role: "viewer" });
+    const again = await reload(bundle);
+    expect(await page(again, log)).toMatchObject({ alert: null, head: 6 });
+    await log.truncate(5);
+    await log.publishEpoch(createProjectEpoch());
+    await log.append({ type: "role-change", userId: bundle.userId, role: "reviewer" });
+    expect(await page(again, log)).toMatchObject({ alert: null, head: 6, epoch: 1 });
+
+    // Only a history that verifies from the pinned root, and is the same open project's.
+    const refounded = await ProjectLog.create(admin, log.projectId);
+    await refounded.append({ type: "escrow", x25519: generateIdentity().x25519.publicKey });
+    expect(await page(again, refounded)).toMatchObject({ alert: expect.any(String) });
+  });
+
+  it("clears the alert an earlier version of the app kept for a restore", async () => {
+    const { log, keys, bundle } = await openProject();
+    await log.publishEpoch(createProjectEpoch());
+    await sync(keys, log);
+    await log.truncate(5);
+    // What that version left behind: the alert kept, the log read from the pinned head only.
+    expect((await rejection(sync(keys, log))).code).toBe("log-stale");
+    expect(await sync(await reload(bundle), log)).toMatchObject({ alert: null, head: 4 });
+  });
+
+  it("keeps the alert of an end-to-end encrypted project whose history went back", async () => {
+    const admin = person();
+    const log = await ProjectLog.create(admin);
+    const { keys, bundle } = await member();
+    await log.admit(bundle);
+    await log.publishEpoch(createProjectEpoch());
+    await log.append({ type: "role-change", userId: bundle.userId, role: "viewer" });
+    expect(await page(keys, log)).toMatchObject({ alert: null, head: 5, open: false });
+    await log.truncate(5);
+    expect(await page(keys, log)).toEqual({ alert: "rollback" });
+    expect(await page(await reload(bundle), log)).toEqual({ alert: "rollback" });
+  });
+
+  it("does the same for a project it only kept the pinned head of", async () => {
+    for (const open of [true, false]) {
+      const admin = person();
+      const log = await ProjectLog.create(admin);
+      const { keys, bundle } = await member();
+      if (open) await log.append({ type: "escrow", x25519: generateIdentity().x25519.publicKey });
+      await log.admit(bundle);
+      await log.publishEpoch(createProjectEpoch());
+      await sync(keys, log);
+      await keys.forgetProject(log.projectId);
+      await log.truncate(log.entries.length);
+      expect(await sync(keys, log)).toMatchObject({ alert: open ? null : "rollback" });
+    }
+  });
+
   it("never clears a rollback or a fork of the pinned root with a code (R1-M1)", async () => {
     const admin = person();
     const log = await ProjectLog.create(admin);

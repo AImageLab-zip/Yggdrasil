@@ -21,6 +21,7 @@ const healthy = {
   email: { status: "ok", failed24H: 0 },
   queue: { status: "ok", failed24H: 0, oldestDueSeconds: null },
   exportWorker: { status: "ok" },
+  projectKeys: { status: "ok" },
   migrations: { pending: false },
 } as unknown as InstanceHealth;
 
@@ -34,6 +35,7 @@ describe("needs attention", () => {
       ...healthy,
       status: "degraded",
       exportWorker: { status: "not-seen" },
+      projectKeys: { status: "missing", api: "ok", worker: "missing", projects: 1 },
     } as InstanceHealth;
     const found = troubles(intl, health, [
       project("full", { storageBytes: 95 }),
@@ -41,6 +43,7 @@ describe("needs attention", () => {
     ]);
     expect(found.map((t) => [t.project?.slug ?? null, t.text])).toEqual([
       [null, "The export worker is not running"],
+      [null, "Server-managed keys are missing"],
       ["full", "Storage at 95% of its quota"],
     ]);
   });

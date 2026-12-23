@@ -50,6 +50,27 @@ export function zoomedCamera(camera: Types.ICamera, at: Vec3, factor: number): T
   };
 }
 
+/**
+ * Moves `viewport` so that the canvas point (CSS pixels) comes to its centre, zoomed by `factor`
+ * (above 1: in).
+ */
+export function centreOn(viewport: ZoomViewport, point: Types.Point2, factor: number): void {
+  const { focalPoint, position, parallelScale } = viewport.getCamera();
+  if (!focalPoint || !position || !parallelScale || !(factor > 0)) return;
+  const at = viewport.canvasToWorld(point);
+  const moved = (from: Types.Point3): Types.Point3 => [
+    from[0] + at[0] - focalPoint[0],
+    from[1] + at[1] - focalPoint[1],
+    from[2] + at[2] - focalPoint[2],
+  ];
+  viewport.setCamera({
+    parallelScale: parallelScale / factor,
+    focalPoint: moved(focalPoint),
+    position: moved(position),
+  });
+  viewport.render();
+}
+
 /** Zooms `viewport` around the canvas point (CSS pixels): in, or out when `out`. */
 export function zoomAt(viewport: ZoomViewport, point: Types.Point2, out: boolean): void {
   const at = viewport.canvasToWorld(point);

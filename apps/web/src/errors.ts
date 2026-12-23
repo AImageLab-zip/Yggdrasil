@@ -233,13 +233,6 @@ const pluginMessages = defineMessages({
   },
 });
 
-const pixelMessages = defineMessages({
-  mask: {
-    id: "errors.pixelMask",
-    defaultMessage: "Masks need converted files. Convert, or remove the masks.",
-  },
-});
-
 const internalMessage = defineMessage<{ id: string }>({
   id: "errors.internal",
   defaultMessage: "Server error. Quote request ID {id} when reporting it.",
@@ -369,7 +362,6 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
     if (error.code === "manifest-mismatch" || error.code === "pipeline-mismatch") {
       return intl.formatMessage(messages.manifestMismatch);
     }
-    if (error.code === "mask") return intl.formatMessage(pixelMessages.mask);
     if (["rejected", "malformed", "authentication-failed"].includes(error.code)) {
       return intl.formatMessage(messages.verification);
     }

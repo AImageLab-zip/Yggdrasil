@@ -1,0 +1,282 @@
+{
+  "rule": 3,
+  "description": "A task is limited to an area (`within`, since 1.77.0) only on 2D images at the asset level and on slides (code area-unsupported, at the reference): not on volumes, videos, ultrasound or a whole series of 2D images.",
+  "latestVersion": 0,
+  "epoch": 0,
+  "manifest": {
+    "manifestVersion": 1,
+    "modalities": [
+      {
+        "id": "histology",
+        "plugin": "ygg.image2d@1"
+      },
+      {
+        "id": "slide",
+        "plugin": "ygg.slide@1"
+      },
+      {
+        "id": "ct",
+        "plugin": "ygg.volume@1"
+      },
+      {
+        "id": "film",
+        "plugin": "ygg.video@1"
+      },
+      {
+        "id": "echo",
+        "plugin": "ygg.ultrasound@1"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "area-histology-asset",
+        "name": "area-histology-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-histology-asset",
+        "name": "cells-histology-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-histology-asset"
+      },
+      {
+        "id": "area-slide-series",
+        "name": "area-slide-series",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-slide-series",
+        "name": "cells-slide-series",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-slide-series"
+      },
+      {
+        "id": "area-slide-asset",
+        "name": "area-slide-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-slide-asset",
+        "name": "cells-slide-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "slide",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-slide-asset"
+      },
+      {
+        "id": "area-histology-series",
+        "name": "area-histology-series",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-histology-series",
+        "name": "cells-histology-series",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-histology-series"
+      },
+      {
+        "id": "area-ct-series",
+        "name": "area-ct-series",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "ct",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-ct-series",
+        "name": "cells-ct-series",
+        "type": "ygg.geometry.polygon@1",
+        "level": "series",
+        "modality": "ct",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-ct-series"
+      },
+      {
+        "id": "area-film-asset",
+        "name": "area-film-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "film",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-film-asset",
+        "name": "cells-film-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "film",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-film-asset"
+      },
+      {
+        "id": "area-echo-asset",
+        "name": "area-echo-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "echo",
+        "config": {
+          "labels": [
+            {
+              "id": "area",
+              "name": "Area",
+              "color": "#0091FF"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cells-echo-asset",
+        "name": "cells-echo-asset",
+        "type": "ygg.geometry.polygon@1",
+        "level": "asset",
+        "modality": "echo",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        },
+        "within": "area-echo-asset"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "pointer": "/tasks/7/within",
+      "code": "area-unsupported"
+    },
+    {
+      "pointer": "/tasks/9/within",
+      "code": "area-unsupported"
+    },
+    {
+      "pointer": "/tasks/11/within",
+      "code": "area-unsupported"
+    },
+    {
+      "pointer": "/tasks/13/within",
+      "code": "area-unsupported"
+    }
+  ]
+}

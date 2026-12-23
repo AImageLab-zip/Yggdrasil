@@ -139,6 +139,19 @@ describe("setup draft", () => {
     expect(draft?.note).toBeUndefined();
   });
 
+  it("keeps that the admin left dictation out of the new project", async () => {
+    await client.fetchQuery(draftQuery(PROJECT, false));
+    await saveDraft(client, PROJECT, false, {
+      manifest: "m",
+      encryptText: false,
+      noDictation: true,
+    });
+    const reloaded = await new QueryClient().fetchQuery(draftQuery(PROJECT, false));
+    expect(reloaded?.noDictation).toBe(true);
+    await saveDraft(client, PROJECT, false, { manifest: "m", encryptText: false });
+    expect(JSON.parse(local.get(PROJECT) ?? "")).not.toHaveProperty("noDictation");
+  });
+
   it("keeps the note to members with the draft, here and on the server", async () => {
     vi.useFakeTimers();
     try {

@@ -4,6 +4,7 @@
  * The hooks read only what the page already rendered.
  */
 import { Enums, type StackViewport, type Types } from "@cornerstonejs/core";
+import { shownImage } from "./largeImage.ts";
 
 export interface Sample {
   /** CSS pixels on the viewport canvas. */
@@ -71,6 +72,16 @@ declare global {
 /** The labelmap canvases of open views, by series ID and view (plane key, or `stack`). */
 const labelmapCanvases = new Map<string, HTMLCanvasElement>();
 
+/** The canvases of images' full detail (`DetailOverlay`), by series ID. */
+const detailCanvases = new Map<string, HTMLCanvasElement>();
+
+/** Registers (or forgets) the canvas a stack's full detail is drawn on. */
+export function exposeDetailCanvas(seriesId: string, canvas: HTMLCanvasElement | null): void {
+  if (!globalThis.__yggViewers) return;
+  if (canvas) detailCanvases.set(seriesId, canvas);
+  else detailCanvases.delete(seriesId);
+}
+
 /** The label surface counts of open volume renderings, by series ID. */
 const renderingSurfaces = new Map<string, () => number>();
 
@@ -133,6 +144,12 @@ export function exposeViewer(
     delete hooks[id];
     return;
   }
+  /** The world position of pixel `[column, row]` of the stored image on screen. */
+  const worldOf = (pixel: readonly [number, number]) => {
+    const pixels = shownImage(viewport)?.pixels;
+    if (!pixels) throw new Error("no image displayed");
+    return [...pixels.toWorld(pixel)] as [number, number, number];
+  };
   const sampleWorld = (world: [number, number, number]) =>
     sampleCanvas(viewport.canvas, viewport.worldToCanvas(world) as [number, number]);
   hooks[id] = {
@@ -153,13 +170,21 @@ export function exposeViewer(
         ? "NEAREST"
         : "LINEAR",
     sampleWorld,
-    sampleImage([column, row]) {
-      const world = viewport.getImageData()?.imageData.indexToWorld?.([column, row, 0]);
-      if (!world) throw new Error("no image displayed");
-      return sampleWorld(world as [number, number, number]);
+    sampleImage(pixel) {
+      const world = worldOf(pixel);
+      const under = sampleWorld(world);
+      // The full detail lies over Cornerstone's canvas, where it is drawn.
+      const detail = detailCanvases.get(id);
+      const scale = detail && detail.width / (detail.clientWidth || detail.width);
+      const [x, y] = under.canvas;
+      const over = scale
+        ? detail.getContext("2d")?.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1)
+        : undefined;
+      const [r = 0, g = 0, b = 0, a = 0] = over?.data ?? [];
+      return { ...under, detail: a === 255, ...(a === 255 && { rgb: [r, g, b] }) };
     },
     imageValues([column, row]) {
-      const image = viewport.getCornerstoneImage();
+      const image = shownImage(viewport)?.image;
       if (!image) throw new Error("no image displayed");
       const pixels = image.getPixelData();
       const components = pixels.length / (image.rows * image.columns);
@@ -167,18 +192,15 @@ export function exposeViewer(
       return [...pixels.subarray(at, at + Math.min(components, 3))];
     },
     clientPointOfImage([column, row]) {
-      const world = viewport.getImageData()?.imageData.indexToWorld?.([column, row, 0]);
-      if (!world) throw new Error("no image displayed");
-      const [x = 0, y = 0] = viewport.worldToCanvas(world as Types.Point3);
+      const [x = 0, y = 0] = viewport.worldToCanvas(worldOf([column, row]));
       const box = viewport.canvas.getBoundingClientRect();
       return [box.left + x, box.top + y];
     },
     labelmapImage([column, row]) {
       const canvas = labelmapCanvases.get(`${id}|stack`);
       const context = canvas?.getContext("2d");
-      const world = viewport.getImageData()?.imageData.indexToWorld?.([column, row, 0]);
-      if (!canvas || !context || !world) return [0, 0, 0, 0];
-      const [x = 0, y = 0] = viewport.worldToCanvas(world as Types.Point3);
+      if (!canvas || !context) return [0, 0, 0, 0];
+      const [x = 0, y = 0] = viewport.worldToCanvas(worldOf([column, row]));
       const scale = canvas.width / (canvas.clientWidth || canvas.width);
       const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(
         Math.floor(x * scale),

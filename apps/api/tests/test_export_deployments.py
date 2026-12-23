@@ -20,6 +20,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
 from signing import b64
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from test_annotations import Lab, lab  # noqa: F401
 from test_data import data  # noqa: F401
 from test_export_links import run_sweep, served
@@ -53,6 +54,7 @@ from ygg_api.projects.models import Project
 from yggdrasil_processor.export import DESCRIPTOR, WorkerSettings
 from yggdrasil_processor.export.bundled import BUNDLED_DESCRIPTOR, BundledWorker, StorageEndpoint
 from yggdrasil_processor.keys import ProcessorKeys
+from yggdrasil_processor.runner import Runner
 from yggdrasil_processor.trust import TrustError
 
 INSTANCE_TOKEN = "ygg-test-instance-token-" + "x" * 24
@@ -325,6 +327,64 @@ async def test_an_upgraded_worker_makes_registrations_stale(
     )
     await after.run(max_exports=1)
     assert (await rig.detail(export_id))["status"] == "ready"
+
+
+async def open_project(rig: Rig) -> None:
+    """Makes the rig's project open in the server's eyes; its log stays an end-to-end one."""
+    async with rig.sessionmaker() as db:
+        await db.execute(
+            update(Project).where(Project.id == uuid.UUID(rig.project)).values(open=True)
+        )
+        await db.commit()
+
+
+async def test_an_upgraded_worker_goes_on_in_an_open_project(
+    rig: Rig,
+    instance_token: str,
+    clean_announcement: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In an open project a release that waits while the worker is upgraded is packaged, under
+    the descriptor its registration signed, and new ones need no new registration."""
+    await open_project(rig)
+    old = json.loads(BUNDLED_BYTES)
+    old.update(version="0.1.0", formats=["ygg-native"])
+    old_bytes = json.dumps(old, indent=2).encode() + b"\n"
+    before = await bundled_worker(rig, tmp_path / "state", descriptor=old_bytes)
+    await before.announce()
+    registered = await register(rig, before.keys, old_bytes)
+    item = await patient_with(rig, "S-1", assets=1)
+    rig.worker_id, rig.keys = registered["id"], before.keys
+    root = await rig.root()
+    queued = await rig.start(entity_items(rig, root, item), {"formats": ["ygg-native"]})
+
+    after = await bundled_worker(rig, tmp_path / "state")
+    assert await after.announce() == {"changed": False, "registrations": 1}
+    worker = (await rig.admin.get(f"{rig.url}/export-workers/{registered['id']}")).json()
+    assert worker["stale"] is False
+    assert (await rig.detail(queued))["status"] == "queued"
+    claim = await after.api.claim(0)
+    assert claim is not None
+    valid("bundled-claim", claim)
+    assert base64.b64decode(claim["descriptorBytes"]) == old_bytes
+
+    # The worker takes the server's word on that only where its own replay finds the project
+    # open; this project's log is an end-to-end encrypted one, so it refuses.
+    await after.handle(claim)
+    assert (await rig.detail(queued))["status"] == "failed"
+    real = Runner.refresh
+
+    async def opened(self: Runner) -> Any:
+        context = await real(self)
+        state = replace(self.context.state, escrow=bytes(32))
+        self._context = replace(self.context, state=state)
+        return context
+
+    monkeypatch.setattr(Runner, "refresh", opened)
+    waiting = await rig.start(entity_items(rig, root, item), {"formats": ["ygg-native"]})
+    await after.run(max_exports=1)
+    assert (await rig.detail(waiting))["status"] == "ready"
 
 
 async def test_storage_endpoint_keeps_the_signed_host(rig: Rig) -> None:

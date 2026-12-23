@@ -147,13 +147,7 @@ async def test_an_environment_only_installation_is_unchanged(
         "turnsPerDay": 200,
         "maxTurns": 16,
     }
-    assert page["speechToText"]["source"] == "default"
     assert (await superadmin.get("/v1/llm")).json()["enabled"] is False
-    assert (await superadmin.get("/v1/speech-to-text")).json() == {
-        "enabled": False,
-        "host": None,
-        "model": None,
-    }
 
     environment(
         llm_provider="openai",
@@ -227,7 +221,7 @@ async def test_a_setting_made_here_takes_precedence_and_applies_at_once(
         assert KEY not in json.dumps(row.value)
         assert installation.unseal(settings, "llm", row.secret) == KEY
         # Bound to its group: the same bytes do not open as another group's.
-        assert installation.unseal(settings, "speech-to-text", row.secret) is None
+        assert installation.unseal(settings, "another", row.secret) is None
 
 
 async def test_keys_are_kept_only_for_their_address_and_never_returned(
@@ -500,7 +494,6 @@ async def test_only_superadmins(sign_in: Any) -> None:
     http, _ = await sign_in()
     assert (await http.get("/v1/admin/settings")).status_code == 403
     assert (await http.put("/v1/admin/settings/llm", json={"provider": None})).status_code == 403
-    assert (await http.get("/v1/speech-to-text")).status_code == 200
 
 
 async def test_the_llm_connection_test(superadmin: httpx2.AsyncClient, endpoint: Endpoint) -> None:
@@ -585,71 +578,6 @@ async def test_tests_are_rate_limited(
     assert refused.status_code == 429
 
 
-async def test_speech_to_text_is_stored_reported_and_tested(
-    superadmin: httpx2.AsyncClient, environment: Any, endpoint: Endpoint
-) -> None:
-    applied = await superadmin.put(
-        "/v1/admin/settings/speech-to-text",
-        json={"baseUrl": endpoint.url, "model": "whisper-1", "apiKey": KEY},
-    )
-    assert applied.status_code == 200, applied.text
-    assert applied.json()["value"]["apiKey"]["last4"] == "wxyz"
-    info = (await superadmin.get("/v1/speech-to-text")).json()
-    assert info == {
-        "enabled": True,
-        "host": endpoint.url.removeprefix("http://").removesuffix("/v1"),
-        "model": "whisper-1",
-    }
-
-    # The model list answers without audio.
-    endpoint.replies.append((200, {"data": [{"id": "whisper-1"}, {"id": "other"}]}))
-    listed = await superadmin.post(
-        "/v1/admin/settings/speech-to-text/test",
-        json={"baseUrl": endpoint.url, "model": "whisper-1"},
-    )
-    assert listed.json()["ok"] is True
-    [(method, path, headers, _)] = endpoint.requests
-    assert (method, path) == ("GET", "/v1/models")
-    assert headers["authorization"] == f"Bearer {KEY}"
-
-    # No model list: one second of silence to the transcription endpoint.
-    endpoint.replies.extend([(404, {}), (200, {"text": ""})])
-    transcribed = await superadmin.post(
-        "/v1/admin/settings/speech-to-text/test",
-        json={"baseUrl": endpoint.url, "model": "whisper-1"},
-    )
-    assert transcribed.json()["ok"] is True
-    method, path, headers, raw = endpoint.requests[-1]
-    assert (method, path) == ("POST", "/v1/audio/transcriptions")
-    assert headers["content-type"].startswith("multipart/form-data")
-    assert b'name="model"' in raw and b"whisper-1" in raw
-    assert b'name="file"; filename="silence.wav"' in raw and b"RIFF" in raw
-
-    endpoint.replies.append((401, {}))
-    refused = (
-        await superadmin.post(
-            "/v1/admin/settings/speech-to-text/test",
-            json={"baseUrl": endpoint.url, "model": "whisper-1"},
-        )
-    ).json()
-    assert refused["problem"] == "unauthorized"
-
-    off = await superadmin.put("/v1/admin/settings/speech-to-text", json={"baseUrl": None})
-    assert off.json()["value"]["baseUrl"] is None
-    assert (await superadmin.get("/v1/speech-to-text")).json()["enabled"] is False
-
-    environment(stt_base_url="http://whisper:8000/v1", stt_model="large-v3")
-    reset = (await superadmin.delete("/v1/admin/settings/speech-to-text")).json()
-    assert reset["source"] == "environment"
-    assert reset["value"]["model"] == "large-v3"
-
-
-def test_the_silence_is_a_one_second_wav() -> None:
-    wav = installation.silent_wav()
-    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
-    assert len(wav) == 44 + 32_000
-
-
 async def test_no_key_is_not_a_removal_and_a_reset_stores_nothing(
     superadmin: httpx2.AsyncClient,
     endpoint: Endpoint,
@@ -657,20 +585,19 @@ async def test_no_key_is_not_a_removal_and_a_reset_stores_nothing(
 ) -> None:
     # The page sends an empty key field as "no key": nothing is purged, so it can be undone.
     applied = await superadmin.put(
-        "/v1/admin/settings/speech-to-text",
-        json={"baseUrl": endpoint.url, "model": "whisper-1", "removeApiKey": True},
+        "/v1/admin/settings/llm", json=custom(endpoint, apiKey=None, removeApiKey=True)
     )
     assert applied.json()["undoable"] is True
-    await superadmin.delete("/v1/admin/settings/speech-to-text")
+    await superadmin.delete("/v1/admin/settings/llm")
     async with sessionmaker() as db:
-        row = await db.get(InstanceSetting, "speech-to-text")
+        row = await db.get(InstanceSetting, "llm")
         assert row is not None and row.value is None and row.secret is None
         stored = await db.scalar(
             select(InstanceSetting.name).where(
-                InstanceSetting.name == "speech-to-text", InstanceSetting.value.is_(None)
+                InstanceSetting.name == "llm", InstanceSetting.value.is_(None)
             )
         )
-        assert stored == "speech-to-text"  # SQL NULL, not a JSON null
+        assert stored == "llm"  # SQL NULL, not a JSON null
         notes = (
             await db.scalars(
                 select(AuditEvent.note).where(
@@ -678,4 +605,4 @@ async def test_no_key_is_not_a_removal_and_a_reset_stores_nothing(
                 )
             )
         ).all()
-    assert notes == [f"speech-to-text: {endpoint.url} · whisper-1 · no key"]
+    assert notes == ["llm: custom · local-model · no key"]

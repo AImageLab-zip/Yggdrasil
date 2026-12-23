@@ -388,6 +388,60 @@ export async function registerWorker(
   return { worker, token: registered.token };
 }
 
+/**
+ * What keeps the hosting server's worker registered in an open project (`ownWorkerQuery`): whether
+ * to register it, as announced now, and which of its earlier registrations to end. An admin who
+ * revoked it is not overruled, and a registration with a release under way waits: the worker
+ * packages it under the descriptor that registration signed.
+ */
+export function ownWorkerPlan(
+  bundled: Pick<BundledWorker, "descriptorBytes">,
+  workers: readonly ExportWorker[],
+  exports: readonly Pick<ExportRow, "worker" | "status">[],
+): { readonly register: boolean; readonly revoke: readonly string[] } {
+  const own = workers.filter((w) => w.deployment === "bundled");
+  const active = own.filter((w) => w.status === "active");
+  const isCurrent = (w: ExportWorker) => !w.stale && w.descriptorBytes === bundled.descriptorBytes;
+  const busy = new Set(
+    exports.filter((e) => e.status === "draft" || UNFINISHED.has(e.status)).map((e) => e.worker),
+  );
+  const register = !own.some(isCurrent) && (own.length === 0 || active.length > 0);
+  if (!register && !active.some(isCurrent)) return { register, revoke: [] };
+  return {
+    register,
+    revoke: active.filter((w) => !isCurrent(w) && !busy.has(w.id)).map((w) => w.id),
+  };
+}
+
+/**
+ * In an open project, registers the hosting server's worker by itself, once an admin opens the
+ * releases: the server reads the project's data anyway, so there is nothing to decide. Only on the
+ * word of the verified log, never the server's `open` flag; an end-to-end encrypted project's
+ * admins register it after reading that the operator sees what it packages.
+ */
+export const ownWorkerQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: [...KEYED, projectId, "own-export-worker"],
+    queryFn: async ({ client }): Promise<null> => {
+      const { log } = await client.fetchQuery(projectKeysQuery(projectId));
+      if (!log || log.alert !== null || !log.open) return null;
+      const bundled = await client.fetchQuery({ ...bundledWorkerQuery, staleTime: 0 });
+      if (!bundled) return null;
+      const workers = await client.fetchQuery({ ...exportWorkersQuery(projectId), staleTime: 0 });
+      const { items } = await client.fetchQuery(exportsQuery(projectId));
+      const { register, revoke } = ownWorkerPlan(bundled, workers, items);
+      if (register) {
+        const registration = await bundledRegistration(bundled);
+        if (isDescriptorProblem(registration)) return null;
+        await registerWorker(client, projectId, registration);
+      }
+      for (const id of revoke) await revokeWorker(client, projectId, id);
+      return null;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: 1,
+  });
+
 /** A new token for an institution-run worker; the previous one stops at once. */
 export async function rotateWorkerToken(
   queryClient: QueryClient,

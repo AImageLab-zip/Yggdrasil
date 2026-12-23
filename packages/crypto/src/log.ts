@@ -48,6 +48,18 @@ export interface RetiredKey {
   readonly untilEpoch: number;
 }
 
+/**
+ * An Ed25519 key that stopped being an admin's (YGG1 1.15): a key change replaced it, or the admin
+ * was removed or got another role. What it signed as an admin keeps verifying (§6.4, §6.5) as far
+ * as `untilEpoch` and `untilManifest`, the epoch and manifest version current at that record.
+ */
+export interface FormerAdmin {
+  readonly ed25519: Uint8Array;
+  readonly untilEpoch: number;
+  /** 0 before the first manifest. */
+  readonly untilManifest: number;
+}
+
 export interface EpochEntry {
   readonly publicKey: Uint8Array;
   /** Hash of the `epoch` record that published the key. */
@@ -73,6 +85,8 @@ export interface LogState {
    * which a client replays again from `seq` 1.
    */
   readonly retiredKeys: ReadonlyMap<string, readonly RetiredKey[]>;
+  /** Keys that were an admin's (YGG1 1.15): user ID → each with how far it reached, oldest first. */
+  readonly formerAdmins: ReadonlyMap<string, readonly FormerAdmin[]>;
   readonly invitations: ReadonlyMap<string, Invitation>;
   readonly processors: ReadonlyMap<string, ProcessorEntry>;
   readonly epochs: ReadonlyMap<number, EpochEntry>;
@@ -124,6 +138,22 @@ export function adminSet(state: LogState): Map<string, Uint8Array> {
 }
 
 /**
+ * The keys that may have signed as admin `userId` (YGG1 1.15 §14.1): their current one if they
+ * are an admin, and each former one `reaches` accepts.
+ */
+export function adminKeys(
+  state: LogState,
+  userId: string,
+  reaches: (former: FormerAdmin) => boolean,
+): Uint8Array[] {
+  const member = state.members.get(userId);
+  return [
+    ...(member?.role === ADMIN ? [member.ed25519] : []),
+    ...(state.formerAdmins.get(userId) ?? []).filter(reaches).map(({ ed25519 }) => ed25519),
+  ];
+}
+
+/**
  * Replays signed records in log order, verifying every signature against the admin set and
  * applying the rules of §14.1. All-or-nothing: on error, `options.state` is left as it was.
  */
@@ -140,6 +170,13 @@ export async function replayLog(
   const retiredKeys = new Map<string, readonly RetiredKey[]>(base?.retiredKeys);
   const retire = (userId: string, ed25519: Uint8Array) =>
     retiredKeys.set(userId, [...(retiredKeys.get(userId) ?? []), { ed25519, untilEpoch: epoch }]);
+  const formerAdmins = new Map<string, readonly FormerAdmin[]>(base?.formerAdmins);
+  /** Keeps `member`'s key as a former admin's, if they are one, before a record changes that. */
+  const noLongerAdmin = (userId: string, { role, ed25519 }: Member) => {
+    if (role !== ADMIN) return;
+    const former = { ed25519, untilEpoch: epoch, untilManifest: manifest?.version ?? 0 };
+    formerAdmins.set(userId, [...(formerAdmins.get(userId) ?? []), former]);
+  };
   const invitations = new Map(base?.invitations);
   const processors = new Map(base?.processors);
   const epochs = new Map(base?.epochs);
@@ -238,6 +275,7 @@ export async function replayLog(
         if (r.invitationId === null) {
           if (!current) throw fail("key change for a non-member");
           retire(r.userId, current.ed25519);
+          noLongerAdmin(r.userId, current);
           members.set(r.userId, { ...current, ...keys });
         } else admit(r.userId, r.invitationId, keys);
         break;
@@ -252,6 +290,7 @@ export async function replayLog(
       case "role-change": {
         const current = members.get(r.userId);
         if (!current || current.role === r.role) throw fail("not a member, or the same role");
+        noLongerAdmin(r.userId, current);
         members.set(r.userId, { ...current, role: r.role });
         keepAnAdmin();
         break;
@@ -262,6 +301,7 @@ export async function replayLog(
         const leaving = members.get(r.subjectId);
         if (leaving && members.delete(r.subjectId)) {
           retire(r.subjectId, leaving.ed25519);
+          noLongerAdmin(r.subjectId, leaving);
           formerMembers.set(r.subjectId, r.seq);
           keepAnAdmin();
         } else if (invitation?.status === "pending") {
@@ -327,6 +367,7 @@ export async function replayLog(
     members,
     formerMembers,
     retiredKeys,
+    formerAdmins,
     invitations,
     processors,
     epochs,

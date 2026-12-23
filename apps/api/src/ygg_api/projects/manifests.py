@@ -244,6 +244,19 @@ def annotatable_levels(type_ref: str, descriptor: Json | None) -> frozenset[str]
     return levels
 
 
+def area_levels(descriptor: Json | None) -> frozenset[str]:
+    """The levels at which a drawing task on series of a modality ``descriptor`` may be limited to
+    an area drawn on the image (`within`, since 1.77.0): a 2D image, one at a time, or a slide;
+    none on volumes, videos, ultrasound and meshes. The clients' copy is ``areaLevels``
+    (``packages/plugin-api/src/task-levels.ts``)."""
+    spaces = (descriptor or {}).get("coordinateSpaces", [])
+    if TIMED_SPACE in spaces:
+        return frozenset()
+    if "slide" in spaces:
+        return frozenset({"series", "asset"})
+    return frozenset({"asset"}) if "pixel" in spaces else frozenset()
+
+
 def _plugin_ids(
     modalities: list[Json], tasks: list[Json], form: list[Json], previous: Json | None = None
 ) -> Iterator[InvalidParam]:
@@ -311,6 +324,13 @@ def _plugin_ids(
             if descriptor is not None and ref not in descriptor["annotationTypes"]:
                 yield _problem(path, f"{descriptor['id']} viewers cannot use {ref}.", "plugin-id")
                 continue
+            if "within" in item and level not in area_levels(descriptor):
+                yield _problem(
+                    [*list_path, index, "within"],
+                    "Only tasks on 2D images (at the asset level) and slides can be limited to an "
+                    "area.",
+                    "area-unsupported",
+                )
             levels = annotatable_levels(ref, descriptor)
             if level in levels:
                 continue
@@ -368,6 +388,30 @@ def _confidence_problems(
     if fits:
         return []
     return [_problem(path, "A confidence task is bound like the task it rates.", "unknown-ref")]
+
+
+_AREA_TYPES = ("ygg.geometry.box@1", "ygg.geometry.polygon@1")
+
+
+def _area_problems(task: Json, index: int, by_id: dict[str, Json]) -> list[InvalidParam]:
+    """The area to annotate (`within`, since 1.77.0) is drawn in another box or polygon task on
+    the same images (the same level and modality entry), which has no area itself and whose
+    shapes the annotators see (no `knownAnswers`, which hides an admin's)."""
+    area = by_id.get(task["within"])
+    if (
+        area is not None
+        and area is not task
+        and area["type"] in _AREA_TYPES
+        and "within" not in area
+        and area.get("knownAnswers") is not True
+        and all(area.get(key) == task.get(key) for key in ("level", "modality"))
+    ):
+        return []
+    detail = (
+        "within must name a box or polygon task of the same level and modality entry, without an "
+        "area or known answers of its own."
+    )
+    return [_problem(["tasks", index, "within"], detail, "unknown-ref")]
 
 
 def rule_problems(
@@ -429,6 +473,8 @@ def rule_problems(
                 )
         if "confidenceOf" in task:
             add(_confidence_problems(task, index, by_id, tasks))
+        if "within" in task:
+            add(_area_problems(task, index, by_id))
         # Required labels are labels of the task: a labelmap's (1.51.0), a geometry type's (1.67.0).
         config = task.get("config", {})
         required_type = task["type"] == "ygg.segmentation.labelmap@1" or task["type"].startswith(

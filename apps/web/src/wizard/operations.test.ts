@@ -538,6 +538,94 @@ describe("each operation writes exactly its encoding", () => {
   });
 });
 
+describe("set_area", () => {
+  const histology = () =>
+    run(
+      EMPTY,
+      ["add_modality", { plugin: "ygg.image2d@1", name: "Histology" }],
+      [
+        "add_task",
+        { type: "ygg.segmentation.labelmap@1", name: "Cells", items: ["Tumour", "Stroma"] },
+      ],
+      ["add_task", { type: "ygg.geometry.point@1", name: "Mitoses", items: ["Mitosis"] }],
+    ).manifest;
+  const tasksOf = (text: string) =>
+    JSON.parse(text).tasks as { id: string; within?: string; config?: unknown }[];
+
+  it("adds the task that draws the area, once, and limits tasks to it", () => {
+    const first = run(histology(), [
+      "set_area",
+      { task: "cells", limited: true, name: "Area da annotare", label: "Area" },
+    ]);
+    expect(tasksOf(first.manifest).map(({ id, within }) => [id, within])).toEqual([
+      ["area-da-annotare", undefined],
+      ["cells", "area-da-annotare"],
+      ["mitoses", undefined],
+    ]);
+    expect(tasksOf(first.manifest)[0]).toMatchObject({
+      type: "ygg.geometry.polygon@1",
+      level: "asset",
+      modality: "image2d",
+      required: true,
+      assignment: "assigned",
+    });
+    // Another task of the same images shares it.
+    const second = run(first.manifest, ["set_area", { task: "mitoses", limited: true }]);
+    expect(tasksOf(second.manifest)).toHaveLength(3);
+    expect(tasksOf(second.manifest)[2]?.within).toBe("area-da-annotare");
+    // Said again, nothing changes; lifted, the area's task stays for the admin to keep or remove.
+    const again = applyOperation(
+      second.manifest,
+      "set_area",
+      { task: "cells", limited: true },
+      context,
+    );
+    expect(again.manifest).toBe(second.manifest);
+    const refused = applyOperation(
+      second.manifest,
+      "remove_task",
+      { task: "area-da-annotare" },
+      context,
+    );
+    expect(refused.problems.map(({ code }) => code)).toEqual(["in-use"]);
+    const whole = run(
+      second.manifest,
+      ["set_area", { task: "cells", limited: false }],
+      ["set_area", { task: "mitoses", limited: false }],
+      ["remove_task", { task: "area-da-annotare" }],
+    );
+    expect(whole.manifest).toBe(histology());
+  });
+
+  it("uses the outline or box task it is given", () => {
+    const text = run(histology(), [
+      "add_task",
+      { type: "ygg.geometry.box@1", name: "Tissue", items: ["Tissue"] },
+    ]).manifest;
+    const result = run(text, ["set_area", { task: "cells", limited: true, area: "tissue" }]);
+    expect(tasksOf(result.manifest)[0]?.within).toBe("tissue");
+    const wrong = applyOperation(
+      text,
+      "set_area",
+      { task: "cells", limited: true, area: "mitoses" },
+      context,
+    );
+    expect(wrong.problems.map(({ pointer, code }) => [pointer, code])).toEqual([
+      ["/input/area", "unknown-ref"],
+    ]);
+  });
+
+  it("refuses an area on a volume", () => {
+    const text = run(withVolume(), [
+      "add_task",
+      { type: "ygg.segmentation.labelmap@1", name: "Liver", items: ["Liver"] },
+    ]).manifest;
+    const result = applyOperation(text, "set_area", { task: "liver", limited: true }, context);
+    expect(result).toMatchObject({ applied: false, manifest: text });
+    expect(result.problems.map(({ code }) => code)).toEqual(["inapplicable"]);
+  });
+});
+
 describe("operations", () => {
   it("are idempotent where they set a state", () => {
     const start = run(withVolume(), [
@@ -659,6 +747,7 @@ describe("operations", () => {
             { type: pick(types), name: pick(names), items: [pick(names), pick(names)] },
           ],
           ["remove_form_field", { field }],
+          ["set_area", { task, limited: random() < 0.8 }],
           ["set_timepoints", { names: [pick(names)] }],
           ["set_required_series", { series: [{ modality }] }],
           ["set_settings", { submission: pick(["auto", "explicit"]), retentionMonths: 24 }],

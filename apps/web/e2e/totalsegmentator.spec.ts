@@ -25,6 +25,7 @@ import { API_PORT } from "./env.ts";
 import { type E2eDescriptor, FreshProject } from "./fresh.ts";
 import {
   annotating,
+  checkPatientsFirst,
   run as runCommand,
   signInWithOtp,
   unlockHere,
@@ -109,6 +110,7 @@ test("TotalSegmentator on a real CT: run and show its proposal", async ({ page }
     const started = Date.now();
     await visit(page, project, `/projects/${project.id}`);
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();
     await (await chooser).setFiles(CT ?? "");
@@ -120,14 +122,8 @@ test("TotalSegmentator on a real CT: run and show its proposal", async ({ page }
       .getByRole("textbox", { name: "Pseudonym" })
       .fill("TS-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-      timeout: 600_000,
-    });
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 1_800_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 1_800_000 });
     report.uploadSeconds = (Date.now() - started) / 1000;
   });
 

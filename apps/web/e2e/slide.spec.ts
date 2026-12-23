@@ -5,7 +5,7 @@
  * dates and scanner fields (made by `make-fixtures.ts`, nothing downloaded):
  *
  * - uploaded through the real ingest: an NDPI beside it is refused with a message to convert it,
- *   the review flags the slide, and the stored file keeps its levels and tiles but none of the
+ *   the stored file keeps its levels and tiles but none of the
  *   text nor the label and macro pictures;
  * - the slide viewer reads the tiles it shows by range and decodes them in memory (never a Blob
  *   or URL, under a production CSP): it pans and zooms, switching levels;
@@ -22,6 +22,7 @@ import { WEB_URL } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
 import {
   annotating,
+  checkPatientsFirst,
   chooseExportSelection,
   expectSynced,
   signInWithOtp,
@@ -164,12 +165,11 @@ test("upload a slide, pan and zoom across its levels, draw a polygon, reload", a
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
-    await expect(page.locator('[data-guide="upload-scan"]')).toContainText(
-      "1 file, 1 left out: 1 series",
-    );
+    await expect(page.locator('[data-guide="upload-scan"]')).toContainText("1 file");
     const refused = page.locator('[data-guide="upload-rejected-reason"]');
     await expect(refused).toHaveCount(1);
     await expect(refused).toHaveAttribute("data-reason", "slide");
@@ -177,15 +177,9 @@ test("upload a slide, pan and zoom across its levels, draw a polygon, reload", a
     await expect(refused).toContainText("old.ndpi");
     await page.getByRole("textbox", { name: "Pseudonym" }).fill("PATH-001");
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveAttribute("data-state", "done", { timeout: 60_000 });
-    await expect(reviewed).toContainText("Labels removed");
-    await expect(reviewed).toContainText("label image");
     await expectNoViolations(page);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   await test.step("the stored slide keeps its pyramid and loses its text and pictures", async () => {

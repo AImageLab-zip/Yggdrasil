@@ -6,7 +6,7 @@
  */
 import type { Manifest, ModalityDescriptor } from "@yggdrasil/specs";
 import type { PluginRegistry } from "./registry.ts";
-import { annotatableLevels } from "./task-levels.ts";
+import { annotatableLevels, areaLevels } from "./task-levels.ts";
 
 export interface PluginRuleProblem {
   /** JSON pointer into the manifest. */
@@ -16,9 +16,16 @@ export interface PluginRuleProblem {
    * `video-mask-level` (since 1.72.0 in clients, the server's check since 1.12.0): a mask task on
    * a video entry at the series level, where masks lie on single frames of the asset;
    * `task-level` (since 1.75.0): any other task at a level nobody can annotate it at
-   * (`annotatableLevels`), such as a mask of a series of 2D images, or a box of a patient.
+   * (`annotatableLevels`), such as a mask of a series of 2D images, or a box of a patient;
+   * `area-unsupported` (since 1.77.0): a task limited to an area (`within`) where no viewer shows
+   * one (`areaLevels`): a volume, a video, a whole series of 2D images.
    */
-  readonly code: "plugin-id" | "unknown-plugin" | "video-mask-level" | "task-level";
+  readonly code:
+    | "plugin-id"
+    | "unknown-plugin"
+    | "video-mask-level"
+    | "task-level"
+    | "area-unsupported";
   /** English detail for logs; UIs map `code` to their own text. */
   readonly detail: string;
 }
@@ -102,6 +109,13 @@ export function pluginRuleProblems(
     if (descriptor && !descriptor.annotationTypes.includes(task.type)) {
       add(path, "plugin-id", `${descriptor.id} viewers cannot use ${task.type}.`);
       continue;
+    }
+    if (task.within !== undefined && !areaLevels(descriptor).includes(task.level)) {
+      add(
+        ["tasks", index, "within"],
+        "area-unsupported",
+        "Only tasks on 2D images (at the asset level) and slides can be limited to an area.",
+      );
     }
     const type = registry.annotationType(task.type);
     const levels = type ? annotatableLevels(type, descriptor) : [];

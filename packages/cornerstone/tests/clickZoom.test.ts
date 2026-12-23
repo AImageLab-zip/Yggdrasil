@@ -1,7 +1,7 @@
 import type { Types } from "@cornerstonejs/core";
 import { describe, expect, it } from "vitest";
 import { isMirrored, setMirrored } from "../src/camera.ts";
-import { CLICK_ZOOM, zoomAt, zoomedCamera } from "../src/clickZoom.ts";
+import { CLICK_ZOOM, centreOn, zoomAt, zoomedCamera } from "../src/clickZoom.ts";
 
 /** An orthographic view of the z = 0 plane: `scale` world units from the centre to the top. */
 function fakeView(width = 200, height = 100) {
@@ -54,6 +54,17 @@ describe("the Zoom tool's click", () => {
     for (let i = 0; i < 3; i++) {
       expect(view.camera.focalPoint?.[i]).toBeCloseTo(start.focalPoint?.[i] ?? 0);
     }
+  });
+
+  it("brings a point to the centre, zoomed in (framing the area to annotate)", () => {
+    const view = fakeView();
+    const point = view.canvasToWorld([150, 30]);
+    centreOn(view, [150, 30], 4);
+    expect(view.camera.parallelScale).toBe(50 / 4);
+    const centre = view.canvasToWorld([100, 50]);
+    for (let i = 0; i < 3; i++) expect(centre[i]).toBeCloseTo(point[i] ?? 0);
+    expect(view.camera.position).toEqual([point[0], point[1], 100]);
+    expect(view.renders).toBe(1);
   });
 
   it("changes nothing on a camera without a scale", () => {

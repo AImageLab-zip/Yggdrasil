@@ -1,6 +1,9 @@
 /**
- * The conversation of guided project creation: what the log holds, the five decisions, and the
- * seam a conversation driver plugs into.
+ * The conversation about a project: what the log holds, the five decisions, and the seam a
+ * conversation driver plugs into. It creates a project (no version yet), or changes a published
+ * one (`DriverContext.change`): the same log, operations and screen, with the published version
+ * to compare with and, when a change takes away what saved annotations use, one question on what
+ * to do with them (`change.ts`).
  *
  * A driver asks questions (with quick answers or a short typed input), proposes typed draft
  * operations (`operations.ts`), says things, and reports that it is thinking. The screen applies
@@ -10,7 +13,9 @@
  * saying it `acceptsText`.
  */
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
-import type { OperationName, OperationProblem } from "../operations.ts";
+import type { DraftChange } from "../changes.ts";
+import type { Decisions, Group } from "../migration.ts";
+import type { OperationContext, OperationName, OperationProblem } from "../operations.ts";
 import type { GuidedMessageKey } from "./messages.ts";
 
 /** The five decisions, in the order the conversation walks them. */
@@ -93,6 +98,8 @@ export interface Proposal {
   readonly chosen: boolean;
   /** Why it is proposed, in one line. */
   readonly reason?: Say;
+  /** The assistant made it: the log puts it under its name even when it says nothing else. */
+  readonly assistant?: true;
 }
 
 /** The person's answer to the question with `key`. */
@@ -129,7 +136,16 @@ export interface Memory {
   readonly models?: "none" | readonly string[];
   /** The person talked to the assistant (typed free text): it leads the conversation since. */
   readonly assistant?: boolean;
+  /**
+   * What to do with saved annotations and answers that use what the draft takes away, as the
+   * person answered: by group (`migration.ts`), the ID to change them to, or null to archive them.
+   */
+  readonly existing?: Readonly<Record<string, string | null>>;
 }
+
+/** `Memory.existing` as the migration reads it. */
+export const existingDecisions = (memory: Memory): Decisions =>
+  new Map(Object.entries(memory.existing ?? {}));
 
 /** A model the installation offers that fits the draft's images. */
 export interface ModelOffer {
@@ -138,7 +154,30 @@ export interface ModelOffer {
   readonly description?: string;
 }
 
+/** Saved work that uses what the draft takes away, counted by this browser. */
+export interface Existing {
+  readonly groups: readonly Group[];
+  /** Patients' forms that could not be read: no form field can change until they can. */
+  readonly unreadablePatients: number;
+}
+
+/** What changing a published project adds to the context. */
+export interface ChangeContext {
+  /** The published version, and its text as the admin reads it. */
+  readonly version: number;
+  readonly base: string;
+  /** Counts the saved annotations and answers that use what `text` takes from `base`. */
+  readonly existing: (text: string) => Promise<Existing>;
+  /** What the draft changes in it so far, and a change in the interface's words. */
+  readonly changes: (text: string) => readonly DraftChange[];
+  readonly describe: (change: DraftChange) => string;
+  /** How a change is taken back and checked (`takeBack`). */
+  readonly operations: OperationContext;
+}
+
 export interface DriverContext {
+  /** Set when the project is published and the draft is its next version. */
+  readonly change?: ChangeContext;
   /** The draft, exact JSON text. */
   readonly text: string;
   readonly registry: PluginRegistry;
@@ -153,6 +192,13 @@ export interface DriverContext {
   readonly format: (say: Say) => string;
 }
 
+/** Screens where what this conversation does not change is changed, shown as links in the log. */
+export const PLACES = ["people", "processors", "details", "encryption", "quota", "editor"] as const;
+export type Place = (typeof PLACES)[number];
+
+/** What a driver is at while the person waits: thinking, or counting saved annotations. */
+export type Busy = boolean | "counting";
+
 /** Where a driver's turns go: the screen's log. */
 export interface ConversationSink {
   ask(question: Question): void;
@@ -162,9 +208,12 @@ export interface ConversationSink {
    * shown as refused, the draft unchanged; the rest of the turn goes on.
    */
   refused(proposal: Proposal, problems: readonly OperationProblem[]): void;
-  say(text: Say): void;
+  /** `places`: links to where it is done, under the sentence. */
+  say(text: Say, places?: readonly Place[]): void;
   remember(memory: Memory): void;
-  thinking(on: boolean): void;
+  /** Changes taken back: the draft as `text`, and what was done, in the log. */
+  replace(text: string, said: Say): void;
+  thinking(on: Busy): void;
   /**
    * What the driver is writing this turn, as it grows (an assistant's sentence while the model
    * writes it); undefined once written. Shown, not kept: the turn's `say`s are what the log keeps.
@@ -206,7 +255,7 @@ export interface AnswerEntry extends EntryBase {
 export interface SayEntry extends EntryBase {
   readonly kind: "say";
   readonly text: Say;
-  readonly decision?: DecisionId;
+  readonly places?: readonly Place[];
 }
 
 export type ProposalStatus = "pending" | "accepted" | "dismissed" | "refused" | "undone";

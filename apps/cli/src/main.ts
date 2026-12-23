@@ -297,6 +297,7 @@ const REJECT_REASONS: Readonly<Record<string, string>> = {
   unreadable: "not a valid file of its format",
   "not-part10": "named as DICOM, but not a DICOM file",
   "too-large": "larger than 2 GiB, the most de-identification holds",
+  "image-size": "an image too large for a browser to show: upload it in smaller parts",
   modality: "a DICOM Modality no modality of this project takes",
   truncated: "a DICOM file cut short (its image data is missing): copy it again",
   duplicate: "the same DICOM instance as another file",

@@ -16,7 +16,7 @@ import {
 import { authenticationFailed, invalidArgument, malformed, rejected } from "./errors.ts";
 import { SEALED_KEY_BYTES } from "./hpke.ts";
 import { SIGNATURE_BYTES, sign, verifySignature } from "./identity.ts";
-import type { LogState } from "./log.ts";
+import { adminKeys, type FormerAdmin, type LogState } from "./log.ts";
 import { bytesToUuid, uuidToBytes } from "./uuid.ts";
 
 // Signed export and job statements (specs/ygg1 §6.3, YGG1 1.3; review findings R1-H1, R1-M3):
@@ -29,7 +29,6 @@ const VERSION = 1;
 const LABEL = /^[a-z0-9-]{1,32}$/;
 const TARGET_KINDS = ["patient", "study", "series", "asset", "annotation"] as const;
 const MAX_TARGETS = 0xffff;
-const ADMIN = "admin";
 
 export type StatementTargetKind = (typeof TARGET_KINDS)[number];
 
@@ -321,18 +320,12 @@ export function signJobStatement(seed: Uint8Array, statement: JobStatement): Sig
   return { statement: bytes, signature: sign(seed, bytes) };
 }
 
-function checkSigner(
-  state: LogState,
-  signed: SignedStatement,
-  signer: string,
-  admin: boolean,
-): void {
-  const member = state.members.get(signer);
-  if (!member) throw rejected("the statement's signer is not a member of the log");
-  if (admin && member.role !== ADMIN) throw rejected("the statement's signer is not an admin");
+/** The statement's signature must verify under one of its signer's `keys` in the log. */
+function checkSignature(signed: SignedStatement, keys: readonly Uint8Array[], who: string): void {
+  if (keys.length === 0) throw rejected(`the statement's signer is not ${who} of the log`);
   if (
     signed.signature.length !== SIGNATURE_BYTES ||
-    !verifySignature(member.ed25519, signed.statement, signed.signature)
+    !keys.some((key) => verifySignature(key, signed.statement, signed.signature))
   ) {
     throw authenticationFailed("bad statement signature");
   }
@@ -347,7 +340,9 @@ function sameParameters(a: StatementParameters | null, b: StatementParameters | 
  * Verifies an export statement (§6.3) against a replayed log and what the lease says: the root
  * is the log's and every field the expected one (`rejected` otherwise), the signer is an admin of
  * the log (`rejected`), and the signature verifies under their current key
- * (`authentication-failed`). Returns the decoded statement.
+ * (`authentication-failed`). In an open project (1.15) a former admin counts too, for parameters of
+ * an epoch up to the one current when they stopped being one, so that a release which waits
+ * outlives its admin. Returns the decoded statement.
  */
 export function verifyExportStatement(
   state: LogState,
@@ -365,7 +360,9 @@ export function verifyExportStatement(
   ) {
     throw rejected("the export statement does not match the export");
   }
-  checkSigner(state, signed, s.signer, true);
+  const { epoch } = s.parameters;
+  const reaches = (former: FormerAdmin) => state.escrow !== null && former.untilEpoch >= epoch;
+  checkSignature(signed, adminKeys(state, s.signer, reaches), "an admin");
   return s;
 }
 
@@ -404,7 +401,10 @@ export function verifyJobStatement(
     throw rejected("the job statement does not match the job");
   }
   if (s.signer === state.projectId) checkEscrowSigner(state, signed);
-  else checkSigner(state, signed, s.signer, false);
+  else {
+    const member = state.members.get(s.signer);
+    checkSignature(signed, member ? [member.ed25519] : [], "a member");
+  }
   return s;
 }
 
@@ -552,8 +552,9 @@ export function signSnapshotStatement(
 /**
  * Verifies a snapshot statement (§6.4) against a replayed log and what the server lists: the root
  * is the log's and every field the expected one (`rejected` otherwise), the signer an admin of the
- * log (`rejected`), and the signature verifies under their current key (`authentication-failed`).
- * Returns the decoded statement.
+ * log, or (1.15) someone who was one while the statement's manifest version or a later one was
+ * current (`rejected`), and the signature verifies under the key they had as such
+ * (`authentication-failed`). Returns the decoded statement.
  */
 export function verifySnapshotStatement(
   state: LogState,
@@ -572,7 +573,8 @@ export function verifySnapshotStatement(
   ) {
     throw rejected("the snapshot statement does not match the snapshot");
   }
-  checkSigner(state, signed, s.signer, true);
+  const reaches = (former: FormerAdmin) => former.untilManifest >= s.manifestVersion;
+  checkSignature(signed, adminKeys(state, s.signer, reaches), "an admin");
   return s;
 }
 

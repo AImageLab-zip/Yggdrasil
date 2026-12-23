@@ -32,3 +32,21 @@ export function annotatableLevels(
   if (modality.coordinateSpaces.includes(VOXEL_SPACE)) return type.levels;
   return type.levels.filter((level) => level !== "series");
 }
+
+const PIXEL_SPACE = "pixel";
+const SLIDE_SPACE = "slide";
+const TIMED_SPACE = "media-time";
+
+/**
+ * The levels at which a drawing task on series of `modality` may be limited to an area drawn on
+ * the image (manifest `within`, since 1.77.0): a 2D image, one at a time, or a slide. None on
+ * volumes, videos, ultrasound and meshes, where an area on one slice or frame would say nothing of
+ * the others, nor on a plugin this app does not know. The server's copy is `area_levels` in
+ * `ygg_api/projects/manifests.py`; the fixture `3-area-unsupported.json` holds for both.
+ */
+export function areaLevels(modality: ModalityDescriptor | undefined): readonly TaskLevel[] {
+  const spaces = modality?.coordinateSpaces ?? [];
+  if (spaces.includes(TIMED_SPACE)) return [];
+  if (spaces.includes(SLIDE_SPACE)) return ["series", "asset"];
+  return spaces.includes(PIXEL_SPACE) ? ["asset"] : [];
+}

@@ -48,6 +48,8 @@ export interface DraftTask extends DraftField {
   level: TaskLevel;
   modality?: string;
   regionOf?: string;
+  /** The task that draws the area this one is annotated in (contracts 1.77.0). */
+  within?: string;
   readers?: number;
   /** Deprecated and ignored (contracts 1.36.0): dropped when the draft is written. */
   review?: "none" | "reviewer" | "adjudicator";
@@ -234,6 +236,7 @@ export function renameRefs(
     for (const task of draft.tasks) {
       if (task.regionOf === from) task.regionOf = to;
       if (task.confidenceOf === from) task.confidenceOf = to;
+      if (task.within === from) task.within = to;
       if (task.showIf) renameInCondition(task.showIf, from, to);
     }
     for (const binding of (draft.processors ?? []).flatMap((p) => [
@@ -273,6 +276,8 @@ export function dropRefs(draft: Draft, kind: "modality" | "timepoint" | "task", 
     // The task's confidence task goes with it.
     const rating = draft.tasks.filter((task) => task.confidenceOf === id).map((task) => task.id);
     draft.tasks = draft.tasks.filter((task) => task.confidenceOf !== id);
+    // Without the task that draws the area, tasks are annotated on whole images again.
+    for (const task of draft.tasks) if (task.within === id) delete task.within;
     for (const other of rating) if (draft.guides?.tasks) delete draft.guides.tasks[other];
     for (const processor of draft.processors ?? []) {
       processor.outputs = processor.outputs?.filter((binding) => binding.task !== id);

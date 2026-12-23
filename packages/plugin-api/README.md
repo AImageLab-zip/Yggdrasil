@@ -1,6 +1,6 @@
 # `@yggdrasil/plugin-api`
 
-The plugin contract of Yggdrasil 4's web app (spec §1 principle 3): modality plugins and annotation types, built in or from an installation's plugin catalog. **Version 1.10.0** (`PLUGIN_API_VERSION`); the changes are in [CHANGELOG.md](CHANGELOG.md).
+The plugin contract of Yggdrasil 4's web app (spec §1 principle 3): modality plugins and annotation types, built in or from an installation's plugin catalog. **Version 1.18.0** (`PLUGIN_API_VERSION`); the changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Versioning
 

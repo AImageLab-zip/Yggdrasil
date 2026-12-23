@@ -3,8 +3,7 @@
  * OpenAI-compatible provider (`llm-stub.ts`), which answers each purpose by its system prompt:
  * - "Describe your project": the assistant calls the browser's tools, a validated manifest comes
  *   back with what it changes in the draft, and using it fills the wizard's steps; the
- *   description autosaves on the device. Then "Change by instruction" and "Translate texts"
- *   change that draft.
+ *   description autosaves on the device. Then "Translate texts" changes that draft.
  * Project definition is the assistant's only use (owner, 2026-12-19): in-app help, the request
  * summary and the statistics polish were removed.
  * The provider sees the text each purpose sends, never anything else of a project.
@@ -13,7 +12,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
 import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
-import { type Chat, EDITED, type Purpose, SUMMARY, stubChats } from "./llm-stub.ts";
+import { type Chat, type Purpose, SUMMARY, stubChats } from "./llm-stub.ts";
 
 // One test after the other, in one worker: the chats it checks are its own.
 test.describe.configure({ mode: "default" });
@@ -31,12 +30,11 @@ async function inputValues(page: Page): Promise<string[]> {
     .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
 }
 
-test("an admin describes the project, then changes and translates the draft", async ({ page }) => {
+test("an admin describes the project, then translates the draft", async ({ page }) => {
   test.setTimeout(240_000);
   const project = await FreshProject.create("describe");
   const before = {
     describe: (await stubChats("describe")).length,
-    edit: (await stubChats("edit")).length,
     texts: (await stubChats("texts")).length,
   };
   const errors: string[] = [];
@@ -89,23 +87,6 @@ test("an admin describes the project, then changes and translates the draft", as
     await expect.poll(() => inputValues(page), { timeout: 30_000 }).toContain("Quality of life");
   });
 
-  await test.step("a change by instruction shows what it changes, then fills the steps", async () => {
-    await page.locator('[data-guide="wizard-assistant"]').click();
-    await page.getByRole("menuitem", { name: "Change by instruction" }).click();
-    const edit = page.locator('[data-guide="wizard-assistant-edit"]');
-    const instruction = edit.getByRole("textbox", { name: "Instruction" });
-    await instruction.fill("Call the quality of life task Wellbeing.");
-    await page.waitForTimeout(600);
-    await edit.getByRole("button", { name: "Change the draft" }).click();
-    const result = edit.locator('[data-guide="wizard-assistant-result"]');
-    await expect(result).toContainText("Wellbeing", { timeout: 60_000 });
-    await expect(result).not.toContainText(EDITED);
-    await expectNoViolations(page);
-    await edit.getByRole("button", { name: "Use this draft" }).click();
-    await expect(edit).toBeHidden();
-    await expect.poll(() => inputValues(page), { timeout: 30_000 }).toContain("Wellbeing");
-  });
-
   await test.step("a translation writes the fields it was given", async () => {
     await page.locator('[data-guide="wizard-assistant"]').click();
     await page.getByRole("menuitem", { name: "Translate texts" }).click();
@@ -128,13 +109,10 @@ test("an admin describes the project, then changes and translates the draft", as
     valid?: boolean;
   };
   expect(validated.valid).toBe(true);
-  expect((await chatsSince("edit", before.edit))[0]?.messages[1]?.content).toContain(
-    "Call the quality of life task Wellbeing.",
-  );
   const texts = (await chatsSince("texts", before.texts))[0];
   expect(texts?.tools).toHaveLength(1);
   // A translation sends the texts only, not the rest of the draft.
-  expect(texts?.messages[1]?.content).toContain('"Wellbeing"');
+  expect(texts?.messages[1]?.content).toContain('"Quality of life"');
   expect(texts?.messages[1]?.content).not.toContain("manifestVersion");
   expect(errors).toEqual([]);
 });

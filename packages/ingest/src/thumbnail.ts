@@ -1,10 +1,10 @@
 /**
  * Series thumbnails (spec §5 "generate thumbnails"): a small picture of one image of a
- * series, made from the review's pixel preview with the series' masks applied, written as an
+ * series, made from its pixel preview, written as an
  * 8-bit RGBA PNG and uploaded as an encrypted asset of role `thumbnail`. It is a new, small
  * object beside the series' files, never a conversion of them, so `prepare` is unchanged.
  */
-import type { PixelMask, PixelPreview } from "@yggdrasil/plugin-api";
+import type { PixelPreview } from "@yggdrasil/plugin-api";
 
 /** The longest side of a thumbnail, in pixels. */
 export const THUMBNAIL_SIZE = 128;
@@ -17,12 +17,10 @@ export interface Thumbnail {
 }
 
 /**
- * `preview` with `masks` blacked out (as `prepare` blacks them out in the stored pixels),
- * scaled down by area averaging so its longest side is at most `size` pixels (never up).
+ * `preview` scaled down by area averaging so its longest side is at most `size` pixels (never up).
  */
 export function thumbnailOf(
   preview: Pick<PixelPreview, "width" | "height" | "rgba">,
-  masks: readonly PixelMask[] = [],
   size = THUMBNAIL_SIZE,
 ): Thumbnail {
   const { width, height } = preview;
@@ -30,8 +28,6 @@ export function thumbnailOf(
     throw new Error("The preview's pixels do not match its size");
   }
   const source = new Uint8Array(preview.rgba, 0, width * height * 4);
-  const masked = (x: number, y: number) =>
-    masks.some((m) => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
   const scale = Math.min(1, size / Math.max(width, height));
   const outWidth = Math.max(1, Math.round(width * scale));
   const outHeight = Math.max(1, Math.round(height * scale));
@@ -49,11 +45,6 @@ export function thumbnailOf(
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const i = (y * width + x) * 4;
-          // A masked pixel is stored as 0 (black, opaque).
-          if (masked(x, y)) {
-            a += 255;
-            continue;
-          }
           r += source[i] ?? 0;
           g += source[i + 1] ?? 0;
           b += source[i + 2] ?? 0;

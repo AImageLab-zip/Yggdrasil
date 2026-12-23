@@ -20,6 +20,8 @@ import { prefetchPart10Instance, wadouri } from "@cornerstonejs/dicom-image-load
 import { Enums as MetadataEnums, utilities as metadataUtilities } from "@cornerstonejs/metadata";
 import type { AssetMeta } from "@yggdrasil/specs";
 import { type DecodedImage, decodeImage } from "./decode.ts";
+import { checkImageSize } from "./imageSize.ts";
+import { drawable } from "./largeImage.ts";
 import type { StackImage } from "./stack.ts";
 import { VideoFrames, type VideoSource } from "./video.ts";
 
@@ -35,6 +37,8 @@ export interface ImageSource {
    * loader describes its image plane from it, so a volume can be laid out first.
    */
   readonly dicom?: AssetMeta["dicom"];
+  /** A picture's size from its asset metadata: one too large is refused before it is read. */
+  readonly size?: { readonly width?: number; readonly height?: number };
   /** A video's container and ranged reader: its frames are decoded from samples read by range. */
   readonly video?: VideoSource;
 }
@@ -58,6 +62,8 @@ const instances = new Map<string, Promise<void>>();
 const naturalized = new Set<string>();
 /** Pixel and plane metadata of decoded PNG and JPEG images, by image ID. */
 const pictures = new Map<string, Record<string, unknown>>();
+/** The planes of the reduced copies of images larger than a texture, by image ID. */
+const planes = new Map<string, Record<string, unknown>>();
 /** Frames of each instance decoded since it was registered, and decodes still running. */
 const decodes = new Map<string, { readonly frames: Set<number>; running: number }>();
 /** Instances whose pixel data was dropped from the metadata store once decoded. */
@@ -102,6 +108,7 @@ export function releaseAsset(assetId: string, imageIds: readonly string[]): void
   for (const imageId of ids) {
     uncacheImage(imageId);
     pictures.delete(imageId);
+    planes.delete(imageId);
   }
   metadataUtilities.clearTypedCacheData(
     MetadataEnums.MetadataModules.NATURALIZED,
@@ -128,6 +135,7 @@ export function releaseAll(): void {
   decodes.clear();
   released.clear();
   pictures.clear();
+  planes.clear();
   metadataUtilities.clearCacheData();
 }
 
@@ -158,22 +166,19 @@ export function prefetchInstance(assetId: string): Promise<void> {
 }
 
 /**
- * The largest side of a DICOM frame the loader decodes: 16384 pixels, the largest WebGL texture
- * most GPUs take. Frames declaring more are refused before the decode worker allocates them
- * (review unconfirmed item 3: a 1 KB instance declaring 30000 × 30000 made the worker's codec
- * fail with an uncaught error, or the viewer try to draw it).
+ * Fails when the instance's frames are larger than a browser shows, before the decode worker
+ * allocates them (review unconfirmed item 3: a 1 KB instance declaring 30000 × 30000 made the
+ * worker's codec fail with an uncaught error, or the viewer try to draw it).
  */
-export const MAX_FRAME_SIDE = 16384;
-
-/** Fails when the instance's frames are larger than the loader decodes. */
 function checkFrameSize(imageId: string): void {
   const pixel = metaData.get(Enums.MetadataModules.IMAGE_PIXEL, imageId) as
     | { rows?: number; columns?: number }
     | undefined;
   const { rows = 0, columns = 0 } = pixel ?? {};
-  if (!(rows >= 1 && columns >= 1 && rows <= MAX_FRAME_SIDE && columns <= MAX_FRAME_SIDE)) {
+  if (!(rows >= 1 && columns >= 1)) {
     throw new Error(`a ${columns} × ${rows} frame is not one the viewer decodes`);
   }
+  checkImageSize(columns, rows);
 }
 
 /** Keys under which the naturalized data set holds pixel data (as Cornerstone looks them up). */
@@ -275,7 +280,8 @@ async function loadVideoFrame(imageId: string): Promise<Types.IImage> {
 }
 
 async function loadPicture(imageId: string): Promise<Types.IImage> {
-  const { mediaType, read } = source(assetOf(imageId));
+  const { mediaType, read, size } = source(assetOf(imageId));
+  if (size?.width && size.height) checkImageSize(size.width, size.height);
   const decoded = await decodeImage(await read(), mediaType);
   pictures.set(imageId, pictureModules(decoded));
   return pictureImage(imageId, decoded);
@@ -413,11 +419,16 @@ export function registerYggLoader(): void {
   imageLoader.registerImageLoader(SCHEME, (imageId, options) => {
     const load = async () => {
       const { mediaType } = source(assetOf(imageId));
-      return mediaType === "application/dicom"
-        ? loadDicom(imageId, options ?? {})
-        : mediaType.startsWith("video/")
-          ? loadVideoFrame(imageId)
-          : loadPicture(imageId);
+      const { image, plane } = drawable(
+        await (mediaType === "application/dicom"
+          ? loadDicom(imageId, options ?? {})
+          : mediaType.startsWith("video/")
+            ? loadVideoFrame(imageId)
+            : loadPicture(imageId)),
+      );
+      // The copy of an image larger than a texture answers its own plane from now on.
+      if (plane) planes.set(imageId, plane);
+      return image;
     };
     const promise = load().catch((error: unknown) => {
       throw new FrameLoadError(imageId, error);
@@ -430,6 +441,8 @@ export function registerYggLoader(): void {
   metaData.addProvider((type: string, imageId: string) => {
     if (!imageId.startsWith(`${SCHEME}:`)) return undefined;
     if (type === Enums.MetadataModules.IMAGE_PLANE) {
+      const reduced = planes.get(imageId);
+      if (reduced) return reduced;
       const planned = plannedPlane(assetOf(imageId), frameOf(imageId));
       if (planned) return planned;
     }

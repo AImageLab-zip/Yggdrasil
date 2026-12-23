@@ -39,6 +39,7 @@ interface Positive {
   message: string;
   signature: string;
   current: boolean;
+  admin: boolean;
 }
 interface Negative {
   name: string;
@@ -114,6 +115,19 @@ describe("replay retires keys (§14.1, 1.7)", () => {
   });
 });
 
+describe("replay keeps former admins (§14.1, 1.15)", () => {
+  test("a demotion and an admin's key change end the key with the epoch and manifest", () => {
+    const former = [...state.formerAdmins].map(([id, keys]) => [
+      id,
+      keys.map((k) => [toHex(k.ed25519), k.untilEpoch, k.untilManifest]),
+    ]);
+    expect(former).toEqual([
+      [LOG.people.bob?.userId, [[LOG.people.bob?.ed25519, 2, 2]]],
+      [LOG.people.alice?.userId, [[LOG.people.alice?.ed25519, 2, 2]]],
+    ]);
+  });
+});
+
 describe("annotation signatures (§6.5)", () => {
   test.each(V.positive)("$name", (v) => {
     const root = fromHex(V.root);
@@ -121,6 +135,7 @@ describe("annotation signatures (§6.5)", () => {
     expect(toHex(signAnnotation(fromHex(v.seed), signed(v.fields, root)))).toBe(v.signature);
     expect(verifyAnnotation(state, unrooted(v.fields), fromHex(v.signature))).toEqual({
       current: v.current,
+      admin: v.admin,
     });
   });
 

@@ -33,6 +33,9 @@ export interface WizardState {
   /** The note to the project's people, emailed with version 2 or later; kept with the draft. */
   readonly note: string;
   readonly setNote: (note: string) => void;
+  /** The new project gets dictation when the installation offers it; kept with the draft. */
+  readonly dictation: boolean;
+  readonly setDictation: (on: boolean) => void;
   /**
    * What the client finds in the draft, then the refusals of the last attempt to publish this
    * very text (`server` and `uses` problems, which do not block publishing it again).

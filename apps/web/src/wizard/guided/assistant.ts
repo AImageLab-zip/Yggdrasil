@@ -1,7 +1,7 @@
 /**
- * The assistant driver of guided project creation: the person says what the project is in their
- * own words and a language model, through the gateway's `guide` purpose (`guideStream.ts`),
- * turns it into typed draft operations and one question or proposal at a time.
+ * The assistant driver: the person says in their own words what the project is, or what to change
+ * in a published one, and a language model, through the gateway's `guide` purpose
+ * (`guideStream.ts`), turns it into typed draft operations and one question or proposal at a time.
  *
  * - **Nothing changes silently.** Every change is a proposal through the screen's
  *   `applyOperation`. What the person stated outright (`stated: true`) is applied at once and
@@ -18,6 +18,9 @@
  *   review, the scripted driver (`scripted.ts`) asks; the decisions strip reopens its questions.
  *   When the model fails, the conversation says so in one line and goes on with them; the draft
  *   is kept.
+ * - **Changing a published project** (`context.change`) keeps all of this. What saved annotations
+ *   use is asked by the screen before anything the model asks (`change.ts`), the model is called
+ *   only when the person writes to it or answers it, and it reads what the draft changes so far.
  */
 import { ApiError } from "../../api/client.ts";
 import type { Block, Message, ToolUse, Turn } from "../../assistant/assistant.tsx";
@@ -29,7 +32,15 @@ import {
   type OperationProblem,
 } from "../operations.ts";
 import {
+  askExisting,
+  asksExisting,
+  moreQuestion,
+  receiveExisting,
+  reopenChange,
+} from "./change.ts";
+import {
   type Answer,
+  type ChangeContext,
   type ConversationDriver,
   type ConversationSink,
   chosenOptions,
@@ -37,6 +48,7 @@ import {
   type DriverContext,
   type LogEntry,
   type Memory,
+  type Place,
   type Proposal,
   type ProposedOperation,
   pendingProposals,
@@ -45,7 +57,7 @@ import {
 } from "./driver.ts";
 import type { GuideEvent, SendGuide } from "./guideStream.ts";
 import { partialString } from "./guideStream.ts";
-import { ASK, GUIDE_EXCLUDED, guideTools, OPERATION_DECISION, SAY } from "./guideTools.ts";
+import { ASK, changeTools, GUIDE_EXCLUDED, OPERATION_DECISION, SAY } from "./guideTools.ts";
 import { scriptedDriver, shapeQuestion, shapesFor, thingsOf } from "./scripted.ts";
 
 /** Model calls in one turn of the person's (stated changes, then a question or proposal). */
@@ -67,7 +79,8 @@ export interface AssistantDriver extends ConversationDriver {
   dispose(): void;
 }
 
-const ACT_SCHEMAS = new Map(guideTools().map((tool) => [tool.name, tool.input_schema]));
+/** The changing tools': the creating ones and what `say` adds. */
+const ACT_SCHEMAS = new Map(changeTools().map((tool) => [tool.name, tool.input_schema]));
 
 /** Text from the person or the request, as data: it cannot close its own frame. */
 const quoted = (text: string) => text.replace(/<\/?\s*(person|brief)\s*>/gi, "");
@@ -88,10 +101,22 @@ const STATUS: Readonly<Record<string, string>> = {
   undone: "undone by the person",
 };
 
+/**
+ * The log without what was asked and answered about saved annotations: how many there are and
+ * what happens to them is between the screen and the person, and the model does not need it.
+ */
+function withoutExisting(entries: readonly LogEntry[]): LogEntry[] {
+  return entries.filter((entry) => {
+    if (entry.kind === "question") return !asksExisting(entry.question.key);
+    if (entry.kind !== "answer" && entry.kind !== "say") return true;
+    return !("m" in entry.text && entry.text.m.startsWith("existing."));
+  });
+}
+
 /** The log as the model reads it: what was asked, answered, proposed, and what became of it. */
 export function logText(context: DriverContext, entries: readonly LogEntry[]): string {
   const lines: string[] = [];
-  for (const entry of entries.slice(-MAX_LOG)) {
+  for (const entry of withoutExisting(entries).slice(-MAX_LOG)) {
     switch (entry.kind) {
       case "question": {
         const options = entry.question.options?.map((o) => sayText(context, o.label)) ?? [];
@@ -130,14 +155,38 @@ export function logText(context: DriverContext, entries: readonly LogEntry[]): s
   return lines.join("\n");
 }
 
+/** The longest guideline a draft too long to send whole keeps. */
+const MAX_GUIDELINE = 200;
+
 function draftText(text: string): string {
   let compact = text;
   try {
-    compact = JSON.stringify(JSON.parse(text));
+    const draft: unknown = JSON.parse(text);
+    compact = JSON.stringify(draft);
+    if (compact.length > MAX_DRAFT) {
+      // A published project's guidelines can fill it: cut those, never the tasks and their IDs.
+      compact = JSON.stringify(draft, (_key, value: unknown) =>
+        typeof value === "string" && value.length > MAX_GUIDELINE
+          ? `${value.slice(0, MAX_GUIDELINE)}…(cut)`
+          : value,
+      );
+    }
   } catch {
     // As it is.
   }
   return compact.length > MAX_DRAFT ? `${compact.slice(0, MAX_DRAFT)}…(cut)` : compact;
+}
+
+/** The project as it is and what the draft changes in it, for a published project's turn. */
+function changeState(context: DriverContext, change: ChangeContext): string[] {
+  const changes = change.changes(context.text);
+  return [
+    `The project is published, version ${change.version}, and people work on it. The draft is version ${change.version + 1}.`,
+    changes.length > 0
+      ? `What the draft changes so far:\n${changes.map((c) => `- ${quoted(change.describe(c))}`).join("\n")}`
+      : "The draft changes nothing yet.",
+    `The draft manifest: ${draftText(context.text)}`,
+  ];
 }
 
 /** The message that starts a turn: the state, the request brief, the log, what just happened. */
@@ -151,9 +200,13 @@ export function turnMessage(context: DriverContext, happened: string): string {
       : "none for these images yet";
   return [
     "<state>",
-    `Decisions: ${decisions}. Privacy is the person's own, not yours.`,
-    `Models this installation offers for these images: ${models}.`,
-    `The draft manifest: ${draftText(context.text)}`,
+    ...(context.change
+      ? changeState(context, context.change)
+      : [
+          `Decisions: ${decisions}. Privacy is the person's own, not yours.`,
+          `Models this installation offers for these images: ${models}.`,
+          `The draft manifest: ${draftText(context.text)}`,
+        ]),
     "</state>",
     ...(context.brief ? [`<brief>${quoted(context.brief)}</brief>`] : []),
     "<conversation>",
@@ -245,8 +298,14 @@ class Writing {
   }
 }
 
+/** A sentence, with the screens it points to. */
+interface Said {
+  readonly text: string;
+  readonly places?: readonly Place[];
+}
+
 interface Outcome {
-  readonly said: string[];
+  readonly said: Said[];
   readonly stated: ProposedOperation[];
   readonly inferred: ProposedOperation[];
   readonly reason?: string;
@@ -273,7 +332,7 @@ const result = (call: ToolUse, content: string, isError = false): Block => ({
  */
 function readAnswer(turn: Turn, context: DriverContext, text: string, key: string): Outcome {
   const outcome: {
-    said: string[];
+    said: Said[];
     stated: ProposedOperation[];
     inferred: ProposedOperation[];
     reason?: string;
@@ -282,7 +341,7 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
     results: Block[];
     text: string;
   } = { said: [], stated: [], inferred: [], refusals: [], results: [], text };
-  const operations = { registry: context.registry };
+  const operations = context.change?.operations ?? { registry: context.registry };
   const prose: string[] = [];
   let inferredText = text;
   /** How to mark a task, asked before anything else this answer asks. */
@@ -307,7 +366,11 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
         continue;
       }
       if (block.name === SAY) {
-        outcome.said.push(String(input.text).trim());
+        const places = (input.places ?? []) as Place[];
+        outcome.said.push({
+          text: String(input.text).trim(),
+          ...(context.change && places.length > 0 && { places }),
+        });
         outcome.results.push(result(block, "Shown."));
       } else {
         const options = (input.options ?? []) as { label: string; help?: string }[];
@@ -401,7 +464,9 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
     }
   }
   if (shape) outcome.question = shape;
-  if (outcome.said.length === 0 && prose.length > 0) outcome.said.push(prose.join(" "));
+  if (outcome.said.length === 0 && prose.length > 0) {
+    outcome.said.push({ text: prose.join(" ") });
+  }
   return outcome;
 }
 
@@ -455,6 +520,11 @@ function withReading(context: DriverContext): Memory {
 const FAILURE_MESSAGES: Readonly<Record<string, "assistant.limit" | "assistant.failed">> = {
   "rate-limited": "assistant.limit",
 };
+/** The same, when a published project is changed: the full editor is the way on. */
+const CHANGE_FAILURES = {
+  "assistant.limit": "assistant.changeLimit",
+  "assistant.failed": "assistant.changeFailed",
+} as const;
 
 export function assistantDriver({ send, locale }: AssistantOptions): AssistantDriver {
   const scripted = scriptedDriver();
@@ -466,6 +536,8 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
   let spoke = false;
   /** The last turn ended on a question or a waiting proposal: the person has something to do. */
   let waiting = false;
+  /** Changing a published project: the model's question, asked once saved work is decided on. */
+  let held: Question | undefined;
 
   async function turn(
     context: DriverContext,
@@ -477,26 +549,39 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
     const messages: Message[] = [
       { role: "user", content: [{ type: "text", text: turnMessage(context, happened) }] },
     ];
+    const changing = context.change !== undefined;
     const writing = new Writing((text) => sink.stream(text));
     let memory: Memory = { ...withReading(context), assistant: true };
     let text = context.text;
     let refusals = 0;
     let emptied = false;
     waiting = false;
+    held = undefined;
     sink.thinking(true);
     try {
       for (let call = 0; call < MAX_CALLS; call++) {
-        const answer = await send({ messages, locale }, (event) => writing.add(event), stop.signal);
+        const answer = await send(
+          { messages, locale, changing },
+          (event) => writing.add(event),
+          stop.signal,
+        );
         // An empty answer (no text, no tool): asked once more as it was.
-        if (!emptied && empty(answer)) {
+        if (empty(answer)) {
+          // After its changes, a model has nothing more to say about a published project.
+          if (emptied || (context.change && call > 0)) break;
           emptied = true;
           continue;
         }
         const outcome = readAnswer(answer, context, text, `ai.${context.entries.length}.${call}`);
-        writing.settle(outcome.said);
-        for (const said of outcome.said) sink.say({ plain: said });
+        writing.settle(outcome.said.map((said) => said.text));
+        for (const said of outcome.said) sink.say({ plain: said.text }, said.places);
         for (const group of cards(outcome.stated)) {
-          sink.propose({ decision: decisionOf(group), chosen: true, operations: group });
+          sink.propose({
+            decision: decisionOf(group),
+            chosen: true,
+            operations: group,
+            assistant: true,
+          });
         }
         if (outcome.stated.length > 0) {
           text = outcome.text;
@@ -509,6 +594,7 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
             {
               decision: decisionOf([refusal.operation]),
               chosen: refusal.stated,
+              assistant: true,
               operations: [refusal.operation],
             },
             refusal.problems,
@@ -519,11 +605,14 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
             decision: decisionOf(outcome.inferred),
             chosen: false,
             operations: outcome.inferred,
+            assistant: true,
             ...(outcome.reason && { reason: { plain: outcome.reason } }),
           };
           sink.propose(proposal);
         }
-        if (outcome.question) sink.ask(outcome.question);
+        // Saved work comes first: `next` asks this once the person has decided on it.
+        if (context.change) held = outcome.question;
+        else if (outcome.question) sink.ask(outcome.question);
         if (outcome.question || outcome.inferred.length > 0) waiting = true;
         refusals += outcome.refusals.length;
         const goOn =
@@ -549,7 +638,9 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
       if (stop.signal.aborted) return "stopped";
       failed = true;
       const slug = error instanceof ApiError ? error.slug : "";
-      sink.say({ m: FAILURE_MESSAGES[slug] ?? "assistant.failed" });
+      const failure = FAILURE_MESSAGES[slug] ?? "assistant.failed";
+      if (context.change) sink.say({ m: CHANGE_FAILURES[failure] }, ["editor"]);
+      else sink.say({ m: failure });
       return "failed";
     } finally {
       if (controller === stop) controller = undefined;
@@ -557,7 +648,13 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
   }
 
   const answerText = (answer: Answer, context: DriverContext): string | undefined => {
-    if (answer.kind === "text") return `The person wrote: <person>${quoted(answer.text)}</person>`;
+    if (answer.kind === "text") {
+      const wrote = `The person wrote: <person>${quoted(answer.text)}</person>`;
+      const last = context.entries.findLast((entry) => entry.kind === "question");
+      return last?.kind === "question" && asksExisting(last.question.key)
+        ? `${wrote} The screen had just asked them what to do with saved annotations, and asks again after your turn: if this is their answer to it, say only that they choose with its buttons.`
+        : wrote;
+    }
     if (answer.kind === "input" || !answer.key.startsWith("ai.")) return undefined;
     const asked = [...context.entries]
       .reverse()
@@ -574,9 +671,25 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
       : `The person chose these quick answers to your question: ${labels.join(", ")}.`;
   };
 
+  /** The next question while a published project is changed: never a call to the model. */
+  async function nextInChange(context: DriverContext, sink: ConversationSink): Promise<void> {
+    if (await askExisting(context, sink)) return;
+    if (held) {
+      sink.ask(held);
+      held = undefined;
+      return;
+    }
+    // Right after a failure the composer is there: nothing is asked over the line that says so.
+    const justFailed = failed;
+    failed = false;
+    if (justFailed || pendingProposals(context.entries).length > 0) return;
+    sink.ask(moreQuestion(context));
+  }
+
   return {
     acceptsText: true,
     async next(context, sink) {
+      if (context.change) return nextInChange(context, sink);
       const justSpoke = spoke;
       spoke = false;
       if (!context.memory.assistant || failed) return scripted.next(context, sink);
@@ -598,11 +711,15 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
       if (happened === undefined) {
         // A scripted answer is news to the model: `next` goes on from it.
         spoke = false;
+        if (answer.kind !== "text" && asksExisting(answer.key)) {
+          return receiveExisting(answer, context, sink);
+        }
         return scripted.receive(answer, context, sink);
       }
       await turn(context, sink, happened);
     },
     reopen(decision, context, sink) {
+      if (context.change) return reopenChange(scripted, decision, context, sink);
       return scripted.reopen(decision, context, sink);
     },
     dispose() {

@@ -1,14 +1,15 @@
 /**
- * The console's Settings page (owner, 2026-12-19): the installation's LLM endpoint and its
- * speech-to-text endpoint, set here instead of in the server's `.env`. Each section shows its
- * state at a glance (off, or which provider and model, and where that comes from), then its
- * fields; an endpoint and its key change together, on Apply, with Undo where the server keeps
+ * The console's Settings page (owner, 2026-12-19): the installation's LLM endpoint, set here
+ * instead of in the server's `.env`, and its dictation processor, one of the catalog's (owner,
+ * 2026-12-23). Each section shows its state at a glance (off, or which provider and model or
+ * processor, and where that comes from), then its fields; an endpoint and its key change together, on Apply, with Undo where the server keeps
  * the previous state. The assistant's fields are editable at once, wherever they come from, and
  * its key stays as long as the address does: changing the model is typing it and Apply. Keys are
  * write-only. "Test connection" calls the endpoint being edited once
  * and shows a short checklist.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   Badge,
   Button,
@@ -19,7 +20,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from "@yggdrasil/ui";
-import { Check, CircleMinus, KeyRound, Lock, X } from "lucide-react";
+import { Check, CircleMinus, KeyRound, Lock, TriangleAlert, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import {
   defineMessage,
@@ -34,15 +35,18 @@ import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
+import { SILENT_MS } from "../processors/pipeline.ts";
 import { toasts } from "../toasts.ts";
 import { ConsolePage, Panel } from "./ConsolePage.tsx";
 import {
   addressProblem,
+  applyDictation,
   applyLlm,
-  applyStt,
   baseUrlOf,
   type ConnectionTest,
   DEFAULT_LIMITS,
+  type DictationProcessor,
+  type DictationSetting,
   installationQuery,
   type KeyChange,
   type KeyState,
@@ -56,13 +60,9 @@ import {
   llmAddress,
   PRESET_URLS,
   PRESETS,
-  resetSetting,
+  resetLlm,
   type SettingSource,
-  type SttApply,
-  type SttSetting,
-  type SttValues,
   testLlm,
-  testStt,
   undoSetting,
 } from "./installation.ts";
 
@@ -71,7 +71,7 @@ const messages = defineMessages({
   help: {
     id: "admin.settings.help",
     defaultMessage:
-      "This installation's endpoints. Changes apply at once, here over the server's environment.",
+      "This installation's assistant and dictation. Changes apply at once, for every project.",
   },
   loading: { id: "admin.settings.loading", defaultMessage: "Loading settings…" },
   assistant: { id: "admin.settings.assistant", defaultMessage: "AI assistant" },
@@ -83,27 +83,21 @@ const messages = defineMessages({
     defaultMessage:
       "When it is on, the project descriptions and setup drafts project admins give the assistant go to this endpoint; never images, annotations or keys.",
   },
-  speechLeaves: {
-    id: "admin.settings.speechLeaves",
+  speechText: {
+    id: "admin.settings.speechText",
     defaultMessage:
-      "Nothing uses it yet: dictation in project setup comes later. Then what people dictate goes to this endpoint as audio; never images, annotations or keys.",
+      "One processor of the catalog, which hears readers dictate their free-text answers. New projects with a free-text task get it unless their admin leaves it out; the others can add it on their Processors page. Each project's admin signs for it.",
   },
   sourceDefault: { id: "admin.settings.sourceDefault", defaultMessage: "Not set." },
-  envHint: {
-    id: "admin.settings.envHint",
-    defaultMessage: "To change it in the app, override it here: this page then takes precedence.",
-  },
   envApplies: {
     id: "admin.settings.envApplies",
     defaultMessage: "A change applied here takes precedence over it.",
   },
-  override: { id: "admin.settings.override", defaultMessage: "Override here" },
   useEnvironment: {
     id: "admin.settings.useEnvironment",
     defaultMessage: "Use the environment's value",
   },
   provider: { id: "admin.settings.provider", defaultMessage: "Provider" },
-  endpoint: { id: "admin.settings.endpoint", defaultMessage: "Endpoint" },
   baseUrl: { id: "admin.settings.baseUrl", defaultMessage: "Base URL" },
   baseUrlLocked: { id: "admin.settings.baseUrlLocked", defaultMessage: "Set by the preset." },
   baseUrlEnvironment: {
@@ -113,10 +107,6 @@ const messages = defineMessages({
   baseUrlCustom: {
     id: "admin.settings.baseUrlCustom",
     defaultMessage: "The address before /chat/completions; for most servers it ends in /v1.",
-  },
-  baseUrlSpeech: {
-    id: "admin.settings.baseUrlSpeech",
-    defaultMessage: "The address before /audio/transcriptions; for most servers it ends in /v1.",
   },
   model: { id: "admin.settings.model", defaultMessage: "Model" },
   modelHelp: { id: "admin.settings.modelHelp", defaultMessage: "The model's ID at this endpoint." },
@@ -161,7 +151,6 @@ const messages = defineMessages({
   test: { id: "admin.settings.test", defaultMessage: "Test connection" },
   testing: { id: "admin.settings.testing", defaultMessage: "Testing…" },
   discard: { id: "admin.settings.discard", defaultMessage: "Discard changes" },
-  cancel: { id: "admin.settings.cancel", defaultMessage: "Cancel" },
   undo: { id: "admin.settings.undo", defaultMessage: "Undo" },
   undone: { id: "admin.settings.undone", defaultMessage: "Change undone." },
   assistantApplied: {
@@ -170,7 +159,39 @@ const messages = defineMessages({
   },
   speechApplied: {
     id: "admin.settings.speechApplied",
-    defaultMessage: "Speech-to-text settings applied.",
+    defaultMessage: "Dictation processor changed.",
+  },
+  processor: { id: "admin.settings.processor", defaultMessage: "Processor" },
+  noProcessor: { id: "admin.settings.noProcessor", defaultMessage: "None" },
+  speechOff: {
+    id: "admin.settings.speechOff",
+    defaultMessage: "None chosen: new projects start without dictation.",
+  },
+  noChoices: {
+    id: "admin.settings.noChoices",
+    defaultMessage:
+      "The catalog has no processor that transcribes. Add one, with its public keys, and choose it here.",
+  },
+  toCatalog: { id: "admin.settings.toCatalog", defaultMessage: "Open the processor catalog" },
+  needsKeys: {
+    id: "admin.settings.needsKeys",
+    defaultMessage: "Its catalog entry has no public keys",
+  },
+  notOffered: { id: "admin.settings.notOffered", defaultMessage: "Not offered" },
+  running: { id: "admin.settings.running", defaultMessage: "Running" },
+  neverSeen: {
+    id: "admin.settings.neverSeen",
+    defaultMessage: "Not running: it has never reached this server.",
+  },
+  withdrawn: {
+    id: "admin.settings.withdrawn",
+    defaultMessage:
+      "It was withdrawn from the catalog. Projects that have it keep it; no other project gets it. Choose another, or None.",
+  },
+  notRunHere: {
+    id: "admin.settings.notRunHere",
+    defaultMessage:
+      "Its catalog entry no longer has public keys, so no other project can add it. Put them back, or choose another.",
   },
   environmentAgain: {
     id: "admin.settings.environmentAgain",
@@ -208,6 +229,22 @@ const messages = defineMessages({
 const sourceEnvironment = defineMessage<{ variables: string }>({
   id: "admin.settings.sourceEnvironment",
   defaultMessage: "From the server's environment ({variables}).",
+});
+
+const seenMessage = defineMessage<{ when: string }>({
+  id: "admin.settings.seen",
+  defaultMessage: "Not running: last heard from {when}.",
+});
+
+const usedMessage = defineMessage<{ count: number }>({
+  id: "admin.settings.used",
+  defaultMessage:
+    "{count, plural, =0 {No project has it yet} one {In # project} other {In # projects}}",
+});
+
+const versionMessage = defineMessage<{ name: string; version: string }>({
+  id: "admin.settings.version",
+  defaultMessage: "{name} {version}",
 });
 
 const applyFailed = defineMessage<{ reason: string }>({
@@ -347,11 +384,11 @@ const passedLine = defineMessage({
 function SourceLine({
   source,
   setting,
-  variables,
+  variables = "",
 }: {
   source: SettingSource;
-  setting: LlmSetting | SttSetting;
-  variables: string;
+  setting: Pick<LlmSetting, "changed">;
+  variables?: string;
 }) {
   const intl = useIntl();
   if (source === "environment") {
@@ -674,7 +711,7 @@ function Actions({
   );
 }
 
-function useUndoToast(group: "llm" | "speech-to-text") {
+function useUndoToast(group: "llm" | "dictation") {
   const intl = useIntl();
   const queryClient = useQueryClient();
   return (title: string, undoable: boolean) =>
@@ -976,56 +1013,17 @@ function AssistantForm({ setting }: { setting: LlmSetting }) {
   );
 }
 
-/** The environment's values, read-only, with "Override here" and a test of them as they are. */
-function EnvironmentView({
-  rows,
-  onOverride,
-  onTest,
-  test,
-  guide,
-}: {
-  rows: [string, ReactNode][];
-  onOverride: () => void;
-  onTest: () => void;
-  test: { data: ConnectionTest | undefined; isPending: boolean; error: unknown };
-  guide: string;
-}) {
-  const intl = useIntl();
-  return (
-    <div className="flex flex-col gap-3" data-guide={guide}>
-      <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-fg-muted">{label}</dt>
-            <dd className="min-w-0 wrap-anywhere">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-xs text-fg-muted">{intl.formatMessage(messages.envHint)}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onPress={onOverride} data-guide="settings-override">
-          {intl.formatMessage(messages.override)}
-        </Button>
-        <Button onPress={onTest} isPending={test.isPending} data-guide="settings-test">
-          {intl.formatMessage(messages.test)}
-        </Button>
-      </div>
-      <TestResult result={test.data} testing={test.isPending} error={test.error} />
-    </div>
-  );
-}
-
 /** A key that stays write-only once set: its state for the reset's stamp. */
-function stamp(setting: LlmSetting | SttSetting): string {
+function stamp(setting: LlmSetting): string {
   return `${setting.source}:${setting.changed?.at ?? ""}`;
 }
 
-function useReset(group: "llm" | "speech-to-text") {
+function useReset() {
   const intl = useIntl();
   const queryClient = useQueryClient();
-  const notify = useUndoToast(group);
+  const notify = useUndoToast("llm");
   return useMutation({
-    mutationFn: () => resetSetting(queryClient, group),
+    mutationFn: () => resetLlm(queryClient),
     onSuccess: () => notify(intl.formatMessage(messages.environmentAgain), true),
     onError: (error) =>
       toasts.add({ title: errorMessage(intl, error), tone: "error" }, { timeout: 10_000 }),
@@ -1034,7 +1032,7 @@ function useReset(group: "llm" | "speech-to-text") {
 
 function AssistantSection({ setting }: { setting: LlmSetting }) {
   const intl = useIntl();
-  const reset = useReset("llm");
+  const reset = useReset();
   const on = !!setting.value.provider;
   return (
     <Panel
@@ -1073,191 +1071,76 @@ function AssistantSection({ setting }: { setting: LlmSetting }) {
 
 // --- Speech to text ---------------------------------------------------------------------------
 
-interface SttDraft {
-  on: boolean;
-  url: string;
-  model: string;
-  key: KeyChange;
-}
+/** The select's key of "None". */
+const NONE = "none";
 
-function sttDraft(values: SttValues, keepKey: boolean): SttDraft {
-  return {
-    on: values.baseUrl != null,
-    url: values.baseUrl ?? "",
-    model: values.model ?? "",
-    key:
-      keepKey && values.apiKey.set && !values.apiKey.unreadable
-        ? { mode: "keep" }
-        : { mode: "replace", value: "" },
-  };
-}
-
-function sttBody(draft: SttDraft): SttApply {
-  if (!draft.on) return { baseUrl: null, removeApiKey: false };
-  return {
-    baseUrl: draft.url.trim().replace(/\/+$/, "") || null,
-    model: draft.model.trim() || null,
-    ...keyBody(draft.key),
-  };
-}
-
-function SpeechForm({
-  setting,
-  overriding,
-  onDone,
-}: {
-  setting: SttSetting;
-  overriding: boolean;
-  onDone: () => void;
-}) {
+/** Whether the processor runs and in how many projects it is, or why it is offered no more. */
+function DictationState({ processor }: { processor: DictationProcessor }) {
   const intl = useIntl();
-  const queryClient = useQueryClient();
-  const start = overriding ? (setting.environment ?? setting.value) : setting.value;
-  const initial = sttDraft(start, !overriding);
-  const [draft, setDraft] = useState<SttDraft>(initial);
-  const [shown, setShown] = useState(false);
-  const notify = useUndoToast("speech-to-text");
-  const current = !overriding && setting.source === "set-here" ? setting.value.apiKey : null;
-  const url = draft.url.trim().replace(/\/+$/, "") || null;
-  const keepable = !!current?.set && !current.unreadable && url === (setting.value.baseUrl ?? null);
-  const problems: FieldErrors = {};
-  if (draft.on) {
-    const problem = urlError(intl, url);
-    if (problem) problems.baseUrl = problem;
-    if (!draft.model.trim()) problems.model = intl.formatMessage(messages.needModel);
-  }
-  const apply = useMutation({
-    mutationFn: () => applyStt(queryClient, sttBody(draft)),
-    onSuccess: (next) => {
-      notify(intl.formatMessage(messages.speechApplied), next.undoable);
-      onDone();
-    },
-  });
-  const test = useMutation({ mutationFn: () => testStt(sttBody(draft)) });
-  const dirty = overriding || JSON.stringify(sttBody(draft)) !== JSON.stringify(sttBody(initial));
-  const server = apply.error ? serverErrors(intl, apply.error, draft.key.mode === "keep") : {};
-  const errors: FieldErrors = { ...(shown ? problems : {}), ...server };
-  const set = (change: Partial<SttDraft>) => {
-    apply.reset();
-    test.reset();
-    setDraft((before) => ({ ...before, ...change }));
-  };
+  const seen = processor.lastSeenAt;
+  const running = seen != null && Date.now() - Date.parse(seen) < SILENT_MS;
   return (
-    <form
-      className="flex flex-col gap-3"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        setShown(true);
-        if (Object.keys(problems).length === 0) apply.mutate();
-      }}
-    >
-      <ToggleButtonGroup
-        label={intl.formatMessage(messages.endpoint)}
-        selectionMode="single"
-        disallowEmptySelection
-        selectedKeys={[draft.on ? "on" : "off"]}
-        onSelectionChange={(keys) => {
-          const [key] = [...keys];
-          if (key !== undefined) set({ on: key === "on" });
-        }}
-        data-guide="settings-speech-switch"
-      >
-        <ToggleButton id="off">{intl.formatMessage(messages.off)}</ToggleButton>
-        <ToggleButton id="on">{intl.formatMessage(messages.on)}</ToggleButton>
-      </ToggleButtonGroup>
-      {draft.on && (
-        <>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <TextField
-              label={intl.formatMessage(messages.baseUrl)}
-              description={intl.formatMessage(messages.baseUrlSpeech)}
-              value={draft.url}
-              onChange={(next) => set({ url: next })}
-              placeholder="http://whisper:8000/v1"
-              type="url"
-              isRequired
-              isInvalid={!!errors.baseUrl}
-              errorMessage={errors.baseUrl}
-              mono
-              data-guide="settings-speech-url"
-            />
-            <TextField
-              label={intl.formatMessage(messages.model)}
-              description={intl.formatMessage(messages.modelHelp)}
-              value={draft.model}
-              onChange={(model) => set({ model })}
-              placeholder="whisper-1"
-              isRequired
-              isInvalid={!!errors.model}
-              errorMessage={errors.model}
-              mono
-            />
-          </div>
-          <KeyField
-            current={keepable ? current : current?.unreadable ? current : null}
-            change={draft.key}
-            onChange={(key) => set({ key })}
-            optional
-            error={errors.apiKey}
-            guide="settings-speech-key"
-          />
-        </>
-      )}
-      <Actions
-        canApply={dirty && !apply.isPending}
-        applying={apply.isPending}
-        testing={test.isPending}
-        onTest={
-          draft.on
-            ? () => {
-                setShown(true);
-                if (Object.keys(problems).length === 0) test.mutate();
-              }
-            : undefined
-        }
-        onDiscard={
-          overriding || dirty
-            ? () => {
-                setDraft(initial);
-                setShown(false);
-                apply.reset();
-                test.reset();
-                if (overriding) onDone();
-              }
-            : undefined
-        }
-        discardLabel={overriding ? messages.cancel : messages.discard}
-        guide="settings-speech-actions"
-      />
-      {errors.form && (
-        <p role="alert" className="text-sm text-error-fg">
-          {intl.formatMessage(applyFailed, { reason: errors.form })}
+    <div className="flex flex-col gap-1 text-sm" data-guide="settings-speech-status">
+      {processor.state !== "offered" && (
+        <p className="flex items-start gap-1.5 text-warn-fg" data-guide="settings-speech-withdrawn">
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {intl.formatMessage(
+            processor.state === "withdrawn" ? messages.withdrawn : messages.notRunHere,
+          )}
         </p>
       )}
-      <TestResult result={test.data} testing={test.isPending} error={test.error} />
-    </form>
+      <p className={running ? "text-ok-fg" : "text-warn-fg"}>
+        {running
+          ? intl.formatMessage(messages.running)
+          : seen != null
+            ? intl.formatMessage(seenMessage, { when: formatDateTime(intl, seen) })
+            : intl.formatMessage(messages.neverSeen)}
+      </p>
+      <p className="text-fg-muted">
+        {intl.formatMessage(usedMessage, { count: processor.projects })}
+      </p>
+    </div>
   );
 }
 
-function SpeechSection({ setting }: { setting: SttSetting }) {
+function SpeechSection({ setting }: { setting: DictationSetting }) {
   const intl = useIntl();
-  const [overriding, setOverriding] = useState(false);
-  const reset = useReset("speech-to-text");
-  const envTest = useMutation({
-    mutationFn: () => testStt(sttBody(sttDraft(setting.environment ?? setting.value, true))),
+  const queryClient = useQueryClient();
+  const notify = useUndoToast("dictation");
+  const { processor, choices } = setting;
+  const apply = useMutation({
+    mutationFn: (entry: string | null) => applyDictation(queryClient, entry),
+    onSuccess: (next) => notify(intl.formatMessage(messages.speechApplied), next.undoable),
   });
-  const values = setting.value;
-  const on = values.baseUrl != null;
-  const env = setting.source === "environment" && !overriding;
-  const host = values.baseUrl?.replace(/^https?:\/\//, "").split("/")[0];
+  const versioned = ({ name, version }: DictationProcessor) =>
+    intl.formatMessage(versionMessage, { name, version });
+  const offered = processor?.state === "offered";
+  // One that is offered no more stays in the list, so the choice made shows as it is.
+  const listed =
+    processor && !choices.some((c) => c.entry === processor.entry)
+      ? [processor, ...choices]
+      : choices;
+  const items = [
+    { id: NONE, name: intl.formatMessage(messages.noProcessor), description: undefined },
+    ...listed.map((choice) => ({
+      id: choice.entry,
+      name: versioned(choice),
+      description:
+        choice.state === "not-run-here" ? intl.formatMessage(messages.needsKeys) : undefined,
+    })),
+  ];
   return (
     <Panel
       title={intl.formatMessage(messages.speech)}
       labelledBy="settings-speech"
       actions={
-        <Badge tone={on ? "ok" : "neutral"} data-guide="settings-speech-state">
-          {intl.formatMessage(on ? messages.on : messages.off)}
+        <Badge
+          tone={offered ? "ok" : processor ? "warn" : "neutral"}
+          data-guide="settings-speech-state"
+        >
+          {intl.formatMessage(
+            offered ? messages.on : processor ? messages.notOffered : messages.off,
+          )}
         </Badge>
       }
       className="xl:max-h-full"
@@ -1265,47 +1148,57 @@ function SpeechSection({ setting }: { setting: SttSetting }) {
       guide="settings-speech"
     >
       <Glance
-        summary={on ? [host, values.model].filter(Boolean).join(" · ") : null}
-        source={<SourceLine source={setting.source} setting={setting} variables="YGG_STT_*" />}
-        onReset={
-          setting.source === "set-here" && setting.environment ? () => reset.mutate() : undefined
+        summary={processor && versioned(processor)}
+        source={
+          setting.changed ? (
+            <SourceLine source="set-here" setting={setting} />
+          ) : (
+            intl.formatMessage(messages.speechOff)
+          )
         }
-        resetting={reset.isPending}
         guide="settings-speech-glance"
       />
+      {processor && <DictationState processor={processor} />}
       <p className="text-sm text-fg-muted" data-guide="settings-speech-leaves">
-        {intl.formatMessage(messages.speechLeaves)}
+        {intl.formatMessage(messages.speechText)}
       </p>
-      {env ? (
-        <EnvironmentView
-          rows={[
-            [
-              intl.formatMessage(messages.baseUrl),
-              <span key="url" className="font-mono text-xs">
-                {values.baseUrl}
-              </span>,
-            ],
-            [
-              intl.formatMessage(messages.model),
-              <span key="model" className="font-mono text-xs">
-                {values.model}
-              </span>,
-            ],
-            [intl.formatMessage(messages.apiKey), keyText(intl, values.apiKey)],
-          ]}
-          onOverride={() => setOverriding(true)}
-          onTest={() => envTest.mutate()}
-          test={envTest}
-          guide="settings-speech-environment"
-        />
+      {listed.length === 0 ? (
+        <p className="text-sm" data-guide="settings-speech-empty">
+          {intl.formatMessage(messages.noChoices)}
+        </p>
       ) : (
-        <SpeechForm
-          key={`${stamp(setting)}:${overriding}`}
-          setting={setting}
-          overriding={overriding}
-          onDone={() => setOverriding(false)}
-        />
+        <Select
+          label={intl.formatMessage(messages.processor)}
+          items={items}
+          selectedKey={processor?.entry ?? NONE}
+          disabledKeys={listed.filter((c) => c.state !== "offered").map((c) => c.entry)}
+          onSelectionChange={(key) => {
+            const entry = key === NONE ? null : String(key);
+            if (entry !== (processor?.entry ?? null)) apply.mutate(entry);
+          }}
+          isDisabled={apply.isPending}
+          className="max-w-md"
+          data-guide="settings-speech-processor"
+        >
+          {(item) => (
+            <SelectItem id={item.id} textValue={item.name}>
+              {item.description ? `${item.name}. ${item.description}` : item.name}
+            </SelectItem>
+          )}
+        </Select>
       )}
+      {apply.error && (
+        <p role="alert" className="text-sm text-error-fg">
+          {intl.formatMessage(applyFailed, { reason: errorMessage(intl, apply.error) })}
+        </p>
+      )}
+      <Link
+        to="/admin/processors"
+        className="w-fit rounded-control text-sm underline outline-none focus-visible:focus-ring"
+        data-guide="settings-speech-catalog"
+      >
+        {intl.formatMessage(messages.toCatalog)}
+      </Link>
     </Panel>
   );
 }
@@ -1334,7 +1227,7 @@ export function AdminSettingsPage() {
       ) : (
         <div className="grid shrink-0 items-start gap-3 xl:min-h-0 xl:flex-1 xl:shrink xl:grid-cols-2 xl:grid-rows-[minmax(0,1fr)]">
           <AssistantSection setting={settings.data.llm} />
-          <SpeechSection setting={settings.data.speechToText} />
+          <SpeechSection setting={settings.data.dictation} />
         </div>
       )}
     </ConsolePage>

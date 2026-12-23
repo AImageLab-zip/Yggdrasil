@@ -89,17 +89,21 @@ function nameScore(text: string, entry: ManifestModality): number {
   return best;
 }
 
-/** The entry `text` names most strongly; the first in manifest order on a tie. */
-function bestNamed(
-  entries: readonly ManifestModality[],
-  text: string,
-): ManifestModality | undefined {
-  let best: { entry: ManifestModality; score: number } | undefined;
+/** An entry guessed for a series, and whether something told it apart from the others. */
+export interface EntryMatch {
+  readonly entry: ManifestModality;
+  readonly matched: boolean;
+}
+
+/** The entry `text` names most strongly; the first in manifest order on a tie, not `matched`. */
+function bestNamed(entries: readonly ManifestModality[], text: string): EntryMatch | undefined {
+  let best: { entry: ManifestModality; score: number; matched: boolean } | undefined;
   for (const entry of entries) {
     const score = nameScore(text, entry);
-    if (score > (best?.score ?? 0)) best = { entry, score };
+    if (score > (best?.score ?? 0)) best = { entry, score, matched: true };
+    else if (best && score === best.score) best = { ...best, matched: false };
   }
-  return best?.entry;
+  return best && { entry: best.entry, matched: best.matched };
 }
 
 /**
@@ -113,16 +117,20 @@ export function entryFromPath(
   entries: readonly ManifestModality[],
   path: string,
 ): ManifestModality | undefined {
+  return namedByPath(entries, path)?.entry;
+}
+
+function namedByPath(entries: readonly ManifestModality[], path: string): EntryMatch | undefined {
   const parts = path.split("/").filter(Boolean);
   const name = parts.pop() ?? "";
   const folders = parts.reverse();
   for (const folder of folders) {
     const entry = folderEntry(entries, folder);
-    if (entry) return entry;
+    if (entry) return { entry, matched: true };
   }
   for (const text of [name, ...folders]) {
-    const entry = bestNamed(entries, text);
-    if (entry) return entry;
+    const named = bestNamed(entries, text);
+    if (named) return named;
   }
   return undefined;
 }
@@ -153,6 +161,18 @@ export function matchEntry(
   dicomModality?: string,
   path = "",
 ): ManifestModality | undefined {
+  return assignEntry(candidates, dicomModality, path)?.entry;
+}
+
+/**
+ * {@link matchEntry}, with whether the choice is known: only one entry could take the series, or
+ * the path names one. Otherwise the first is a guess, which the upload page asks about.
+ */
+export function assignEntry(
+  candidates: readonly ManifestModality[],
+  dicomModality?: string,
+  path = "",
+): EntryMatch | undefined {
   const wanted = MODALITY_WORDS[dicomModality ?? ""] ?? [];
   const named = candidates.filter((entry) =>
     [...words(entry.id), ...words(plain(entry.name)), compact(entry.id)].some((word) =>
@@ -160,7 +180,11 @@ export function matchEntry(
     ),
   );
   const pool = named.length > 0 ? named : candidates;
-  return entryFromPath(pool, path) ?? pool[0];
+  const [first] = pool;
+  if (!first) return undefined;
+  return pool.length === 1
+    ? { entry: first, matched: true }
+    : (namedByPath(pool, path) ?? { entry: first, matched: false });
 }
 
 /** The DICOM profile; the descriptors list it first, so it is also the default. */

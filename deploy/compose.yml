@@ -256,7 +256,11 @@ services:
     environment:
       <<: *api-env
       YGG_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
-    secrets: [postgres_password, s3_secret_access_key, auth_pepper, smtp_password]
+      # The API's key of open projects, here too: the worker starts their automatic processors
+      # and admits their invitees. The console's Status page says so when it is missing.
+      YGG_OPEN_PROJECTS_KEY_FILE: /run/secrets/open_projects_key
+    secrets:
+      [postgres_password, s3_secret_access_key, auth_pepper, smtp_password, open_projects_key]
     group_add: ["${YGG_SECRETS_GID:-10000}"]
     tmpfs: [/tmp]
     # Egress: the worker's way out to the SMTP server.

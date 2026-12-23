@@ -1,24 +1,29 @@
 /**
  * The conversation's state on the page: the log and memory kept on this device (`store.ts`), and
- * the person's moves (answer, accept, change, set aside, undo, start from an example, select a
- * decision), each played through the driver and the typed operations (`engine.ts`).
+ * the person's moves (answer, accept, change, set aside, undo, take a change back, start from an
+ * example, select a decision), each played through the driver and the typed operations (`engine.ts`).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import type { DraftChange } from "../changes.ts";
+import type { Group } from "../migration.ts";
 import type { NormaliseContext } from "../normalize.ts";
 import type { OperationContext } from "../operations.ts";
 import type { StarterTemplate } from "../templates.ts";
-import type {
-  Answer,
-  ConversationDriver,
-  ConversationSink,
-  DecisionId,
-  DriverContext,
-  LogEntry,
-  Memory,
-  ProposalEntry,
-  ProposedOperation,
-  Say,
+import { asksExisting, existingQuestion, takeChangesBack } from "./change.ts";
+import {
+  type Answer,
+  type Busy,
+  type ConversationDriver,
+  type ConversationSink,
+  type DecisionId,
+  type DriverContext,
+  type LogEntry,
+  type Memory,
+  openQuestion,
+  type ProposalEntry,
+  type ProposedOperation,
+  type Say,
 } from "./driver.ts";
 import {
   applyOperations,
@@ -28,12 +33,7 @@ import {
   undoOperations,
 } from "./engine.ts";
 import { applyExample } from "./examples.ts";
-import {
-  type Conversation,
-  conversationQuery,
-  EMPTY_CONVERSATION,
-  saveConversation,
-} from "./store.ts";
+import { type Conversation, conversationAt, conversationQuery, saveConversation } from "./store.ts";
 
 interface State {
   readonly entries: readonly LogEntry[];
@@ -45,7 +45,8 @@ export interface ConversationApi {
   readonly entries: readonly LogEntry[];
   readonly memory: Memory;
   readonly loaded: boolean;
-  readonly thinking: boolean;
+  /** At work: thinking, or counting the saved annotations a change concerns. */
+  readonly thinking: Busy;
   /** What the driver is writing now (an assistant's sentence while the model writes it). */
   readonly streaming: string | undefined;
   /** Starts the questions from what is open. */
@@ -65,8 +66,12 @@ export interface ConversationApi {
   undo(id: string): Promise<void>;
   example(template: StarterTemplate): Promise<void>;
   reopen(decision: DecisionId): Promise<void>;
-  /** Back to the first screen: the log and memory forgotten, the draft as `text`. */
-  reset(text: string): void;
+  /** Changes of a published project taken back, whatever made them. */
+  takeBack(changes: readonly DraftChange[]): Promise<void>;
+  /** Asks again what to do with one group of saved annotations. */
+  askAgain(group: Group): Promise<void>;
+  /** Back to the first screen: the log and memory forgotten, and the draft as `text`, if given. */
+  reset(text?: string): void;
 }
 
 const newId = () => crypto.randomUUID();
@@ -80,8 +85,14 @@ export function useConversation({
   operations,
   normalise,
   readOnly,
+  version = 0,
+  begun = true,
 }: {
   projectId: string;
+  /** The published version it is about changing; 0 while the project is being created. */
+  version?: number;
+  /** There is a draft: without one, a log of changes is of a draft discarded elsewhere. */
+  begun?: boolean;
   driver: ConversationDriver;
   text: string;
   setText: (text: string) => void;
@@ -93,8 +104,12 @@ export function useConversation({
 }): ConversationApi {
   const queryClient = useQueryClient();
   const stored = useQuery(conversationQuery(projectId));
-  const conversation: Conversation = stored.data ?? EMPTY_CONVERSATION;
-  const [thinking, setThinking] = useState(false);
+  const kept = conversationAt(stored.data, version);
+  const conversation: Conversation =
+    begun || !kept.entries.some((entry) => entry.kind === "proposal" && entry.status === "accepted")
+      ? kept
+      : conversationAt(undefined, version);
+  const [thinking, setThinking] = useState<Busy>(false);
   const [streaming, setStreaming] = useState<string | undefined>(undefined);
   // Moves read the state as it is when they run, not as it was rendered.
   const latest = useRef<State>({ ...conversation, text });
@@ -103,7 +118,8 @@ export function useConversation({
   const commit = (next: State) => {
     const before = latest.current.text;
     latest.current = next;
-    void saveConversation(queryClient, projectId, { entries: next.entries, memory: next.memory });
+    const { entries, memory } = next;
+    void saveConversation(queryClient, projectId, { entries, memory, base: version });
     if (next.text !== before) setText(next.text);
   };
 
@@ -285,9 +301,34 @@ export function useConversation({
       const state = latest.current;
       await play(state, (sink) => driver.reopen(decision, contextFor(state), sink));
     },
+    async takeBack(changes) {
+      if (readOnly || busy.current) return;
+      const state = latest.current;
+      // A question about saved annotations, or whether there is anything else, may no longer
+      // stand: it closes and is asked again if it does. The assistant's own stays open.
+      const open = openQuestion(state.entries)?.question.key ?? "";
+      const entries =
+        asksExisting(open) || open.startsWith("change.")
+          ? closeQuestions(state.entries)
+          : [...state.entries];
+      await play({ ...state, entries }, async (sink) =>
+        takeChangesBack(changes, contextFor(state), sink),
+      );
+    },
+    async askAgain(group) {
+      if (readOnly || busy.current) return;
+      const state = latest.current;
+      const { change } = contextFor(state);
+      if (!change) return;
+      const { [group.key]: _asked, ...existing } = state.memory.existing ?? {};
+      const entries = closeQuestions(state.entries);
+      await play({ ...state, entries, memory: { ...state.memory, existing } }, async (sink) =>
+        sink.ask(existingQuestion(group, state.text, change)),
+      );
+    },
     reset(next) {
       if (readOnly || busy.current) return;
-      commit({ entries: [], memory: {}, text: next });
+      commit({ entries: [], memory: {}, text: next ?? latest.current.text });
     },
   };
 }

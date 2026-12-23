@@ -7,12 +7,12 @@ route runs one turn of one purpose: the browser sends the conversation, the serv
 purpose's own system prompt and tools, calls the provider and returns the model's answer.
 
 - `POST /v1/projects/{id}/llm/describe`: "Describe your project" (manifest editors);
-- `POST /v1/projects/{id}/llm/edit`: change the manifest draft by instruction (manifest editors);
 - `POST /v1/projects/{id}/llm/texts`: draft missing guidelines or translate the manifest's texts
   (manifest editors);
-- `POST /v1/projects/{id}/llm/guide`: the guided project setup's assistant (manifest editors),
-  which proposes typed draft operations and asks one question at a time; with `stream`, its
-  answer arrives as server-sent events while the model writes it.
+- `POST /v1/projects/{id}/llm/guide`: the guided conversation's assistant (manifest editors), to
+  create a project or change a published one (`mode`), which proposes typed draft operations and
+  asks one question at a time; with `stream`, its answer arrives as server-sent events while the
+  model writes it.
 
 Project definition is the assistant's only use (owner, 2026-12-19).
 
@@ -85,6 +85,8 @@ class Conversation(ApiModel):
 
 
 class GuideConversation(Conversation):
+    mode: guide.Mode = "creating"
+    """`creating`: the setup of a new project; `changing`: the next version of a published one."""
     stream: bool = False
     """Answer as server-sent events (`text/event-stream`) while the model writes: `text`, `tool`
     and `input` pieces, then `turn` (the `AssistantTurn`), or `problem` (a problem+json body)
@@ -176,21 +178,6 @@ async def describe_turn(
     )
 
 
-@router.post("/projects/{project_id}/llm/edit")
-async def edit_turn(
-    body: Conversation,
-    access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
-    auth: CurrentAuth,
-    db: Session,
-    settings: EffectiveLlm,
-) -> AssistantTurn:
-    """One turn of "Change by instruction": the model changes the manifest draft as the admin
-    asks, with the same tools as "Describe your project". Never send patient data."""
-    return await run_turn(
-        db, settings, auth, body, describe.edit_prompt(body.locale), describe.TOOLS
-    )
-
-
 @router.post("/projects/{project_id}/llm/texts")
 async def texts_turn(
     body: TextsConversation,
@@ -216,10 +203,10 @@ def _sse(event: str, data: object) -> bytes:
 
 
 async def _guide_events(
-    settings: Settings, system: str, messages: list[ConversationMessage]
+    settings: Settings, system: str, tools: list[Tool], messages: list[ConversationMessage]
 ) -> AsyncIterator[bytes]:
     try:
-        async for event in providers.stream(settings, system, guide.TOOLS, messages):
+        async for event in providers.stream(settings, system, tools, messages):
             yield _sse(event.event, event.data)
     except ProblemError as problem:
         # The kind of failure only, as the JSON route answers it.
@@ -246,18 +233,19 @@ async def guide_turn(
     db: Session,
     settings: EffectiveLlm,
 ) -> AssistantTurn | StreamingResponse:
-    """One turn of the guided project setup's assistant: typed draft operations (stated, or
-    proposed for the person to accept), one question or one proposal at a time. Never send
-    patient data. With `stream`, server-sent events instead of one JSON body."""
+    """One turn of the guided conversation's assistant, to create a project or change a published
+    one: typed draft operations (stated, or proposed for the person to accept), one question or
+    one proposal at a time. Never send patient data. With `stream`, server-sent events instead of
+    one JSON body."""
     require_assistant(settings)
     check_conversation(settings, body)
     guide.check_tools(body.messages)
     await count_turn(db, settings, auth)
-    system = guide.system_prompt(body.locale)
+    system, tools = guide.system_prompt(body.locale, body.mode), guide.tools(body.mode)
     if not body.stream:
-        return await providers.complete(settings, system, guide.TOOLS, body.messages)
+        return await providers.complete(settings, system, tools, body.messages)
     return StreamingResponse(
-        _guide_events(settings, system, body.messages),
+        _guide_events(settings, system, tools, body.messages),
         media_type="text/event-stream",
         # Proxies pass each piece on as it comes (nginx reads X-Accel-Buffering).
         headers={"cache-control": "no-cache", "x-accel-buffering": "no"},

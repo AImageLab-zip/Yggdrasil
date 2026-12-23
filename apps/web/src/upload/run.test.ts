@@ -1,7 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { UploadSource } from "./client.ts";
-import { assetIdentity, type SealedMeta, seriesLayout, UploadRun } from "./run.ts";
+import type { PlanPatient } from "./plan.ts";
+import {
+  assetIdentity,
+  type RunDeps,
+  runUpload,
+  type SealedMeta,
+  type SeriesProgress,
+  seriesLayout,
+  UploadRun,
+} from "./run.ts";
 
 const source = (id: string) => ({ slot: { id, size: 10 } }) as unknown as UploadSource;
 
@@ -76,6 +85,82 @@ describe("UploadRun.createdRows (SETUP-25)", () => {
     // Assigned but never written.
     run.id("patient:p3");
     expect(run.createdRows()).toEqual({ patients: [made], studies: [study] });
+  });
+});
+
+describe("UploadRun.unfinishedRows", () => {
+  const item = (key: string) => ({ key, excluded: false, scanned: { assets: [[0]] } });
+  const patient = (key: string, ...studies: [string, string[]][]) =>
+    ({
+      key,
+      studies: studies.map(([study, keys]) => ({ key: study, series: keys.map(item) })),
+    }) as unknown as PlanPatient;
+
+  it("names what a run left half sent, at its top level", () => {
+    const run = new UploadRun();
+    const write = (key: string) => {
+      run.written.add(key);
+      return run.id(key);
+    };
+    // P1: one series finished, one not, and a study with nothing finished.
+    write("patient:p1");
+    write("study:p1/a");
+    write("series:s1");
+    run.finished.add("s1");
+    const half = write("series:s2");
+    const study = write("study:p1/b");
+    write("series:s3");
+    // P2: nothing finished. P3: finished. P4 was in the project before, with a series of its own.
+    const empty = write("patient:p2");
+    write("study:p2/a");
+    write("series:s4");
+    write("patient:p3");
+    run.finished.add("s5");
+    run.adopt("s6", "stored");
+    const plan = [
+      patient("p1", ["a", ["s1", "s2"]], ["b", ["s3"]]),
+      patient("p2", ["a", ["s4"]]),
+      patient("p3", ["a", ["s5"]]),
+      patient("p4", ["a", ["s6"]]),
+    ];
+    expect(run.unfinishedRows(plan)).toEqual({
+      patients: [empty],
+      studies: [study],
+      series: [half],
+    });
+  });
+});
+
+describe("a resumed run's progress", () => {
+  it("counts what was sent before, whose files are not matched again yet", async () => {
+    const run = new UploadRun();
+    // After a reload: "a" is finished, two files of "b" are stored, no identity is known.
+    run.finished.add("a");
+    for (const key of ["a#sha256:1", "b#uid:1", "b#uid:2"]) run.complete.add(key);
+    const item = (key: string, assets: number) => ({
+      key,
+      excluded: false,
+      modality: "gone",
+      scanned: { assets: Array.from({ length: assets }, (_, i) => [i]) },
+    });
+    const plan = [
+      { key: "p", pseudonym: "P", studies: [{ key: "s", series: [item("a", 1), item("b", 3)] }] },
+    ] as unknown as PlanPatient[];
+    const last = new Map<string, SeriesProgress>();
+    await runUpload(
+      plan,
+      run,
+      {
+        uidSecret: new Uint8Array(32),
+        entries: new Map(),
+        index: { patients: new Map(), series: new Map(), studiesOf: () => [] },
+      } as unknown as RunDeps,
+      { onSeries: (key, progress) => last.set(key, progress) },
+      new AbortController().signal,
+    );
+    expect(last.get("a")).toMatchObject({ state: "done", complete: 1 });
+    // Its modality is unknown here, so it fails before sending anything: the count stays.
+    expect(last.get("b")).toMatchObject({ state: "failed", complete: 2, assets: 3 });
   });
 });
 

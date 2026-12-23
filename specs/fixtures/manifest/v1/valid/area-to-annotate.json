@@ -1,0 +1,51 @@
+{
+  "manifestVersion": 1,
+  "modalities": [
+    {
+      "id": "histology",
+      "plugin": "ygg.image2d@1",
+      "name": "Histology",
+      "deid": {
+        "profile": "strip-metadata"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "area",
+      "name": "area",
+      "type": "ygg.geometry.polygon@1",
+      "level": "asset",
+      "modality": "histology",
+      "config": {
+        "labels": [
+          {
+            "id": "area",
+            "name": "Area",
+            "color": "#0091FF"
+          }
+        ]
+      },
+      "assignment": "assigned",
+      "required": true
+    },
+    {
+      "id": "cells",
+      "name": "cells",
+      "type": "ygg.segmentation.labelmap@1",
+      "level": "asset",
+      "modality": "histology",
+      "config": {
+        "labels": [
+          {
+            "id": "cell",
+            "name": "Cell",
+            "color": "#E5484D"
+          }
+        ]
+      },
+      "required": true,
+      "within": "area"
+    }
+  ]
+}

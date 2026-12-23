@@ -4,6 +4,7 @@
  */
 
 import { parseManifest } from "../canonical.ts";
+import type { DraftChange } from "../changes.ts";
 import type { DraftProblem } from "../check.ts";
 import {
   DECISIONS,
@@ -34,6 +35,8 @@ export interface DecisionStatus {
   readonly state: DecisionState;
   /** The draft's problems that belong to this decision (only shown once it has content). */
   readonly problems: readonly DraftProblem[];
+  /** Changing a published project: how many changes the draft makes to it. */
+  readonly changed?: number;
 }
 
 export interface DecisionInput {
@@ -104,6 +107,44 @@ export function decisionStates(input: DecisionInput): Record<DecisionId, Decisio
             ? "decided"
             : "open";
     result[decision] = { state, problems };
+  }
+  return result;
+}
+
+/** The decision a change of a published project belongs to. */
+export function decisionOfChange(change: DraftChange): DecisionId {
+  if (change.kind === "modality" || change.key === "modalityOrder") return "images";
+  if (change.key === "timepoints" || change.key === "requiredSeries") return "images";
+  if (change.kind === "holder" && change.what === "plan") return "readers";
+  if (change.kind === "setting") return "privacy";
+  return change.key === "processors" ? "models" : "marks";
+}
+
+/**
+ * The decisions of a published project: all made, each with how many changes the draft makes to
+ * it. A problem, or saved work nobody decided on yet (`undecided`), needs attention.
+ */
+export function changeStates({
+  problems,
+  entries,
+  changes,
+  undecided,
+}: Pick<DecisionInput, "problems" | "entries"> & {
+  readonly changes: readonly DraftChange[];
+  readonly undecided: boolean;
+}): Record<DecisionId, DecisionStatus> {
+  const waiting = new Set(pendingProposals(entries).map((entry) => entry.proposal.decision));
+  const result = {} as Record<DecisionId, DecisionStatus>;
+  for (const decision of DECISIONS) {
+    const own = problems.filter((problem) => decisionOf(problem.pointer) === decision);
+    const state: DecisionState =
+      own.length > 0 || (undecided && decision === "marks")
+        ? "attention"
+        : waiting.has(decision)
+          ? "proposed"
+          : "decided";
+    const changed = changes.filter((change) => decisionOfChange(change) === decision).length;
+    result[decision] = { state, problems: own, changed };
   }
   return result;
 }

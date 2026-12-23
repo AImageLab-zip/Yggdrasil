@@ -1,7 +1,8 @@
 /**
  * Writes the guided setup assistant's server files from their one source in the app
  * (`make gen`): the tool definitions (`src/wizard/guided/guideTools.ts`) to
- * `apps/api/src/ygg_api/llm/guide_tools.json`, and the knowledge pack
+ * `apps/api/src/ygg_api/llm/guide_tools.json` (those changing a published project replaces to
+ * `guide_change_tools.json`), and the knowledge pack
  * (`src/wizard/guided/knowledge.ts`: the hand-written `platform.md`, `specs/manifest/` and the
  * built-in plugins) to `apps/api/src/ygg_api/llm/guide_knowledge.md`. It loads them through Vite,
  * as the app's modules need. `guideFiles.test.ts` fails when the files are stale.
@@ -32,6 +33,7 @@ try {
     "/src/plugins.ts",
   )) as typeof import("../src/plugins.ts");
   writeFileSync(`${llm}guide_tools.json`, tools.guideToolsFile());
+  writeFileSync(`${llm}guide_change_tools.json`, tools.changeToolsFile());
   writeFileSync(`${llm}guide_knowledge.md`, knowledge.knowledgePack(registry));
 } finally {
   await runner.close();

@@ -35,6 +35,7 @@ import {
 } from "@yggdrasil/ui";
 import { isTransient } from "@yggdrasil/upload/retry";
 import {
+  outsideArea,
   RailPanel,
   ToolAction,
   ToolButton,
@@ -73,14 +74,19 @@ import { membersQuery, readerNames } from "../projects/members.ts";
 import { toasts } from "../toasts.ts";
 import type { AssetParent } from "../upload/sealing.ts";
 import { AnnotateSection, type TaskStatus } from "./AnnotateSection.tsx";
+import { AREA_TOGGLE, AREA_ZOOM, AreaLimits, AreaSection, areaMessages } from "./AreaSection.tsx";
 import { assignmentsQuery } from "./Assignments.tsx";
 import { isImported, type OpenedAnnotation, patientAnnotationsQuery } from "./api.ts";
+import { areaTasks, type WorkspaceArea } from "./area.ts";
+import type { AssignedTo } from "./assigned.ts";
 import { useAssist } from "./assist.ts";
 import { serverAnnotation } from "./backend.ts";
 import { BRUSH_ICONS, BRUSH_MODE_MESSAGES } from "./brushModes.ts";
 import { DeviceDraftsNotice } from "./DeviceDraftsNotice.tsx";
 import { HistorySection } from "./HistorySection.tsx";
 import {
+  AREA_KEY,
+  AREA_ZOOM_KEY,
   HOLE_KEY,
   INTERPOLATE_KEY,
   MAGNETIC_KEY,
@@ -118,7 +124,7 @@ import {
   slotKey,
 } from "./session.ts";
 import { SHAPE_KIND_ICONS, toolMessages } from "./shapeKinds.ts";
-import type { WorkspaceShapes } from "./shapes.ts";
+import { selectorOf, type WorkspaceShapes } from "./shapes.ts";
 import type { DraftSync } from "./sync.ts";
 import { TaskGuidelines } from "./TaskGuidelines.tsx";
 import {
@@ -287,6 +293,10 @@ export interface TaskPanelProps {
   onAsset: (assetId: string) => void;
   /** Geometry tasks, the drawing tool and the reader's shapes (shared with the viewers). */
   shapes: WorkspaceShapes;
+  /** The area to annotate of the task on screen (shared with the viewers). */
+  area: WorkspaceArea;
+  /** Tasks only other people annotate (`assigned.ts`); undefined while that is not known. */
+  others: ReadonlyMap<string, AssignedTo> | undefined;
   /** Labelmap tasks, the brush and the reader's masks (shared with the viewers). */
   labelmaps: WorkspaceLabelmaps;
   /** The open series' video player, for temporal tasks. */
@@ -404,6 +414,8 @@ export function TaskPanel({
   leave,
   onAsset,
   shapes,
+  area,
+  others,
   labelmaps,
   media,
   signal,
@@ -545,17 +557,28 @@ export function TaskPanel({
       .map((task) => `${task.id}=${annotatedFrame(position, task.frameRate) ?? ""}`)
       .join(";");
   });
+  const limits = useMemo(() => areaTasks(manifest), [manifest]);
   const sections = useMemo((): Section[] => {
     if (!manifest) return [];
+    const mine = (section: Section): Section[] => {
+      if (!canWrite || mode !== "annotate") return [section];
+      // An area to annotate that others draw is no task of this member's: the image shows it.
+      const tasks = section.tasks.filter(
+        ({ id }) => !(limits.has(id) && (others === undefined || others.has(id))),
+      );
+      return tasks.length > 0 ? [{ ...section, tasks }] : [];
+    };
     const frames = new Map<string, number | null>();
     for (const pair of framesText ? framesText.split(";") : []) {
       const [taskId = "", frame = ""] = pair.split("=");
       frames.set(taskId, frame === "" ? null : Number(frame));
     }
-    return sectionsOf(manifest, registry, item, shown).map((section) =>
-      section.level === "asset" && frames.size > 0 ? { ...section, frames } : section,
-    );
-  }, [manifest, registry, item, shown, framesText]);
+    return sectionsOf(manifest, registry, item, shown)
+      .flatMap(mine)
+      .map((section) =>
+        section.level === "asset" && frames.size > 0 ? { ...section, frames } : section,
+      );
+  }, [manifest, registry, item, shown, framesText, canWrite, mode, others, limits]);
   const regionTasksFor = useMemo(
     () =>
       (taskId: string): readonly Task[] =>
@@ -601,7 +624,7 @@ export function TaskPanel({
   const page =
     pages.find(({ kind }) => kind === pageKind) ??
     pages.find(({ done, required }) => required && !done) ??
-    pages.find(({ done }) => !done) ??
+    pages.find(({ done, others }) => !done && !others) ??
     pages[0];
   // The page shown stays when its task becomes done (the reader moves on with Next task), and on
   // another image of the series. Another item starts again at its first task not done.
@@ -660,8 +683,8 @@ export function TaskPanel({
   // A second reading shows none of the first readings (`inReading`).
   const repeat = opened.repeat;
   const inView = useCallback(
-    (rows: OpenedAnnotation[]) => inReading(rows, repeat, userId),
-    [repeat, userId],
+    (rows: OpenedAnnotation[]) => inReading(rows, repeat, userId, limits),
+    [repeat, userId, limits],
   );
   const annotations = useQuery({
     ...patientAnnotationsQuery(project.id, patientId ?? ""),
@@ -781,7 +804,10 @@ export function TaskPanel({
     annotations.data === undefined &&
     ((annotations.isError && isTransient(annotations.error)) ||
       annotations.fetchStatus === "paused");
-  const ready = (annotations.isSuccess || unreachable) && (drafts.isSuccess || !canWrite);
+  const ready =
+    (annotations.isSuccess || unreachable) &&
+    (drafts.isSuccess || !canWrite) &&
+    others !== undefined;
   // Settled once the item's answers are in, so it is the first task not done indeed.
   useEffect(() => {
     if (pageKind === null && page && ready) setPageKind(page.kind);
@@ -840,7 +866,12 @@ export function TaskPanel({
   ]);
   const usable = keyTasks.filter(({ key, page }) => {
     const state = slots.get(key);
-    return state !== undefined && editable(state) && (!shows || shows(page));
+    return (
+      state !== undefined &&
+      editable(state) &&
+      !others?.has(state.info.taskId) &&
+      (!shows || shows(page))
+    );
   });
   // On a drawn task's page the digits are its labels', until the reader uses a question on one of
   // its shapes.
@@ -858,11 +889,13 @@ export function TaskPanel({
   const taskLevelName = (level: TaskLevel) =>
     intl.formatMessage(messages[level === "asset" ? "image" : level]);
   const needsLevel = (task: Task) => manifest && misplacedTask(manifest, registry, task);
+  // Nor has a task other people annotate.
+  const hasTools = (task: Task) => !needsLevel(task) && !others?.has(task.id);
   // Digits pick the labels of a geometry task while its tool (or smart segment) is armed or its
   // field has focus.
   const shapeTargets = sections.flatMap((section) =>
     section.tasks
-      .filter((task) => shapeTasks.has(task.id) && !needsLevel(task))
+      .filter((task) => shapeTasks.has(task.id) && hasTools(task))
       .map((task) => ({
         key: keyOf(section, task),
         task,
@@ -880,7 +913,7 @@ export function TaskPanel({
   // field has focus.
   const maskTargets = sections.flatMap((section) =>
     section.tasks
-      .filter((task) => maskTasks.has(task.id) && !needsLevel(task))
+      .filter((task) => maskTasks.has(task.id) && hasTools(task))
       .map((task) => ({
         key: keyOf(section, task),
         task,
@@ -1091,6 +1124,48 @@ export function TaskPanel({
         }
       : null,
   );
+  // The area to annotate of the task on screen: Shift+Q hides it for a moment, Shift+Z frames it.
+  const areaOnScreen = sections.some(({ target }) => area.on(target.id).length > 0);
+  const areaShortcut = (id: string, keys: string, label: MessageDescriptor, run: () => void) =>
+    areaOnScreen
+      ? {
+          id,
+          keys,
+          label: intl.formatMessage(label),
+          group: intl.formatMessage(messages.shortcutGroup),
+          run,
+        }
+      : null;
+  useShortcut(
+    areaShortcut(AREA_TOGGLE, AREA_KEY, areaMessages.show, () => area.setShown(!area.shown)),
+  );
+  useShortcut(areaShortcut(AREA_ZOOM, AREA_ZOOM_KEY, areaMessages.zoom, area.frame));
+  /** What a drawn task's card says about the area: its own, or the tasks it limits. */
+  const areaCard = (task: Task, section: Section): ReactNode => {
+    const limited = (manifest?.tasks ?? []).filter(({ within }) => within === task.id);
+    if (limited.length > 0) {
+      return editing ? (
+        <AreaLimits tasks={limited} taskName={(other) => nameOf(other.name, placeholder)} />
+      ) : null;
+    }
+    if (task.within === undefined || area.taskId !== task.within) return null;
+    const drawn = area.on(section.target.id);
+    const page = pages.find(({ taskId }) => taskId === task.within);
+    return (
+      <AreaSection
+        area={area}
+        drawn={drawn.length > 0}
+        outside={
+          [...slots.values()].filter(({ info, value }) => {
+            const own = info.taskId === task.id && info.target.id === section.target.id;
+            const selector = own ? selectorOf(value) : undefined;
+            return selector !== undefined && outsideArea(selector, drawn);
+          }).length
+        }
+        {...(page && { onDraw: () => turnTo(page.id) })}
+      />
+    );
+  };
   const segmentation = intl.formatMessage(messages.segmentationGroup);
   // Interpolation fills slices: volume masks only.
   const interpolates =
@@ -1125,10 +1200,11 @@ export function TaskPanel({
       : null,
   );
   const resize = (factor: number) => () => {
-    const { size } = labelmaps.brush;
+    if (!brushTarget) return;
+    const { size, max } = labelmaps.brushSize(brushTarget.target);
     let next = Math.round(size * factor);
     if (next === size) next += factor > 1 ? 1 : -1;
-    labelmaps.setBrush({ size: Math.min(BRUSH_SIZES.max, Math.max(BRUSH_SIZES.min, next)) });
+    labelmaps.setBrushSize(brushTarget.target, Math.min(max, Math.max(BRUSH_SIZES.min, next)));
   };
   useShortcut(
     labelmaps.tool
@@ -1547,6 +1623,8 @@ export function TaskPanel({
                   })
                 : null;
             }}
+            area={(task) => areaCard(task, section)}
+            assignedTo={(task) => others?.get(task.id)}
             labelmaps={labelmaps}
             annotations={annotations.data ?? []}
             parents={parents.filter((parent) => parent.targetId === section.target.id)}

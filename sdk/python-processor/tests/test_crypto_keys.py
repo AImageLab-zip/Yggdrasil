@@ -181,6 +181,17 @@ def _summary(state: crypto.LogState) -> dict[str, Any]:
             uid: [{"ed25519": k.ed25519.hex(), "untilEpoch": k.until_epoch} for k in keys]
             for uid, keys in state.retired_keys.items()
         },
+        "formerAdmins": {
+            uid: [
+                {
+                    "ed25519": a.ed25519.hex(),
+                    "untilEpoch": a.until_epoch,
+                    "untilManifest": a.until_manifest,
+                }
+                for a in admins
+            ]
+            for uid, admins in state.former_admins.items()
+        },
         "epochs": {
             str(e): {"publicKey": x.public_key.hex(), "recordHash": x.record_hash.hex()}
             for e, x in state.epochs.items()

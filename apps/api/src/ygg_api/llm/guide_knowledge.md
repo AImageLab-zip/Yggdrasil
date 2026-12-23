@@ -7,6 +7,7 @@ Yggdrasil is a research platform for medical images. Research use only: it is no
 - **Data.** Uploaders' browsers de-identify the files and, in an end-to-end encrypted project, encrypt them before they leave the computer. Data is organised as project, site, patient, study (a timepoint), series and file.
 - **Readers.** People who annotate are readers. Each works through a worklist in the Workspace, one task at a time, and their work saves itself.
 - **Several readers per item.** An item can be read by one reader, by n readers independently, by every reader, or a share of items twice for agreement. Readers see each other's work only after submitting their own. The platform computes agreement (kappa, Krippendorff's alpha, ICC by the kind of answer) and a consensus.
+- **Area to annotate.** On 2D images and slides, drawn tasks can be limited to a region of each image that a coordinator marks beforehand: annotators see it with the rest dimmed, and each image waits until its region is drawn (`set_area`). Not on volumes, videos, ultrasound or meshes.
 - **Correction.** After the readers, a correction stage lets another annotator correct the result (outlines and answers; not boxes, points or other geometry).
 - **Models.** Models from the installation's catalog run on the lab's own machines and pre-outline or pre-answer; readers then correct their proposals. Interactive tools help while drawing (smart segment with a click, tracking through a video, dictation). Which models a project uses is chosen in the Models decision on this screen, after the tasks.
 - **Guidelines.** Each task, label, option and level can carry a guideline readers see while they work, and the project an introduction.
@@ -77,6 +78,7 @@ Every draft that enters from outside the hand editor (an assistant's result, a s
 | Ordered grades or scores (WHO grade, BI-RADS, Likert) | `ygg.classification.ordinal@1` (`scale`, lowest first) | `add_task` with `items` | Agreement is then ordinal (Krippendorff's ordinal alpha counts near misses as near), and a confidence task (`confidenceOf`) must be ordinal. A single choice would lose the order. |
 | A measured number | `ygg.value.number@1` with `unit` (UCUM), `minimum`, `maximum`, `integer` | `add_task` / `add_form_field` with `unit`… | Agreement on numbers is interval (ICC, Krippendorff's interval alpha); consensus is the median. |
 | A region drawn on the image | `ygg.geometry.*@1` (box, polygon, …) or `ygg.segmentation.labelmap@1`, labels with palette colours in order | `add_task` with `items`; `update_task` `type` changes between point, box, polygon and labelmap | Geometry keeps each object apart (a point for counts, a box for position, a polygon for each one's shape); a labelmap gives each pixel a label, so touching objects of one label merge. Which one is the person's choice when they have not said it. Label colours come from the 12-colour palette (spec §17) in order, so tasks look alike across projects. |
+| Only a region of each image is to be annotated, marked by whoever prepares the study | An outline (or box) task on the same images, `required`, `assignment: "assigned"`, and `within` naming it on each limited task | `set_area` | The region is an annotation like any other: it has an author and a history, is exported, and metrics can be limited to it. `required` brings each image to who draws it; assigned, no annotator draws it by mistake (the admins do until someone is assigned). |
 | Phases a video or recording is split into, one at a time, covering it | `ygg.temporal.phases@1` | `add_task` | Phases split the timeline: each phase is a track of its own on the timeline. |
 | Events or intervals that may overlap (an instrument in use, a bleeding) | `ygg.temporal.interval@1` | `add_task` | Intervals may overlap and need not cover the video. |
 | Single frames tagged (best frame, critical view) | `ygg.temporal.frame-tag@1` | `add_task` | A tag is an instant, not an interval. |
@@ -103,7 +105,7 @@ One intent vocabulary for who reads each item of a task:
 | `by-site` (n) | `readers: n`, `split: { design: "site" }` | As `n-independent`, among the annotators of the item's site. |
 | with correction | `correction: true` | A second stage after the readers. Not for geometry or region tasks (the schema refuses it), so the operation refuses it there. |
 
-Independence (`independent`) keeps its default (true: readers see each other's work only after submitting their own), and `assignment` stays `open` unless an admin assigns annotators in the People step.
+Independence (`independent`) keeps its default (true: readers see each other's work only after submitting their own), and `assignment` stays `open` unless an admin assigns annotators in the People step; the task that draws an area to annotate starts `assigned` (above).
 
 ### Not written by new drafts
 
@@ -152,6 +154,7 @@ An annotation type configured for this project (spec §6).
 - `randomAssist` (object): Since 1.38.0, a research option (off when absent): AI help with this task, its interactive processors' tools (smart segment) and processors' annotations of it, is offered to annotators on a seeded random `percent` per cent of its items and withheld on the oth…
 - `knownAnswers` (boolean): Since 1.38.0, a research option (gold items): an admin's annotation of this task, unless the admin is one of the task's assignees, is a known answer to its item (the envelope's `reference`), against which statistics measure the readers.
 - `confidenceOf` (localId): Since 1.38.0, a research option: this task asks each reader how confident they are in their answer to the task it names, on the same items (an ordinal scale, `ygg.classification.ordinal`).
+- `within` (localId): Since 1.77.0: the area to annotate.
 - `repeat` (object): Since 1.43.0, a research option (off when absent): hidden repeat items, for agreement of each reader with themselves.
 - `showIf` (condition)
 

@@ -18,6 +18,7 @@
 import { Enums, type Types } from "@cornerstonejs/core";
 import type { VolumeGeometry } from "@yggdrasil/specs";
 import {
+  BLOCK,
   bounded,
   type CanvasPoint,
   type FillMode,
@@ -220,6 +221,55 @@ function axisCells(start: number, step: number, size: number, extent: number): A
   return any ? { count: size, first, last, scale: 1, offset: 0 } : null;
 }
 
+/**
+ * Which blocks of a picture's mask hold paint: a zoomed-out view, whose cells each cover many
+ * pixels, reads only those. `a` is the index axis (0 or 1) along the cells' rows.
+ */
+class PaintedBlocks {
+  private readonly painted: Uint16Array;
+  /** Blocks from one to the next along `a`, and across it. */
+  private readonly along: number;
+  private readonly over: number;
+  /** For the cells' row asked for last (`rows`): the blocks along `a` that hold paint. */
+  private readonly used: Uint8Array;
+  private from = -1;
+  private to = -1;
+  private any = false;
+
+  constructor(labelmap: Labelmap, a: 0 | 1) {
+    const [I, J] = labelmap.geometry.dimensions;
+    const across = Math.ceil(I / BLOCK);
+    this.painted = labelmap.paintedBlocks();
+    [this.along, this.over] = a === 0 ? [1, across] : [across, 1];
+    this.used = new Uint8Array(a === 0 ? across : Math.ceil(J / BLOCK));
+  }
+
+  /** The next cells cover voxels `first` to `last` across `a`: whether any may hold paint. */
+  rows(first: number, last: number): boolean {
+    const [from, to] = [Math.floor(first / BLOCK), Math.floor(last / BLOCK)];
+    if (from === this.from && to === this.to) return this.any;
+    [this.from, this.to] = [from, to];
+    this.used.fill(0);
+    this.any = false;
+    for (let row = from; row <= to; row++) {
+      for (let n = 0; n < this.used.length; n++) {
+        if (!this.painted[row * this.over + n * this.along]) continue;
+        this.used[n] = 1;
+        this.any = true;
+      }
+    }
+    return this.any;
+  }
+
+  /** Whether voxels `first` to `last` along `a` lie in blocks without paint. */
+  clear(first: number, last: number): boolean {
+    for (let n = Math.floor(first / BLOCK); n <= Math.floor(last / BLOCK); n++) {
+      if (this.used[n]) return false;
+    }
+    return true;
+  }
+}
+
 /** How far apart in the voxel array neighbours along each index axis are. */
 const strides = ([I, J]: readonly number[]): Vec3 => [1, I ?? 0, (I ?? 0) * (J ?? 0)];
 
@@ -298,11 +348,15 @@ export function maskImages(
       const unknown = rgba("#9a9a9a", alpha);
       const { count: columns, first: a0, last: a1 } = across;
       const single = a0 === a1 && down.first === down.last;
+      const picture = labelmap.geometry.dimensions[2] === 1 && a !== 2 && b !== 2;
+      const blocks = picture && !single ? new PaintedBlocks(labelmap, a) : null;
       for (let y = 0; y < down.count; y++) {
         const b0 = base + (down.first[y] ?? 0) * sb;
         const b1 = base + (down.last[y] ?? -1) * sb;
         const at = columns * y;
+        if (blocks && !blocks.rows(down.first[y] ?? 0, down.last[y] ?? -1)) continue;
         for (let x = 0; x < columns; x++) {
+          if (blocks?.clear(a0[x] ?? 0, a1[x] ?? -1)) continue;
           let value = 0;
           if (single) {
             value = voxels[b0 + (a0[x] ?? 0) * sa] ?? 0;
@@ -600,6 +654,26 @@ export function imageFill(
   const p00 = toCanvas(plane, pixels.toWorld([0, 0]));
   const p10 = toCanvas(plane, pixels.toWorld([1, 0]));
   const p01 = toCanvas(plane, pixels.toWorld([0, 1]));
+  if (shape.polygon) {
+    // Row by row between the outline's crossings (even–odd): a large fill has millions of pixels.
+    const vertices = shape.polygon.map(([x, y]) =>
+      pixels.fromWorld(add(plane.origin, add(scaled(plane.right, x), scaled(plane.down, y)))),
+    );
+    for (let j = j0; j <= j1; j++) {
+      const crossings: number[] = [];
+      vertices.forEach(([xa, ya], n) => {
+        const [xb, yb] = vertices.at(n - 1) ?? [xa, ya];
+        if (ya > j !== yb > j) crossings.push(((xb - xa) * (j - ya)) / (yb - ya) + xa);
+      });
+      crossings.sort((p, q) => p - q);
+      for (let n = 0; n + 1 < crossings.length; n += 2) {
+        const from = Math.max(i0, Math.ceil(crossings[n] as number));
+        const to = Math.min(i1, Math.ceil(crossings[n + 1] as number) - 1);
+        if (to >= from) edit.setRun(from + I * j, to + 1 + I * j, value);
+      }
+    }
+    return;
+  }
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
       const x = p00[0] + i * (p10[0] - p00[0]) + j * (p01[0] - p00[0]);
@@ -724,7 +798,7 @@ function useBrush(
       showOutline();
       if (!stroke) return;
       stroke.edit.cancel();
-      stroke.edit.labelmap.changed();
+      stroke.edit.labelmap.changed(true);
       stroke = null;
     };
 
@@ -764,7 +838,7 @@ function useBrush(
       const pressure = new StrokePressure();
       if (now.tool.mode === "grow") now.grow(edit, world);
       else now.dab(edit, world, now.tool.size * pressure.scale(event));
-      labelmap.changed();
+      labelmap.changed(true);
       stroke = { edit, last: world, key: now.target.key, brush: now, pressure };
     };
     const move = (event: PointerEvent) => {
@@ -786,7 +860,7 @@ function useBrush(
       const { brush, edit, last, pressure } = stroke;
       segment(brush, edit, last, world, brush.tool.size * pressure.scale(event));
       stroke.last = world;
-      edit.labelmap.changed();
+      edit.labelmap.changed(true);
     };
     // A cancelled pointer (a touch taken over by the browser, a pen leaving) ends the stroke too:
     // what it painted is kept, marked unsaved and undoable. Its `button` is -1.
@@ -810,7 +884,7 @@ function useBrush(
         brush.fill(edit, shape);
         const diff = edit.finish();
         if (!diff) return;
-        labelmap.changed();
+        labelmap.changed(true);
         brush.layer.stroke(brush.target.key, diff);
         brush.end?.(labelmap, diff);
         return;

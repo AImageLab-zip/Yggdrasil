@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
 import {
   type DicomFixture,
   dicomMatrix,
@@ -172,12 +172,13 @@ test("every decode path, with and without ImageDecoder, under the strict CSP and
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
     await expect(page.locator('[data-guide="upload-scan"]')).toContainText(`${files.length} files`);
     await expect(page.locator('[data-guide="upload-rejected"]')).toHaveCount(0);
-    // More patients than a page holds: show them all, in the plan and again in the review.
+    // More patients than a page holds: show them all.
     const showAll = async (pager: string) => {
       await page
         .locator(`[data-guide="${pager}"]`)
@@ -195,17 +196,8 @@ test("every decode path, with and without ImageDecoder, under the strict CSP and
       await card.getByRole("textbox", { name: "Pseudonym" }).fill(`DM-${key}`);
     }
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    await showAll("upload-review-pager");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveCount(keys.length);
-    await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-      timeout: 120_000,
-    });
-    await expect(reviewed.and(page.locator('[data-state="failed"]'))).toHaveCount(0);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 180_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 180_000 });
   });
 
   const workspace = async (target: Page) => {

@@ -15,8 +15,7 @@ import {
   planFromScan,
   planProblems,
   planSeries,
-  splitLoose,
-  takenPseudonyms,
+  splitPatient,
   takesDicom,
   withGeneratedPseudonyms,
   withTimepoints,
@@ -229,7 +228,7 @@ describe("loose files", () => {
   it("splits a batch the uploader says is not one patient", () => {
     const pooled = planFromScan(loose, [], [], () => looseKey({ batch: 1 }));
     expect(pooled.map((patient) => patient.key)).toEqual(["loose:batch:1"]);
-    const split = splitLoose(pooled, "loose:batch:1");
+    const split = splitPatient(pooled, "loose:batch:1");
     expect(split.map((patient) => patient.key)).toEqual(
       loose.map((item) => looseKey({ series: item.key })),
     );
@@ -430,7 +429,7 @@ describe("generated pseudonyms", () => {
     }
   });
 
-  it("are fixed when the upload starts, and a code another upload took is noticed", () => {
+  it("are fixed when the upload starts, past a code another upload took", () => {
     const filled = withGeneratedPseudonyms(
       scan(),
       new ProjectIndex(),
@@ -439,8 +438,6 @@ describe("generated pseudonyms", () => {
       "Modena",
     );
     const fresh = indexWith("MODENA-0002", MODENA);
-    expect(takenPseudonyms(filled, fresh)).toBe(true);
-    expect(takenPseudonyms(filled, new ProjectIndex())).toBe(false);
     const renumbered = withGeneratedPseudonyms(filled, fresh, new Map(), undefined, "Modena");
     expect(pseudonyms(renumbered)).toEqual(["MODENA-0003", "MODENA-0004", "MODENA-0005"]);
     const fixed = fixPseudonyms(renumbered);

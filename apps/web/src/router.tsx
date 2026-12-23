@@ -385,8 +385,13 @@ const projectSetupRoute = createRoute({
   getParentRoute: () => keysRoute,
   path: "projects/$projectId/setup",
   // `item`: the selected item of a step's list (`wizard/ItemList.tsx`), `<list>.<index>`.
-  validateSearch: (search: Record<string, unknown>): { step?: StepId; item?: string } => ({
-    ...(isStep(search.step) && { step: search.step }),
+  // `change`: a published project's conversation (`wizard/guided/`), instead of a step.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { step?: StepId; item?: string; change?: true } => ({
+    ...(isStep(search.step)
+      ? { step: search.step }
+      : search.change === true && { change: true as const }),
     ...(typeof search.item === "string" &&
       /^[a-z-]+\.[0-9]{1,4}$/.test(search.item) && { item: search.item }),
   }),

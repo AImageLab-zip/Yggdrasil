@@ -248,6 +248,56 @@ export class UploadRun {
     return { patients: [...patients.values()], studies };
   }
 
+  /** Assets complete, by plan series key: also of files not read again yet after a reload. */
+  completeCounts(): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const done of this.complete) {
+      const key = done.slice(0, done.lastIndexOf("#"));
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /**
+   * The rows this run wrote for series it did not finish, at their top level, so that finishing
+   * without them leaves no half-sent series in the project: the series, their study when none of
+   * its series is finished, and their patient when it holds nothing else of this run.
+   */
+  unfinishedRows(plan: readonly PlanPatient[]): {
+    patients: string[];
+    studies: string[];
+    series: string[];
+  } {
+    const rows = { patients: [] as string[], studies: [] as string[], series: [] as string[] };
+    const written = (key: string) => (this.written.has(key) ? this.ids.get(key) : undefined);
+    const created = new Set(this.createdRows().patients);
+    for (const patient of plan) {
+      const left = patient.studies.map((study) => ({
+        study,
+        done: included(study).some(({ key }) => this.finished.has(key)),
+        open: included(study).filter(({ key }) => !this.finished.has(key)),
+      }));
+      if (left.every(({ open }) => open.length === 0)) continue;
+      const patientId = written(`patient:${patient.key}`);
+      if (patientId && created.has(patientId) && left.every(({ done }) => !done)) {
+        rows.patients.push(patientId);
+        continue;
+      }
+      for (const { study, done, open } of left) {
+        const studyId = written(`study:${patient.key}/${study.key}`);
+        if (studyId && !done && open.length > 0) {
+          rows.studies.push(studyId);
+          continue;
+        }
+        for (const { key } of open) {
+          const id = this.adopted.has(key) ? undefined : written(`series:${key}`);
+          if (id) rows.series.push(id);
+        }
+      }
+    }
+    return rows;
+  }
+
   /** Whether `id` is a row ID this run assigned (to write it, or adopted). */
   owns(id: string): boolean {
     return [...this.ids.values()].includes(id);
@@ -315,17 +365,6 @@ export function patientIdOf(patient: PlanPatient, run: UploadRun, index: Project
   return existingPatient(index, patient.pseudonym)?.id ?? run.id(`patient:${patient.key}`);
 }
 
-/** The series metadata's record of the masks its pixels got, when it has any. */
-function pixelMasksOf(series: PlanSeries): Pick<SeriesMeta, "pixelMasks"> {
-  const [first, ...rest] = (series.masks ?? []).map(({ x, y, width, height }) => ({
-    x,
-    y,
-    width,
-    height,
-  }));
-  return first ? { pixelMasks: [first, ...rest] } : {};
-}
-
 /** Drops members whose value is `undefined`, which `entity-meta-v1` documents may not hold. */
 function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
@@ -343,6 +382,9 @@ export async function runUpload(
   signal: AbortSignal,
 ): Promise<{ failed: number }> {
   const { projectId, siteId, index, host } = deps;
+  // What earlier runs sent, so a resumed upload's progress starts there: the files read again
+  // are not matched with it until each series' turn.
+  const keptCounts = run.completeCounts();
   const uidKey = await importUidKey(deps.uidSecret);
   const path = { params: { path: { project_id: projectId } }, signal };
   let failed = 0;
@@ -514,7 +556,13 @@ export async function runUpload(
       const key = keyOf(i);
       return key !== undefined && run.complete.has(key);
     };
-    const completeCount = () => scanned.assets.filter((_, i) => isComplete(i)).length;
+    const completeCount = () =>
+      run.finished.has(series.key)
+        ? total
+        : Math.max(
+            Math.min(total, keptCounts.get(series.key) ?? 0),
+            scanned.assets.filter((_, i) => isComplete(i)).length,
+          );
     const report = (state: SeriesState, fraction?: number, error?: unknown) =>
       events.onSeries?.(series.key, {
         state,
@@ -536,7 +584,6 @@ export async function runUpload(
       uidKey: deps.uidSecret,
       dateShiftDays: owner.context,
       pseudonym: patient.pseudonym.trim(),
-      ...(series.masks?.length ? { masks: series.masks } : {}),
     };
     // Assets an earlier page uploaded: DICOM instances are known by their remapped UIDs
     // without de-identifying them again; other files once prepared, by their bytes' hash.
@@ -571,7 +618,6 @@ export async function runUpload(
       const meta: SeriesMeta = defined({
         ...described.meta,
         sequence: series.sequence,
-        ...pixelMasksOf(series),
       });
       await write(async () =>
         unwrap(
@@ -711,7 +757,6 @@ export async function runUpload(
         const meta: SeriesMeta = defined({
           ...described.meta,
           sequence: series.sequence,
-          ...pixelMasksOf(series),
           ...layout,
         });
         // The series was created at revision 0 (by this run, or by its earlier attempt).
@@ -761,7 +806,7 @@ export async function runUpload(
   /**
    * The series' thumbnail, a small PNG sealed and uploaded as an asset of role `thumbnail`: the
    * picture the plugin's pipeline makes for a series its scan marked `thumbnail` (plugin API
-   * 1.10.0), else its middle image's pixel preview with the series' masks. Series without either
+   * 1.10.0), else its middle image's pixel preview. Series without either
    * (volume files, videos, slides, meshes, signals, compressed DICOM) get none; a thumbnail that
    * fails is left out, never failing the upload.
    */
@@ -776,7 +821,7 @@ export async function runUpload(
     try {
       const thumbnail = own
         ? thumbnailOf(await host.thumbnail(series, context))
-        : thumbnailOf(await host.preview(series, Math.floor(total / 2)), series.masks ?? []);
+        : thumbnailOf(await host.preview(series, Math.floor(total / 2)));
       const png = await encodePng(thumbnail);
       const source = await sealAssetSource(projectId, seriesId, png, {
         kind: "asset",
@@ -937,11 +982,15 @@ export async function runUpload(
   // --- Scheduling -------------------------------------------------------------------------
 
   /** A series' assets known to be complete. */
-  const completeOf = (series: PlanSeries) =>
-    series.scanned.assets.filter((_, i) => {
+  const completeOf = (series: PlanSeries) => {
+    const { assets } = series.scanned;
+    if (run.finished.has(series.key)) return assets.length;
+    const known = assets.filter((_, i) => {
       const identity = run.identities.get(`${series.key}@${i}`);
       return identity !== undefined && run.complete.has(`${series.key}#${identity}`);
     }).length;
+    return Math.max(Math.min(assets.length, keptCounts.get(series.key) ?? 0), known);
+  };
 
   const tasks: (() => Promise<void>)[] = [];
   for (const patient of plan) {

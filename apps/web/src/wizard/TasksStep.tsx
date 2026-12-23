@@ -42,6 +42,7 @@ import { SPLIT_DESIGNS, type SplitDesign } from "../annotate/split.ts";
 import { api, unwrap } from "../api/client.ts";
 import { registry } from "../plugins.ts";
 import { typeName as pluginTypeName } from "../pluginText.ts";
+import { addAreaTask, areaChoices, limitedBy, takesArea } from "./area.ts";
 import { ItemList, useSelectedItem } from "./ItemList.tsx";
 import {
   ConfigField,
@@ -146,6 +147,16 @@ const messages = defineMessages({
     defaultMessage:
       "Community correction: annotators see each other's work and start from it (theirs stays)",
   },
+  area: { id: "wizard.tasks.area", defaultMessage: "Area to annotate" },
+  areaText: {
+    id: "wizard.tasks.areaText",
+    defaultMessage:
+      "Annotators see it on the image, the rest dimmed. An image waits until its area is drawn.",
+  },
+  areaWhole: { id: "wizard.tasks.areaWhole", defaultMessage: "The whole image" },
+  areaNew: { id: "wizard.tasks.areaNew", defaultMessage: "A part I draw on each image" },
+  areaName: { id: "wizard.tasks.areaName", defaultMessage: "Area to annotate" },
+  areaLabel: { id: "wizard.tasks.areaLabel", defaultMessage: "Area" },
   imported: { id: "wizard.tasks.imported", defaultMessage: "Imported ground truth" },
   importedHelp: {
     id: "wizard.tasks.importedHelp",
@@ -209,6 +220,16 @@ const messages = defineMessages({
 const confidenceOfMessage = defineMessage<{ task: string }>({
   id: "wizard.tasks.confidenceOf",
   defaultMessage: "Confidence in {task}",
+});
+
+const areaFromMessage = defineMessage<{ task: string }>({
+  id: "wizard.tasks.areaFrom",
+  defaultMessage: "The part drawn in “{task}”",
+});
+const drawsAreaMessage = defineMessage<{ tasks: string }>({
+  id: "wizard.tasks.drawsArea",
+  defaultMessage:
+    "What is drawn here is the area to annotate for {tasks}. Set to “Assigned people”, the project's admins draw it until you assign someone.",
 });
 
 const confidenceName = defineMessage<{ task: string }>({
@@ -399,7 +420,7 @@ function addExample(draft: Draft, example: DraftTask): void {
 }
 
 /** The task members whose problems show on their own field (server orphan refusals among them). */
-const FIELDS = ["name", "id", "type", "level", "modality", "regionOf"] as const;
+const FIELDS = ["name", "id", "type", "level", "modality", "regionOf", "within"] as const;
 
 /** Gives `task` another type: its config starts again, and its level stays if the type has it. */
 function retype(draft: Draft, task: DraftTask, ref: string): void {
@@ -488,6 +509,10 @@ const exampleMessage = defineMessage<{ task: string; template: string }>({
   id: "wizard.tasks.exampleItem",
   defaultMessage: "{task} ({template})",
 });
+
+/** The area choices that are no task: never a task's ID, which starts with a letter or digit. */
+const AREA_WHOLE = "-whole";
+const AREA_NEW = "-new";
 
 const fieldPointer = (index: number, member: string) => `/tasks/${index}/${member}`;
 
@@ -588,6 +613,8 @@ function TaskFields({
   const levels = LEVELS.filter((level) => !taken || taken.includes(level) || level === task.level);
   const entries = entriesFor(draft.modalities, task.type);
   const targets = regionTargets(draft, task.id);
+  const limited = limitedBy(draft, task);
+  const areas = areaChoices(draft, task);
   return (
     <>
       <div className="flex flex-wrap items-start gap-2">
@@ -724,6 +751,49 @@ function TaskFields({
           </Select>
         )}
       </div>
+      {limited.length > 0 && (
+        <Notice guide="task-draws-area">
+          {intl.formatMessage(drawsAreaMessage, {
+            tasks: intl.formatList(
+              limited.map((other) => text(other.name) || other.id),
+              { type: "conjunction" },
+            ),
+          })}
+        </Notice>
+      )}
+      {(task.within !== undefined ||
+        (limited.length === 0 && takesArea(draft, task, registry))) && (
+        <Select
+          label={intl.formatMessage(messages.area)}
+          description={
+            task.within !== undefined ? intl.formatMessage(messages.areaText) : undefined
+          }
+          value={task.within ?? AREA_WHOLE}
+          onChange={(key) =>
+            key !== null &&
+            update((t, d) => {
+              if (key === AREA_WHOLE) delete t.within;
+              else if (key === AREA_NEW) {
+                addAreaTask(d, t, {
+                  name: intl.formatMessage(messages.areaName),
+                  label: intl.formatMessage(messages.areaLabel),
+                });
+              } else t.within = String(key);
+            })
+          }
+          {...fieldErrors("within")}
+          className="max-w-96 min-w-64"
+          data-guide="task-within"
+        >
+          <SelectItem id={AREA_WHOLE}>{intl.formatMessage(messages.areaWhole)}</SelectItem>
+          {areas.map((other) => (
+            <SelectItem key={other.id} id={other.id}>
+              {intl.formatMessage(areaFromMessage, { task: text(other.name) || other.id })}
+            </SelectItem>
+          ))}
+          <SelectItem id={AREA_NEW}>{intl.formatMessage(messages.areaNew)}</SelectItem>
+        </Select>
+      )}
       <ConfigField
         item={task}
         onChange={(config) =>
@@ -1009,18 +1079,20 @@ function TaskFields({
         >
           <FormattedMessage {...messages.confidence} />
         </Checkbox>
-        <Checkbox
-          isSelected={task.knownAnswers === true}
-          onChange={(on) =>
-            update((t) => {
-              if (on) t.knownAnswers = true;
-              else delete t.knownAnswers;
-            })
-          }
-          data-guide="task-known-answers"
-        >
-          <FormattedMessage {...messages.knownAnswers} />
-        </Checkbox>
+        {limited.length === 0 && (
+          <Checkbox
+            isSelected={task.knownAnswers === true}
+            onChange={(on) =>
+              update((t) => {
+                if (on) t.knownAnswers = true;
+                else delete t.knownAnswers;
+              })
+            }
+            data-guide="task-known-answers"
+          >
+            <FormattedMessage {...messages.knownAnswers} />
+          </Checkbox>
+        )}
         {task.level !== "region" && (
           <div className="flex flex-wrap items-end gap-3">
             <Checkbox

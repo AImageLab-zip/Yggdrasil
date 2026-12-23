@@ -3,7 +3,7 @@ import { type BoundContext, encodeBoundContext } from "./bound.ts";
 import { ascii, concat, equalBytes, isUint, requireLength, u8, u16be, u32be } from "./bytes.ts";
 import { authenticationFailed, invalidArgument, rejected } from "./errors.ts";
 import { SIGNATURE_BYTES, sign, verifySignature } from "./identity.ts";
-import type { LogState } from "./log.ts";
+import { adminKeys, type LogState } from "./log.ts";
 import { uuidToBytes } from "./uuid.ts";
 
 // Annotation signatures (specs/ygg1 §6.5, YGG1 1.7): the member who writes an annotation
@@ -103,6 +103,11 @@ export function signAnnotation(seed: Uint8Array, a: AnnotationSignature): Uint8A
 export interface AnnotationSigner {
   /** True under the signer's current key; false under a key the log retired (§14.1). */
   readonly current: boolean;
+  /**
+   * Whether that key was an admin's (YGG1 1.15): it is now, or it was at the payload's epoch and
+   * the task's manifest version, or later. A migration needs an admin (§6.5).
+   */
+  readonly admin: boolean;
 }
 
 /**
@@ -128,7 +133,17 @@ export function verifyAnnotation(
   }
   if (signature.length === SIGNATURE_BYTES) {
     for (const key of keys) {
-      if (verifySignature(key.ed25519, message, signature)) return { current: key.current };
+      if (!verifySignature(key.ed25519, message, signature)) continue;
+      const version = Number(a.context.task.slice(a.context.task.lastIndexOf("@") + 1));
+      const admins = adminKeys(
+        state,
+        a.signer,
+        (former) => former.untilEpoch >= a.epoch && former.untilManifest >= version,
+      );
+      return {
+        current: key.current,
+        admin: admins.some((admin) => equalBytes(admin, key.ed25519)),
+      };
     }
   }
   throw authenticationFailed("bad annotation signature");

@@ -25,7 +25,7 @@ import {
 } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
+import { checkPatientsFirst, signInWithOtp, unlockHere, unlockWithDeviceKey } from "./helpers.ts";
 import {
   enableViewerHooks,
   instrumentPlaintext,
@@ -227,6 +227,7 @@ test("NIfTI pairs, multi-file and hex NRRD, radiograph letters, 16-bit PNG, link
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
     await page.locator('[data-guide="project-upload"]').click();
+    await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-folder"]').click();
     await (await chooser).setFiles(root);
@@ -249,16 +250,8 @@ test("NIfTI pairs, multi-file and hex NRRD, radiograph letters, 16-bit PNG, link
       await card.getByRole("textbox", { name: "Pseudonym" }).fill(`F-${key}`);
     }
     const status = page.locator('[data-guide="upload-status"]');
-    await page.locator('[data-guide="upload-review"]').click();
-    await expect(status).toHaveAttribute("data-phase", "review");
-    const reviewed = page.locator('[data-guide="upload-review-series"]');
-    await expect(reviewed).toHaveCount(9);
-    await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-      timeout: 60_000,
-    });
-    await expect(reviewed.and(page.locator('[data-state="failed"]'))).toHaveCount(0);
     await page.locator('[data-guide="upload-start"]').click();
-    await expect(status).toHaveText("Upload complete.", { timeout: 120_000 });
+    await expect(status).toHaveText("Upload complete", { timeout: 120_000 });
   });
 
   await page.goto("/");
@@ -381,8 +374,10 @@ test("NIfTI pairs, multi-file and hex NRRD, radiograph letters, 16-bit PNG, link
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
     await expect.poll(stackZ).not.toBeCloseTo(before, 1);
-    const led = await stackZ();
-    for (const id of [t1, t2]) await expect.poll(() => z(id)).toBeCloseTo(led, 1);
+    // Read together each time: the stack may still have a step of the wheel to make.
+    for (const id of [t1, t2]) {
+      await expect.poll(async () => (await z(id)) - (await stackZ())).toBeCloseTo(0, 1);
+    }
     await expectNoViolations(page);
 
     // Each cell keeps its view in the address: zoom the FLAIR stack, reload, and every cell

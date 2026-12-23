@@ -1,0 +1,33 @@
+[
+  {
+    "name": "say",
+    "description": "Say one or two short sentences to the person: what you understood, what you did, or what the platform can do. Plain text, no Markdown. `places`: when what the person asks for is not changed in this conversation, the screens where it is, shown as links under your sentence.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "people",
+              "processors",
+              "details",
+              "encryption",
+              "quota"
+            ]
+          },
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

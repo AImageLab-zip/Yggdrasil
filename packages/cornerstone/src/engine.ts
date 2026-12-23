@@ -31,12 +31,11 @@ import {
 } from "@cornerstonejs/tools";
 import { logging } from "@cornerstonejs/utils";
 import { SizeObserver } from "@yggdrasil/viewer-shell";
+import { CACHE_BYTES } from "./largeImage.ts";
 import { registerYggLoader, releaseAll } from "./loader.ts";
 import { forgetVolumeFiles } from "./volumes.ts";
 
 const ENGINE_ID = "ygg";
-/** Decoded images kept in memory across the open viewers. */
-export const CACHE_BYTES = 512 * 1024 * 1024;
 
 let started: Promise<void> | undefined;
 

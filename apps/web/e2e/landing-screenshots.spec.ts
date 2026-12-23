@@ -11,7 +11,7 @@
  *
  * `YGG_LANDING_DATA` names the folder that holds them, in that layout (the MRI's sequences are
  * filed as one study first: the collection files them under a study each). A fresh project gets the
- * CT and the MRI through the real ingest (the CT's review screen is one picture) and the photo
+ * CT and the MRI through the real ingest and the photo
  * through the API; a registered processor proposes the lungs (derived by `landing-data.py`). The
  * hero's video is four shots of the viewer, recorded frame by frame and cross-faded by ffmpeg: the
  * CT swept through with the proposal, its volume rendering turned, the MRI scrolled through the
@@ -31,6 +31,7 @@ import { writeLabelmap } from "../../../packages/cornerstone/src/labelmapFile.ts
 import { FreshProject } from "./fresh.ts";
 import {
   annotate,
+  checkPatientsFirst,
   chooseExportSelection,
   expectSynced,
   operatorSql,
@@ -314,9 +315,9 @@ async function upload(
   project: FreshProject,
   paths: string[],
   pseudonym: string,
-  beforeStart?: () => Promise<void>,
 ): Promise<void> {
   await page.goto(`/projects/${project.id}/upload`);
+  await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
   await page.locator('[data-guide="upload-choose-files"]').click();
   await (await chooser).setFiles(paths);
@@ -328,13 +329,6 @@ async function upload(
     .getByRole("textbox", { name: "Pseudonym" })
     .fill(pseudonym);
   const status = page.locator('[data-guide="upload-status"]');
-  await page.locator('[data-guide="upload-review"]').click();
-  await expect(status).toHaveAttribute("data-phase", "review");
-  const reviewed = page.locator('[data-guide="upload-review-series"]');
-  await expect(reviewed.and(page.locator('[data-state="running"]'))).toHaveCount(0, {
-    timeout: 120_000,
-  });
-  await beforeStart?.();
   await page.locator('[data-guide="upload-start"]').click();
   await expect(status).toHaveAttribute("data-phase", /done|stopped/, { timeout: 300_000 });
   if ((await status.getAttribute("data-phase")) === "stopped") {
@@ -395,11 +389,8 @@ test("the landing page's pictures", async ({ page }, testInfo) => {
   await signInWithOtp(page, project.admin.email);
   await unlockWithDeviceKey(page, project.admin.device);
 
-  await test.step("upload the CT; the review screen shows what de-identification removed", async () => {
-    await upload(page, project, files(CT), "CHE-014", async () => {
-      await noTour(page);
-      await picture(page, "upload-review", dir, { clip: { ...COLUMN, y: 330, height: 520 } });
-    });
+  await test.step("upload the CT", async () => {
+    await upload(page, project, files(CT), "CHE-014");
   });
 
   await test.step("upload the brain MRI", async () => {

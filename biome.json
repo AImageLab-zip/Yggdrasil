@@ -12,7 +12,7 @@
       "!specs/ygg1/vectors",
       "!specs/geometry/vectors",
       "!apps/api/openapi.json",
-      "!apps/api/src/ygg_api/llm/guide_tools.json",
+      "!apps/api/src/ygg_api/llm/guide_*.json",
       "!apps/web/src/api/schema.d.ts"
     ]
   },

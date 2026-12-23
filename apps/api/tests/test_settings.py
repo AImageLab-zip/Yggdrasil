@@ -181,3 +181,17 @@ def test_a_one_day_tombstone_retention_is_refused(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("YGG_TOMBSTONE_RETENTION_DAYS", "1")
     with pytest.raises(ValidationError, match="0 \\(keep\\) or at least 2"):
         Settings(_env_file=None, **REQUIRED)
+
+
+def test_a_removed_setting_left_in_the_environment_or_env_file_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The external speech-to-text endpoint's variables, gone since 23 December 2026: an `.env`
+    that still names them (one of them incomplete, one a file that is gone) starts as before."""
+    monkeypatch.setenv("YGG_STT_BASE_URL", "http://whisper:8000/v1")
+    monkeypatch.setenv("YGG_STT_API_KEY_FILE", str(tmp_path / "missing"))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "YGG_STT_BASE_URL=not a url\nYGG_STT_MODEL=\nYGG_LOG_LEVEL=DEBUG\n", encoding="utf-8"
+    )
+    assert Settings(**REQUIRED).log_level == "DEBUG"

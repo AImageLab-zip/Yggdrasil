@@ -53,6 +53,7 @@ import { isVisitor, type Project } from "../projects/data.ts";
 import { withPipeline } from "../projects/published.ts";
 import { descriptorCheckQuery, jobsQuery, OPEN_JOBS, processorsQuery } from "./api.ts";
 import { projectOffersQuery } from "./catalog.ts";
+import { DictationHint } from "./Dictation.tsx";
 import { AddProcessorButton, AddProcessorDialog, DraftBar } from "./PipelineEditor.tsx";
 import { PipelineInspector } from "./PipelineInspector.tsx";
 import {
@@ -596,10 +597,33 @@ export function PipelineView({
     />
   );
 
+  // Free-text tasks readers cannot dictate yet, while nothing else is being edited and once every
+  // registered processor's descriptor is verified (one of them may dictate already).
+  const registered = (processors.data ?? []).filter((p) => p.status === "active");
+  const dictationHint = canManage &&
+    published &&
+    !dirty &&
+    registered.every((p) => verified.has(p.id)) && (
+      <DictationHint
+        project={project}
+        manifest={published}
+        steps={publishedSteps}
+        active={
+          new Map(
+            registered.flatMap((p) => {
+              const descriptor = verified.get(p.id);
+              return descriptor ? [[p.processor, descriptor]] : [];
+            }),
+          )
+        }
+      />
+    );
+
   if (pipeline.nodes.length === 0) {
     return (
       <section className="flex flex-col gap-6" data-guide="pipeline">
         {draftBar}
+        {dictationHint}
         <EmptyState
           icon={Workflow}
           title={<FormattedMessage {...messages.empty} />}
@@ -756,6 +780,7 @@ export function PipelineView({
       </div>
 
       {draftBar}
+      {dictationHint}
       {addDialog}
       {/* In the app's frame the canvas takes the height left and the card panel beside it fits
           it; otherwise the page scrolls and neither panel does. */}

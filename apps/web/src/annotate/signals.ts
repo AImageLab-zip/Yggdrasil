@@ -22,6 +22,7 @@ import type {
 } from "@yggdrasil/viewer-shell";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { defineMessage, useIntl } from "react-intl";
+import type { AssignedTo } from "./assigned.ts";
 import { type AnnotationSession, editable, slotKey } from "./session.ts";
 
 const undoMark = defineMessage<{ task: string }>({
@@ -106,6 +107,8 @@ export interface SignalsOptions {
   readonly modality: string | undefined;
   /** The reader may change answers here (annotate mode, writable project). */
   readonly canWrite: boolean;
+  /** Tasks only other people annotate (`assigned.ts`): shown, never changed here. */
+  readonly others?: ReadonlyMap<string, AssignedTo> | undefined;
   readonly undo: UndoStack;
 }
 
@@ -115,6 +118,7 @@ export function useWorkspaceSignals({
   seriesId,
   modality,
   canWrite,
+  others,
   undo,
 }: SignalsOptions): { layer: SignalLayer; services: SignalServices } {
   const intl = useIntl();
@@ -153,11 +157,11 @@ export function useWorkspaceSignals({
             color: label.color,
           })),
           marks: marksOf(kind, state?.value),
-          editable: canWrite && state !== undefined && editable(state),
+          editable: canWrite && !others?.has(task.id) && state !== undefined && editable(state),
         },
       ];
     });
-  }, [manifest, seriesId, modality, slots, canWrite]);
+  }, [manifest, seriesId, modality, slots, canWrite, others]);
 
   const layer = useMemo(
     (): SignalLayer => ({

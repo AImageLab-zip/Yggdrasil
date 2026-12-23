@@ -488,7 +488,7 @@ async def _check_assigned(
     project = access.project
     if task is None:
         return False
-    if not await assignments.may_annotate(db, project.id, task, user_id):
+    if not await assignments.may_annotate(db, project, task, user_id):
         raise ProblemError(
             403, "not-assigned", "Only the members assigned to this task annotate it."
         )

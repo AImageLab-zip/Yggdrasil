@@ -255,8 +255,9 @@ export async function offerProposalRun(
 
 /**
  * Whether a job's statement verifies (YGG1 1.3 §6.3; review finding R2-I1): signed by a member of
- * the verified log, the job's creator, for the targets and parameters the server lists, which
- * the page shows. `verified: false` carries why.
+ * the verified log, the job's creator, or by the server for a job it started in an open project,
+ * for the targets and parameters the server lists, which the page shows. `verified: false` carries
+ * why.
  */
 export const jobStatementQuery = (projectId: string, job: JobDetail) =>
   queryOptions({
@@ -285,7 +286,11 @@ export const jobStatementQuery = (projectId: string, job: JobDetail) =>
           : null,
       );
       if ("error" in result) return { verified: false, reason: result.error };
-      if (result.signer !== job.createdBy) return { verified: false, reason: "not-the-creator" };
+      // The project's ID: the server started it in an open project, under the escrow signer that
+      // the verified log names (YGG1 1.14; an end-to-end encrypted log has none).
+      if (result.signer !== projectId && result.signer !== job.createdBy) {
+        return { verified: false, reason: "not-the-creator" };
+      }
       return { verified: true };
     },
     staleTime: Number.POSITIVE_INFINITY,

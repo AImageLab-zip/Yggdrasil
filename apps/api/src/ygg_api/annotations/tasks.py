@@ -121,6 +121,12 @@ def tasks_of(document: Json | None) -> dict[str, Json]:
     return {task["id"]: task for task in document.get("tasks", [])}
 
 
+def areas_of(document: Json | None) -> frozenset[str]:
+    """The tasks of a manifest that say which part of an image another task annotates (`within`,
+    since 1.77.0): their submitted shapes are the area to annotate."""
+    return frozenset(task["within"] for task in tasks_of(document).values() if "within" in task)
+
+
 def same_identity(task: Json, other: Json) -> bool:
     return all(task.get(key) == other.get(key) for key in IDENTITY)
 

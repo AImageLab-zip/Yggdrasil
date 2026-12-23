@@ -56,6 +56,7 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -217,6 +218,8 @@ export interface ViewImage {
   readonly pixels: PixelFrame;
   /** Its columns and rows. */
   readonly size?: readonly [number, number];
+  /** The pixels of the reduced copy drawn of a large image (`largeImage.ts`): its edges' grid. */
+  readonly drawn?: PixelFrame;
 }
 
 /** What the overlay uses of a Cornerstone viewport, stack or volume. */
@@ -267,6 +270,11 @@ export interface ShapeView {
    * did. Views without slices of the patient (pictures) have none.
    */
   readonly goTo?: (world: Vec3) => boolean;
+  /**
+   * Brings a point of the canvas (CSS pixels) to the view's centre, zoomed by `factor`: how the view
+   * frames the area to annotate. Views of single images only.
+   */
+  readonly centreOn?: (point: readonly [number, number], factor: number) => void;
   /**
    * Whether the view moves through slices (a volume's plane, a stack of several images), so the
    * task panel's lists may follow the one shown (`ViewSlices`). False when absent.
@@ -416,11 +424,11 @@ export function useShapeEditing(drafts: Drafts): boolean {
 }
 
 /** Shapes whose target is the series or one of its assets. */
-export function seriesShapes(
-  shapes: readonly Shape[],
+export function seriesShapes<T extends Pick<Shape, "target">>(
+  shapes: readonly T[],
   seriesId: string,
   assets: readonly ViewerAsset[],
-): Shape[] {
+): T[] {
   const ids = new Set(assets.map(({ id }) => id));
   return shapes.filter(
     ({ target }) =>
@@ -647,7 +655,7 @@ function sketchShown(
 
 /** The pixel frame a shape's pixel selector needs in this view, if its image is on screen. */
 function pixelsFor(
-  shape: Shape,
+  shape: Pick<Shape, "selector" | "target">,
   image: ViewImage | null,
   assets: readonly ViewerAsset[],
   seriesImage = false,
@@ -669,6 +677,38 @@ function legacyWheelDeltas(event: WheelEvent): { wheelDeltaX?: number; wheelDelt
     ...(typeof x === "number" && { wheelDeltaX: x }),
     ...(typeof y === "number" && { wheelDeltaY: y }),
   };
+}
+
+/** How much of the view the area to annotate fills once framed. */
+const AREA_FILL = 0.92;
+
+/**
+ * The area to annotate (`ShapeLayer.area`): what lies outside it is dimmed, and its border, drawn
+ * outside it too, stands out on light and dark images. Nothing covers the pixels inside: the mask
+ * cuts them out of both, and several shapes make one area.
+ */
+function AreaShade({ outlines }: { outlines: readonly string[] }) {
+  const id = useId();
+  const border = { fill: "none", strokeLinejoin: "round" } as const;
+  return (
+    <g aria-hidden data-guide="area-shade" data-shapes={outlines.length}>
+      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+        <rect width="100%" height="100%" fill="white" />
+        {outlines.map((d, i) => (
+          <path key={i} d={d} fill="black" fillRule="evenodd" />
+        ))}
+      </mask>
+      <g mask={`url(#${id})`}>
+        <rect width="100%" height="100%" fill="black" fillOpacity={0.45} />
+        {outlines.map((d, i) => (
+          <path key={i} d={d} {...border} stroke="black" strokeOpacity={0.7} strokeWidth={7} />
+        ))}
+        {outlines.map((d, i) => (
+          <path key={i} d={d} {...border} stroke="white" strokeWidth={4} />
+        ))}
+      </g>
+    </g>
+  );
 }
 
 export function ShapeOverlay({
@@ -729,6 +769,11 @@ function Overlay({
   const plane = planeOf(view);
   const image = view.image();
   const volume = view.volume?.() ?? null;
+  const toCanvas = (world: Vec3): [number, number] => {
+    const [x = 0, y = 0] = view.viewport.worldToCanvas([...world] as Types.Point3);
+    return [x, y];
+  };
+  const points = (ring: readonly Vec3[]) => ring.map((p) => toCanvas(p).join(",")).join(" ");
 
   const visible: Visible[] = [];
   if (plane) {
@@ -746,6 +791,36 @@ function Overlay({
         visible.push({ shape: shown.fixed ? { ...shape, editable: false } : shape, view: shown });
     }
   }
+
+  // The area to annotate on the image shown. A slide's holds on each of its planes.
+  const area = layer.area;
+  const areaRings: Vec3[][] = [];
+  const areaOutlines: string[] = [];
+  for (const { target, selector } of seriesShapes(area?.shapes ?? [], seriesId, assets)) {
+    const here =
+      view.seriesImage && image && selector.space === "pixel"
+        ? { ...selector, frame: image.frame }
+        : selector;
+    const pixels = pixelsFor({ target, selector: here }, image, assets, view.seriesImage);
+    const shown = pixels && plane ? viewShape(here, plane, pixels) : undefined;
+    if (!shown) continue;
+    areaRings.push(...shown.rings.map((ring) => [...ring]));
+    areaOutlines.push(shown.rings.map((ring) => `M${points(ring).replaceAll(" ", "L")}Z`).join(""));
+  }
+  const frameArea = (): boolean => {
+    const corners = areaRings.flat().map(toCanvas);
+    if (!view.centreOn || corners.length === 0) return false;
+    const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)];
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+    const factor = AREA_FILL * Math.min(element.clientWidth / width, element.clientHeight / height);
+    view.centreOn([left + width / 2, top + height / 2], Number.isFinite(factor) ? factor : 1);
+    return true;
+  };
+  const framing = useRef(frameArea);
+  framing.current = frameArea;
+  const areaViews = area?.views;
+  useEffect(() => areaViews?.join(() => framing.current()), [areaViews]);
 
   // The task panel's lists follow the slice of the view the reader last pressed, scrolled or
   // touched: this view reports what it shows after each render (`ViewSlices` throttles them).
@@ -903,10 +978,6 @@ function Overlay({
   };
   const worldAt = (event: { clientX: number; clientY: number }): Vec3 =>
     vec(view.viewport.canvasToWorld(canvasPoint(event)));
-  const toCanvas = (world: Vec3): [number, number] => {
-    const [x = 0, y = 0] = view.viewport.worldToCanvas([...world] as Types.Point3);
-    return [x, y];
-  };
   const canvasWorld = (x: number, y: number): Vec3 => vec(view.viewport.canvasToWorld([x, y]));
 
   /**
@@ -1008,8 +1079,9 @@ function Overlay({
   const edgesNow = (ready: () => void): EdgeCost | undefined => {
     const { viewport } = view;
     const decoded = viewport.getCornerstoneImage?.();
-    const size = view.image()?.size;
-    if (!decoded || !size || decoded.columns !== size[0] || decoded.rows !== size[1]) {
+    const image = view.image();
+    const whole = decoded?.columns === image?.size?.[0] && decoded?.rows === image?.size?.[1];
+    if (!decoded || !image || !(whole || image.drawn)) {
       return undefined;
     }
     return edgeCostFor(decoded, viewport.getProperties?.()?.voiRange, ready);
@@ -1021,8 +1093,7 @@ function Overlay({
   });
 
   /** One image pixel in world units (for the redraw's simplification), and in screen pixels. */
-  const pixelSizes = (): { world: number; screen: number } => {
-    const pixels = view.image()?.pixels;
+  const pixelSizes = (pixels = view.image()?.pixels): { world: number; screen: number } => {
     if (pixels) {
       const o = pixels.toWorld([0, 0]);
       const steps = [pixels.toWorld([1, 0]), pixels.toWorld([0, 1])];
@@ -1113,11 +1184,12 @@ function Overlay({
     if (!stroke.wire && current.current.magnetic) {
       // Magnetic from the moment the image's edges are known.
       const edges = edgesNow(() => {});
-      const pixels = view.image()?.pixels;
+      const image = view.image();
+      const pixels = image?.drawn ?? image?.pixels;
       const from = stroke.path[stroke.path.length - 1];
       if (edges && pixels && from) {
         stroke.wire = {
-          wire: new Wire(edges, pixels.fromWorld(from), wireOptions(pixelSizes().screen)),
+          wire: new Wire(edges, pixels.fromWorld(from), wireOptions(pixelSizes(pixels).screen)),
           pixels,
           before: stroke.path.slice(0, -1).concat([from]),
         };
@@ -1819,7 +1891,6 @@ function Overlay({
     };
   }, []);
 
-  const points = (ring: readonly Vec3[]) => ring.map((p) => toCanvas(p).join(",")).join(" ");
   const testing = globalThis.__yggViewers !== undefined;
   /** A shape in progress as drawn: a box's outline, a polygon's path and vertices. */
   const previewOf = (shape: Draft, color: string, kind?: ShapeKind): ReactNode => {
@@ -1990,6 +2061,7 @@ function Overlay({
         // A cancelled pointer (a stylus lifted out of range, a system gesture) keeps the edit.
         onPointerCancel={dragEnd}
       >
+        {area?.shown && areaOutlines.length > 0 && <AreaShade outlines={areaOutlines} />}
         {visible.map((item) => {
           const { shape } = item;
           const selected = layer.selected === shape.key;

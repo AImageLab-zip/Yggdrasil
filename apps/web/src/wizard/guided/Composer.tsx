@@ -1,6 +1,6 @@
 /**
  * The free-text boxes: the large one that leads the first screen ("your project in your own
- * words") and the composer at the foot of the conversation, always there while the assistant
+ * words", or what to change in a published one, with examples that fill it in) and the composer at the foot of the conversation, always there while the assistant
  * leads. Both render only for a driver that reads free text, so the screen never shows a box
  * nothing can interpret. One box each with its send action inside: Enter sends, Shift+Enter
  * starts a new line, as in any chat.
@@ -36,12 +36,27 @@ const messages = defineMessages({
   },
   start: { id: "guided.composer.start", defaultMessage: "Start" },
   label: { id: "guided.composer.label", defaultMessage: "Answer, or ask what the platform can do" },
+  changeLabel: {
+    id: "guided.composer.changeLabel",
+    defaultMessage: "What to change, in your own words",
+  },
+  changeMore: {
+    id: "guided.composer.changeMore",
+    defaultMessage: "Say what else to change, or answer",
+  },
+  examples: { id: "guided.composer.examples", defaultMessage: "For example" },
   send: { id: "guided.composer.send", defaultMessage: "Send" },
   noPatientData: {
     id: "guided.composer.noPatientData",
     defaultMessage: "Describe the study, never a patient.",
   },
 });
+
+/** A request the person can start from: what the button says, and the text it puts in the box. */
+export interface RequestExample {
+  readonly label: string;
+  readonly text: string;
+}
 
 /** The most lines a box grows to before it scrolls inside. */
 const MAX_LINES = { large: 10, compact: 6 } as const;
@@ -53,8 +68,13 @@ function TextBox({
   disabled,
   autoFocus = false,
   notice,
+  changing = false,
+  examples = [],
 }: {
   large: boolean;
+  /** For changing a published project: other labels. */
+  changing?: boolean;
+  examples?: readonly RequestExample[];
   /** The line that marks the assistant as AI, beside the box's own hint. */
   notice?: ReactNode;
   onSend: (text: string) => void;
@@ -91,7 +111,25 @@ function TextBox({
     const max = line * (large ? MAX_LINES.large : MAX_LINES.compact);
     element.style.height = `${Math.min(element.scrollHeight, max)}px`;
   }, [text, large]);
-  const label = intl.formatMessage(large ? messages.startLabel : messages.label);
+  const label = intl.formatMessage(
+    changing
+      ? large
+        ? messages.changeLabel
+        : messages.changeMore
+      : large
+        ? messages.startLabel
+        : messages.label,
+  );
+  const placeholder = large && !changing ? intl.formatMessage(messages.startPlaceholder) : label;
+  // An example fills the box, to finish or edit before it is sent.
+  const fill = (example: RequestExample) => {
+    setText(example.text);
+    const element = area.current;
+    element?.focus();
+    requestAnimationFrame(() =>
+      element?.setSelectionRange(example.text.length, example.text.length),
+    );
+  };
   return (
     <Form onSubmit={submit} data-guide={large ? "guided-start-text" : "guided-composer"}>
       <AriaTextField
@@ -112,12 +150,12 @@ function TextBox({
           <AriaTextArea
             ref={area}
             rows={large ? 4 : 1}
-            placeholder={intl.formatMessage(large ? messages.startPlaceholder : messages.label)}
+            placeholder={placeholder}
             onKeyDown={keyDown}
             autoFocus={autoFocus}
             className={cn(
               "min-w-0 flex-1 resize-none bg-transparent text-fg outline-none placeholder:text-fg-muted",
-              large ? "min-h-24 text-base" : "py-0.5 text-sm",
+              large ? (changing ? "min-h-16 text-base" : "min-h-24 text-base") : "py-0.5 text-sm",
             )}
           />
           {large ? (
@@ -149,6 +187,26 @@ function TextBox({
           </Text>
         )}
       </AriaTextField>
+      {examples.length > 0 && (
+        <div className="mt-4 flex flex-col gap-1.5" data-guide="guided-change-examples">
+          <h3 className="text-xs font-semibold text-fg-muted" id="guided-change-examples">
+            {intl.formatMessage(messages.examples)}
+          </h3>
+          <ul aria-labelledby="guided-change-examples" className="flex flex-wrap gap-2">
+            {examples.map((example) => (
+              <li key={example.label} className="max-w-full">
+                <Button
+                  isDisabled={disabled}
+                  onPress={() => fill(example)}
+                  className="h-auto min-h-control max-w-full py-1 text-start whitespace-normal"
+                >
+                  {example.label}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Form>
   );
 }
@@ -159,16 +217,22 @@ export function StartBox({
   onSend,
   disabled = false,
   notice,
+  changing = false,
+  examples = [],
 }: {
   driver: ConversationDriver;
   onSend: (text: string) => void;
   disabled?: boolean;
   notice?: ReactNode;
+  changing?: boolean;
+  examples?: readonly RequestExample[];
 }) {
   if (!driver.acceptsText) return null;
   return (
     <TextBox
       large
+      changing={changing}
+      examples={examples}
       onSend={onSend}
       busy={false}
       disabled={disabled}
@@ -185,13 +249,24 @@ export function FreeTextComposer({
   busy = false,
   disabled = false,
   notice,
+  changing = false,
 }: {
   driver: ConversationDriver;
   onSend: (text: string) => void;
   busy?: boolean;
   disabled?: boolean;
   notice?: ReactNode;
+  changing?: boolean;
 }) {
   if (!driver.acceptsText) return null;
-  return <TextBox large={false} onSend={onSend} busy={busy} disabled={disabled} notice={notice} />;
+  return (
+    <TextBox
+      large={false}
+      onSend={onSend}
+      busy={busy}
+      disabled={disabled}
+      notice={notice}
+      changing={changing}
+    />
+  );
 }

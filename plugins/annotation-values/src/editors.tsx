@@ -19,7 +19,8 @@ const messages = defineMessages({
   voice: { id: "values.voice", defaultMessage: "Dictation" },
   voiceHelp: {
     id: "values.voiceHelp",
-    defaultMessage: "Readers may dictate if a transcription processor is bound.",
+    defaultMessage:
+      "Readers can dictate once the project has a transcription processor (Processors page).",
   },
   transcript: { id: "values.voice.transcript", defaultMessage: "Keep the transcript only" },
   transcriptAndAudio: {

@@ -266,14 +266,17 @@ export async function readLabelmap(
   return { geometry: target ?? volume.geometry, voxels };
 }
 
-/** What `labelmap.worker.ts` is asked: a mask's plaintext (transferred) and its target. */
-export interface LabelmapRequest {
-  readonly bytes: ArrayBuffer;
-  readonly target?: VolumeGeometry;
-}
+/**
+ * What `labelmap.worker.ts` is asked: to read a mask's plaintext (transferred) on its target, or to
+ * write a mask (its voxels transferred).
+ */
+export type LabelmapRequest =
+  | { readonly bytes: ArrayBuffer; readonly target?: VolumeGeometry }
+  | { readonly write: LabelmapData };
 
 export type LabelmapReply =
   | { readonly ok: true; readonly labelmap: LabelmapData }
+  | { readonly ok: true; readonly file: Uint8Array<ArrayBuffer> }
   | { readonly ok: false; readonly code: LabelmapFileErrorCode; readonly message: string };
 
 /**
@@ -289,14 +292,47 @@ export function readLabelmapInWorker(
     file.byteOffset === 0 && file.byteLength === file.buffer.byteLength
       ? (file.buffer as ArrayBuffer)
       : (file.slice().buffer as ArrayBuffer);
+  return inWorker(
+    { bytes, ...(target ? { target } : {}) },
+    bytes,
+    (reply) => "labelmap" in reply && reply.labelmap,
+  );
+}
+
+/** Masks of more voxels are written in the worker: on the page, a stroke would wait for them. */
+const WRITTEN_HERE = 2 ** 22;
+
+/**
+ * {@link writeLabelmap}, off the main thread for a large mask. The mask is taken as it is now:
+ * strokes made while it is written are not in it.
+ */
+export function packLabelmap(data: LabelmapData): Promise<Uint8Array<ArrayBuffer>> {
+  if (data.voxels.length <= WRITTEN_HERE) return writeLabelmap(data);
+  const voxels = data.voxels.slice();
+  return inWorker(
+    { write: { geometry: data.geometry, voxels } },
+    voxels.buffer,
+    (reply) => "file" in reply && reply.file,
+  );
+}
+
+function inWorker<T>(
+  request: LabelmapRequest,
+  transfer: ArrayBuffer,
+  result: (reply: LabelmapReply & { readonly ok: true }) => T | false,
+): Promise<T> {
   const worker = new Worker(new URL("./labelmap.worker.ts", import.meta.url), {
     type: "module",
     name: "ygg labelmap reader",
   });
-  return new Promise<LabelmapData>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<LabelmapReply>) => {
-      if (data.ok) resolve(data.labelmap);
-      else reject(new LabelmapFileError(data.code, data.message));
+      const found = data.ok && result(data);
+      if (found) resolve(found);
+      else {
+        const { code, message } = data.ok ? { code: "format" as const, message: "no reply" } : data;
+        reject(new LabelmapFileError(code, message));
+      }
     };
     worker.onerror = (event) => {
       event.preventDefault();
@@ -304,7 +340,6 @@ export function readLabelmapInWorker(
     };
     worker.onmessageerror = () =>
       reject(new LabelmapFileError("format", "the labelmap reader's reply was unreadable"));
-    const request: LabelmapRequest = { bytes, ...(target ? { target } : {}) };
-    worker.postMessage(request, [bytes]);
+    worker.postMessage(request, [transfer]);
   }).finally(() => worker.terminate());
 }

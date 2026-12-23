@@ -344,6 +344,7 @@ export function LabelmapTaskField({
     (onSeries ? geometry !== undefined && geometry !== null : on !== undefined && on !== null);
   const writable = canPaint && frame !== null && state !== undefined && editable(state);
   const millimetres = labelmaps.millimetres(target);
+  const sizes = labelmaps.brushSize(target);
   // On a volume, the labels painted follow the slice of the current view (`SliceScope.tsx`).
   const sliceScope = useSliceScope(target);
   // What the reader painted: not the copy of a proposal their first stroke would go on.
@@ -747,10 +748,10 @@ export function LabelmapTaskField({
               label={intl.formatMessage(messages.diameter)}
               unit={millimetres ? "mm" : "px"}
               minValue={BRUSH_SIZES.min}
-              maxValue={BRUSH_SIZES.max}
+              maxValue={sizes.max}
               step={1}
-              value={brush.size}
-              onChange={(value) => labelmaps.setBrush({ size: value })}
+              value={sizes.size}
+              onChange={(value) => labelmaps.setBrushSize(target, value)}
               className="px-3"
               data-guide="labelmap-size"
             />

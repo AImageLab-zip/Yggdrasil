@@ -39,6 +39,7 @@ import {
   type ExampleEntry,
   type LogEntry,
   openQuestion,
+  type Place,
   type ProposalEntry,
   type ProposedOperation,
 } from "./driver.ts";
@@ -62,8 +63,13 @@ const messages = defineMessages({
   operationSays: { id: "guided.operationSays", defaultMessage: "The draft's check:" },
   thinking: { id: "guided.thinking", defaultMessage: "Thinking…" },
   writing: { id: "guided.writing", defaultMessage: "The assistant is writing…" },
+  counting: {
+    id: "guided.counting",
+    defaultMessage: "Counting the saved annotations this concerns…",
+  },
   assistant: { id: "guided.speaker.assistant", defaultMessage: "Assistant" },
   guide: { id: "guided.speaker.guide", defaultMessage: "Setup" },
+  settings: { id: "guided.speaker.settings", defaultMessage: "Settings" },
   you: { id: "guided.speaker.you", defaultMessage: "You:" },
   brief: { id: "guided.brief", defaultMessage: "From the request" },
   taskName: { id: "guided.edit.taskName", defaultMessage: "Name" },
@@ -110,7 +116,8 @@ const attention = defineMessage<{ decision: string; problem: string }>({
 /** A proposal's title and detail, from its operations' words or, failing that, their summaries. */
 function useProposalWords(entry: ProposalEntry, text: string) {
   const intl = useIntl();
-  const draft = entry.after ?? entry.before ?? text;
+  // The draft before it names what it removes, too.
+  const draft = entry.before ?? text;
   const words = proposalText(entry.proposal.operations, draft, registry, intl);
   return (
     words ?? {
@@ -542,7 +549,9 @@ function speakerOf(entry: LogEntry): Speaker | undefined {
     case "say":
       return "plain" in entry.text ? "assistant" : "guide";
     case "proposal":
-      return entry.proposal.reason && "plain" in entry.proposal.reason ? "assistant" : undefined;
+      return entry.proposal.assistant || (entry.proposal.reason && "plain" in entry.proposal.reason)
+        ? "assistant"
+        : undefined;
     case "example":
       return "guide";
     case "answer":
@@ -582,7 +591,7 @@ function turns(
 }
 
 /** A turn's speaker: the AI marked as such, the scripted questions as the setup's own. */
-function SpeakerLine({ speaker }: { speaker: Speaker }) {
+function SpeakerLine({ speaker, changing }: { speaker: Speaker; changing: boolean }) {
   const intl = useIntl();
   return (
     <p
@@ -595,7 +604,13 @@ function SpeakerLine({ speaker }: { speaker: Speaker }) {
       ) : (
         <Logo size={14} className="shrink-0" />
       )}
-      {intl.formatMessage(speaker === "assistant" ? messages.assistant : messages.guide)}
+      {intl.formatMessage(
+        speaker === "assistant"
+          ? messages.assistant
+          : changing
+            ? messages.settings
+            : messages.guide,
+      )}
     </p>
   );
 }
@@ -631,8 +646,14 @@ export function Log({
   readOnly,
   scrollTo,
   answers,
+  changing = false,
+  places = () => null,
 }: {
   entries: readonly LogEntry[];
+  /** A published project is being changed, not a new one set up. */
+  changing?: boolean;
+  /** Links to the screens a sentence points to. */
+  places?: (places: readonly Place[]) => ReactNode;
   text: string;
   conversation: ConversationApi;
   states: Readonly<Record<DecisionId, DecisionStatus>>;
@@ -685,8 +706,8 @@ export function Log({
   );
   const list = turns(entries);
   const open = openQuestion(entries);
-  // The assistant's turn in progress continues its own last lines, or starts under its name.
-  const continuing = list.at(-1)?.speaker === "assistant";
+  // The turn in progress continues its speaker's last lines, or starts under its name.
+  const continuing = list.at(-1)?.speaker === (thinking === "counting" ? "guide" : "assistant");
   return (
     <div
       ref={scroller}
@@ -722,8 +743,9 @@ export function Log({
                 className={cn("flex flex-col gap-1.5", starts && "mt-2 first:mt-0")}
                 {...(entry === open && { "data-open": "true" })}
               >
-                {starts && speaker && <SpeakerLine speaker={speaker} />}
+                {starts && speaker && <SpeakerLine speaker={speaker} changing={changing} />}
                 <Entry entry={entry} text={text} conversation={conversation} readOnly={readOnly} />
+                {entry.kind === "say" && entry.places && places(entry.places)}
               </li>
             ))}
             {notices.map(({ decision, problem }) => (
@@ -745,7 +767,12 @@ export function Log({
           // The assistant's turn as it is written: its name (unless it goes on from its last
           // lines), the sentence growing, and three cells while it works.
           <div className={cn("flex flex-col gap-1.5", !continuing && "mt-2")}>
-            {!continuing && <SpeakerLine speaker="assistant" />}
+            {!continuing && (
+              <SpeakerLine
+                speaker={thinking === "counting" ? "guide" : "assistant"}
+                changing={changing}
+              />
+            )}
             {streaming !== undefined && (
               // Outside the live region: a screen reader is not read each word as it comes.
               <p
@@ -763,7 +790,13 @@ export function Log({
                 role="status"
                 data-guide="guided-thinking"
               >
-                {intl.formatMessage(streaming === undefined ? messages.thinking : messages.writing)}
+                {intl.formatMessage(
+                  thinking === "counting"
+                    ? messages.counting
+                    : streaming === undefined
+                      ? messages.thinking
+                      : messages.writing,
+                )}
               </span>
             </p>
           </div>

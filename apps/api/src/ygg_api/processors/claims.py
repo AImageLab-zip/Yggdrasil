@@ -21,12 +21,12 @@ it (``ygg-processor run --claim``).
 
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,7 @@ from ygg_api.auth.sessions import AppSettings
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.processors.models import (
+    CatalogEntry,
     Job,
     JobStatus,
     Processor,
@@ -52,6 +53,8 @@ from yggdrasil_processor.crypto import ProcessorClaim, Ygg1Error, verify_process
 WINDOW_MS = 5 * 60 * 1000
 """How far a claim's time may be from the server's clock."""
 MAX_KNOWN = 1000
+SEEN_EVERY = timedelta(minutes=1)
+"""How often claims stamp the catalog entry of their keys (one write at most)."""
 
 router = APIRouter(prefix="/processors/claims", tags=["processor"])
 
@@ -136,6 +139,27 @@ async def accept_claim_time(db: AsyncSession, claim: ProcessorClaim) -> None:
     last.last_time = claim.time
 
 
+async def stamp_catalog(db: AsyncSession, claim: ProcessorClaim) -> bool:
+    """Stamps the catalog entries of the claim's keys as seen now (one write a minute), so the
+    console says whether a processor runs before any project uses it. Only keys a superadmin put
+    in the catalog leave a trace."""
+    now = datetime.now(UTC)
+    stamped = await db.execute(
+        update(CatalogEntry)
+        .where(
+            CatalogEntry.ed25519_public == claim.ed25519,
+            CatalogEntry.x25519_public == claim.x25519,
+            CatalogEntry.withdrawn_at.is_(None),
+            or_(CatalogEntry.last_seen_at.is_(None), CatalogEntry.last_seen_at < now - SEEN_EVERY),
+        )
+        # Being seen changes nothing of the entry.
+        .values(last_seen_at=now, updated_at=CatalogEntry.updated_at)
+        .returning(CatalogEntry.id)
+        .execution_options(synchronize_session=False)
+    )
+    return stamped.first() is not None
+
+
 async def waiting_work(db: AsyncSession, processors: list[uuid.UUID]) -> WaitingWork:
     """What `jobs:claim` would lease to ``processors`` now (`api._try_claim`: queued jobs of
     active projects), sessions apart, since a processor serves either."""
@@ -176,9 +200,12 @@ async def claim_registrations(
             .with_for_update()
         )
     )
+    seen = await stamp_catalog(db, claim)
     if not rows:
         # Nothing to hand out: store nothing either, so claims for keys without a registration
         # (anyone can make a key pair) leave no row behind (audit SEC-09).
+        if seen:
+            await db.commit()
         return ClaimResponse(
             registrations=[],
             active=[],

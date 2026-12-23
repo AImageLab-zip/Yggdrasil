@@ -1,5 +1,10 @@
 import { segmentationTypes } from "@yggdrasil/annotation-segmentation";
-import { pixelGeometry, readLabelmap, writeLabelmap } from "@yggdrasil/cornerstone/labelmap";
+import {
+  packLabelmap,
+  pixelGeometry,
+  readLabelmap,
+  writeLabelmap,
+} from "@yggdrasil/cornerstone/labelmap";
 import { uuidv7 } from "@yggdrasil/crypto";
 import { PluginRegistry } from "@yggdrasil/plugin-api";
 import type { Task, VolumeGeometry } from "@yggdrasil/specs";
@@ -8,10 +13,11 @@ import { describe, expect, it, vi } from "vitest";
 // Counted, to check an upload reuses its device draft's file.
 vi.mock("@yggdrasil/cornerstone/labelmap", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@yggdrasil/cornerstone/labelmap")>();
-  return { ...actual, writeLabelmap: vi.fn(actual.writeLabelmap) };
+  return { ...actual, packLabelmap: vi.fn(actual.packLabelmap) };
 });
 
 import {
+  brushOnPicture,
   configuredPaintOver,
   framesToRead,
   type LabelmapIo,
@@ -164,6 +170,7 @@ describe("LabelmapStore", () => {
     if (!labelmap) throw new Error("no working copy");
     labelmap.voxels[5] = 2;
     labelmap.voxels[23] = 2;
+    labelmap.changed();
     store.edited(key);
     expect(store.state(key)).toMatchObject({ dirty: true, saving: false, error: undefined });
     await store.save(key);
@@ -281,6 +288,7 @@ describe("LabelmapStore", () => {
     const labelmap = store.labelmap(key);
     if (!labelmap) throw new Error("no working copy");
     labelmap.voxels[index] = value;
+    labelmap.changed();
     store.edited(key);
   }
 
@@ -289,16 +297,16 @@ describe("LabelmapStore", () => {
     store.create(key, seriesId, entry, geometry);
     paint(store, 5, 1);
     expect(await store.keepLocal()).toBe(true);
-    vi.mocked(writeLabelmap).mockClear();
+    vi.mocked(packLabelmap).mockClear();
     await store.save(key);
-    expect(writeLabelmap).not.toHaveBeenCalled();
+    expect(packLabelmap).not.toHaveBeenCalled();
     const [, , uploaded] = io.write.mock.calls[0] ?? [];
     expect((await readLabelmap(uploaded as Uint8Array, geometry)).voxels[5]).toBe(1);
     expect(session.get(key)?.value).toMatchObject({ segments: [{ value: 1, label: "core" }] });
     // A stroke uploaded before its draft: the upload writes the file itself.
     paint(store, 6, 1);
     await store.save(key);
-    expect(writeLabelmap).toHaveBeenCalled();
+    expect(packLabelmap).toHaveBeenCalled();
     const [, , again] = io.write.mock.calls[1] ?? [];
     expect((await readLabelmap(again as Uint8Array, geometry)).voxels[6]).toBe(1);
     store.clear();
@@ -498,6 +506,7 @@ describe("LabelmapStore, 2D masks on an image's pixel grid", () => {
     const labelmap = first.store.labelmap(imageKey);
     if (!labelmap) throw new Error("no working copy");
     labelmap.voxels[6 + 7 * 4] = 1;
+    labelmap.changed();
     first.store.edited(imageKey);
     expect(await first.store.keepLocal()).toBe(true);
     expect(drafts.size).toBe(1);
@@ -637,6 +646,7 @@ describe("LabelmapStore, masks of video frames", () => {
       const labelmap = first.store.labelmap(key);
       if (!labelmap) throw new Error("no working copy");
       labelmap.voxels[pixel] = 1;
+      labelmap.changed();
       first.store.edited(key);
     }
     expect(await first.store.keepLocal()).toBe(true);
@@ -670,6 +680,21 @@ describe("LabelmapStore, masks of video frames", () => {
     if (!task) throw new Error("no task");
     expect(labelmapSelector(task)).toEqual(PIXEL_SELECTOR);
     expect(labelmapSelector(task, 0)).toEqual({ space: "pixel", frame: 0 });
+  });
+});
+
+describe("the brush on a picture", () => {
+  it("starts at a hundredth of its longer side and grows to a tenth", () => {
+    expect(brushOnPicture(12_000, undefined)).toEqual({ size: 120, max: 1200 });
+    // Small pictures keep the usual brush.
+    expect(brushOnPicture(800, undefined)).toEqual({ size: 10, max: 100 });
+  });
+
+  it("keeps the reader's choice as a share of the picture", () => {
+    expect(brushOnPicture(12_000, 300 / 12_000).size).toBe(300);
+    expect(brushOnPicture(4000, 300 / 12_000).size).toBe(100);
+    expect(brushOnPicture(300, 300 / 12_000).size).toBe(8);
+    expect(brushOnPicture(20, 0.001).size).toBe(1);
   });
 });
 

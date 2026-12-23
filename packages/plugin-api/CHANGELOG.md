@@ -1,5 +1,10 @@
 # Changelog of `@yggdrasil/plugin-api`
 
+## 1.18.0 (23 December 2026)
+
+- **Which entry a series is, known or guessed.** `ScannedSeries.matched`: true when the files or their paths tell which of several fitting `entries` a series is. The upload page uploads it at once; without it, and with several entries, it asks the uploader. Optional: a plugin built against 1.17 has its series of several entries asked about.
+- **No image check at upload.** The upload page no longer reviews series, finds text or masks pixels. Hosts no longer call `IngestPipeline.review` nor pass `IngestContext.masks`; `PixelMask`, `IngestContext.masks`, `PixelPreview.maskProblem` and `AssetReview.scan` are deprecated and stay so that plugins built against them load unchanged. `preview` now serves thumbnails only.
+
 ## 1.17.0 (22 December 2026)
 
 - **Which field the number keys act on.** `InputProps.takesKeys`: true on the one field the host's digits act on now, so a control shows its options' keys there only. The built-in single and multiple choice, yes/no and ordinal scale types show them while it is true or the focus is inside them, short scales and yes/no included. Optional on both sides: controls built against 1.16 ignore it, and hosts before 1.17 pass none.

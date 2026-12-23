@@ -252,6 +252,12 @@ for (const language of LANGUAGES) {
       ).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
       await expect(page.locator('[data-guide="preview-task-grade"]')).toBeVisible();
       await expectNoViolations(page);
+      // The same project's conversation about changing it.
+      await visit(
+        page,
+        `${base}/setup?change=true`,
+        page.locator('[data-guide="guided-change-examples"]'),
+      );
       await visit(page, "/account/devices", page.getByText(t("devices.thisDevice")));
       await visit(page, "/account/profile", page.locator('[data-guide="terms-accepted"]'));
       await visit(

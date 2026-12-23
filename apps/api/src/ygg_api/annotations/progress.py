@@ -21,6 +21,9 @@ complete once each of them submitted a correction.
 the queue offers an item of such a task only to them, and progress counts it complete once each
 of them submitted an annotation of it.
 
+**The area to annotate** (manifest `within`): an item of a task limited to an area is not ready,
+and not offered, until its area is submitted (`area_ready`). Progress counts it all the same.
+
 **Hidden repeat items** (manifest `repeat`, `ygg_api.annotations.research`): an item the task
 repeats comes back to each reader who submitted their reading of it, as a second reading
 (`reading` 2), once they have read `after` other items of the task since: such a due repeat comes
@@ -71,6 +74,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.types import Uuid
 
 from ygg_api.annotations import assignments, correction, research, split, tasks
+from ygg_api.annotations.independence import area_shapes
 from ygg_api.annotations.models import (
     FIRST_READING,
     SECOND_READING,
@@ -531,7 +535,7 @@ async def next_item(
     allowed_tasks: list[tasks.Json] = []
     for task in tasks.tasks_of(document).values():
         if not assignments.assigned_task(task) or await assignments.may_annotate(
-            db, project.id, task, user_id
+            db, project, task, user_id
         ):
             allowed_tasks.append(task)
     due = await _next_repeat(db, project, scope, allowed_tasks, user_id, cursor, gap=True)
@@ -656,6 +660,18 @@ async def _next_repeat(
     )
 
 
+def area_ready(project_id: uuid.UUID, task: tasks.Json, target_id: Any) -> ColumnElement[bool]:
+    """Whether ``target_id`` has its area: a submitted annotation of the task ``task`` names in
+    `within` (`independence.area_shapes`, what every annotator sees)."""
+    area = aliased(Annotation)
+    return exists().where(
+        area.project_id == project_id,
+        area.target_id == target_id,
+        area.deleted_at.is_(None),
+        area_shapes([task["within"]], area),
+    )
+
+
 def _open_query(
     project: Project,
     scope: Scope,
@@ -697,6 +713,8 @@ def _open_query(
         split.ItemAssignment.target_id == candidates.c.target,
         split.ItemAssignment.user_id == user_id,
     )
+    if "within" in task:
+        query = query.where(area_ready(project.id, task, candidates.c.target))
     reads_it = exists().where(assigned_here, split.ItemAssignment.stage == split.READER)
     to_read: ColumnElement[bool]
     if split.split_of(task) is not None:
@@ -912,7 +930,7 @@ async def work(
 
     for task in tasks.tasks_of(document).values():
         if assignments.assigned_task(task) and not await assignments.may_annotate(
-            db, project.id, task, user_id
+            db, project, task, user_id
         ):
             continue
         if queued_region(task):
@@ -1058,7 +1076,7 @@ async def queue_left(
     targets: list[Select[Any]] = []
     for task in tasks.tasks_of(document).values():
         if assignments.assigned_task(task) and not await assignments.may_annotate(
-            db, project.id, task, user_id
+            db, project, task, user_id
         ):
             continue
         if queued_region(task):

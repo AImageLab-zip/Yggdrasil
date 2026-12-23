@@ -7,6 +7,7 @@
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { defineMessages, type IntlShape } from "react-intl";
 import { modalityName } from "../../pluginText.ts";
+import { limitedBy } from "../area.ts";
 import type { Draft, DraftField, DraftModality, DraftTask } from "../model.ts";
 import { formatValues } from "./say.ts";
 
@@ -36,6 +37,11 @@ const m = defineMessages({
     id: "guided.describe.outlines",
     defaultMessage:
       "Readers trace outlines around {labels}{on, select, yes { on {modality}} other {}}.",
+  },
+  area: {
+    id: "guided.describe.area",
+    defaultMessage:
+      "“{task}” marks the part of each image to annotate: {limited} only inside it, once it is drawn.",
   },
   points: {
     id: "guided.describe.points",
@@ -227,7 +233,16 @@ export function describeManifest(
     const labels = names(itemsOf(task, "labels"));
     const options = itemsOf(task, "options");
     const values = { task: taskName, per: per(task), ...where(task), labels };
-    if (base === "ygg.segmentation.labelmap") sentences.push(formatValues(intl, m.outline, values));
+    const limited = limitedBy(draft, task);
+    if (limited.length > 0) {
+      sentences.push(
+        formatValues(intl, m.area, {
+          task: taskName,
+          limited: list(limited.map((other) => `“${name(other.name, other.id)}”`)),
+        }),
+      );
+    } else if (base === "ygg.segmentation.labelmap")
+      sentences.push(formatValues(intl, m.outline, values));
     else if (base === "ygg.geometry.box") sentences.push(formatValues(intl, m.boxes, values));
     else if (base === "ygg.geometry.polygon") {
       sentences.push(formatValues(intl, m.outlines, values));

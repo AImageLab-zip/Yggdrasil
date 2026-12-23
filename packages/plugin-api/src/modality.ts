@@ -224,7 +224,10 @@ export type IngestPipeline = {
   scan(entries: readonly ManifestModality[], progress?: MessagePort): Promise<ScanResult>;
   /** The de-identified study and series metadata and the receipt of one scanned series. */
   describe(series: ScannedSeries, context: IngestContext): Promise<DescribedSeries>;
-  /** What de-identifying each asset of a scanned series removes, for the review screen. */
+  /**
+   * What de-identifying each asset of a scanned series removes. The upload page showed it on a
+   * review screen; since 1.18.0 it uploads directly and hosts no longer call this.
+   */
   review(series: ScannedSeries, context: IngestContext): Promise<AssetReview[]>;
   /** De-identifies asset `index` of a scanned series; its buffer is transferred. */
   prepare(series: ScannedSeries, index: number, context: IngestContext): Promise<PreparedAsset>;
@@ -236,7 +239,7 @@ export type IngestPipeline = {
    */
   identify(series: ScannedSeries, context: IngestContext): Promise<readonly (string | null)[]>;
   /**
-   * A picture of asset `index`'s pixels for the review's pixel tools: the first frame,
+   * A picture of asset `index`'s pixels for the series' thumbnail: the first frame,
    * display-ready, read from the file before de-identification touches anything but metadata.
    * Only series the scan marked `pixels` have one; others, and pixels no decoder here reads, fail
    * with the code `no-preview`. Its buffer is transferred; it never leaves the device.
@@ -244,9 +247,8 @@ export type IngestPipeline = {
   preview(series: ScannedSeries, index: number): Promise<PixelPreview>;
   /**
    * The series' picture for its thumbnail (1.10.0), called only for series the scan marked
-   * `thumbnail`: what the series shows once de-identified (the plugin applies `context.masks`
-   * where they concern its pixels), upright and display-ready. The host scales it down, encodes
-   * it as a small PNG and uploads it encrypted as the series' `thumbnail` asset, as it does for
+   * `thumbnail`: what the series shows once de-identified, upright and display-ready. The host
+   * scales it down, encodes it as a small PNG and uploads it encrypted as the series' `thumbnail` asset, as it does for
    * built-in modalities; a failure leaves the series without one and never fails the upload. Its
    * buffer is transferred; it never leaves the device unencrypted. Pipelines built against older
    * versions have none.
@@ -262,7 +264,11 @@ export interface SeriesPicture {
   readonly rgba: ArrayBuffer;
 }
 
-/** A rectangle of stored pixels, from the top-left pixel: columns `x`… and rows `y`…. */
+/**
+ * A rectangle of stored pixels, from the top-left pixel: columns `x`… and rows `y`….
+ *
+ * @deprecated Since 1.18.0 hosts mask no pixels at upload.
+ */
 export interface PixelMask {
   readonly x: number;
   readonly y: number;
@@ -270,17 +276,13 @@ export interface PixelMask {
   readonly height: number;
 }
 
-/** One asset's pixels as the review shows them. */
+/** One asset's pixels, display-ready. */
 export interface PixelPreview {
   readonly width: number;
   readonly height: number;
   /** `width` × `height` RGBA pixels, 8 bits per sample (DICOM: windowed for display). */
   readonly rgba: ArrayBuffer;
-  /**
-   * Why masks cannot be applied to these pixels without converting the file: `compressed`
-   * (JPEG, HEIC, compressed DICOM: a codec would encode them again) or `layout` (a pixel layout
-   * masks do not handle). Absent when they can.
-   */
+  /** @deprecated Since 1.18.0 hosts mask no pixels and ignore it. */
   readonly maskProblem?: "compressed" | "layout";
 }
 
@@ -318,8 +320,14 @@ export interface ScannedSeries {
   readonly study: string;
   /** The manifest modality entry it belongs to: the plugin's best guess among `entries`. */
   readonly modality: string;
-  /** The entries it may belong to (their formats and profiles fit); the uploader picks one. */
+  /** The entries it may belong to (their formats and profiles fit). */
   readonly entries: readonly string[];
+  /**
+   * Whether the files or their paths tell which of several `entries` it is (1.18.0): the upload
+   * page then uploads it as `modality` without asking. Absent or false with several entries, the
+   * page asks the uploader.
+   */
+  readonly matched?: boolean;
   /** The sequence of `modality` it was matched to, if the entry declares sequences. */
   readonly sequence?: string;
   /** The format ID of its assets. */
@@ -332,7 +340,7 @@ export interface ScannedSeries {
   readonly label: string;
   /**
    * Risks left in the pixels, as the receipt lists them (`specs/deid/receipt-v1`), found before
-   * de-identification: the uploader confirms or excludes a flagged series (spec §7 step 4).
+   * de-identification. They are recorded, not shown to the uploader.
    */
   readonly riskFlags: readonly string[];
   /**
@@ -342,8 +350,8 @@ export interface ScannedSeries {
    */
   readonly attributes?: Readonly<Record<string, readonly string[]>>;
   /**
-   * Its pixels can be previewed for the review's pixel tools: OCR and masks. Pictures
-   * and image DICOM have it; volume files, videos, slides, meshes and signals do not.
+   * Its pixels can be previewed (`IngestPipeline.preview`), so the host makes its thumbnail.
+   * Pictures and image DICOM have it; volume files, videos, slides, meshes and signals do not.
    */
   readonly pixels?: boolean;
   /**
@@ -364,11 +372,7 @@ export interface IngestContext {
   readonly dateShiftDays: number;
   /** The pseudonym the uploader assigned to the series' patient. */
   readonly pseudonym: string;
-  /**
-   * Rectangles to black out in every image of the series before it is encrypted (spec §7 step 4).
-   * Only pixels stored as they are take them (`PixelPreview.maskProblem`); `prepare`
-   * fails with the code `mask` otherwise.
-   */
+  /** @deprecated Since 1.18.0 hosts mask no pixels and pass none. */
   readonly masks?: readonly PixelMask[];
 }
 
@@ -391,9 +395,9 @@ export interface AssetReview {
    */
   readonly changes: readonly AssetChange[];
   /**
-   * Where the pixels likely hold burned-in text: an ultrasound image's size and its
-   * calibrated regions (Sequence of Ultrasound Regions), outside which scanners write the
-   * patient's name, the date and the settings. A hint for the uploader's check, never uploaded.
+   * An ultrasound image's size and its calibrated regions (Sequence of Ultrasound Regions).
+   *
+   * @deprecated Since 1.18.0 hosts show no such hint.
    */
   readonly scan?: {
     readonly columns: number;
@@ -407,8 +411,7 @@ export interface AssetChange {
   readonly field: string;
   readonly action: "X" | "Z" | "D" | "C" | "U" | "P";
   /**
-   * The cleaned text of a C change (Clean Descriptors), for the uploader to check what stays. It is
-   * shown on the review screen only and never leaves the device.
+   * The cleaned text of a C change (Clean Descriptors). It never leaves the device.
    */
   readonly value?: string;
 }

@@ -66,6 +66,18 @@ Le attività di segmentazione si dipingono con un pennello:
 - **Visualizzazione:** "Mostra la mia maschera" (l'occhio) e l'opacità della maschera si trovano nel pannello delle attività, con le etichette colorate e i loro volumi: fai clic su una per colorare con essa, o sulla sua gomma per cancellarla. **Cancella la maschera** cancella ogni etichetta; entrambi chiedono prima, e Annulla la riporta. Su un volume le etichette colorate sono quelle sulla slice visualizzata, ciascuna con la sua area lì, e la seguono mentre scorri; **Tutte** elenca ogni etichetta con il suo volume. La slice visualizzata è quella della vista su cui hai fatto clic, scorso o toccato per ultima.
 - **Tocco e stilo:** un dito o una penna disegnano e dipingono; due dita fanno zoom e spostano la vista. La pressione della penna imposta il diametro del pennello.
 
+## Un’area da annotare
+
+Un progetto può limitare un’attività a una **parte di ogni immagine**, su fotografie, radiografie, immagini di istologia e vetrini digitali. La disegna, una volta per immagine, chi prepara lo studio, con lo strumento contorno o riquadro; è un’attività a sé, e le sue forme si salvano, si correggono e si esportano come tutte le altre.
+
+- **Annotare:** la parte fuori dall’area è attenuata, e il pannello dell’attività dice **Annota solo dentro l’area.** La sua lente (**Maiusc+Z**) ingrandisce l’area; l’occhio (**Maiusc+Q**) la nasconde per un momento, finché non premi di nuovo o apri un’altra immagine. Più forme sulla stessa immagine sono insieme un’unica area.
+- **Un’immagine senza area non è pronta:** **Elemento successivo** non la propone, e il pannello lo dice. Per far annotare un’immagine intera, disegna l’area tutta intorno.
+- **Fuori dall’area** puoi comunque disegnare e dipingere, e nulla viene tagliato: un avviso lo dice la prima volta su un’immagine, e il pannello conta le forme che sono fuori. Una forma a cavallo del bordo conta come dentro.
+- **Disegnare le aree:** le persone assegnate a quell’attività nella pagina **Persone** trovano ogni immagine in **Elemento successivo**; finché nessuno è assegnato, la trovano gli amministratori del progetto. Se annoti anche tu, prima viene l’area, poi l’attività al suo interno. Cambiare un’area più tardi cambia ciò che tutti vedono da quel momento, e lascia com’è ciò che è stato annotato.
+- **Non su volumi, video, ecografie o mesh:** lì le impostazioni rifiutano un’area.
+
+Per impostarla, apri l’attività nelle impostazioni del progetto e scegli **Area da annotare: Una parte che disegno su ogni immagine**, oppure di’ all’assistente che va annotata solo l’area che segni tu.
+
 ## Attività per regione
 
 Un'**attività per regione** chiede qualcosa su ogni forma o su ogni maschera etichettata di un'altra attività, per esempio il tipo di ciascuna lesione che hai contornato. Seleziona una forma (o una maschera salvata): le sue attività per regione compaiono sotto di essa nel pannello delle attività. Un punto segnala una forma a cui manca ancora una risposta obbligatoria, e l'invio chiede prima quelle risposte. Eliminare una forma elimina le sue risposte per regione.

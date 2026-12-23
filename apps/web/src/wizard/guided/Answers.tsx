@@ -6,7 +6,7 @@
  */
 import { Badge, Button, cn, TextArea, TextField } from "@yggdrasil/ui";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import {
   Checkbox as AriaCheckbox,
   CheckboxGroup as AriaCheckboxGroup,
@@ -15,6 +15,7 @@ import {
 } from "react-aria-components";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
 import { registry } from "../../plugins.ts";
+import { asksExisting } from "./change.ts";
 import type { Answer, QuestionEntry, QuestionOption, Say } from "./driver.ts";
 import { formatSay, formatValues } from "./say.ts";
 import { parseNames } from "./scripted.ts";
@@ -393,9 +394,10 @@ function FormActions({ onBack, disabled }: { onBack: () => void; disabled: boole
 }
 
 /**
- * The answer to the open question, inline under it. `focusKey` changes after each of the
- * person's moves: focus then goes to the first control of what is asked next, or to the waiting
- * proposal.
+ * The answer to the open question, inline under it. After the person's moves on the screen
+ * (`focusKey` changes and `wanted` is set) focus goes to the first control of what is asked next,
+ * or to the waiting proposal; once, so it never leaves the composer someone is typing in. A
+ * question about saved annotations takes the focus itself: on one answer it would look chosen.
  */
 export function AnswerArea({
   question,
@@ -405,6 +407,7 @@ export function AnswerArea({
   privacy,
   readOnly,
   focusKey,
+  wanted,
 }: {
   question: QuestionEntry | undefined;
   /** A proposal waits for the person. */
@@ -415,18 +418,24 @@ export function AnswerArea({
   privacy: ReactNode;
   readOnly: boolean;
   focusKey: number;
+  /** Set when focus is to move; kept by the screen, as this area is not there while it waits. */
+  wanted: RefObject<boolean>;
 }) {
   const intl = useIntl();
   const area = useRef<HTMLElement>(null);
   const id = question?.id;
+  const existing = question !== undefined && asksExisting(question.question.key);
   useEffect(() => {
-    if (focusKey === 0) return;
-    const target =
-      area.current?.querySelector<HTMLElement>(
-        "button:not([disabled]), input:not([disabled]), textarea:not([disabled])",
-      ) ?? document.querySelector<HTMLElement>('[data-guide="guided-proposal-accept"]');
-    target?.focus();
-  }, [focusKey, id]);
+    if (focusKey === 0 || !wanted.current) return;
+    const target = existing
+      ? area.current
+      : (area.current?.querySelector<HTMLElement>(
+          "button:not([disabled]), input:not([disabled]), textarea:not([disabled])",
+        ) ?? document.querySelector<HTMLElement>('[data-guide="guided-proposal-accept"]'));
+    if (!target) return;
+    wanted.current = false;
+    target.focus();
+  }, [focusKey, id, existing, wanted]);
   let body: ReactNode = null;
   if (readOnly)
     body = <p className="text-sm text-fg-muted">{intl.formatMessage(messages.readOnly)}</p>;
@@ -464,8 +473,14 @@ export function AnswerArea({
   return (
     <section
       ref={area}
-      aria-label={intl.formatMessage(messages.answers)}
-      className="flex max-w-[40rem] flex-col gap-3"
+      aria-label={
+        existing
+          ? formatSay(intl, registry, question.question.text)
+          : intl.formatMessage(messages.answers)
+      }
+      // Focused by the screen only; Tab then goes to its first answer.
+      {...(existing && { tabIndex: -1 })}
+      className="flex max-w-[40rem] flex-col gap-3 outline-none"
       data-guide="guided-answers"
     >
       {body}

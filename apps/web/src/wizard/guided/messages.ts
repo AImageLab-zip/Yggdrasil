@@ -351,6 +351,94 @@ export const GUIDED_MESSAGES = defineMessages({
     id: "guided.say.done.review.help",
     defaultMessage: "Nothing is created until you confirm.",
   },
+  "change.open": { id: "guided.say.change.open", defaultMessage: "What do you want to change?" },
+  "change.more": { id: "guided.say.change.more", defaultMessage: "Anything else to change?" },
+  "change.more.help": {
+    id: "guided.say.change.more.help",
+    defaultMessage: "Nobody sees a change until you publish it.",
+  },
+  "change.review": { id: "guided.say.change.review", defaultMessage: "Review and publish" },
+  "change.review.help": {
+    id: "guided.say.change.review.help",
+    defaultMessage: "Every change in one list, then the next version.",
+  },
+  "change.takenBack": {
+    id: "guided.say.change.takenBack",
+    defaultMessage: "Taken back: {change}",
+  },
+  "change.notTakenBack": {
+    id: "guided.say.change.notTakenBack",
+    defaultMessage:
+      "Not taken back: {change}. Something else in the draft needs it: take that back first.",
+  },
+  "change.models": {
+    id: "guided.say.change.models",
+    defaultMessage: "Models are not changed here. Add, set or remove them on their own page.",
+  },
+  "change.privacy": {
+    id: "guided.say.change.privacy",
+    defaultMessage:
+      "People, sites and retention are not changed here: each has its own page. The kind of encryption was chosen when the project was created and cannot change.",
+  },
+  "existing.item": {
+    id: "guided.say.existing.item",
+    defaultMessage:
+      "{holder, select, field {{count, plural, one {# patient’s answer to “{name}” uses} other {# patients’ answers to “{name}” use}} “{item}”, which you removed.} other {{count, plural, one {# saved annotation uses} other {# saved annotations use}} “{item}”, which you removed from “{name}”.}} What should happen to {count, plural, one {it} other {them}}?",
+  },
+  "existing.removed": {
+    id: "guided.say.existing.removed",
+    defaultMessage:
+      "“{name}”, which you removed, has {holder, select, field {{count, plural, one {# patient’s answer} other {# patients’ answers}}} other {{count, plural, one {# saved annotation} other {# saved annotations}}}}. What should happen to {count, plural, one {it} other {them}}?",
+  },
+  "existing.redefined": {
+    id: "guided.say.existing.redefined",
+    defaultMessage:
+      "“{name}” has {holder, select, field {{count, plural, one {# patient’s answer} other {# patients’ answers}}} other {{count, plural, one {# saved annotation} other {# saved annotations}}}} made the old way, which cannot follow this change. What should happen to {count, plural, one {it} other {them}}?",
+  },
+  "existing.unreadable": {
+    id: "guided.say.existing.unreadable",
+    defaultMessage:
+      "{count, plural, one {# saved annotation} other {# saved annotations}} of “{name}” cannot be read here, so {count, plural, one {it} other {they}} may use what you changed. What should happen to {count, plural, one {it} other {them}}?",
+  },
+  "existing.help": {
+    id: "guided.say.existing.help",
+    defaultMessage: "Nothing happens to them until you publish.",
+  },
+  "existing.archive": {
+    id: "guided.say.existing.archive",
+    defaultMessage: "Archive {count, plural, one {it} other {them}}",
+  },
+  "existing.archive.help": {
+    id: "guided.say.existing.archive.help",
+    defaultMessage: "Still readable in the archive and in exports, but no longer counted.",
+  },
+  "existing.keepItem": { id: "guided.say.existing.keepItem", defaultMessage: "Keep “{item}”" },
+  "existing.keepHolder": {
+    id: "guided.say.existing.keepHolder",
+    defaultMessage: "Keep “{name}” as it was",
+  },
+  "existing.keep.help": {
+    id: "guided.say.existing.keep.help",
+    defaultMessage: "Takes this change back.",
+  },
+  "existing.map": {
+    id: "guided.say.existing.map",
+    defaultMessage: "Change {count, plural, one {it} other {them}} to “{to}”",
+  },
+  "existing.map.help": {
+    id: "guided.say.existing.map.help",
+    defaultMessage: "Models’ results are archived instead: only their model signs them.",
+  },
+  "existing.failed": {
+    id: "guided.say.existing.failed",
+    defaultMessage:
+      "The saved annotations that use it could not be counted. They are counted again in the review, before anything is published.",
+  },
+  "existing.blocked": {
+    id: "guided.say.existing.blocked",
+    defaultMessage:
+      "{count, plural, one {# patient’s form} other {# patients’ forms}} could not be read, so the fields of the patient form cannot change. Take those changes back to publish the rest.",
+  },
   "assistant.failed": {
     id: "guided.say.assistant.failed",
     defaultMessage: "The assistant is not answering. Go on with the questions; the draft is kept.",
@@ -359,6 +447,16 @@ export const GUIDED_MESSAGES = defineMessages({
     id: "guided.say.assistant.limit",
     defaultMessage:
       "The assistant's daily limit is reached. Go on with the questions; the draft is kept.",
+  },
+  "assistant.changeFailed": {
+    id: "guided.say.assistant.changeFailed",
+    defaultMessage:
+      "The assistant is not answering. Write again, or go on in the full editor: your changes are kept.",
+  },
+  "assistant.changeLimit": {
+    id: "guided.say.assistant.changeLimit",
+    defaultMessage:
+      "The assistant's daily limit is reached. Go on in the full editor: your changes are kept.",
   },
 });
 

@@ -1,0 +1,61 @@
+{
+  "id": "setup.change",
+  "steps": [
+    {
+      "anchor": "guided-start-text",
+      "body": [
+        {
+          "message": "guide.setupChange.ownWords"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-changes",
+      "body": [
+        {
+          "message": "guide.setupChange.changes"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-conversation",
+      "body": [
+        {
+          "message": "guide.setupChange.conversation"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-decisions",
+      "body": [
+        {
+          "message": "guide.setupChange.decisions"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-preview",
+      "body": [
+        {
+          "message": "guide.setupChange.preview"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-full-editor",
+      "body": [
+        {
+          "message": "guide.setupChange.fullEditor"
+        }
+      ]
+    },
+    {
+      "anchor": "guided-review-open",
+      "body": [
+        {
+          "message": "guide.setupChange.review"
+        }
+      ]
+    }
+  ]
+}

@@ -83,6 +83,8 @@ export interface TaskPage {
   readonly done: boolean;
   /** An answer on it is invalid, required or not: it is not done until the reader fixes it. */
   readonly invalid: boolean;
+  /** Only other people annotate what is on it: last in the list, and never counted. */
+  readonly others?: boolean;
 }
 
 /** A section of the open item, in panel order, with what it reported (`AnnotateSection`). */
@@ -95,7 +97,7 @@ export interface ReportedSection {
 /**
  * The switcher's pages, in panel order: each drawn task alone, then each section's questions
  * together. A page is done when its required tasks are, or, with none required, any one is, and
- * none of its answers is invalid.
+ * none of its answers is invalid. Pages of other people's tasks alone come after the reader's.
  */
 export function taskPages(
   sections: readonly ReportedSection[],
@@ -116,11 +118,13 @@ export function taskPages(
         required: task.required,
         done: task.done && !task.invalid,
         invalid: task.invalid,
+        others: task.others === true,
       });
     }
     const form = tasks.filter(({ drawing }) => !drawing);
     if (form.length === 0) continue;
-    const required = form.filter((task) => task.required);
+    const own = form.filter((task) => !task.others);
+    const required = own.filter((task) => task.required);
     const invalid = form.some((task) => task.invalid);
     pages.push({
       id: `questions|${section.key}`,
@@ -130,12 +134,16 @@ export function taskPages(
       required: required.length > 0,
       done:
         !invalid &&
-        (required.length > 0 ? required.every(({ done }) => done) : form.some(({ done }) => done)),
+        (required.length > 0 ? required.every(({ done }) => done) : own.some(({ done }) => done)),
       invalid,
+      others: own.length === 0,
     });
   }
-  return pages;
+  return [...ownPages(pages), ...pages.filter((page) => page.others)];
 }
+
+/** The pages the reader has something to do on: what the counts and "Next task" are about. */
+const ownPages = (pages: readonly TaskPage[]) => pages.filter((page) => !page.others);
 
 /** The questions page's name: with the level when several sections have questions. */
 export function useQuestionsName(): (level: SectionLevel | null, levelName: string) => string {
@@ -232,24 +240,25 @@ export function TaskSwitcher({
   );
   // Outside annotation mode: the column's name and how many tasks are done.
   if (!current) {
-    const done = pages.filter((page) => page.done).length;
+    const own = ownPages(pages);
+    const done = own.filter((page) => page.done).length;
     return (
       <div className="shrink-0 border-b border-line" data-guide="task-overview">
         <div className="flex h-11 items-center gap-2 px-2.5">
           <h2 className="min-w-0 flex-1 wrap-break-word text-xs font-semibold tracking-wider text-fg-muted uppercase">
             {intl.formatMessage(messages.tasks)}
           </h2>
-          {pages.length > 0 && (
+          {own.length > 0 && (
             <span
               aria-hidden
               className="shrink-0 font-pixel text-sm whitespace-nowrap text-fg-muted tabular-nums"
               data-guide="task-count"
             >
-              {intl.formatMessage(countOf, { done, total: pages.length })}
+              {intl.formatMessage(countOf, { done, total: own.length })}
             </span>
           )}
         </div>
-        {pages.length > 0 && <TaskCells pages={pages} current={undefined} />}
+        {own.length > 0 && <TaskCells pages={own} current={undefined} />}
       </div>
     );
   }
@@ -352,7 +361,9 @@ export function TaskSwitcher({
           </>
         )}
       </div>
-      <TaskCells pages={pages} current={current} />
+      {pages.some((page) => !page.others) && (
+        <TaskCells pages={ownPages(pages)} current={current} />
+      )}
     </div>
   );
 }
@@ -377,8 +388,10 @@ export function TaskFooter({
   status?: ReactNode;
 }) {
   const intl = useIntl();
-  const done = pages.filter((page) => page.done).length;
-  const after = current ? pages[pages.indexOf(current) + 1] : undefined;
+  const own = ownPages(pages);
+  const done = own.filter((page) => page.done).length;
+  const next = current ? pages[pages.indexOf(current) + 1] : undefined;
+  const after = next?.others ? undefined : next;
   return (
     <footer
       className="sticky bottom-0 mt-auto flex shrink-0 flex-col gap-2.5 border-t border-line bg-canvas px-3 pt-2.5 pb-3"
@@ -386,16 +399,16 @@ export function TaskFooter({
     >
       <div className="flex min-h-5 min-w-0 items-center gap-2 text-xs text-fg-muted">
         <span className="flex min-w-0 flex-1 items-center gap-2">{status}</span>
-        {pages.length > 0 && (
+        {own.length > 0 && (
           <ProgressBar
             aria-label={intl.formatMessage(messages.done)}
             value={done}
-            maxValue={pages.length}
-            valueLabel={intl.formatMessage(doneOf, { done, total: pages.length })}
+            maxValue={own.length}
+            valueLabel={intl.formatMessage(doneOf, { done, total: own.length })}
             className="shrink-0 font-mono tabular-nums"
             data-guide="task-progress"
           >
-            {intl.formatMessage(doneCount, { done, total: pages.length })}
+            {intl.formatMessage(doneCount, { done, total: own.length })}
           </ProgressBar>
         )}
       </div>

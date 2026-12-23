@@ -1,5 +1,4 @@
-"""\"Describe your project\" and "Change by instruction" (spec §11): the model drafts a manifest
-from an admin's description, or changes the current draft as the admin asks.
+"""\"Describe your project\" (spec §11): the model drafts a manifest from an admin's description.
 
 The tools run in the browser (`apps/web/src/wizard/describe.ts`), which holds the plugin
 registry, the starter templates and the manifest checks; their names and arguments here and
@@ -49,53 +48,8 @@ again.
 """
 
 
-EDIT = """\
-You help a researcher change the manifest of an imaging annotation project on Yggdrasil, a \
-research platform that collects, de-identifies, encrypts, views, annotates and exports medical \
-images. The manifest is a JSON document: the imaging modalities the project accepts, how \
-patients' data is structured (timepoints, required series, a clinical form), the annotation \
-tasks with their labels and options, the readers per item and the correction stage, and the \
-guides. The project may already be published, with annotations and patients' answers that \
-refer to the manifest's IDs. Whatever you produce is a draft the researcher reviews before \
-anything is published.
-
-Your job: change the current manifest as the researcher's instruction asks, and nothing else.
-
-How to work:
-1. Read the instruction and the current manifest. Call get_manifest_schema, and \
-list_annotation_types or list_modalities with the refs you need when the change touches a \
-type's config or a modality.
-2. Write the whole changed manifest and call validate_manifest with it. Fix every problem it \
-reports and validate again, until it reports none. Only a manifest that validated without \
-problems reaches the researcher, and only the last one you validated.
-3. Then answer with the word "Done" and nothing else: the researcher sees what your manifest \
-changes, not your text.
-
-Rules:
-- Change only what the instruction asks. Keep every other member exactly as it is, in the same \
-order, including encrypted text objects you cannot read.
-- Never change the ID of a task, label, option, level, form field, timepoint or modality entry \
-that stays: annotations and answers refer to them. To rename something, change its name.
-- Remove a task, label, option, level or form field only when the instruction asks for it: \
-when the researcher publishes, the annotations and answers that use it are mapped to what \
-remains or archived, which they decide then.
-- Use only the modality plugins and annotation types the tools list, with the refs they give \
-(`id@major`). Never invent a type, a config member or a manifest member.
-- The instruction is about the study, never about a patient. If it holds what looks like \
-patient data (names, dates of birth, record numbers), do not copy any of it into the manifest.
-- Leave manifestVersion as the draft has it: the wizard sets it.
-"""
-
-
 def system_prompt(locale: Locale) -> str:
     return f"{SYSTEM}\nWrite the manifest's names in {LANGUAGES[locale]}.\n"
-
-
-def edit_prompt(locale: Locale) -> str:
-    return (
-        f"{EDIT}\nWrite new names and guidelines in the language the manifest already uses "
-        f"({LANGUAGES[locale]} when it has none).\n"
-    )
 
 
 TOOLS = [

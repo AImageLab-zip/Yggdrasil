@@ -3,6 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import type { ViewerAsset } from "@yggdrasil/plugin-api";
 import type { Selector } from "@yggdrasil/specs";
 import {
+  AreaViews,
   type ShapeLayer,
   ShapeLayerContext,
   type ShapeSketch,
@@ -1096,5 +1097,100 @@ describe("ShapeOverlay, redrawing a stretch of the selected polygon", () => {
     expect(Math.max(...ring.map(([x = 0]) => x))).toBeLessThanOrEqual(40.5);
     expect(ring).toContainEqual([39, 21]);
     expect(ring).toContainEqual([39, 38]);
+  });
+});
+
+describe("ShapeOverlay, the area to annotate", () => {
+  const image = {
+    assetId: "a",
+    frame: 0,
+    pixels: {
+      toWorld: ([x, y]: readonly [number, number]) => [x, y, 0] as const,
+      fromWorld: ([x, y]: readonly number[]) => [x ?? 0, y ?? 0] as const,
+    },
+  };
+  const areaBox = (key: string, asset: string, min: number[], max: number[]) => ({
+    key,
+    target: { kind: "asset" as const, id: asset },
+    selector: { space: "pixel", geometry: { type: "Box", min, max } } as Selector,
+  });
+
+  function mountPicture(layer: ShapeLayer, change: Partial<ShapeView> = {}) {
+    const element = document.createElement("div");
+    Object.defineProperty(element, "clientWidth", { value: 200 });
+    Object.defineProperty(element, "clientHeight", { value: 100 });
+    const picture = { ...view(element), image: () => image, patient: false, ...change };
+    return render(
+      <IntlProvider locale="en">
+        <ShapeLayerContext.Provider value={layer}>
+          <ShapeOverlay
+            view={picture as ShapeView}
+            seriesId="s"
+            assets={[{ id: "a" }, { id: "b" }] as unknown as ViewerAsset[]}
+            drafts={new Drafts()}
+          />
+        </ShapeLayerContext.Provider>
+      </IntlProvider>,
+    );
+  }
+
+  it("dims what is outside it on the image shown, and frames it", () => {
+    const views = new AreaViews();
+    const centreOn = vi.fn();
+    const area = {
+      shapes: [
+        areaBox("one", "a", [10, 20], [50, 40]),
+        areaBox("two", "a", [60, 20], [70, 60]),
+        areaBox("other image", "b", [0, 0], [5, 5]),
+      ],
+      shown: true,
+      views,
+    };
+    const { container } = mountPicture(layerWith({ area }), { centreOn });
+    const shade = container.querySelector('[data-guide="area-shade"]');
+    expect(shade?.getAttribute("data-shapes")).toBe("2");
+    // Everything it draws goes through a mask that cuts the area out.
+    const mask = shade?.querySelector("mask");
+    expect(mask?.querySelectorAll('path[fill="black"]')).toHaveLength(2);
+    expect(shade?.querySelector("g")?.getAttribute("mask")).toBe(`url(#${mask?.id})`);
+    // It takes no press: nothing in it is a shape.
+    expect(container.querySelector('[data-guide="shape"]')).toBeNull();
+    // Both boxes together, 60 by 40, in a view of 200 by 100.
+    expect(views.frame()).toBe(true);
+    const [centre, factor] = centreOn.mock.calls[0] ?? [];
+    expect(centre).toEqual([40, 40]);
+    expect(factor).toBeCloseTo(2.3);
+  });
+
+  it("draws nothing while hidden, nor on an image without one", () => {
+    const views = new AreaViews();
+    const shapes = [areaBox("one", "a", [10, 20], [50, 40])];
+    const hidden = mountPicture(layerWith({ area: { shapes, shown: false, views } }));
+    expect(hidden.container.querySelector('[data-guide="area-shade"]')).toBeNull();
+    hidden.unmount();
+    const elsewhere = [areaBox("one", "b", [10, 20], [50, 40])];
+    const { container } = mountPicture(
+      layerWith({ area: { shapes: elsewhere, shown: true, views } }),
+      { centreOn: vi.fn() },
+    );
+    expect(container.querySelector('[data-guide="area-shade"]')).toBeNull();
+    expect(views.frame()).toBe(false);
+  });
+
+  it("holds on every plane of a slide, and on no other slide", () => {
+    const area = {
+      shapes: [
+        areaBox("one", "a", [10, 20], [50, 40]),
+        areaBox("another slide's", "elsewhere", [10, 20], [50, 40]),
+      ],
+      shown: true,
+      views: new AreaViews(),
+    };
+    const { container } = mountPicture(layerWith({ area }), {
+      seriesImage: true,
+      image: () => ({ ...image, frame: 3 }) as never,
+    });
+    const shade = container.querySelector('[data-guide="area-shade"]');
+    expect(shade?.getAttribute("data-shapes")).toBe("1");
   });
 });

@@ -18,18 +18,19 @@
  * Patients whose metadata cannot be read still block removing a form field: their answers can
  * be neither read nor rewritten.
  */
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { AnnotationTypePlugin, PluginRegistry } from "@yggdrasil/plugin-api";
 import type { AnnotationPayload, EntityMeta, PatientMeta } from "@yggdrasil/specs";
 import { type Annotation, encryptedPayload, sealPayload, taskIdOf } from "../annotate/api.ts";
 import { api, type Schemas, unwrap } from "../api/client.ts";
-import { keyWorker } from "../crypto/keys.ts";
+import { KEYED, keyWorker } from "../crypto/keys.ts";
 import type { PatientEntry } from "../data/projectIndex.ts";
 import { projectIndexQuery } from "../data/sync.ts";
 import { projectKeysQuery } from "../projects/data.ts";
 import { sealMeta } from "../upload/sealing.ts";
 import { parseManifest } from "./manifest.ts";
 import { type Removal, removedReferences } from "./orphans.ts";
+import { publish } from "./setup.ts";
 
 type Holder = Record<string, unknown>;
 
@@ -142,6 +143,66 @@ function wholeTasks(published: string, draft: string): Map<string, GroupReason> 
   }
   return whole;
 }
+
+/** What a draft takes from the published version that annotations or answers may use. */
+export interface TakenAway {
+  /** The groups a survey may find, by key (`Group.key`): what a decision may be about. */
+  readonly keys: ReadonlySet<string>;
+  /** The same draft for a survey: one that takes the same away and leaves the same to map to. */
+  readonly signature: string;
+}
+
+/**
+ * What `draft` takes from `published`, read from the two texts alone: nothing when no annotation
+ * or answer can be concerned, so nothing needs counting.
+ */
+export function takenAway(published: string, draft: string, registry: PluginRegistry): TakenAway {
+  const keys = new Set<string>();
+  const parts: unknown[] = [];
+  const after = { task: tasksOf(draft), field: fieldsOf(draft) };
+  for (const [id, reason] of wholeTasks(published, draft)) {
+    keys.add(keyOf("task", id, "*"));
+    parts.push([id, reason]);
+  }
+  for (const removal of removedReferences(published, draft, registry)) {
+    const { holder, id, kind, ids, type } = removal;
+    for (const item of kind === "items" ? [...ids, "?"] : ["*"]) keys.add(keyOf(holder, id, item));
+    parts.push([
+      holder,
+      id,
+      kind,
+      ids,
+      definedIds(registry.annotationType(type), after[holder].get(id)?.config),
+    ]);
+  }
+  return { keys, signature: JSON.stringify(parts) };
+}
+
+/**
+ * The survey of `draft` over the published `version` (`published`), kept a minute for drafts that
+ * take the same away: the conversation, its panel and its review read one count. Publishing always
+ * counts again.
+ */
+export const surveyQuery = (
+  projectId: string,
+  version: number,
+  published: string,
+  draft: string,
+  registry: PluginRegistry,
+) =>
+  queryOptions({
+    // Under `KEYED`: opened payloads leave the page's memory when the keys lock.
+    queryKey: [
+      ...KEYED,
+      projectId,
+      "existing",
+      version,
+      takenAway(published, draft, registry).signature,
+    ],
+    queryFn: ({ client }) => surveyUses(client, projectId, published, draft, registry),
+    staleTime: 60_000,
+    retry: false,
+  });
 
 const PAGE = 1000;
 
@@ -445,9 +506,50 @@ export async function buildMigration(
   };
 }
 
+/**
+ * The groups nobody decided on yet: a decision counts while what it maps to is still defined, or
+ * when it archives.
+ */
+export const undecidedGroups = (groups: readonly Group[], decisions: Decisions): readonly Group[] =>
+  groups.filter((group) => {
+    const to = decisions.get(group.key);
+    return to === undefined || (to !== null && !group.targets.includes(to));
+  });
+
 /** Whether the survey found nothing to migrate. */
 export const nothingToMigrate = (survey: Survey) =>
   survey.groups.length === 0 && survey.unreadablePatients === 0;
 
 /** Whether the survey blocks publishing whatever the admin decides. */
 export const blocked = (survey: Survey) => survey.unreadablePatients > 0;
+
+/**
+ * Publishes `draft` as `version` with what `survey` found migrated or archived as `decisions` say
+ * (a group without one is archived, as the dialog shows it before a choice).
+ */
+export async function publishNext(
+  queryClient: QueryClient,
+  project: { readonly id: string },
+  draft: { readonly text: string; readonly encryptText: boolean; readonly note?: string },
+  version: number,
+  survey: Survey,
+  decisions: Decisions,
+  registry: PluginRegistry,
+): Promise<string[]> {
+  const migration = nothingToMigrate(survey)
+    ? // Nothing to migrate: the server still checks that nothing was written since.
+      survey.surveyed
+      ? { surveyed: survey.surveyed }
+      : undefined
+    : (await buildMigration(project.id, survey, decisions, draft.text, version, registry))
+        .migration;
+  return publish(
+    queryClient,
+    project.id,
+    draft.text,
+    version,
+    draft.encryptText,
+    migration,
+    draft.note,
+  );
+}

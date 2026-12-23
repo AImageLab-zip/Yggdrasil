@@ -18,12 +18,16 @@ annotators who are not among its readers once every reader has submitted: they a
 correctors (spec §6). When the split assigns correctors (`split.correctors`), only the item's
 assigned correctors see them.
 
+The area to annotate (manifest `within`) is the task's instruction, not an opinion: every
+annotator sees the submitted shapes of the task that draws it, whatever that task's settings.
+
 This is the server's part, a filter of what the annotation routes answer; the payloads stay
 encrypted under keys every member holds, so independence is a workflow guarantee, not a
 cryptographic one (architecture §19).
 """
 
 import uuid
+from collections.abc import Collection
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, func, not_, or_, select
@@ -159,6 +163,17 @@ def _other_runs(project_id: uuid.UUID, user_id: uuid.UUID) -> ColumnElement[bool
     )
 
 
+def area_shapes(area_tasks: Collection[str], row: Any = Annotation) -> ColumnElement[bool]:
+    """``row`` is part of an area to annotate: a submitted shape of one of ``area_tasks`` (tasks
+    another names in `within`), whoever drew it, first readings only."""
+    return and_(
+        row.task_id.in_(area_tasks),
+        row.status == AnnotationStatus.SUBMITTED,
+        row.reference.is_(False),
+        row.reading == FIRST_READING,
+    )
+
+
 async def visible_to(
     db: AsyncSession, access: ProjectAccess, user_id: uuid.UUID
 ) -> ColumnElement[bool] | None:
@@ -172,7 +187,8 @@ async def visible_to(
     run tag): the one an admin chose, else the processor's first in the project (`offered_run`);
     besides, those of the jobs they started themselves (`_started_by`).
 
-    Nobody but admins sees another reader's drafts (`own_or_submitted`).
+    Nobody but admins sees another reader's drafts (`own_or_submitted`). The submitted shapes of
+    an area to annotate show to every annotator (`area_shapes`).
 
     A visitor of a demo project sees only what it publishes (`published`)."""
     if access.visitor:
@@ -246,4 +262,5 @@ async def visible_to(
                 *([and_(imported, Annotation.task_id.in_(always))] if always else []),
             )
         )
-    return and_(*conditions)
+    areas = tasks.areas_of(document)
+    return or_(and_(*conditions), area_shapes(areas)) if areas else and_(*conditions)

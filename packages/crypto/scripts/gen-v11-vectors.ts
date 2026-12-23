@@ -1253,6 +1253,11 @@ const snapshotOpinions = snapshotVector("opinions", "bob", {
   consensus: false,
   manifestVersion: 1,
 });
+// YGG1 1.15: signed under manifest version 2, while alice was an admin and bob had his old key.
+const snapshotsByFormer = [
+  snapshotVector("signer-demoted-since", "alice", { manifestVersion: 2 }),
+  snapshotVector("signer-replaced-the-key-since", "bobOldKey", { manifestVersion: 2 }),
+];
 const snapshotBytes = fromHex(snapshotApplied.statement);
 // Offsets: domain 13, version 1, root 32, snapshot 16, signer 16 = 78; version 4; flag; count 4.
 const SNAPSHOT_FLAG_AT = 78 + 4;
@@ -1260,12 +1265,12 @@ const SNAPSHOT_COUNT_AT = SNAPSHOT_FLAG_AT + 1;
 if (snapshotBytes.length !== 151) throw new Error("snapshot encoding");
 write("snapshot-statements.json", {
   description:
-    "YGG1 1.6 signed snapshot statements (specs/ygg1 §6.4, §9.3). Statements are verified against the state keys-log.json's entries replay to (`root` that state's root; bob, with his keys after the reset, is its only admin; alice is a member; carol was removed; dave never joined). `entries` lists a snapshot's objects in any order; `entriesDigest` is their count and the SHA-256 of their encodings `u8(len(kind)) ‖ kind ‖ objectId ‖ u32be(revision)` in object ID order. `notes` is the SHA-256 of `notesCiphertext`. A positive vector's `fields` encode to `statement` and its signer's `seed` signs it to `signature`. A negative vector verifies `base` with `expected` fields merged over the base's (or `root` replacing the state's root), or with `statement` and/or `signature` replaced, and expects `error`. `invalid.statement` lists fields an encoder MUST refuse and `invalid.entries` entry lists a digest MUST refuse (`invalid-argument`).",
+    "YGG1 1.6 signed snapshot statements (specs/ygg1 §6.4, §9.3). Statements are verified against the state keys-log.json's entries replay to (`root` that state's root; bob, with his keys after the reset, is its only admin; alice is a member, an admin until manifest version 2; bob had his old key until then (1.15); carol was removed; dave never joined). `entries` lists a snapshot's objects in any order; `entriesDigest` is their count and the SHA-256 of their encodings `u8(len(kind)) ‖ kind ‖ objectId ‖ u32be(revision)` in object ID order. `notes` is the SHA-256 of `notesCiphertext`. A positive vector's `fields` encode to `statement` and its signer's `seed` signs it to `signature`. A negative vector verifies `base` with `expected` fields merged over the base's (or `root` replacing the state's root), or with `statement` and/or `signature` replaced, and expects `error`. `invalid.statement` lists fields an encoder MUST refuse and `invalid.entries` entry lists a digest MUST refuse (`invalid-argument`).",
   root: toHex(root),
   notesCiphertext: toHex(notesCiphertext),
   entries: snapshotEntries,
   entriesDigest: hexDigest(snapshotDigest),
-  positive: [snapshotApplied, snapshotOpinions],
+  positive: [snapshotApplied, snapshotOpinions, ...snapshotsByFormer],
   negative: [
     {
       name: "another-snapshot",
@@ -1855,11 +1860,13 @@ function annotationVector(
   signer: Signer,
   over: Partial<AnnotationFieldsJson> = {},
   current = true,
+  admin = signer === "bob",
 ) {
   const fields = annotationFields({ signer: signers[signer].userId, ...over });
   const signature = signAnnotation(signers[signer].keys.ed25519.privateKey, annotationOf(fields));
   const { root: _, ...unrooted } = annotationOf(fields);
-  if (verifyAnnotation(state, unrooted, signature).current !== current) {
+  const verified = verifyAnnotation(state, unrooted, signature);
+  if (verified.current !== current || verified.admin !== admin) {
     throw new Error(`annotation vector ${name}`);
   }
   return {
@@ -1869,6 +1876,7 @@ function annotationVector(
     message: toHex(annotationMessage(annotationOf(fields))),
     signature: toHex(signature),
     current,
+    admin,
   };
 }
 const annotationPositive = [
@@ -1894,6 +1902,31 @@ const annotationPositive = [
   annotationVector("migrated", "bob", { revision: 3, author: signers.alice.userId }),
   annotationVector("retired-key-before-the-change", "bobOldKey", { epoch: 2 }, false),
   annotationVector("removed-member-before-removal", "carol", { epoch: 1 }, false),
+  // YGG1 1.15: a migration counts when its signer was an admin at its epoch and manifest version.
+  ...[
+    { name: "migrated-while-an-admin", epoch: 2, task: "grade@2", admin: true },
+    { name: "migrated-in-an-epoch-after-the-demotion", epoch: 3, task: "grade@2", admin: false },
+    { name: "migrated-to-a-version-after-the-demotion", epoch: 2, task: "grade@3", admin: false },
+  ].map(({ name, epoch, task, admin }) =>
+    annotationVector(
+      name,
+      "alice",
+      { author: signers.carol.userId, epoch, context: { ...annotationFields().context, task } },
+      true,
+      admin,
+    ),
+  ),
+  annotationVector(
+    "migrated-with-an-admin-key-replaced-since",
+    "bobOldKey",
+    {
+      author: signers.alice.userId,
+      epoch: 2,
+      context: { ...annotationFields().context, task: "grade@2" },
+    },
+    false,
+    true,
+  ),
 ];
 const annotationSigned = (signer: Signer, over: Partial<AnnotationFieldsJson> = {}) =>
   toHex(
