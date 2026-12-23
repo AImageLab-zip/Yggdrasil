@@ -207,7 +207,9 @@ export async function invite(queryClient: QueryClient, projectId: string, invita
     );
   });
   if (member.state === "awaiting_key" && member.keys) {
-    await autoAdmitInTurn(queryClient, projectId, [member]).catch(() => undefined);
+    await inTurn(projectId, () => autoAdmit(queryClient, projectId, [member])).catch(
+      () => undefined,
+    );
   }
   return member;
 }
@@ -282,16 +284,20 @@ export function rotateKey(queryClient: QueryClient, projectId: string) {
 
 /**
  * Binds `candidate`'s keys and wraps the project key to them. Unless the worker's policy allows
- * it without asking, the admin must have `confirmed` the safety code.
+ * it without asking, the admin must have `confirmed` the safety code; in a server-encrypted
+ * project (`"without-code"`) it is enough that they say it was them.
  */
 export function admit(
   queryClient: QueryClient,
   projectId: string,
   candidate: KeyCandidate,
-  confirmed: boolean,
+  confirmed: boolean | "without-code",
 ) {
   return onLatestLog(queryClient, projectId, async () => {
-    const admission = await keyWorker().admitMember(projectId, candidate, { confirmed });
+    const admission = await keyWorker().admitMember(projectId, candidate, {
+      confirmed: confirmed !== false,
+      withoutCode: confirmed === "without-code",
+    });
     return unwrap(
       await api.POST("/v1/projects/{project_id}/members/{user_id}/key", {
         params: memberPath(projectId, candidate.userId),
@@ -306,7 +312,7 @@ export function admit(
 
 /**
  * The server's keys for open projects, or null when it takes none (404 `open-projects-off`):
- * its X25519 escrow key and the Ed25519 key it admits invitees with (YGG1 1.11). Only an admin
+ * its X25519 escrow key and the Ed25519 key it signs records with (YGG1 1.11). Only an admin
  * of the project reads them.
  */
 export const escrowKeyQuery = (projectId: string) =>
@@ -327,46 +333,66 @@ export const escrowKeyQuery = (projectId: string) =>
   });
 
 /**
- * Lets the server admit the invitees of an open project (YGG1 1.11): when the verified log is
- * open and names no escrow signer yet, the admin's worker signs an `escrow-signer` record naming
- * the server's signing key. Nothing in an end-to-end encrypted project, whatever the server says.
+ * Makes the server an admin of an open project's log (YGG1 1.16), once and without asking: when
+ * the verified log is open and the server is no admin of it yet, the admin's worker signs the
+ * records and the server lets in, from then on, everyone who would wait for an admin. Nothing in
+ * an end-to-end encrypted project, whatever the server says: the worker refuses to sign.
  */
-export async function ensureEscrowSigner(
+export async function ensureServerAdmin(
   queryClient: QueryClient,
   projectId: string,
 ): Promise<void> {
-  const { log } = await queryClient.fetchQuery({ ...projectKeysQuery(projectId), staleTime: 0 });
-  if (!log || log.alert || !log.open || log.serverAdmits) return;
+  const needed = async () => {
+    const { log } = await queryClient.fetchQuery({ ...projectKeysQuery(projectId), staleTime: 0 });
+    return !!log && log.alert === null && log.open && !log.serverIsAdmin;
+  };
+  if (!(await needed())) return;
   const keys = await queryClient.fetchQuery(escrowKeyQuery(projectId));
   if (!keys) return;
   await onLatestLog(queryClient, projectId, async () => {
-    const record = await keyWorker().signEscrowSigner(projectId, keys.signer);
+    // Another admin's app may have been first.
+    if (!(await needed())) return;
+    const records = await keyWorker().signServerAdmin(projectId, keys.signer);
     unwrap(
-      await api.POST("/v1/projects/{project_id}/escrow-signer", {
+      await api.POST("/v1/projects/{project_id}/server-admin", {
         params: path(projectId),
-        body: signed(record),
+        body: { records: records.map(signed) },
       }),
     );
   });
   await refreshMembers(queryClient, projectId);
 }
 
+/** `ensureServerAdmin` as a query: the app runs it once for each project that needs it. */
+export const serverAdminQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: [...KEYED, projectId, "server-admin"],
+    queryFn: async ({ client }) => {
+      await inTurn(projectId, () => ensureServerAdmin(client, projectId));
+      return null;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+
 /** Why the worker declines an automatic admission: a key to confirm, or nothing to wrap. */
 const NOT_AUTOMATIC = new Set(["confirmation-required", "record-refused"]);
 
 /**
  * Shares the project key with every waiting member the worker admits without asking: invitees
- * whose keys this client has never seen. Returns their addresses. In an open project it first
- * names the server's escrow signer if the verified log has none, so the server admits invitees
- * itself from then on (it admits those who wait at once).
+ * whose keys this client has never seen. Returns their addresses. In an open project only the
+ * server lets people in, and this app at most makes it an admin of the log first.
  */
 async function autoAdmit(
   queryClient: QueryClient,
   projectId: string,
   listed?: readonly Member[],
 ): Promise<string[]> {
-  // An open project made before YGG1 1.11: let the server admit its invitees from now on.
-  await ensureEscrowSigner(queryClient, projectId);
+  const { log } = await queryClient.fetchQuery({ ...projectKeysQuery(projectId), staleTime: 0 });
+  if (log && log.alert === null && log.open) {
+    await ensureServerAdmin(queryClient, projectId);
+    return [];
+  }
   const waiting = (listed ?? (await listMembers(projectId, "awaiting_key"))).flatMap(
     (member) => candidateOf(member) ?? [],
   );
@@ -390,15 +416,9 @@ async function autoAdmit(
 /** The shares under way, by project: two at once would only race for the head of its log. */
 const sharing = new Map<string, Promise<unknown>>();
 
-/** `autoAdmit` after the project's earlier ones: it finds admitted whom they let in. */
-function autoAdmitInTurn(
-  queryClient: QueryClient,
-  projectId: string,
-  listed?: readonly Member[],
-): Promise<string[]> {
-  const turn = (sharing.get(projectId) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => autoAdmit(queryClient, projectId, listed));
+/** Runs `share` after the project's earlier ones: it finds admitted whom they let in. */
+function inTurn<T>(projectId: string, share: () => Promise<T>): Promise<T> {
+  const turn = (sharing.get(projectId) ?? Promise.resolve()).catch(() => undefined).then(share);
   sharing.set(projectId, turn);
   const done = () => {
     if (sharing.get(projectId) === turn) sharing.delete(projectId);
@@ -423,7 +443,7 @@ export const autoAdmitQuery = (projectId: string, waiting?: readonly Member[]) =
       waiting?.map((member) => [member.userId, member.invitationId, member.keys?.fingerprint]) ??
         null,
     ],
-    queryFn: ({ client }) => autoAdmitInTurn(client, projectId, waiting),
+    queryFn: ({ client }) => inTurn(projectId, () => autoAdmit(client, projectId, waiting)),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });

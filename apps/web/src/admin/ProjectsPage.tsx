@@ -53,6 +53,10 @@ const messages = defineMessages({
   members: { id: "admin.projects.members", defaultMessage: "Members" },
   lastActivity: { id: "admin.projects.lastActivity", defaultMessage: "Last activity" },
   none: { id: "admin.projects.none", defaultMessage: "No projects match." },
+  notConverted: {
+    id: "admin.projects.notConverted",
+    defaultMessage: "An admin has to open Yggdrasil once",
+  },
   never: { id: "admin.projects.never", defaultMessage: "Never" },
   pages: { id: "admin.projects.pages", defaultMessage: "Pages of projects" },
 });
@@ -266,6 +270,14 @@ export function AdminProjectsPage() {
                       <span className="font-mono text-xs whitespace-nowrap text-fg-muted">
                         {project.slug}
                       </span>
+                      {project.open && !project.serverAdmin && (
+                        <span
+                          className="text-xs text-fg-muted"
+                          data-guide="console-project-not-converted"
+                        >
+                          <FormattedMessage {...messages.notConverted} />
+                        </span>
+                      )}
                     </div>
                   </Cell>
                   <Cell>

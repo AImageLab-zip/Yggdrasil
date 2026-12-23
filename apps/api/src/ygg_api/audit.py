@@ -79,6 +79,9 @@ class AuditAction(StrEnum):
     PROJECT_OPEN = "project.open"
     PROJECT_ESCROW_SIGNER = "project.escrow-signer"
     """An open project named the server's key that admits its members (specs/ygg1 1.11)."""
+    PROJECT_SERVER_ADMIN = "project.server-admin"
+    """An admin's app made the server an admin of an open project's log (specs/ygg1 1.16): from
+    then on it lets members in, and binds their new keys, by itself (`member.key`, no actor)."""
     PROJECT_DEMO = "project.demo"
     """A project was made a demo project, or stopped being one (spec §9)."""
     PROJECT_PUBLIC_TASKS = "project.public-tasks"
@@ -95,6 +98,11 @@ class AuditAction(StrEnum):
     """A superadmin emailed the project's admins that it ends on a date."""
     MEMBER_INVITE = "member.invite"
     MEMBER_KEY = "member.key"
+    MEMBER_APPOINT = "member.appoint"
+    """A superadmin made someone an admin of a server-encrypted project (both chains)."""
+    MEMBER_CONFIRM = "member.confirm"
+    """A superadmin let an admin of a server-encrypted project who started over back in (both
+    chains)."""
     MEMBER_ROLE = "member.role"
     MEMBER_UPDATE = "member.update"
     MEMBER_REMOVE = "member.remove"

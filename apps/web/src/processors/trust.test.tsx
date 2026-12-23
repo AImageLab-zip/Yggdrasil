@@ -165,6 +165,7 @@ describe("members' check of the served descriptor (limit 11)", () => {
         pipelineVersion: 0,
         open: false,
         serverAdmits: false,
+        serverIsAdmin: false,
       },
       epochs: [1],
     });

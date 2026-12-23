@@ -34,7 +34,7 @@ TASK_MODULES = [
     "ygg_api.projects.notify",
     "ygg_api.projects.notices",
     "ygg_api.projects.demo",
-    "ygg_api.projects.escrow",
+    "ygg_api.projects.server",
     "ygg_api.processors.expiry",
     "ygg_api.processors.autorun",
     "ygg_api.exports.expiry",

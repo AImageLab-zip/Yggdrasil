@@ -11,7 +11,7 @@ import { processorsQuery } from "../processors/api.ts";
 import { auditQuery, latestEventQuery, projectKeysQuery, projectQuery } from "../projects/data.ts";
 import { ensureDeidSecret } from "../projects/deidSecret.ts";
 import {
-  ensureEscrowSigner,
+  ensureServerAdmin,
   escrowKeyQuery,
   onLatestLog,
   refreshMembers,
@@ -43,9 +43,9 @@ export async function declare(queryClient: QueryClient, projectId: string): Prom
 /**
  * Keys the project as its creator: the genesis record if the log has not started, then, for an
  * open project (`open`, not end-to-end encrypted), the `escrow` record naming the server's
- * escrow key and the `escrow-signer` record naming the key it admits invitees with, then epoch 1
- * wrapped to the log's members (the creator, and anyone admitted before) and, in an open
- * project, to that key.
+ * escrow key, then epoch 1 wrapped to the log's members (the creator, and anyone admitted before)
+ * and, in an open project, to that key. Last, the server becomes an admin of an open project's
+ * log and lets in whoever was invited meanwhile (YGG1 1.16).
  */
 export async function keyProject(
   queryClient: QueryClient,
@@ -78,7 +78,6 @@ export async function keyProject(
       );
     });
   }
-  if (open) await ensureEscrowSigner(queryClient, projectId);
   await onLatestLog(queryClient, projectId, async () => {
     const first = await worker.createFirstEpoch(projectId);
     return unwrap(
@@ -95,6 +94,8 @@ export async function keyProject(
       }),
     );
   });
+  // The project is set up already: if this fails, the app does it when it next opens.
+  if (open) await ensureServerAdmin(queryClient, projectId).catch(() => undefined);
   await Promise.all([
     refreshMembers(queryClient, projectId),
     queryClient.invalidateQueries({ queryKey: ["projects", projectId] }),

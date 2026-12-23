@@ -819,6 +819,7 @@ async def test_an_identity_reset_ends_sessions_and_waits_for_a_key(
             "slug": setup.body["slug"],
             "title": "Glioma follow-up",
             "projectStatus": "shell",
+            "open": False,
             "role": "admin",
             "state": "active",
         }

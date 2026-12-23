@@ -11,7 +11,7 @@ const messages = defineMessages({
   text: {
     id: "keysReplaced.text",
     defaultMessage:
-      "Was it you? Approve this browser from the one where you did. Not you? Tell your project admins.",
+      "Was it you? Approve this browser from the one where you did. Not you? Sign out the other browsers now.",
   },
   devices: { id: "keysReplaced.devices", defaultMessage: "See signed-in browsers" },
   dismiss: { id: "keysReplaced.dismiss", defaultMessage: "Dismiss" },

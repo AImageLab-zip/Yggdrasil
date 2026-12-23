@@ -35,6 +35,7 @@ function projects(count: number): Project[] {
     membership: null,
     notes: null,
     open: false,
+    serverAdmin: false,
     protocol: null,
     publicTasks: [],
     quotas: {} as Project["quotas"],

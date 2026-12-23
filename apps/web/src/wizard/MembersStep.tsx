@@ -49,7 +49,7 @@ export function MembersStep({ wizard }: { wizard: WizardState }) {
           <FormattedMessage {...(project.open ? messages.whyOpen : messages.why)} />
         </HelpTip>
         <div className="flex-1" />
-        <InviteDialog projectId={project.id} />
+        <InviteDialog project={project} />
       </div>
       {project.status === "active" ? (
         <Notice tone="ok" guide="wizard-active">

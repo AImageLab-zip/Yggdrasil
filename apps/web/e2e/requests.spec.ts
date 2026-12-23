@@ -255,7 +255,7 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   await page.getByRole("button", { name: "Reset identity" }).click();
   const reset = page.getByRole("alertdialog", { name: "Reset identity?" });
   await expect(reset.locator('[data-guide="console-reset-reshare"]')).toContainText(
-    "1 project needs an admin to re-share the key.",
+    "1 end-to-end encrypted project waits for one of its admins to let them back in.",
   );
   await expectNoViolations(page);
   // The project's only admin: nobody could confirm the new keys, so the reset is refused.

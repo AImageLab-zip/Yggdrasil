@@ -86,6 +86,7 @@ import {
   sealBoundObject,
   sealSessionMessage,
   sealUnderDeviceKey,
+  serverIsAdmin,
   sessionKey,
   signAnnotation,
   signBundleUpdate,
@@ -273,6 +274,11 @@ export type LogStatus =
        * server admits invitees itself.
        */
       readonly serverAdmits: boolean;
+      /**
+       * Whether the server is an admin of the log (YGG1 1.16), which replay accepts in an open
+       * project only: nobody waits for a person's app there.
+       */
+      readonly serverIsAdmin: boolean;
     };
 
 /** A processor registration of the verified log: what an admin signed for it. */
@@ -332,6 +338,9 @@ export type KeyReview =
     }
   | { readonly kind: "bound" }
   | { readonly kind: "unknown" };
+
+/** The `email` of the invitation that makes the server an admin (YGG1 1.16): no person's. */
+const SERVER_LABEL = "server";
 
 /** A `member-key` record and the wrap of the current epoch key that go with it. */
 export interface Admission {
@@ -684,6 +693,7 @@ function statusOf({ state, alert }: ProjectTrust): LogStatus {
     pipelineVersion: state.pipeline?.version ?? 0,
     open: !!state.escrow,
     serverAdmits: !!state.escrowSigner,
+    serverIsAdmin: serverIsAdmin(state),
   };
 }
 
@@ -2583,15 +2593,36 @@ export function createKeyService() {
     },
 
     /**
-     * Lets the server admit an open project's invitees (YGG1 1.11): an `escrow-signer` record
-     * naming the server's Ed25519 key `ed25519`, on the verified head. Only when the verified log
-     * has an `escrow` record, never on the server's word, and once.
+     * Makes the server an admin of an open project's log (YGG1 1.16): an invitation as admin and
+     * the binding of the keys the log's own `escrow` and `escrow-signer` records name, in order,
+     * on the verified head. A log without an `escrow-signer` record (before 1.11) first names the
+     * server's Ed25519 key `ed25519`, the only thing taken from the server here. Refused unless
+     * the log this browser verified has an `escrow` record, whatever the server says of the
+     * project: an end-to-end encrypted one never has the server as a member.
      */
-    async signEscrowSigner(projectId: string, ed25519: Uint8Array): Promise<SignedByMe> {
-      const { state } = requireProject(projectId).trust;
-      if (!state.escrow) throw keyError("record-refused", "the project is end-to-end encrypted");
-      if (state.escrowSigner) throw keyError("record-refused", "the server signs already");
-      return (await signOnHead(projectId, state, { type: "escrow-signer", ed25519 })).signed;
+    async signServerAdmin(projectId: string, ed25519: Uint8Array): Promise<SignedByMe[]> {
+      const verified = requireProject(projectId).trust.state;
+      const { escrow, escrowSigner } = verified;
+      if (!escrow) throw keyError("record-refused", "the project is end-to-end encrypted");
+      if (serverIsAdmin(verified)) throw keyError("record-refused", "the server is an admin");
+      const records: SignedByMe[] = [];
+      let state = verified;
+      const sign = async (body: RecordBody) => {
+        const next = await signOnHead(projectId, state, body);
+        records.push(next.signed);
+        state = next.state;
+      };
+      if (!escrowSigner) await sign({ type: "escrow-signer", ed25519 });
+      const invitationId = uuidv7();
+      await sign({ type: "invitation", invitationId, email: SERVER_LABEL, role: "admin" });
+      await sign({
+        type: "member-key",
+        userId: projectId,
+        invitationId,
+        x25519: escrow,
+        ed25519: escrowSigner ?? ed25519,
+      });
+      return records;
     },
 
     /** Whether the project key may be wrapped to `candidate` without asking (see `KeyReview`). */
@@ -2601,19 +2632,22 @@ export function createKeyService() {
 
     /**
      * Binds `candidate`'s keys with a `member-key` record and wraps the current epoch key to
-     * them. Keys that are not `auto` need `confirmed`: the admin compared the safety code.
+     * them. Keys that are not `auto` need `confirmed`: the admin compared the safety code, or, with
+     * `withoutCode`, says it was them. The latter only in a project the verified log makes open,
+     * whose server could bind the keys itself: elsewhere the code is what rules out other keys.
      */
     async admitMember(
       projectId: string,
       candidate: KeyCandidate,
-      { confirmed }: { confirmed: boolean },
+      { confirmed, withoutCode = false }: { confirmed: boolean; withoutCode?: boolean },
     ): Promise<Admission> {
       const project = requireProject(projectId);
       const verdict = await review(project, candidate);
       if (verdict.kind === "bound" || verdict.kind === "unknown") {
         throw keyError("record-refused", `nothing to admit: the keys are ${verdict.kind}`);
       }
-      if (verdict.kind === "confirm" && !confirmed) {
+      const enough = confirmed && (!withoutCode || !!project.trust.state.escrow);
+      if (verdict.kind === "confirm" && !enough) {
         throw keyError("confirmation-required", "compare the safety code first");
       }
       const key = currentKey(project);

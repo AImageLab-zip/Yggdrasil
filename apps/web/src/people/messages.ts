@@ -54,6 +54,12 @@ export const messages = defineMessages({
     id: "members.needsYou.text",
     defaultMessage: "Call them and compare a few numbers before letting them in.",
   },
+  backText: {
+    id: "members.back.text",
+    defaultMessage:
+      "They started over after losing access. Let them back in if you know it was them.",
+  },
+  letBackIn: { id: "members.back.action", defaultMessage: "Let back in" },
   compareCode: { id: "members.needsYou.compare", defaultMessage: "Compare numbers" },
   rolesTitle: { id: "members.roles.title", defaultMessage: "Roles" },
   emails: { id: "members.emails", defaultMessage: "Emails" },
@@ -78,15 +84,6 @@ export const messages = defineMessages({
     defaultMessage: "Can't be checked: no access",
   },
   confirmKey: { id: "members.confirmKey", defaultMessage: "Confirm it's them" },
-  openMember: {
-    id: "members.openMember",
-    defaultMessage: "Open project: joins once they sign in.",
-  },
-  openAdmin: {
-    id: "members.openAdmin",
-    defaultMessage:
-      "An admin who has an account gets in at once; a new one, while an admin has Yggdrasil open.",
-  },
   showSafetyCode: { id: "members.showSafetyCode", defaultMessage: "Numbers to compare" },
   codeTitle: { id: "members.codeTitle", defaultMessage: "Numbers to compare" },
   close: { id: "members.close", defaultMessage: "Close" },
@@ -105,6 +102,10 @@ export const messages = defineMessages({
   inviteText: {
     id: "members.inviteText",
     defaultMessage: "They sign in, then an admin's app lets them in.",
+  },
+  inviteTextServer: {
+    id: "members.inviteTextServer",
+    defaultMessage: "They sign in with this address and the project opens.",
   },
   sendInvitation: { id: "members.sendInvitation", defaultMessage: "Send invitation" },
   flags: { id: "members.flags", defaultMessage: "Permissions" },
@@ -129,7 +130,6 @@ export const messages = defineMessages({
   promote: { id: "members.promote", defaultMessage: "Make admin" },
   demote: { id: "members.demote", defaultMessage: "Remove admin role" },
   removed: { id: "members.removed", defaultMessage: "Removed" },
-  removedOpen: { id: "members.removedOpen", defaultMessage: "Removed" },
   revoked: { id: "members.revoked", defaultMessage: "Invitation revoked" },
   keyShared: { id: "members.keyShared", defaultMessage: "Access granted" },
   rotateTitle: { id: "members.rotateTitle", defaultMessage: "Lock out their old devices?" },
@@ -235,9 +235,20 @@ export const actionsLabel = defineMessage<{ email: string }>({
   defaultMessage: "Actions for {email}",
 });
 
+export const backTitleMessage = defineMessage<{ name: string }>({
+  id: "members.back.title",
+  defaultMessage: "Let {name} back in?",
+});
+
+export const backMessage = defineMessage<{ email: string }>({
+  id: "members.back.confirm",
+  defaultMessage:
+    "{email} started over after losing access, and is an admin here. Someone who took over their email could have done it: ask them first, by phone or in person.",
+});
+
 export type DialogState =
   | {
-      readonly kind: "role" | "access" | "remove" | "code";
+      readonly kind: "role" | "access" | "remove" | "code" | "back";
       readonly member: Member;
     }
   | { readonly kind: "confirm"; readonly member: Member; readonly review: ConfirmReview }

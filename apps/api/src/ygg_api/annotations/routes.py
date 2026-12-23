@@ -82,6 +82,7 @@ from ygg_api.data.routes import PluginRef
 from ygg_api.data.rows import Cursor, Limit, UpdatedSince, page, scoped
 from ygg_api.db import Session, locked_now
 from ygg_api.errors import ProblemError
+from ygg_api.projects import policy
 from ygg_api.projects.authz import Permission, ProjectAccess, allowed
 from ygg_api.projects.epochs import check_current
 from ygg_api.schema import UUID7, ApiModel
@@ -998,10 +999,7 @@ async def publish(
     """Publish a live annotation to the visitors of a demo project (spec §9), a known answer or a
     reference reading, or withdraw it; they see it unless it is a draft or a second reading.
     Only an open project publishes (409 `project-not-open`): its server holds the key anyway."""
-    if not access.project.open:
-        raise ProblemError(
-            409, "project-not-open", "Only an open project, with public data, publishes."
-        )
+    policy.require_server_held(access.project, "Only an open project, with public data, publishes.")
     row = await _visible(db, access, auth, annotation_id)
     if row.published != body.published:
         row.published = body.published

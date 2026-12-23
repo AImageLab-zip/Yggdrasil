@@ -18,8 +18,9 @@ from ygg_api import jobs, mail
 from ygg_api.auth.models import User
 from ygg_api.auth.users import profile_of, terms_accepted_at
 from ygg_api.i18n import catalog, pick
+from ygg_api.projects import policy
 from ygg_api.projects.authz import Role
-from ygg_api.projects.models import Membership, MembershipState
+from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.settings import get_settings
 
 INVITATION_TASK = "projects.send_invitation_email"
@@ -35,6 +36,7 @@ TEXTS = catalog(
             "invited-by": "{inviter} invited you to the Yggdrasil project “{title}” as {role}.",
             "sign-in": "Sign in at {url} with this email address. If the project does not open "
             "yet, that page says which admins can let you in, and opens it once one does.",
+            "sign-in.open": "Sign in at {url} with this email address and it opens.",
             "first-visit": "On your first visit you give your name and affiliation and accept the "
             "research-use terms.",
             "ignore": "If you did not expect this, ignore this email.",
@@ -45,6 +47,7 @@ TEXTS = catalog(
             "first.subject": "Set up your project {title}",
             "first.request": "Your request for the Yggdrasil project “{title}” was approved.",
             "first.created": "An operator created the Yggdrasil project “{title}” for you.",
+            "appointed": "An operator made you an admin of the Yggdrasil project “{title}”.",
             "first.role": "You are its first admin: nobody else can open it yet.",
             "first.sign-in": "Sign in at {url} with this email address and set the project up: "
             "turn on encryption, add its sites and tasks, and invite a second admin, who can let "
@@ -57,6 +60,7 @@ TEXTS = catalog(
             "sign-in": "Accedi su {url} con questo indirizzo email. Se il progetto non si apre "
             "ancora, quella pagina dice quali amministratori possono farti entrare, e lo apre "
             "appena uno lo fa.",
+            "sign-in.open": "Accedi su {url} con questo indirizzo email e si apre.",
             "first-visit": "Alla prima visita indichi nome e affiliazione e accetti le condizioni "
             "d'uso per la ricerca.",
             "ignore": "Se non te lo aspettavi, ignora questa email.",
@@ -68,6 +72,7 @@ TEXTS = catalog(
             "first.request": "La tua richiesta per il progetto Yggdrasil “{title}” è stata "
             "approvata.",
             "first.created": "Un operatore ha creato per te il progetto Yggdrasil “{title}”.",
+            "appointed": "Un gestore ti ha reso amministratore del progetto Yggdrasil “{title}”.",
             "first.role": "Ne sei il primo amministratore: nessun altro può ancora aprirlo.",
             "first.sign-in": "Accedi su {url} con questo indirizzo email e configura il "
             "progetto: attiva la cifratura, aggiungi centri e attività e invita un secondo "
@@ -77,19 +82,26 @@ TEXTS = catalog(
 )
 
 
-async def _still_invited(project_id: str, user_id: str, invitation_id: str | None) -> bool:
-    """Whether the membership the email announces still exists, for the same invitation."""
+async def _invited_to(project_id: str, user_id: str, invitation_id: str | None) -> Project | None:
+    """The project the email announces, if the membership still exists for the same invitation."""
     async with jobs.session() as db:
-        membership = await db.scalar(
-            select(Membership).where(
-                Membership.project_id == uuid.UUID(project_id),
-                Membership.user_id == uuid.UUID(user_id),
-                Membership.state != MembershipState.REMOVED,
+        row = (
+            await db.execute(
+                select(Project, Membership)
+                .join(Membership, Membership.project_id == Project.id)
+                .where(
+                    Project.id == uuid.UUID(project_id),
+                    Membership.user_id == uuid.UUID(user_id),
+                    Membership.state != MembershipState.REMOVED,
+                )
             )
-        )
-    if membership is None:
-        return False
-    return invitation_id is None or str(membership.invitation_id) == invitation_id
+        ).one_or_none()
+    if row is None:
+        return None
+    project, membership = row
+    if invitation_id is not None and str(membership.invitation_id) != invitation_id:
+        return None
+    return project
 
 
 @jobs.app.task(
@@ -112,15 +124,15 @@ async def send_invitation_email(
     inviter's or the request form's (``locale``). ``inviter`` names the admin who invited them
     (their name, else their address). A new project's first admin (``first_admin``: `request`
     when their request was approved, `created` when an operator created it; or an admin with
-    no inviter) is told to set it up, not to wait for an admin who does not exist. The link
-    opens the project, through sign-in."""
-    if (
-        project_id is not None
-        and user_id is not None
-        and not await _still_invited(project_id, user_id, invitation_id)
-    ):
-        logger.info("Invitation email dropped: the invitation no longer exists")
-        return
+    no inviter) is told to set it up, not to wait for an admin who does not exist; `appointed`
+    is an admin a superadmin added to an existing project. The link opens the project, through
+    sign-in: in a server-encrypted project at once, and the email says no more than that."""
+    project = None
+    if project_id is not None and user_id is not None:
+        project = await _invited_to(project_id, user_id, invitation_id)
+        if project is None:
+            logger.info("Invitation email dropped: the invitation no longer exists")
+            return
     async with jobs.session() as db:
         invitee = await db.scalar(select(User).where(User.email == to))
     chosen = invitee.locale if invitee else None
@@ -134,7 +146,9 @@ async def send_invitation_email(
     url = f"{origin}/projects/{project_id}" if project_id else origin
     title = " ".join(project_title.split())  # No line breaks in headers.
     shown_role = texts.get(f"role.{role}", role)
-    first = first_admin in ("request", "created") or (inviter is None and role == Role.ADMIN.value)
+    first = first_admin in ("request", "created") or (
+        first_admin is None and inviter is None and role == Role.ADMIN.value
+    )
     if first:
         lead = (
             texts[f"first.{first_admin}"].format(title=title)
@@ -142,12 +156,15 @@ async def send_invitation_email(
             else texts["invited"].format(title=title, role=shown_role)
         )
         invited = " ".join((lead, texts["first.role"]))
+    elif first_admin == "appointed":
+        invited = texts["appointed"].format(title=title)
     elif inviter:
         who = " ".join(inviter.split())
         invited = texts["invited-by"].format(inviter=who, title=title, role=shown_role)
     else:
         invited = texts["invited"].format(title=title, role=shown_role)
-    sign_key = "first.sign-in" if first else "sign-in"
+    opens = project is not None and policy.is_open(project)
+    sign_key = "first.sign-in" if first else "sign-in.open" if opens else "sign-in"
     sign_in = texts[sign_key].format(url=url)
     lines = [sign_in, texts["first-visit"]] if first_visit else [sign_in]
     text = "\n\n".join([invited, *lines, texts["ignore"]]) + "\n"

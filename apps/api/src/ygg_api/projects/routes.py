@@ -154,6 +154,10 @@ class ProjectOut(ApiModel):
     open: bool
     """Open, not end-to-end encrypted: the server holds the project key (spec §8). Clients take
     it from the log they verify, not from here, before wrapping any key to the server."""
+    server_admin: bool
+    """Whether the server is an admin of the project's log (specs/ygg1 1.16), so that nobody
+    waits for a person: false in an end-to-end encrypted project, and in an open one until an
+    admin's app opens it once. That app checks its verified log, not this."""
     demo: bool
     """A demo project (spec §9): every demo account may view it without being a member."""
     public_tasks: list[str]
@@ -197,6 +201,7 @@ class ProjectOut(ApiModel):
             pipeline_version=project.pipeline_version,
             epoch=project.epoch,
             open=project.open,
+            server_admin=project.server_admin_at is not None,
             demo=project.demo,
             public_tasks=list(project.public_tasks),
             banner_asset_id=project.banner_asset_id,

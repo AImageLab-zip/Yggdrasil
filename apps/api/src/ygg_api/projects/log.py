@@ -54,7 +54,7 @@ class SignedRecord(ApiModel):
     """Ed25519 signature over `record`."""
     signer: UUID7
     """User ID of the signing admin; equals the record's signer. The project ID for a record
-    the server signs (`escrow-admission`, specs/ygg1 1.11)."""
+    the server signs in an open project (specs/ygg1 1.11, 1.16)."""
 
 
 class LogEntry(SignedRecord):
@@ -150,8 +150,8 @@ async def append(
             type=record.type,
             record=signed.record,
             signature=signed.signature,
-            # The server's own records have no signing account (specs/ygg1 1.11).
-            signer_id=None if record.type == "escrow-admission" else signed.signer,
+            # The server's own records have no signing account (specs/ygg1 1.11, 1.16).
+            signer_id=None if signed.signer == project.id else signed.signer,
         )
     )
     await db.flush()

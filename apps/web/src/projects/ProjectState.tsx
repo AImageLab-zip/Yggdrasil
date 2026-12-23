@@ -6,6 +6,7 @@ import { type ReactNode, useEffect } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError } from "../api/client.ts";
 import { meQuery } from "../auth/session.ts";
+import { OperatorContact } from "../shell/OperatorContact.tsx";
 import { isVisitor, type Project, projectQuery, projectsQuery } from "./data.ts";
 import { JoinRequestButton } from "./demo.tsx";
 import { type Invitation, InvitationCodes } from "./InvitationCodes.tsx";
@@ -29,6 +30,11 @@ const messages = defineMessages({
     id: "projectState.settingUp",
     defaultMessage:
       "You are invited. Your access is being set up: this page opens the project when it is ready.",
+  },
+  backIn: {
+    id: "projectState.backIn",
+    defaultMessage:
+      "You started over, and you are an admin here: another admin of the project or this server's operator has to let you back in. This page then opens the project.",
   },
   checking: { id: "projectState.checking", defaultMessage: "Loading project…" },
   restricted: {
@@ -107,7 +113,8 @@ const backToProjects = (
 
 /**
  * An invited account's state until it is let in. In an end-to-end encrypted project: what it waits
- * for, and for whom. Where the server holds the key (`open`) that is nothing to know about.
+ * for, and for whom. Where the server holds the key (`open`) that is nothing to know about, but
+ * for an admin who started over (`needsConfirmation`), who reads who can let them back in.
  */
 function ProjectWaiting({ invitation }: { invitation: Invitation }) {
   const intl = useIntl();
@@ -117,12 +124,19 @@ function ProjectWaiting({ invitation }: { invitation: Invitation }) {
       icon={Hourglass}
       title={<FormattedMessage {...waitingTitle} values={{ project: invitation.title }} />}
       description={
-        <FormattedMessage {...(invitation.open ? messages.settingUp : messages.waiting)} />
+        <FormattedMessage
+          {...(invitation.needsConfirmation
+            ? messages.backIn
+            : invitation.open
+              ? messages.settingUp
+              : messages.waiting)}
+        />
       }
       action={backToProjects}
       details={
-        !invitation.open &&
-        admins.length > 0 && (
+        invitation.needsConfirmation ? (
+          <OperatorContact />
+        ) : !invitation.open && admins.length > 0 ? (
           <div className="flex flex-col gap-2 border-t border-line pt-3">
             <p className="wrap-anywhere text-sm">
               <FormattedMessage
@@ -132,7 +146,7 @@ function ProjectWaiting({ invitation }: { invitation: Invitation }) {
             </p>
             <InvitationCodes invitation={invitation} />
           </div>
-        )
+        ) : null
       }
       data-guide="project-waiting"
     />

@@ -230,7 +230,8 @@ export function KeyNotice({
       </div>
     );
   }
-  if (keys.log.epoch > 0 && keys.epochs.length === 0) {
+  // Where the server holds the key it hands it over with the read itself: nobody waits.
+  if (!keys.log.open && keys.log.epoch > 0 && keys.epochs.length === 0) {
     return (
       <p
         role="status"

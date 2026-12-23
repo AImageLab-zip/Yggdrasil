@@ -29,18 +29,13 @@ from ygg_api.auth.models import User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
-from ygg_api.projects import escrow, log, status
+from ygg_api.projects import escrow, log, policy, status
 from ygg_api.projects.authz import Permission, ProjectAccess, Role, allowed
 from ygg_api.projects.models import KeyEpoch, KeyWrap, Project, ProjectStatus
 from ygg_api.schema import ApiModel, Base64Bytes, byte_length
 from ygg_api.settings import Settings
 from yggdrasil_processor.crypto import SEALED_KEY_BYTES, LogState
 
-MIN_ADMINS = 2
-"""Admins who must hold the current epoch's key before the project accepts data, so that the key
-survives one admin losing access."""
-MIN_ADMINS_OPEN = 1
-"""The same in an open project: the server's escrow copy already keeps the key."""
 MAX_WRAPS = 10_000
 
 SealedKey = Annotated[Base64Bytes, byte_length(SEALED_KEY_BYTES, SEALED_KEY_BYTES)]
@@ -170,8 +165,8 @@ async def rotate(
 async def activate_if_ready(
     db: AsyncSession, project: Project, state: LogState, actor_id: uuid.UUID
 ) -> None:
-    """Move a keyed project to `active` once enough admins of ``state`` hold current wraps:
-    `MIN_ADMINS`, or `MIN_ADMINS_OPEN` when the log has the ``escrow`` record."""
+    """Move a keyed project to `active` once enough admins of ``state`` hold current wraps
+    (``policy``: two, or one in an open project)."""
     if project.status is not ProjectStatus.KEYED:
         return
     admins = [uuid.UUID(user_id) for user_id, m in state.members.items() if m.role == Role.ADMIN]
@@ -184,8 +179,7 @@ async def activate_if_ready(
             KeyWrap.recipient_id.in_(admins),
         )
     )
-    required = MIN_ADMINS_OPEN if state.escrow is not None else MIN_ADMINS
-    if (holding or 0) >= required:
+    if (holding or 0) >= policy.policy_of(state).active_admins:
         await status.set_status(
             db, project, ProjectStatus.ACTIVE, actor_id=actor_id, instance=False
         )
@@ -251,9 +245,10 @@ async def get_wrap(
     epoch gets one the server makes from the epoch's escrow (specs/ygg1 1.10)."""
     project = access.project
     found = await wrap_of(db, project.id, access.membership.user_id)
-    if project.open and (found is None or found.epoch < project.epoch):
+    if found is None or found.epoch < project.epoch:
         state = await log.log_state(db, project.id)
-        if state is not None and await escrow.issue_wrap(db, settings, project, state, auth.user):
+        rules = policy.policy_of(state)
+        if state and await rules.issue_wrap(db, settings, project, state, auth.user):
             await db.commit()
             found = await wrap_of(db, project.id, access.membership.user_id)
     if found is None:

@@ -8,11 +8,12 @@
  * role allows it; nothing is decrypted. Only whether a waiting person needs a human confirmation
  * is decided here, on the verified log, and only in the projects where someone waits.
  */
-import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { consensusCurrent } from "../annotate/consensusCurrent.ts";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import type { Project } from "./data.ts";
+import { knownEncryption, waitsForPeople } from "./encryption.ts";
 import { needsSetup } from "./home.ts";
 import { keyReviewQuery, memberName } from "./members.ts";
 
@@ -234,6 +235,7 @@ export function useNeeds(
   projects: readonly Project[],
   { queue = false }: { readonly queue?: boolean } = {},
 ): { needs: Need[]; loading: boolean } {
+  const queryClient = useQueryClient();
   const found = useQuery(needsQuery());
   const byId = useMemo(() => new Map(projects.map((p) => [p.id, p] as const)), [projects]);
   const rows = (found.data ?? []).flatMap((row) => {
@@ -242,7 +244,10 @@ export function useNeeds(
   });
   // Waiting people: the People page's review of each one's keys (the crypto worker, on the
   // verified log), only where someone waits.
+  // Where the server holds the key it says itself who waits for a person: an admin who started
+  // over (`needsConfirmation`).
   const waitingIn = rows.filter(({ row }) => (row.awaitingKey ?? 0) > 0);
+  const reviewed = (project: Project) => waitsForPeople(knownEncryption(queryClient, project));
   const waitingQueries = useQueries({
     queries: waitingIn.map(({ project }) => waitingQuery(project.id)),
   });
@@ -250,14 +255,21 @@ export function useNeeds(
     (waitingQueries[i]?.data ?? []).map((member) => ({ project, member })),
   );
   const reviewQueries = useQueries({
-    queries: waitingMembers.map(({ project, member }) => keyReviewQuery(project.id, member)),
+    queries: waitingMembers.map(({ project, member }) => ({
+      ...keyReviewQuery(project.id, member),
+      enabled: reviewed(project),
+    })),
   });
 
   const needs: Need[] = [];
   for (const { row, project } of rows) {
     if (row.awaitingKey != null) {
       const confirm = waitingMembers.filter(
-        (entry, i) => entry.project === project && reviewQueries[i]?.data?.kind === "confirm",
+        (entry, i) =>
+          entry.project === project &&
+          (reviewed(project)
+            ? reviewQueries[i]?.data?.kind === "confirm"
+            : entry.member.needsConfirmation),
       );
       const only = confirm.length === 1 ? confirm[0]?.member : undefined;
       const name = only && (memberName(only) ?? only.email);

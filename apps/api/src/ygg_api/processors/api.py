@@ -59,6 +59,7 @@ from ygg_api.processors.models import (
     JobStatus,
     OutputKind,
     Processor,
+    ProcessorAccess,
     ProcessorKind,
     ProcessorStatus,
 )
@@ -72,7 +73,7 @@ from ygg_api.processors.schema import (
     is_none,
     utc,
 )
-from ygg_api.projects import epochs, escrow, log
+from ygg_api.projects import epochs, escrow, log, policy
 from ygg_api.projects.log import SignedRecord
 from ygg_api.projects.models import KeyEpoch, LogRecord, Project, ProjectStatus
 from ygg_api.schema import UUID7, ApiModel, Base64Bytes, SignedStatement
@@ -493,7 +494,7 @@ router = APIRouter(prefix="/processors/{processor_id}", tags=["processor"])
 
 
 @router.get("/context")
-async def get_context(caller: ProcessorCaller, db: Session) -> ContextOut:
+async def get_context(caller: ProcessorCaller, settings: AppSettings, db: Session) -> ContextOut:
     """The registration, the current manifest, the current epoch with its signed record and,
     for full-project access, the epoch key wrap and chain."""
     processor, project = caller.processor, caller.project
@@ -506,6 +507,16 @@ async def get_context(caller: ProcessorCaller, db: Session) -> ContextOut:
         raise ProblemError(409, "no-manifest", "The project has no manifest.")
     epoch = await db.get_one(KeyEpoch, (project.id, project.epoch))
     wrap = await epochs.wrap_of(db, project.id, processor.id)
+    if processor.access is ProcessorAccess.FULL_PROJECT and (
+        wrap is None or wrap.epoch < project.epoch
+    ):
+        # An open project's server gives it the key it lacks; nobody has to share it.
+        state = await log.log_state(db, project.id)
+        if state is not None:
+            rules = policy.policy_of(state)
+            await rules.share_with_processors(db, settings, project, state)
+            await db.commit()
+            wrap = await epochs.wrap_of(db, project.id, processor.id)
     pipeline_text = (
         await pipeline.text(db, project.id, project.pipeline_version)
         if project.pipeline_version
@@ -778,7 +789,7 @@ async def _vouch(db: AsyncSession, settings: Settings, project: Project, job: Jo
     may start any job there anyway (1.14), so this grants nothing; ``created_by`` still says who
     asked. A session needs its member present, and an end-to-end encrypted project has no escrow
     signer: there the job stays refused."""
-    if not project.open or job.session or job.statement is None:
+    if not policy.is_open(project) or job.session or job.statement is None:
         return
     seed = escrow.signer_seed(settings)
     state = await log.log_state(db, project.id)

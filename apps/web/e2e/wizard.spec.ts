@@ -215,12 +215,19 @@ test("server-managed keys are the default, for good, and say so", async ({ brows
   await expect(page.getByRole("radio", { name: open })).toHaveCount(0);
   await expect(page.locator('[data-guide="project-encryption"]')).toHaveText("Server encrypted");
   await expectNoViolations(page);
-  // The choice is the signed log's: an escrow record before epoch 1, and the server's signing
-  // key, with which it admits invitees itself (YGG1 1.11).
+  // The choice is the signed log's: an escrow record before epoch 1. Last, the server becomes an
+  // admin of the log, which lets everyone in from then on (YGG1 1.16).
   const log = (await (await page.request.get(`/v1/projects/${project.id}/log`)).json()) as {
     type: string;
   }[];
-  expect(log.map((entry) => entry.type)).toEqual(["genesis", "escrow", "escrow-signer", "epoch"]);
+  expect(log.map((entry) => entry.type)).toEqual([
+    "genesis",
+    "escrow",
+    "epoch",
+    "escrow-signer",
+    "invitation",
+    "member-key",
+  ]);
   const read = (await (await page.request.get(`/v1/projects/${project.id}`)).json()) as {
     open: boolean;
     demo: boolean;

@@ -40,6 +40,7 @@ import {
 import { PEOPLE_VIEWS, type PeopleView } from "../people/search.ts";
 import { isVisitor, type Project, projectQuery } from "../projects/data.ts";
 import { joinRequestsQuery } from "../projects/demo.tsx";
+import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
 import { KeyNotice } from "../projects/KeyNotice.tsx";
 import type { Member } from "../projects/members.ts";
 import { StatusBadge } from "../projects/ProjectBadges.tsx";
@@ -59,7 +60,10 @@ const soleMessages = defineMessages({
   action: { id: "people.soleAdminAction", defaultMessage: "Invite an admin" },
 });
 
-/** Ahead of a lost device: the signed-in admin is the project's only one (as Security warns). */
+/**
+ * Ahead of a lost device: the signed-in admin is an end-to-end encrypted project's only one (as
+ * Security warns). Where the server holds the key it lets them back in.
+ */
 function SoleAdminNotice({
   project,
   members,
@@ -70,7 +74,9 @@ function SoleAdminNotice({
   onInvite: () => void;
 }) {
   const me = useQuery(meQuery);
-  if (!me.data || soleAdminOf(me.data.id, [project], () => members).length === 0) return null;
+  const waits = waitsForPeople(useEncryption(project));
+  if (!waits || !me.data || soleAdminOf(me.data.id, [project], () => members).length === 0)
+    return null;
   return (
     <div
       role="note"
@@ -121,9 +127,7 @@ function Board({ project }: { project: Project }) {
       replace: true,
     });
   const wide = useMediaQuery(WIDE_QUERY);
-  const inviteForm = (
-    <InviteForm projectId={projectId} open={project.open} onDone={() => setInviting(false)} />
-  );
+  const inviteForm = <InviteForm project={project} onDone={() => setInviting(false)} />;
   const invite = () => {
     show("people");
     setInviting(true);
@@ -224,7 +228,7 @@ function Board({ project }: { project: Project }) {
         </TabPanel>
         {project.demo && (
           <TabPanel id="requests" className="min-h-0 flex-1 overflow-auto pt-4 pb-0">
-            <JoinRequests projectId={projectId} />
+            <JoinRequests project={project} />
           </TabPanel>
         )}
       </Tabs>

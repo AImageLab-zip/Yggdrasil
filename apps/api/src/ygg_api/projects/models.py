@@ -62,6 +62,7 @@ class Project(IdMixin, TimestampMixin, Base):
         CheckConstraint(
             "(status = 'suspended') = (resume_status IS NOT NULL)", name="suspension_resumes"
         ),
+        CheckConstraint("server_admin_at IS NULL OR open", name="server_admin_only_open"),
     )
 
     slug: Mapped[str] = mapped_column(String(63), unique=True)
@@ -93,6 +94,10 @@ class Project(IdMixin, TimestampMixin, Base):
     open: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """Open, not end-to-end encrypted (spec §8): the log's `escrow` record made it so, before the
     first epoch, and nothing makes it end-to-end encrypted again."""
+    server_admin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the server became an admin of an open project's log (specs/ygg1 1.16), so that nobody
+    waits for a person there; null until one of its admins opens the app, and always in an
+    end-to-end encrypted project."""
     demo: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """A demo project (spec §9): open, and readable by every demo account without membership,
     which annotates in its browser's memory only. Its admins turn it on and off."""
@@ -200,10 +205,10 @@ class LogRecord(Base):
 
     __tablename__ = "signed_log"
     __table_args__ = (
-        # Only the server signs an `escrow-admission` (specs/ygg1 1.11); every other record is an
-        # account's.
+        # An `escrow-admission` is always the server's (specs/ygg1 1.11). Which other records it
+        # signs, as an admin of the log (1.16), is for replay to allow.
         CheckConstraint(
-            "(signer_id IS NULL) = (type = 'escrow-admission')", name="signer_unless_server"
+            "type <> 'escrow-admission' OR signer_id IS NULL", name="signer_unless_server"
         ),
     )
 
@@ -215,13 +220,13 @@ class LogRecord(Base):
     record: Mapped[bytes] = mapped_column(LargeBinary)
     signature: Mapped[bytes] = mapped_column(LargeBinary)
     signer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
-    """The signing account; empty for a record the server signs (`escrow-admission`)."""
+    """The signing account; empty for a record the server signs (specs/ygg1 1.11, 1.16)."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     @property
     def signer(self) -> uuid.UUID:
         """The record's signer field: the account, or the project ID for the server's records
-        (specs/ygg1 §13.1, 1.11)."""
+        (specs/ygg1 §13.1)."""
         return self.signer_id or self.project_id
 
 

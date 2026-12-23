@@ -120,6 +120,9 @@ class AdminMembership(ApiModel):
     slug: str
     title: str
     project_status: ProjectStatus
+    open: bool
+    """Server-encrypted (spec §8): after an identity reset the person is back in as they sign in;
+    an end-to-end encrypted project waits for one of its admins."""
     role: str
     state: MembershipState
 
@@ -284,6 +287,7 @@ async def _detail(db: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:
                 slug=project.slug,
                 title=project.title,
                 project_status=project.status,
+                open=project.open,
                 role=membership.role,
                 state=membership.state,
             )
@@ -549,8 +553,9 @@ async def reset_user_identity(
 ) -> AdminUserDetail:
     """Clear the account's identity keys after verifying the person out of band.
 
-    Their active memberships become `awaiting_key` until a project admin re-shares the key to
-    the new identity they set up. Every session of the account ends; their passkeys still sign
+    Their active memberships become `awaiting_key`: in a server-encrypted project until they sign
+    in and set up a new identity, in an end-to-end encrypted one until one of its admins
+    re-shares the key to it. Every session of the account ends; their passkeys still sign
     them in unless `removePasskeys` removes them too.
     """
     user = await _locked(db, user_id)

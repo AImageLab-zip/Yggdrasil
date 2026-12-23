@@ -1,6 +1,7 @@
 // @vitest-environment node
 import "fake-indexeddb/auto";
 import {
+  decodeRecord,
   generateIdentity,
   openKey,
   publicKeyOf,
@@ -88,21 +89,29 @@ describe("project setup", () => {
     );
   });
 
-  it("lets the server admit invitees only where the verified log is open (YGG1 1.11)", async () => {
-    const { keys, log } = await creator();
+  it("makes the server an admin only where the verified log is open (YGG1 1.16)", async () => {
+    const { keys, bundle, log } = await creator();
     await sync(keys, log);
     const server = { userId: log.projectId, identity: generateIdentity() };
     const signer = server.identity.ed25519.publicKey;
-    // End-to-end encrypted: no escrow signer, whatever the server asks.
-    expect((await rejection(keys.signEscrowSigner(log.projectId, signer))).code).toBe(
+    // End-to-end encrypted: the server is no admin, whatever it asks.
+    expect((await rejection(keys.signServerAdmin(log.projectId, signer))).code).toBe(
       "record-refused",
     );
-    await log.push(await keys.signEscrow(log.projectId, generateIdentity().x25519.publicKey));
+    await log.push(await keys.signEscrow(log.projectId, server.identity.x25519.publicKey));
     await sync(keys, log);
-    await log.push(await keys.signEscrowSigner(log.projectId, signer));
-    const named = await sync(keys, log);
-    expect(named.alert === null && named.serverAdmits).toBe(true);
-    expect((await rejection(keys.signEscrowSigner(log.projectId, signer))).code).toBe(
+    // A log that names no signing key of the server yet (before 1.11) names it first.
+    const records = await keys.signServerAdmin(log.projectId, signer);
+    expect(records.map(({ record }) => decodeRecord(record).type)).toEqual([
+      "escrow-signer",
+      "invitation",
+      "member-key",
+    ]);
+    for (const record of records) await log.push(record);
+    const joined = await sync(keys, log);
+    expect(joined.alert === null && joined.serverAdmits && joined.serverIsAdmin).toBe(true);
+    expect(joined.alert === null && joined.admins).toEqual([bundle.userId, log.projectId]);
+    expect((await rejection(keys.signServerAdmin(log.projectId, signer))).code).toBe(
       "record-refused",
     );
     const first = await keys.createFirstEpoch(log.projectId);
@@ -144,6 +153,94 @@ describe("project setup", () => {
     await sync(keys, log);
     const object = { context: { type: "project-text" }, objectId: uuidv7() } as const;
     expect((await keys.sealSmall(log.projectId, object, new Uint8Array([1]))).epoch).toBe(1);
+  });
+
+  it("takes what the server signs as an admin of an open project's log (YGG1 1.16)", async () => {
+    const { keys, log } = await creator();
+    await sync(keys, log);
+    const server = { userId: log.projectId, identity: generateIdentity() };
+    await log.push(await keys.signEscrow(log.projectId, server.identity.x25519.publicKey));
+    await sync(keys, log);
+    for (const record of await keys.signServerAdmin(
+      log.projectId,
+      server.identity.ed25519.publicKey,
+    )) {
+      await log.push(record);
+    }
+    await sync(keys, log);
+    const first = await keys.createFirstEpoch(log.projectId);
+    // The server is wrapped the key as any member of the log.
+    expect(first.wraps.map((wrap) => wrap.recipientId)).toContain(log.projectId);
+    await log.push(first.record);
+
+    const admin = person();
+    const invitationId = uuidv7();
+    await log.append(
+      { type: "invitation", invitationId, email: "a@example.org", role: "admin" },
+      server,
+    );
+    const bind = (who: typeof admin, invitation: string | null) =>
+      log.append(
+        {
+          type: "member-key",
+          userId: admin.userId,
+          invitationId: invitation,
+          x25519: who.identity.x25519.publicKey,
+          ed25519: who.identity.ed25519.publicKey,
+        },
+        server,
+      );
+    await bind(admin, invitationId);
+    const reset = person();
+    await bind(reset, null);
+    const status = await sync(keys, log);
+    expect(status.alert === null && status.admins).toContain(admin.userId);
+    // Their new keys are the log's: no admin has a number to compare.
+    const candidate = {
+      userId: admin.userId,
+      email: "a@example.org",
+      invitationId,
+      x25519: reset.identity.x25519.publicKey,
+      ed25519: reset.identity.ed25519.publicKey,
+    };
+    expect(await keys.reviewKey(log.projectId, candidate)).toEqual({ kind: "bound" });
+
+    // They start over again, and this admin says it was them: no code to compare in an open project.
+    const own = first.wraps.find((wrap) => wrap.recipientId !== log.projectId);
+    if (!own) throw new Error("no wrap");
+    await keys.openWrap(log.projectId, { epoch: 1, key: own.key, chain: [] });
+    const again = person().identity;
+    const admission = await keys.admitMember(
+      log.projectId,
+      { ...candidate, x25519: again.x25519.publicKey, ed25519: again.ed25519.publicKey },
+      { confirmed: true, withoutCode: true },
+    );
+    await log.push(admission.record);
+    expect((await sync(keys, log)).alert).toBeNull();
+  });
+
+  it("stops trusting an end-to-end encrypted project whose server signs as an admin", async () => {
+    const { keys, bundle, log } = await creator();
+    await sync(keys, log);
+    await log.push((await keys.createFirstEpoch(log.projectId)).record);
+    await sync(keys, log);
+    const server = { userId: log.projectId, identity: generateIdentity() };
+    expect(
+      (await rejection(keys.signServerAdmin(log.projectId, server.identity.ed25519.publicKey)))
+        .code,
+    ).toBe("record-refused");
+    const stolen = person().identity;
+    await log.append(
+      {
+        type: "member-key",
+        userId: bundle.userId,
+        invitationId: null,
+        x25519: stolen.x25519.publicKey,
+        ed25519: stolen.ed25519.publicKey,
+      },
+      server,
+    );
+    expect((await sync(keys, log)).alert).toBe("invalid");
   });
 
   it("refuses a server-signed admission in an end-to-end encrypted log", async () => {

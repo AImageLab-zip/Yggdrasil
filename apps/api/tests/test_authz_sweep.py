@@ -126,6 +126,8 @@ GATES: dict[str, GateSpec] = {
     "admin_list_project_chain": Gate.SUPERADMIN,
     "admin_update_quotas": Gate.SUPERADMIN,
     "admin_change_status": Gate.SUPERADMIN,
+    "admin_appoint_admin": Gate.SUPERADMIN,
+    "admin_confirm_admin": Gate.SUPERADMIN,
     # The notices the terms promise.
     "admin_send_end_notice": Gate.SUPERADMIN,
     "admin_send_terms_notice": Gate.SUPERADMIN,
@@ -295,9 +297,11 @@ GATES: dict[str, GateSpec] = {
     "members_remove": P.MEMBERS_MANAGE,
     "keys_get_wrap": P.DATA_READ,
     "keys_post_epoch": P.MEMBERS_MANAGE,
-    "keys_get_escrow_key": P.MEMBERS_MANAGE,
+    "keys_get_escrow_key": P.USAGE_READ,
     "keys_make_open": P.MEMBERS_MANAGE,
     "keys_name_escrow_signer": P.MEMBERS_MANAGE,
+    # Records only an admin's keys can sign, in an archived project too.
+    "keys_make_server_admin": P.USAGE_READ,
     # Demo projects (spec §9): the flag, a visitor's key, requests to join.
     "projects_set_demo": P.MEMBERS_MANAGE,
     "projects_set_public_tasks": P.MEMBERS_MANAGE,

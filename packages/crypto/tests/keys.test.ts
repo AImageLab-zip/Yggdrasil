@@ -47,6 +47,7 @@ import {
   type StoredKeys,
   safetyCode,
   sealApproval,
+  serverIsAdmin,
   signBundleUpdate,
   signRecord,
   trustStoreKey,
@@ -644,6 +645,39 @@ describe("open project log vectors (YGG1 1.10)", () => {
       ? await replayLog(other.projectId, other.entries.map(bytes))
       : await replayLog(v.projectId, entries);
     expect(await errorCode(() => verifyJobStatement(state, signed(n), expected))).toBe(n.error);
+  });
+});
+
+describe("logs the server is an admin of (YGG1 1.16)", () => {
+  const v = load<{
+    projectId: string;
+    logs: Record<"joined" | "founded", { entries: HexEntry[]; state: Record<string, unknown> }>;
+    negative: { name: string; log: HexEntry[]; error: string }[];
+  }>("keys-log-server.json");
+  const bytes = (e: HexEntry): SignedRecordBytes => ({
+    record: fromHex(e.record),
+    signature: fromHex(e.signature),
+  });
+
+  test.each(["joined", "founded"] as const)("%s: replays to the stated state", async (name) => {
+    const log = v.logs[name];
+    const state = await replayLog(v.projectId, log.entries.map(bytes));
+    const { projectId: _, ...rest } = JSON.parse(
+      JSON.stringify(state, (_, x) =>
+        x instanceof Uint8Array ? toHex(x) : x instanceof Map ? Object.fromEntries(x) : x,
+      ),
+    );
+    expect(rest).toEqual(log.state);
+    expect(serverIsAdmin(state)).toBe(true);
+  });
+
+  test("not before an admin made it one", async () => {
+    const state = await replayLog(v.projectId, v.logs.joined.entries.slice(0, 5).map(bytes));
+    expect(serverIsAdmin(state)).toBe(false);
+  });
+
+  test.each(v.negative)("$name", async (n) => {
+    expect(await errorCode(() => replayLog(v.projectId, n.log.map(bytes)))).toBe(n.error);
   });
 });
 

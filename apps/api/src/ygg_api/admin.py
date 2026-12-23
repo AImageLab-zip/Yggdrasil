@@ -26,9 +26,10 @@ from ygg_api.auth.users import get_or_create_user, normalize_email
 from ygg_api.errors import ProblemError
 from ygg_api.exports import sweep as export_sweep
 from ygg_api.garage import GarageAdmin
-from ygg_api.instance import maintenance, users
+from ygg_api.instance import actions, maintenance, users
 from ygg_api.instance.health import WORKER_ALIVE
 from ygg_api.logs import configure_logging
+from ygg_api.projects.models import Project
 from ygg_api.projects.routes import CreateProject, create_shell
 from ygg_api.settings import Settings, get_settings
 from ygg_api.storage import Storage
@@ -237,6 +238,29 @@ async def create_project(settings: Settings, body: CreateProject) -> str:
     return project_id
 
 
+async def confirm_admin(settings: Settings, slug: str, email: str) -> None:
+    """Let back in an admin of a server-encrypted project who started over, after making sure it
+    was them: what a superadmin does in the console, for a superadmin no other can confirm."""
+
+    async def run(session: AsyncSession) -> str:
+        project = await session.scalar(
+            select(Project).where(Project.slug == slug).with_for_update()
+        )
+        user = await session.scalar(
+            select(User).where(User.email == normalize_email(email)).with_for_update()
+        )
+        if project is None or user is None:
+            raise ProblemError(404, "not-found", f"No project {slug} or no account {email}.")
+        await actions.confirm_member(
+            session, settings, project, user, key_generation=None, actor_id=None
+        )
+        await session.commit()
+        return str(user.id)
+
+    user_id = await _in_session(settings, run)
+    logger.info("Admin let back in", extra={"user_id": user_id})
+
+
 async def reset_account_identity(
     settings: Settings, email: str, *, remove_passkeys: bool = False, force: bool = False
 ) -> None:
@@ -294,6 +318,13 @@ def _create_project(settings: Settings, args: argparse.Namespace) -> None:
         print(asyncio.run(create_project(settings, body)))
     except ValidationError as exc:
         sys.exit(f"ygg-admin: {exc}")
+    except ProblemError as exc:
+        sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
+
+
+def _confirm_admin(settings: Settings, args: argparse.Namespace) -> None:
+    try:
+        asyncio.run(confirm_admin(settings, args.slug, args.email))
     except ProblemError as exc:
         sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
 
@@ -534,6 +565,15 @@ def parser() -> argparse.ArgumentParser:
     project.add_argument("--title", required=True)
     project.add_argument("--admin-email", required=True, type=_email)
     project.set_defaults(run=_create_project)
+
+    confirm = commands.add_parser(
+        "confirm-admin",
+        help="Let an admin of a server-encrypted project who started over back in, once you made "
+        "sure it was them (what a superadmin does in the console, project, Members).",
+    )
+    confirm.add_argument("slug")
+    confirm.add_argument("email", type=_email)
+    confirm.set_defaults(run=_confirm_admin)
 
     reset = commands.add_parser(
         "reset-identity",

@@ -120,11 +120,11 @@ const pageTours = defineMessages({
   "guide.members.table": {
     id: "guide.members.table",
     defaultMessage:
-      "Everyone with access, with role, sites, permissions and where their access stands. New members get access once an admin's app lets them in.",
+      "Everyone with access, with role, sites, permissions and where their access stands.",
   },
   "guide.members.roles": {
     id: "guide.members.roles",
-    defaultMessage: "What each role may do, and how this project protects its data.",
+    defaultMessage: "What each role may do.",
   },
   "guide.members.readersTab": {
     id: "guide.members.readersTab",
@@ -149,7 +149,7 @@ const pageTours = defineMessages({
   "guide.members.actions": {
     id: "guide.members.actions",
     defaultMessage:
-      "Change a member's role or site, or remove them. Numbers to compare shows what to read to a member who calls you.",
+      "Change a member's role or site, or remove them. In end-to-end encrypted projects, Numbers to compare shows what to read to a member who calls you.",
   },
   "guide.members.admins": {
     id: "guide.members.admins",
@@ -539,7 +539,7 @@ const pageTours = defineMessages({
   "guide.unlock.startOver": {
     id: "guide.unlock.startOver",
     defaultMessage:
-      "Forgot your password, with no device or passkey left? Start over; project admins let you back in after a call.",
+      "Forgot your password, with no device or passkey left? Start over with a new one. Someone then has to let you back in to the projects you are an admin of, and to end-to-end encrypted ones.",
   },
   "guide.unlock.trust": {
     id: "guide.unlock.trust",
@@ -878,7 +878,7 @@ const pageTours = defineMessages({
   "guide.setup.keys.declarations": {
     id: "guide.setup.keys.declarations",
     defaultMessage:
-      "Declare that data will be de-identified, and that it is lost if every admin loses access.",
+      "Declare that data will be de-identified, and, for end-to-end encryption, that it is lost if every admin loses access.",
   },
   "guide.setup.keys.key": {
     id: "guide.setup.keys.key",
@@ -968,7 +968,7 @@ const pageTours = defineMessages({
   "guide.setup.members.admins": {
     id: "guide.setup.members.admins",
     defaultMessage:
-      "Invite a second admin: in an end-to-end encrypted project with one, the data is lost if that admin loses access.",
+      "Invite people. An end-to-end encrypted project needs a second admin: with one, the data is lost if that admin loses access.",
   },
   "guide.setup.members.split": {
     id: "guide.setup.members.split",
