@@ -1,0 +1,248 @@
+{
+  "rule": 3,
+  "description": "A task of a built-in type is at a level it can be annotated at (code task-level, at the task's level; since 1.75.0): one its type takes, and for a mask of a whole series only on an entry whose descriptor has the voxel coordinate space (on 2D images a mask lies on one image: the asset level).",
+  "latestVersion": 0,
+  "epoch": 0,
+  "manifest": {
+    "manifestVersion": 1,
+    "modalities": [
+      {
+        "id": "histology",
+        "plugin": "ygg.image2d@1"
+      },
+      {
+        "id": "ct",
+        "plugin": "ygg.volume@1"
+      },
+      {
+        "id": "ecg",
+        "plugin": "ygg.signal@1"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "image-mask-series",
+        "name": "image-mask-series",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "series",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "image-mask",
+        "name": "image-mask",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "asset",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "volume-mask",
+        "name": "volume-mask",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "series",
+        "modality": "ct",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "slice-mask",
+        "name": "slice-mask",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "asset",
+        "modality": "ct",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "image-box",
+        "name": "image-box",
+        "type": "ygg.geometry.box@1",
+        "level": "series",
+        "modality": "histology",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "patient-mask",
+        "name": "patient-mask",
+        "type": "ygg.segmentation.labelmap@1",
+        "level": "patient",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "study-box",
+        "name": "study-box",
+        "type": "ygg.geometry.box@1",
+        "level": "study",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "region-outline",
+        "name": "region-outline",
+        "type": "ygg.geometry.polygon@1",
+        "level": "region",
+        "regionOf": "image-box",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "region-grade",
+        "name": "region-grade",
+        "type": "ygg.classification.boolean@1",
+        "level": "region",
+        "regionOf": "image-box"
+      },
+      {
+        "id": "patient-phases",
+        "name": "patient-phases",
+        "type": "ygg.temporal.phases@1",
+        "level": "patient",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "beat-of-asset",
+        "name": "beat-of-asset",
+        "type": "ygg.signal.interval@1",
+        "level": "asset",
+        "modality": "ecg",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "beat",
+        "name": "beat",
+        "type": "ygg.signal.interval@1",
+        "level": "series",
+        "modality": "ecg",
+        "config": {
+          "labels": [
+            {
+              "id": "cell",
+              "name": "Cell",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "region-file",
+        "name": "region-file",
+        "type": "ygg.attachment.file@1",
+        "level": "region",
+        "regionOf": "image-box"
+      },
+      {
+        "id": "patient-file",
+        "name": "patient-file",
+        "type": "ygg.attachment.file@1",
+        "level": "patient"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "pointer": "/tasks/0/level",
+      "code": "task-level"
+    },
+    {
+      "pointer": "/tasks/5/level",
+      "code": "task-level"
+    },
+    {
+      "pointer": "/tasks/6/level",
+      "code": "task-level"
+    },
+    {
+      "pointer": "/tasks/7/level",
+      "code": "task-level"
+    },
+    {
+      "pointer": "/tasks/9/level",
+      "code": "task-level"
+    },
+    {
+      "pointer": "/tasks/10/level",
+      "code": "task-level"
+    },
+    {
+      "pointer": "/tasks/12/level",
+      "code": "task-level"
+    }
+  ]
+}

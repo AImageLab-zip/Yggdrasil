@@ -337,6 +337,23 @@ describe("the scripted driver", () => {
     }
   });
 
+  it("offers a mask among the ways to mark cells on a 2D image, and adds it to the image", () => {
+    const images = applyOperations(
+      EMPTY,
+      [{ name: "add_modality", input: { plugin: "ygg.image2d@1", name: "Ritagli istologici" } }],
+      operations,
+    ).text;
+    const mask = "ygg.segmentation.labelmap@1";
+    const ways = ["ygg.geometry.point@1", "ygg.geometry.polygon@1", mask];
+    const input = { name: "Cells", items: ["Piramidale", "Interneurone", "Glia"] };
+    expect(shapesFor({ name: "add_task", input }, ways, images, registry)).toEqual(ways);
+    const [task] = readDraft(
+      applyOperations(images, [{ name: "add_task", input: { ...input, type: mask } }], operations)
+        .text,
+    ).tasks;
+    expect(task?.level).toBe("asset");
+  });
+
   it("changes how a task's things are marked from What to mark, its labels and readers kept", async () => {
     let state = await begin();
     state = await answer(state, { kind: "option", key: "images", option: "ygg.image2d@1" });

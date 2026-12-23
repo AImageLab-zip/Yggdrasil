@@ -37,6 +37,11 @@ const ruleMessages: Readonly<Record<string, MessageDescriptor>> = defineMessages
     id: "wizard.problem.videoMaskLevel",
     defaultMessage: "Masks of videos are painted on single frames: set the level to “Image”.",
   },
+  "task-level": {
+    id: "wizard.problem.taskLevel",
+    defaultMessage:
+      "Nobody could annotate this task at this level: choose another. A mask on 2D images needs the level “Image”.",
+  },
   "used-by-pipeline": {
     id: "wizard.problem.usedByPipeline",
     defaultMessage: "A step of the project's pipeline uses this. Change the pipeline first.",

@@ -9,8 +9,9 @@
  * which the server puts into the `guide` purpose's system prompt; a test fails when that file is
  * stale. Never imported by the app.
  */
-import type { PluginRegistry } from "@yggdrasil/plugin-api";
+import type { AnnotationTypePlugin, PluginRegistry } from "@yggdrasil/plugin-api";
 import { pluginRef } from "@yggdrasil/plugin-api/refs";
+import { annotatableLevels } from "@yggdrasil/plugin-api/task-levels";
 import encodings from "../../../../../specs/manifest/canonical-encodings.md?raw";
 import manifestSchema from "../../../../../specs/manifest/v1.schema.json?raw";
 import platform from "./platform.md?raw";
@@ -97,6 +98,19 @@ function modalityTypes(registry: PluginRegistry): string {
   return lines.join("\n");
 }
 
+/** The modality types a type cannot be annotated at all its levels on, and where it can. */
+function exceptions(type: AnnotationTypePlugin, registry: PluginRegistry): string {
+  const by = new Map<string, string[]>();
+  for (const { descriptor } of registry.modalities()) {
+    if (!descriptor.annotationTypes.includes(pluginRef(type))) continue;
+    const levels = annotatableLevels(type, descriptor);
+    if (levels.length === type.levels.length) continue;
+    const only = levels.join(", ");
+    by.set(only, [...(by.get(only) ?? []), `\`${pluginRef(descriptor)}\``]);
+  }
+  return [...by].map(([only, refs]) => ` On ${refs.join(", ")}: ${only} only.`).join("");
+}
+
 function annotationTypes(registry: PluginRegistry): string {
   const lines = ["## Annotation types (`add_task`'s and `add_form_field`'s `type`)", ""];
   for (const type of registry.annotationTypes()) {
@@ -108,7 +122,7 @@ function annotationTypes(registry: PluginRegistry): string {
       : [
           type.description,
           type.example ? `For example: ${type.example}` : "",
-          `Levels: ${type.levels.join(", ")}.`,
+          `Levels: ${type.levels.join(", ")}.${exceptions(type, registry)}`,
         ].filter(Boolean);
     lines.push(`- \`${pluginRef(type)}\` ${type.name}. ${facts.join(" ")}`);
   }

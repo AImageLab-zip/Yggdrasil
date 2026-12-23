@@ -27,6 +27,7 @@ import { useDismissedProposals } from "./dismissed.ts";
 import { LabelmapTaskField } from "./LabelmapTaskField.tsx";
 import type { WorkspaceLabelmaps } from "./labelmaps.ts";
 import type { LeaveHooks } from "./leave.ts";
+import { PanelNote, PanelSection } from "./PanelSection.tsx";
 import {
   correctable,
   derivesAny,
@@ -218,6 +219,8 @@ export interface AnnotateSectionProps {
   shapes: WorkspaceShapes;
   /** The keys that arm geometry tasks' tools, by task ID. */
   toolKeys: ReadonlyMap<string, string>;
+  /** Why nobody can do a task as it is set up, said in its card in place of its tools. */
+  misplaced?: (task: Task) => string | null;
   /** Labelmap tasks, the brush and the reader's masks. */
   labelmaps: WorkspaceLabelmaps;
   /** The patient's annotations, opened (processor proposals, readers' annotations to correct). */
@@ -290,6 +293,7 @@ export function AnnotateSection({
   taskName,
   shapes,
   toolKeys,
+  misplaced,
   labelmaps,
   annotations,
   children,
@@ -882,6 +886,18 @@ export function AnnotateSection({
         {visible.map(({ field, problem }) => {
           const task = field as Task;
           const key = keyOf(section, task);
+          const why = misplaced?.(task);
+          if (why) {
+            return (
+              <div key={key} hidden={hide(key)} data-guide={`task-${task.id}`}>
+                <PanelSection title={taskName(task)}>
+                  <PanelNote tone="warn" data-guide="task-misplaced">
+                    {why}
+                  </PanelNote>
+                </PanelSection>
+              </div>
+            );
+          }
           const entry = shapes.tasks.get(task.id);
           if (entry) {
             return (

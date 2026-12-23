@@ -67,12 +67,13 @@ import {
   repeatable,
   useDraft,
 } from "./model.ts";
+import { startingLevel } from "./normalize.ts";
 import { describeProblem, ProblemList } from "./ProblemList.tsx";
 import { GoToStep, Notice, ReadOnly, Section, type WizardState } from "./parts.tsx";
 import { WorkspacePreview } from "./preview/WorkspacePreview.tsx";
 import { templateNames } from "./TemplateActions.tsx";
 import { TypeHelp } from "./TypeHelp.tsx";
-import { entriesFor, isVideoEntry, videoMaskLevel } from "./taskFit.ts";
+import { entriesFor, fitLevel, isVideoEntry, levelsFor } from "./taskFit.ts";
 import { STARTER_TEMPLATES } from "./templates.ts";
 
 const messages = defineMessages({
@@ -341,15 +342,25 @@ function bind(draft: Draft, task: DraftTask, level: TaskLevel): void {
     delete task.regionOf;
   }
   if (!isVideoEntry(draft.modalities, task.modality)) delete task.frameRate;
-  videoMaskLevel(draft.modalities, task);
+  fitLevel(draft.modalities, task);
 }
 
-/** A new task's level: series with a fitting modality entry if it can, else patient, else any. */
-function firstLevel(draft: Draft, type: AnnotationTypePlugin, ref: string): TaskLevel {
-  const levels = type.levels;
-  if (levels.includes("series") && entriesFor(draft.modalities, ref).length > 0) return "series";
-  if (levels.includes("patient")) return "patient";
-  return levels[0] ?? "patient";
+/**
+ * A new task's level: with a fitting modality entry (the task's own first), the one its type
+ * starts at there; else patient, else any.
+ */
+function firstLevel(
+  draft: Draft,
+  type: AnnotationTypePlugin,
+  ref: string,
+  modality?: string,
+): TaskLevel {
+  const entries = entriesFor(draft.modalities, ref);
+  const entry = entries.find(({ id }) => id === modality) ?? entries[0];
+  const level = entry && startingLevel(type, registry.modality(entry.plugin)?.descriptor);
+  if (level) return level;
+  if (type.levels.includes("patient")) return "patient";
+  return type.levels[0] ?? "patient";
 }
 
 /**
@@ -379,9 +390,8 @@ function addExample(draft: Draft, example: DraftTask): void {
     draft,
     task,
     plugin.levels.includes(task.level) &&
-      (task.level !== "series" && task.level !== "asset"
-        ? true
-        : entriesFor(draft.modalities, task.type).length > 0)
+      task.level !== "series" &&
+      (task.level !== "asset" || entriesFor(draft.modalities, task.type).length > 0)
       ? task.level
       : firstLevel(draft, plugin, task.type),
   );
@@ -402,7 +412,9 @@ function retype(draft: Draft, task: DraftTask, ref: string): void {
   bind(
     draft,
     task,
-    plugin.levels.includes(task.level) ? task.level : firstLevel(draft, plugin, ref),
+    plugin.levels.includes(task.level) && task.level !== "series"
+      ? task.level
+      : firstLevel(draft, plugin, ref, task.modality),
   );
 }
 
@@ -571,8 +583,9 @@ function TaskFields({
     );
   }
   const rating = draft.tasks.find((other) => other.confidenceOf === task.id);
-  const type = registry.annotationType(task.type);
-  const levels = type ? LEVELS.filter((level) => type.levels.includes(level)) : LEVELS;
+  // Only levels the task can be annotated at; one it already has, though it cannot, stays shown.
+  const taken = levelsFor(draft.modalities, task);
+  const levels = LEVELS.filter((level) => !taken || taken.includes(level) || level === task.level);
   const entries = entriesFor(draft.modalities, task.type);
   const targets = regionTargets(draft, task.id);
   return (
@@ -656,7 +669,7 @@ function TaskFields({
               update((t, d) => {
                 t.modality = String(key);
                 if (!isVideoEntry(d.modalities, t.modality)) delete t.frameRate;
-                videoMaskLevel(d.modalities, t);
+                fitLevel(d.modalities, t);
               })
             }
             isRequired

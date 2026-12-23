@@ -20,6 +20,7 @@ import {
   type SignalServices,
   type StoredFile,
   shapeKind,
+  type TaskLevel,
   type TimeAxisServices,
 } from "@yggdrasil/plugin-api";
 import type { Manifest, Name, Task } from "@yggdrasil/specs";
@@ -133,6 +134,7 @@ import {
   frameSlotsOf,
   hasAssetTasks,
   keyOf,
+  misplacedTask,
   type OpenItem,
   pathOf,
   type RegionParent,
@@ -173,6 +175,11 @@ const messages = defineMessages({
   study: { id: "tasks.level.study", defaultMessage: "Study" },
   series: { id: "tasks.level.series", defaultMessage: "Series" },
   image: { id: "tasks.image", defaultMessage: "Image" },
+  region: { id: "tasks.level.region", defaultMessage: "Region" },
+  nothingToPaintOn: {
+    id: "tasks.nothingToPaintOn",
+    defaultMessage: "Nothing to paint on in this view.",
+  },
   chooseImage: {
     id: "tasks.chooseImage",
     defaultMessage: "Select an image.",
@@ -322,6 +329,12 @@ export function seesOpinions(project: Project, manifest: Manifest): boolean {
 
 /** A section's key among the panel's: its level and target. */
 const sectionKey = (section: Section) => `${section.level}-${section.target.id}`;
+
+const misplacedMessage = defineMessage<{ level: string; needs: string }>({
+  id: "tasks.misplaced",
+  defaultMessage:
+    "Nobody can annotate this task as it is set up: its level is “{level}”, and it needs “{needs}”. A project admin can change the level in Settings, Annotation tasks.",
+});
 
 /** Reads a manifest name: opened text, or a placeholder for text this member cannot open. */
 function nameOf(name: Name, placeholder: string): string {
@@ -841,11 +854,15 @@ export function TaskPanel({
     ? registry.annotationType(active.task.type)?.config.validate(active.task.config ?? {})
     : undefined;
   const smartTask = assistOn?.taskId;
+  // A task published at a level nobody can annotate it at has no tools: its card says why.
+  const taskLevelName = (level: TaskLevel) =>
+    intl.formatMessage(messages[level === "asset" ? "image" : level]);
+  const needsLevel = (task: Task) => manifest && misplacedTask(manifest, registry, task);
   // Digits pick the labels of a geometry task while its tool (or smart segment) is armed or its
   // field has focus.
   const shapeTargets = sections.flatMap((section) =>
     section.tasks
-      .filter((task) => shapeTasks.has(task.id))
+      .filter((task) => shapeTasks.has(task.id) && !needsLevel(task))
       .map((task) => ({
         key: keyOf(section, task),
         task,
@@ -863,10 +880,11 @@ export function TaskPanel({
   // field has focus.
   const maskTargets = sections.flatMap((section) =>
     section.tasks
-      .filter((task) => maskTasks.has(task.id))
+      .filter((task) => maskTasks.has(task.id) && !needsLevel(task))
       .map((task) => ({
         key: keyOf(section, task),
         task,
+        target: section.target,
         series: section.target.kind === "series",
       })),
   );
@@ -1520,6 +1538,15 @@ export function TaskPanel({
             taskName={(task) => nameOf(task.name, placeholder)}
             shapes={shapes}
             toolKeys={toolKeys}
+            misplaced={(task) => {
+              const levels = needsLevel(task);
+              return levels
+                ? intl.formatMessage(misplacedMessage, {
+                    level: taskLevelName(task.level),
+                    needs: intl.formatList(levels.map(taskLevelName), { type: "disjunction" }),
+                  })
+                : null;
+            }}
             labelmaps={labelmaps}
             annotations={annotations.data ?? []}
             parents={parents.filter((parent) => parent.targetId === section.target.id)}
@@ -1627,7 +1654,14 @@ export function TaskPanel({
         ))}
         {drawing && (
           <TaskTools
-            brush={brushTarget && { mode: labelmaps.tool ? labelmaps.brush.mode : null }}
+            brush={
+              brushTarget && {
+                mode: labelmaps.tool ? labelmaps.brush.mode : null,
+                ...(!labelmaps.geometryOf(brushTarget.target) && {
+                  note: intl.formatMessage(messages.nothingToPaintOn),
+                }),
+              }
+            }
             // The toolbar's tools choose a mode, radio-like: pressing the armed one keeps it
             // (a label picked first arms the brush; Escape or the key puts it down).
             onBrush={(mode) => {
@@ -1763,8 +1797,11 @@ function TaskTools({
   paintOver,
   onPaintOver,
 }: {
-  /** The brush of the current labelmap task (its armed mode, if armed), if any. */
-  brush: { mode: keyof typeof MODE_KEYS | null } | undefined;
+  /**
+   * The brush of the current labelmap task (its armed mode, if armed), if any, and why it cannot
+   * paint, when it cannot: its card says more.
+   */
+  brush: { mode: keyof typeof MODE_KEYS | null; note?: string } | undefined;
   onBrush: (mode: keyof typeof MODE_KEYS) => void;
   /** Fills the slices between the armed label's painted ones; why it cannot, when it cannot. */
   interpolate: (() => void) | string;
@@ -1798,6 +1835,7 @@ function TaskTools({
               icon={BRUSH_ICONS[mode]}
               label={intl.formatMessage(modeMessages[mode])}
               keys={keyText(MODE_KEYS[mode])}
+              {...(brush.note !== undefined && { note: brush.note, isDisabled: true })}
               isSelected={brush.mode === mode}
               onChange={() => onBrush(mode)}
               data-guide={`palette-brush-${mode}`}

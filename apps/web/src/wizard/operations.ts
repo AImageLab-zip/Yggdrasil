@@ -27,7 +27,7 @@ import { parseManifest, pointerOf, serialize, stable } from "./canonical.ts";
 import { blocksPublishing, checkDraft, type DraftProblem } from "./check.ts";
 import { freshId, slugOf } from "./ids.ts";
 import type { Draft, DraftField, DraftModality, DraftTask, Named } from "./model.ts";
-import { type Normalisation, normalisable, normalizeManifest } from "./normalize.ts";
+import { type Normalisation, normalisable, normalizeManifest, startingLevel } from "./normalize.ts";
 
 // --- Results ----------------------------------------------------------------------------------
 
@@ -549,7 +549,7 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
 
   add_task: op<"add_task">({
     description:
-      "Add an annotation task of a type (`ygg.segmentation.labelmap@1`) with its items by name (options, ordinal levels from lowest, labels with palette colours, terms). Level: `region` with regionOf; else series when a modality entry is named or is the only one that fits; patient for a type that allows it otherwise.",
+      "Add an annotation task of a type (`ygg.segmentation.labelmap@1`) with its items by name (options, ordinal levels from lowest, labels with palette colours, terms). Level: leave it out, and it is `region` with regionOf; with a modality entry, named or the only one that fits, the one the type is annotated at there (series; asset, one image, for what is marked on 2D images and for masks of videos); patient for a type that allows it otherwise.",
     input: object(
       {
         type: str(100),
@@ -580,9 +580,11 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
       if (level === undefined) {
         if (input.regionOf !== undefined) level = "region";
         else if (modality === undefined && levels.includes("patient")) level = "patient";
-        else level = levels.includes("series") ? "series" : "asset";
       }
-      if ((level === "series" || level === "asset") && modality === undefined) {
+      if (
+        (level === undefined || level === "series" || level === "asset") &&
+        modality === undefined
+      ) {
         // The only entry whose viewers offer the type, else the caller names one.
         const fits = entriesFor(draft, input.type, registry);
         if (fits.length !== 1) {
@@ -596,6 +598,11 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
           "modality",
           `No modality entry ${modality}: add it first.`,
         );
+      }
+      if (level === undefined) {
+        const entry = draft.modalities.find(({ id }) => id === modality);
+        const descriptor = entry && registry.modality(entry.plugin)?.descriptor;
+        level = (plugin && startingLevel(plugin, descriptor)) ?? "series";
       }
       const task: DraftTask = {
         id: freshId(

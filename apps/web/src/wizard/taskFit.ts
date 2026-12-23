@@ -3,8 +3,9 @@
  * setup wizard's tasks step and the Processors page (a processor's missing task) both decide it.
  */
 import type { TaskLevel } from "@yggdrasil/plugin-api";
+import { annotatableLevels } from "@yggdrasil/plugin-api/task-levels";
 import { registry } from "../plugins.ts";
-import { fixVideoMaskLevel } from "./normalize.ts";
+import { fixTaskLevel } from "./normalize.ts";
 
 /** A manifest modality entry, as far as task bindings care. */
 export interface EntryRef {
@@ -36,13 +37,20 @@ export function isVideoEntry(entries: readonly EntryRef[], id: string | undefine
   return plugin?.descriptor.coordinateSpaces.includes("media-time") ?? false;
 }
 
-/**
- * Masks of videos lie on single frames of the video asset: a labelmap task on a video
- * entry is asset-level (the server refuses the series level, `video-mask-level`).
- */
-export function videoMaskLevel(
+/** The levels a task of a type can be annotated at on the entry it names, if any. */
+export function levelsFor(
+  entries: readonly EntryRef[],
+  task: { readonly type: string; readonly modality?: string | undefined },
+): readonly TaskLevel[] | undefined {
+  const type = registry.annotationType(task.type);
+  const entry = entries.find((candidate) => candidate.id === task.modality);
+  return type && annotatableLevels(type, entry && registry.modality(entry.plugin)?.descriptor);
+}
+
+/** Moves a task from the series to the image, or back, where only that can be annotated. */
+export function fitLevel(
   entries: readonly EntryRef[],
   task: { level: TaskLevel; readonly type: string; readonly modality?: string | undefined },
 ): void {
-  fixVideoMaskLevel(registry, entries, task);
+  fixTaskLevel(registry, entries, task);
 }

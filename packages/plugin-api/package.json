@@ -15,6 +15,7 @@
     "./manifest-rules": "./src/manifest-rules.ts",
     "./refs": "./src/refs.ts",
     "./rpc": "./src/rpc.ts",
+    "./task-levels": "./src/task-levels.ts",
     "./testing": "./tests/harness.tsx"
   },
   "scripts": {

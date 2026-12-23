@@ -2,7 +2,7 @@
 
 The manifest can say several things in more than one way. A project created or changed by the setup assistant, and by any client that uses the draft operations (`apps/web/src/wizard/operations.ts`), writes each intent in exactly one way: the encoding below. Other encodings stay valid; this page says which one new drafts use, and why.
 
-Every draft that enters from outside the hand editor (an assistant's result, a starter template, an imported file) also passes the normaliser (`apps/web/src/wizard/normalize.ts`), which leaves out members that only restate a default, binds confidence tasks like the task they rate, puts a video's mask task at the asset level, and drops the deprecated members (`review` of a task, since 1.36.0; the manifest's `processors`, which the project's pipeline holds since 1.63.0). IDs of existing items never change.
+Every draft that enters from outside the hand editor (an assistant's result, a starter template, an imported file) also passes the normaliser (`apps/web/src/wizard/normalize.ts`), which leaves out members that only restate a default, binds confidence tasks like the task they rate, puts a mask task on 2D images or videos at the asset level, and drops the deprecated members (`review` of a task, since 1.36.0; the manifest's `processors`, which the project's pipeline holds since 1.63.0). IDs of existing items never change.
 
 ## Intents and their members
 

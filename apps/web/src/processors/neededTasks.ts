@@ -24,7 +24,7 @@ import {
 } from "../wizard/manifest.ts";
 import { type DraftModality, type DraftTask, freshId, slugOf } from "../wizard/model.ts";
 import { publishManifest } from "../wizard/setup.ts";
-import { entriesFor, videoMaskLevel } from "../wizard/taskFit.ts";
+import { entriesFor, fitLevel } from "../wizard/taskFit.ts";
 import { openedManifestQuery } from "../wizard/text.ts";
 import { isSeriesOutput, requiredInputs } from "./descriptor.ts";
 import type { LabelRef } from "./pipelineDraft.ts";
@@ -222,7 +222,7 @@ export function needOf(
       if (!entry) return { kind: "modality", plugins };
       addEntry(entry.id);
       task.modality = entry.id;
-      videoMaskLevel([...liveEntries, ...draftEntries], task);
+      fitLevel([...liveEntries, ...draftEntries], task);
     }
     tasks.push({ role, binding, task, fromDraft: false });
     return null;

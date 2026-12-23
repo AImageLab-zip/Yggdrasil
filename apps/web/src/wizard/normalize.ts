@@ -1,6 +1,6 @@
 /**
  * The manifest normaliser: what the wizard's steps apply after every edit (`tidy`, which binds
- * confidence tasks), the video mask level the tasks step sets, and the deprecated members new
+ * confidence tasks), the level a task can be annotated at, and the deprecated members new
  * drafts no longer write (a task's `review`, contracts 1.36.0; the manifest's `processors`, which
  * a project's pipeline holds since 1.63.0). Pure TypeScript without React or the app's plugins:
  * the registry is an argument, so the draft operations (`operations.ts`) and tests use it too.
@@ -10,7 +10,9 @@
  * text, and lists what it changed. Old published versions are read as they are: nothing here
  * runs on them until an admin edits.
  */
-import type { PluginRegistry, TaskLevel } from "@yggdrasil/plugin-api";
+import type { AnnotationTypePlugin, PluginRegistry, TaskLevel } from "@yggdrasil/plugin-api";
+import { annotatableLevels } from "@yggdrasil/plugin-api/task-levels";
+import type { ModalityDescriptor } from "@yggdrasil/specs";
 import { parseManifest, pointerOf, serialize, stable } from "./canonical.ts";
 import type { Draft, DraftTask } from "./model.ts";
 
@@ -29,6 +31,8 @@ export interface NormaliseContext {
  * - `deprecated-review`: a task's `review` (ignored since contracts 1.36.0) dropped;
  * - `deprecated-processors`: the manifest's `processors` dropped (the pipeline holds them);
  * - `video-mask-level`: a mask task on a video entry moved from the series to the asset level;
+ * - `task-level`: a task moved between the series and the asset level, to the one it can be
+ *   annotated at (a mask on 2D images: asset);
  * - `confidence-bound`: a confidence task bound like the task it rates (level, modality entry,
  *   `regionOf`, independence), without workflow options of its own;
  * - `confidence-dropped`: a confidence task whose task is gone, or that rates a task another
@@ -44,6 +48,7 @@ export type NormalisationCode =
   | "deprecated-review"
   | "deprecated-processors"
   | "video-mask-level"
+  | "task-level"
   | "confidence-bound"
   | "confidence-dropped"
   | "default-dropped"
@@ -127,9 +132,8 @@ export function normalizeManifest(
       delete task.review;
       note("deprecated-review", ["tasks", index, "review"]);
     }
-    if (fixVideoMaskLevel(context.registry, draft.modalities, task)) {
-      note("video-mask-level", ["tasks", index, "level"]);
-    }
+    const moved = fixTaskLevel(context.registry, draft.modalities, task);
+    if (moved) note(moved, ["tasks", index, "level"]);
   }
   const ratings = draft.tasks
     .filter((task) => task.confidenceOf !== undefined)
@@ -212,24 +216,48 @@ function differences(
   return [{ path, kind: "changed", value: before }];
 }
 
+/** The coordinate space of videos (and other timed series). */
+const TIMED_SPACE = "media-time";
+
+/** Whether readers mark the image itself: a shape or a mask. */
+const isMarked = (type: AnnotationTypePlugin) => Boolean(type.shape ?? type.labelmap);
+
 /**
- * Masks of videos lie on single frames of the video asset: a mask task on a video entry is
- * asset-level (the server refuses the series level, `video-mask-level`). True when it moved.
+ * The level a new task of `type` starts at on series of `modality` (`annotatableLevels`): the
+ * series, but the image for what is marked on still pictures, as a series may hold several and a
+ * mark of the series would not say which one it is on.
  */
-export function fixVideoMaskLevel(
+export function startingLevel(
+  type: AnnotationTypePlugin,
+  modality: ModalityDescriptor | undefined,
+): TaskLevel | undefined {
+  const levels = annotatableLevels(type, modality);
+  const spaces = modality?.coordinateSpaces ?? [];
+  const still = spaces.includes("pixel") && !spaces.includes(TIMED_SPACE);
+  if (still && isMarked(type) && levels.includes("asset")) return "asset";
+  return (["series", "asset"] as const).find((level) => levels.includes(level));
+}
+
+/**
+ * Moves a series- or asset-level task to the other of the two when it can be annotated only there
+ * (`annotatableLevels`; the server refuses it otherwise): a mask on 2D images or videos lies on
+ * one image or frame. Says which rule moved it, null when it stays.
+ */
+export function fixTaskLevel(
   registry: PluginRegistry,
   entries: readonly { readonly id: string; readonly plugin: string }[],
   task: { level: TaskLevel; readonly type: string; readonly modality?: string | undefined },
-): boolean {
+): "video-mask-level" | "task-level" | null {
+  const type = registry.annotationType(task.type);
   const entry = entries.find((candidate) => candidate.id === task.modality);
-  const video =
-    entry !== undefined &&
-    (registry.modality(entry.plugin)?.descriptor.coordinateSpaces.includes("media-time") ?? false);
-  if (task.level === "series" && registry.annotationType(task.type)?.labelmap && video) {
-    task.level = "asset";
-    return true;
-  }
-  return false;
+  if (!type || (task.level !== "series" && task.level !== "asset")) return null;
+  const modality = entry && registry.modality(entry.plugin)?.descriptor;
+  const levels = annotatableLevels(type, modality);
+  const other = task.level === "series" ? "asset" : "series";
+  if (levels.includes(task.level) || !levels.includes(other)) return null;
+  const video = task.level === "series" && modality?.coordinateSpaces.includes(TIMED_SPACE);
+  task.level = other;
+  return video ? "video-mask-level" : "task-level";
 }
 
 /** Drops members that only restate a default, and empty optional lists and objects. */

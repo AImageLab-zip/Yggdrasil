@@ -337,20 +337,6 @@ const withType = (operation: ProposedOperation, type: string): ProposedOperation
   input: { ...(operation.input as object), type },
 });
 
-/**
- * Whether readers can paint the mask task `id` (the last one without it): on a volume, or on one
- * image. A mask of a whole series that is not a volume has no grid to paint on.
- */
-function paintable(text: string, id: unknown, registry: PluginRegistry): boolean {
-  const { modalities, tasks } = shape(text);
-  const task = tasks.find((candidate) => candidate.id === id) ?? tasks.at(-1);
-  if (!task || !registry.annotationType(task.type)?.labelmap || task.level !== "series")
-    return true;
-  const entry = modalities.find((candidate) => candidate.id === task.modality);
-  const plugin = entry && registry.modality(entry.plugin);
-  return plugin?.descriptor.coordinateSpaces.includes("voxel") ?? false;
-}
-
 /** Those of `types` that `operation` (a task added or changed) can take on this draft. */
 export function shapesFor(
   operation: ProposedOperation,
@@ -360,11 +346,8 @@ export function shapesFor(
 ): string[] {
   return [...new Set(types)].filter((type) => {
     if (!(type in SHAPES)) return false;
-    const { input } = withType(operation, type);
-    const result = applyOperation(text, operation.name, input, { registry });
-    return (
-      result.applied && paintable(result.manifest, (input as { task?: unknown }).task, registry)
-    );
+    return applyOperation(text, operation.name, withType(operation, type).input, { registry })
+      .applied;
   });
 }
 

@@ -14,7 +14,8 @@
  * target's repeated tasks alone, with the confidence tasks rating them, whose slots are `reading`
  * 2 under keys of their own.
  */
-import type { PluginRegistry, TargetPath } from "@yggdrasil/plugin-api";
+import type { PluginRegistry, TargetPath, TaskLevel } from "@yggdrasil/plugin-api";
+import { annotatableLevels } from "@yggdrasil/plugin-api/task-levels";
 import type { Manifest, Selector, Task } from "@yggdrasil/specs";
 import type { Located } from "../workspace/worklist.ts";
 import type { Target } from "./api.ts";
@@ -178,6 +179,23 @@ export function sectionsOf(
  */
 export function withdrawnType(task: Task, registry: PluginRegistry): boolean {
   return task.type.startsWith("ygg.") && registry.annotationType(task.type) === undefined;
+}
+
+/**
+ * The levels `task` needs when it is at one nobody can annotate it at (a mask of a series of 2D
+ * images), as a version published before the manifest rules refused it (`task-level`) may have;
+ * null for every other task.
+ */
+export function misplacedTask(
+  manifest: Manifest,
+  registry: PluginRegistry,
+  task: Task,
+): readonly TaskLevel[] | null {
+  const type = registry.annotationType(task.type);
+  if (!type) return null;
+  const entry = manifest.modalities.find(({ id }) => id === task.modality);
+  const levels = annotatableLevels(type, entry && registry.modality(entry.plugin)?.descriptor);
+  return levels.includes(task.level) ? null : levels;
 }
 
 /** Whether the series has asset-level tasks, so the panel offers a choice of image. */
