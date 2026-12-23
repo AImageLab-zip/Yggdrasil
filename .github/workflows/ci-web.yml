@@ -44,6 +44,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # `make gen` exports the API's OpenAPI document with Python.
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          cache-dependency-glob: uv.lock
       - run: uv sync --all-packages --locked
       # The pinned DICOM standard files the de-identification rules are generated from.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
