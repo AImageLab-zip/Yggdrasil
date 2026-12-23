@@ -314,6 +314,8 @@ async def test_invite_keys_wrap_active(
     # Any member lists the admins with keys, whom a trust reset compares a safety code with.
     admins = (await http.get(f"{ring.url}/admins")).json()
     assert email in {a["email"] for a in admins}
+    # …and by name, once the account gave one: who imported an annotation is one of them.
+    assert all({"givenName", "familyName"} <= a.keys() for a in admins)
     assert {a["keys"]["userId"] for a in admins} == {str(ring.setup.admin_id), body["user"]["id"]}
     entries = (await http.get(f"{ring.url}/log")).json()
     assert all(entry["loggedAt"] for entry in entries)

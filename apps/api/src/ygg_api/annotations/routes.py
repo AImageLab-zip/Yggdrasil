@@ -1024,6 +1024,9 @@ async def list_annotations(
     patient_id: Annotated[uuid.UUID | None, Query(alias="patientId")] = None,
     series_id: Annotated[uuid.UUID | None, Query(alias="seriesId")] = None,
     task: Annotated[str | None, Query(description="A task ID.", max_length=64)] = None,
+    dataset: Annotated[
+        str | None, Query(description="Imported annotations of this dataset only.", max_length=120)
+    ] = None,
     archived: Annotated[
         bool, Query(description="List the archived annotations instead of live ones.")
     ] = False,
@@ -1031,8 +1034,9 @@ async def list_annotations(
     limit: Limit = 500,
 ) -> AnnotationPage:
     """The annotations the caller may see at their current revision, in `(updatedAt, id)`
-    order, optionally of one target, patient, series or task. An annotator sees the others'
-    annotations of an independent task on a target once they have submitted their own there.
+    order, optionally of one target, patient, series, task or imported dataset. An annotator sees
+    the others' annotations of an independent task on a target once they have submitted their own
+    there.
     With `archived`, the annotations manifest edits archived, which stay readable.
 
     A visitor of a demo project gets what it publishes (spec §9: published annotations, those
@@ -1053,6 +1057,8 @@ async def list_annotations(
         query = query.where(Annotation.series_id == series_id)
     if task is not None:
         query = query.where(Annotation.task_id == task)
+    if dataset is not None:
+        query = query.where(Annotation.dataset == dataset)
     rows, next_ = await page(db, query, Annotation, updated_since, cursor, limit)
     current = await current_revisions(db, rows)
     items = [annotation_out(row, current[row.id]) for row in rows]

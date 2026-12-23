@@ -3140,8 +3140,9 @@ export interface paths {
         /**
          * List Annotations
          * @description The annotations the caller may see at their current revision, in `(updatedAt, id)`
-         *     order, optionally of one target, patient, series or task. An annotator sees the others'
-         *     annotations of an independent task on a target once they have submitted their own there.
+         *     order, optionally of one target, patient, series, task or imported dataset. An annotator sees
+         *     the others' annotations of an independent task on a target once they have submitted their own
+         *     there.
          *     With `archived`, the annotations manifest edits archived, which stay readable.
          *
          *     A visitor of a demo project gets what it publishes (spec §9: published annotations, those
@@ -11561,6 +11562,14 @@ export interface components {
         ProjectAdmin: {
             /** Email */
             email: string;
+            /**
+             * Familyname
+             * @description The admin's profile names, so that members see who imported an annotation; null until the
+             *     account gives its profile.
+             */
+            familyName: string | null;
+            /** Givenname */
+            givenName: string | null;
             keys: components["schemas"]["PublicKeys"];
         };
         /**
@@ -21620,6 +21629,8 @@ export interface operations {
                 seriesId?: string | null;
                 /** @description A task ID. */
                 task?: string | null;
+                /** @description Imported annotations of this dataset only. */
+                dataset?: string | null;
                 /** @description List the archived annotations instead of live ones. */
                 archived?: boolean;
                 /** @description `next` of the previous page, to continue from it. */

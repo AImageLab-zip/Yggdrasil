@@ -71,6 +71,7 @@ import { isSilent } from "../processors/pipeline.ts";
 import { startReadyJobs } from "../processors/trigger.ts";
 import { isVisitor, type Project, projectKeysQuery } from "../projects/data.ts";
 import { membersQuery, readerNames } from "../projects/members.ts";
+import { adminsQuery } from "../projects/trust.ts";
 import { toasts } from "../toasts.ts";
 import type { AssetParent } from "../upload/sealing.ts";
 import { AnnotateSection, type TaskStatus } from "./AnnotateSection.tsx";
@@ -699,6 +700,15 @@ export function TaskPanel({
     ...membersQuery(project.id),
     enabled: mode === "opinions" && permissions.includes("usage.read"),
   });
+
+  // Who imported an annotation is an admin, whom every member may name.
+  const hasImported = annotations.data?.some(({ row }) => isImported(row)) ?? false;
+  const admins = useQuery({ ...adminsQuery(project.id), enabled: hasImported && !visitor });
+  const importers = useMemo(
+    () =>
+      readerNames((admins.data ?? []).map((admin) => ({ ...admin, userId: admin.keys.userId }))),
+    [admins.data],
+  );
 
   // The reader's own annotations, by slot and by ID; shapes and a video's frames' masks have a
   // slot each.
@@ -1568,6 +1578,7 @@ export function TaskPanel({
               registry={registry}
               userId={userId}
               names={names}
+              importers={importers}
               readers={readers}
               canDecide={canDecide}
               canPublish={canPublish}
@@ -1627,6 +1638,7 @@ export function TaskPanel({
             assignedTo={(task) => others?.get(task.id)}
             labelmaps={labelmaps}
             annotations={annotations.data ?? []}
+            importers={importers}
             parents={parents.filter((parent) => parent.targetId === section.target.id)}
             regionTasks={regionTasksFor}
             attach={attachFor(section)}

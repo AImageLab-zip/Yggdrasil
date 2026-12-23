@@ -255,6 +255,7 @@ const sdkSchema = (file: string) =>
   file === "common/v1.schema.json" ||
   file === "annotation-log/v1.schema.json" ||
   file.startsWith("annotation/payload-") ||
+  file.startsWith("annotation/origin-") ||
   file.startsWith("annotation/selectors-") ||
   /^types\/[^/]+\/body-v[0-9]+\.schema\.json$/.test(file);
 

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ygg:schema:annotation:imported-answer:1",
+  "title": "ImportedAnswer",
+  "description": "One line of the JSON Lines file `ygg annotate --answers` imports (since 1.79.0): a ready answer to a task, and the patient, study, series or image it is of. Rules beyond this schema: `imported-answer-v1.md`.",
+  "type": "object",
+  "required": ["task", "patient", "dataset", "body"],
+  "properties": {
+    "task": {
+      "description": "The ID of a task of the published manifest. Its level says what the answer is of.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/localId"
+    },
+    "patient": {
+      "description": "The patient's pseudonym, exactly.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "study": {
+      "description": "The study's description, exactly.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "timepoint": {
+      "description": "The study's timepoint ID.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/localId"
+    },
+    "series": {
+      "description": "The series' description, exactly (with `ygg upload --name-series`, the file's name without its extension).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "sequence": {
+      "description": "The series' sequence ID (`upper`).",
+      "$ref": "urn:ygg:schema:common:1#/$defs/localId"
+    },
+    "dataset": {
+      "description": "The dataset the answer belongs to: a task holds one answer of a dataset on an item (any number of shapes).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "body": {
+      "description": "The answer, as the task's annotation type defines it (`types/<type>/body-v1.schema.json`).",
+      "type": "object"
+    },
+    "selector": {
+      "description": "Where a shape lies (`selectors-v1`). Here only, a geometry may also be a `MultiPolygon`: each of its polygons becomes an annotation of its own, with the same body and origin.",
+      "anyOf": [
+        {
+          "$ref": "urn:ygg:schema:annotation:selectors:1"
+        },
+        {
+          "$ref": "#/$defs/multiPolygonSelector"
+        }
+      ]
+    },
+    "origin": {
+      "$ref": "urn:ygg:schema:annotation:origin:1"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "multiPolygonSelector": {
+      "title": "MultiPolygonSelector",
+      "type": "object",
+      "required": ["space", "geometry"],
+      "properties": {
+        "space": {
+          "enum": ["pixel", "voxel", "slide"]
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "plane": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frameOfReference": {
+          "const": "series"
+        },
+        "geometry": {
+          "title": "MultiPolygon",
+          "type": "object",
+          "required": ["type", "coordinates"],
+          "properties": {
+            "type": {
+              "const": "MultiPolygon"
+            },
+            "coordinates": {
+              "description": "GeoJSON's: a list of polygons, each an outer ring and its holes, every ring closed.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "array",
+                  "minItems": 4,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

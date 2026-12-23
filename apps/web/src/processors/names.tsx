@@ -7,10 +7,11 @@
  * verify, but whoever kept its key could have written them.
  */
 import { useQueries, useQuery } from "@tanstack/react-query";
-import type { ProcessorDescriptor } from "@yggdrasil/specs";
+import type { AnnotationOrigin, ProcessorDescriptor } from "@yggdrasil/specs";
 import { createContext, type ReactNode, useContext } from "react";
 import { defineMessage, type IntlShape, useIntl } from "react-intl";
-import type { OpenedAnnotation } from "../annotate/api.ts";
+import { type OpenedAnnotation, originOf } from "../annotate/api.ts";
+import { formatDateTime } from "../i18n/DateTime.tsx";
 import { projectKeysQuery } from "../projects/data.ts";
 import {
   descriptorCheckQuery,
@@ -34,6 +35,43 @@ const datasetLabel = defineMessage<{ dataset: string }>({
   id: "processors.datasetName",
   defaultMessage: "Ground truth: {dataset}",
 });
+
+/** Who made an imported annotation, when and where (its payload's `origin`). */
+const originLabel = defineMessage<{
+  who: "author" | "algorithm" | "script" | "anAlgorithm" | "aScript" | "nobody";
+  author: string;
+  dated: "yes" | "no";
+  date: string;
+  system: string;
+}>({
+  id: "processors.originName",
+  defaultMessage:
+    "{who, select, author {{author}} algorithm {{author} (algorithm)} script {Loaded by a script of {author}} anAlgorithm {Algorithm} aScript {Loaded by a script} other {Author unknown}}{dated, select, yes {, {date}} other {}}, from {system}",
+});
+
+/** "Federico Rizzo, 2 November 2025, from Yggdrasil 3". */
+export function originName(intl: IntlShape, origin: AnnotationOrigin): string {
+  const named = origin.author !== undefined;
+  const who =
+    origin.authorKind === "algorithm"
+      ? named
+        ? "algorithm"
+        : "anAlgorithm"
+      : origin.authorKind === "import-script"
+        ? named
+          ? "script"
+          : "aScript"
+        : named
+          ? "author"
+          : "nobody";
+  return intl.formatMessage(originLabel, {
+    who,
+    author: origin.author ?? "",
+    dated: origin.created === undefined ? "no" : "yes",
+    date: origin.created === undefined ? "" : formatDateTime(intl, origin.created, "long"),
+    system: origin.system,
+  });
+}
 
 const removedLabel = defineMessage<{ name: string }>({
   id: "processors.removedProposer",
@@ -152,11 +190,15 @@ export function ProcessorNamesProvider({
 export function proposerName(
   intl: IntlShape,
   verified: Verified,
-  { row, signer }: Pick<OpenedAnnotation, "row" | "signer">,
+  annotation: Pick<OpenedAnnotation, "row" | "signer" | "payload" | "authorship">,
   removed: ReadonlySet<string> = new Set(),
 ): string {
+  const { row, signer } = annotation;
   const actor = row.provenance.actor;
-  // An imported annotation is the dataset's, whoever brought it in (`ygg annotate`).
+  // An imported annotation is its author's where it was made, or the dataset's; never the
+  // importing member's (`ygg annotate`).
+  const origin = originOf(annotation);
+  if (origin) return originName(intl, origin);
   if (row.dataset) return intl.formatMessage(datasetLabel, { dataset: row.dataset });
   const descriptor = signer === undefined ? undefined : verified.get(signer);
   const name =
@@ -173,7 +215,7 @@ export function proposerName(
 
 /** `proposerName` with the descriptors of the nearest `ProcessorNamesProvider`. */
 export function useProposerName(): (
-  annotation: Pick<OpenedAnnotation, "row" | "signer">,
+  annotation: Pick<OpenedAnnotation, "row" | "signer" | "payload" | "authorship">,
 ) => string {
   const intl = useIntl();
   const verified = useContext(VerifiedDescriptors);

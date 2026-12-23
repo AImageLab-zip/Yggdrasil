@@ -992,6 +992,8 @@ class _Export:
             "body": body,
             "selector": payload.get("selector"),
         }
+        if envelope.get("dataset") and payload.get("origin") is not None:
+            record["origin"] = payload["origin"]
         if payload.get("track") is not None:
             record["track"] = payload["track"]
         if payload.get("outside") is True:
@@ -1553,6 +1555,7 @@ class _Export:
             Column("created", "string"),
             Column("modified", "string"),
             Column("archived", "integer"),
+            Column("origin", "json"),
         ]
         first = next(iter(spool), None)
         type_ref = type_ref or (str(first["type"]) if first else "")
@@ -1596,6 +1599,7 @@ class _Export:
                 "created": record["created"],
                 "modified": record["modified"],
                 "archived": record.get("archived"),
+                "origin": record.get("origin"),
             }
             if geometry:
                 series = row["series"] if target_kind == "series" else None

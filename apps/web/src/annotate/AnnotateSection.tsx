@@ -28,6 +28,7 @@ import { useDismissedProposals } from "./dismissed.ts";
 import { LabelmapTaskField } from "./LabelmapTaskField.tsx";
 import type { WorkspaceLabelmaps } from "./labelmaps.ts";
 import type { LeaveHooks } from "./leave.ts";
+import { ImportedAnswers, importedAnswers } from "./Origin.tsx";
 import { PanelNote, PanelSection } from "./PanelSection.tsx";
 import {
   correctable,
@@ -239,6 +240,8 @@ export interface AnnotateSectionProps {
   labelmaps: WorkspaceLabelmaps;
   /** The patient's annotations, opened (processor proposals, readers' annotations to correct). */
   annotations: readonly OpenedAnnotation[];
+  /** The names, by member ID, of those who may have imported an annotation. */
+  importers?: ReadonlyMap<string, string>;
   /** Rendered between the heading and the tasks (the image choice of an asset section). */
   children?: ReactNode;
   /** The reader's shapes and saved masks on the section's target. */
@@ -291,6 +294,8 @@ export interface TaskStatus {
   readonly others?: boolean;
 }
 
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
 export function AnnotateSection({
   projectId,
   section,
@@ -314,6 +319,7 @@ export function AnnotateSection({
   assignedTo = () => undefined,
   labelmaps,
   annotations,
+  importers = NO_NAMES,
   children,
   parents = [],
   regionTasks = () => [],
@@ -790,6 +796,16 @@ export function AnnotateSection({
         ) : (
           field(undefined, false, undefined)
         )}
+        <ImportedAnswers
+          task={task}
+          items={importedAnswers(annotations, task.id, targetId)}
+          registry={registry}
+          names={importers}
+          onUse={{
+            enabled: writable,
+            use: (item) => onChange(key, task, item.body, [item.row.id]),
+          }}
+        />
         <Proposals
           projectId={projectId}
           task={task}
@@ -977,6 +993,12 @@ export function AnnotateSection({
                     text={(name) => (typeof name === "string" ? name : "…")}
                   />
                 )}
+                <ImportedAnswers
+                  task={task}
+                  items={importedAnswers(annotations, task.id, section.target.id)}
+                  registry={registry}
+                  names={importers}
+                />
                 <Proposals
                   projectId={projectId}
                   task={task}
@@ -1055,6 +1077,14 @@ export function AnnotateSection({
                   active={active === key}
                   renderProposals={(extra) => (
                     <>
+                      {frame !== null && (
+                        <ImportedAnswers
+                          task={task}
+                          items={importedAnswers(annotations, task.id, section.target.id, frame)}
+                          registry={registry}
+                          names={importers}
+                        />
+                      )}
                       <Proposals
                         projectId={projectId}
                         task={task}

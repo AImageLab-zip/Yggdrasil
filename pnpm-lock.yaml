@@ -402,6 +402,21 @@ importers:
 
   apps/cli:
     dependencies:
+      '@yggdrasil/annotation-classification':
+        specifier: workspace:*
+        version: link:../../plugins/annotation-classification
+      '@yggdrasil/annotation-geometry':
+        specifier: workspace:*
+        version: link:../../plugins/annotation-geometry
+      '@yggdrasil/annotation-references':
+        specifier: workspace:*
+        version: link:../../plugins/annotation-references
+      '@yggdrasil/annotation-temporal':
+        specifier: workspace:*
+        version: link:../../plugins/annotation-temporal
+      '@yggdrasil/annotation-values':
+        specifier: workspace:*
+        version: link:../../plugins/annotation-values
       '@yggdrasil/cornerstone':
         specifier: workspace:*
         version: link:../../packages/cornerstone

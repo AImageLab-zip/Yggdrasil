@@ -27,6 +27,7 @@ import {
   ruleOf,
 } from "./consensus.ts";
 import type { WorkspaceLabelmaps } from "./labelmaps.ts";
+import { ImportedBy } from "./Origin.tsx";
 import { PublishToggle } from "./Publish.tsx";
 import { statusMessages, statusTones } from "./status.ts";
 import type { Section } from "./tasks.ts";
@@ -72,6 +73,8 @@ export interface OpinionsSectionProps {
   userId: string;
   /** Members' names (their profile name, else their email) by user ID, when the member may list members. */
   names: ReadonlyMap<string, string>;
+  /** The names, by member ID, of those who may have imported an annotation. */
+  importers?: ReadonlyMap<string, string>;
   /** Names of authors without an email, stable across the panel. */
   readers: ReadonlyMap<string, number>;
   /** The member records a consensus (`annotations.consensus`: admins). */
@@ -122,6 +125,7 @@ export function OpinionsSection({
   registry,
   userId,
   names,
+  importers = names,
   readers,
   canDecide,
   canPublish = false,
@@ -250,6 +254,7 @@ export function OpinionsSection({
           {canPublish && <PublishToggle projectId={projectId} item={item} />}
         </div>
         <AuthorProblem item={item} />
+        <ImportedBy item={item} names={importers} />
         {item.body === undefined ? (
           <p className="text-sm text-error-fg" data-guide="review-unverifiable">
             <FormattedMessage {...messages.unreadable} />
