@@ -46,7 +46,8 @@ test("the wizard preview's sample is the pyramid ingest records, credited, loade
   expect(prepared.meta.slide).toEqual(asset.meta.slide);
   expect(asset.meta.slide?.levels).toHaveLength(SAMPLE_SLIDE.levels);
   expect(asset.meta.slide?.mpp).toBeCloseTo(0.499, 6);
-});
+  // It reads and de-identifies a whole pyramid: 6 s on a slow machine.
+}, 30_000);
 
 test("its tiles are YCbCr JPEGs that hold their own tables, as the viewer decodes them", async () => {
   const read = await readSlide(bufferSource(file()));

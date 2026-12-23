@@ -211,6 +211,8 @@ class Claimer:
     async def sync(self) -> None:
         """Claims once, starts the runners of new registrations and stops revoked ones."""
         registrations = await self.collect()
+        if self._stopping.is_set():
+            return  # :meth:`stop` came meanwhile: nobody would stop a runner started now.
         for processor in set(self.runners) - set(registrations):
             self._stop_runner(processor)
         for registration in registrations.values():
