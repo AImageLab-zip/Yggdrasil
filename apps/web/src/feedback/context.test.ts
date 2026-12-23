@@ -77,10 +77,8 @@ describe("GitHub issue", () => {
   };
 
   it("prefills title, body and label, without who sent it or the project", () => {
-    const url = new URL(issueUrl("https://github.com/AImageLab-zip/yggdrasil4/", item, labels));
-    expect(url.origin + url.pathname).toBe(
-      "https://github.com/AImageLab-zip/yggdrasil4/issues/new",
-    );
+    const url = new URL(issueUrl("https://github.com/AImageLab-zip/Yggdrasil/", item, labels));
+    expect(url.origin + url.pathname).toBe("https://github.com/AImageLab-zip/Yggdrasil/issues/new");
     expect(url.searchParams.get("labels")).toBe("feedback");
     expect(url.searchParams.get("title")).toBe("Idea: Wider table | please");
     const body = url.searchParams.get("body") ?? "";
