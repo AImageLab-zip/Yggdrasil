@@ -10,9 +10,11 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError } from "../api/client.ts";
+import { keyStatusQuery, keysQuery } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import { QrCode } from "../keys/QrCode.tsx";
+import { Unlock } from "../keys/Unlock.tsx";
 import { toasts } from "../toasts.ts";
 import { APP_CODE_LENGTH, digits } from "./codes.ts";
 import { useStepUp } from "./StepUp.tsx";
@@ -84,7 +86,8 @@ const dueMessage = defineMessage<{ date: string }>({
 
 const removedMessage = defineMessage<{ names: string }>({
   id: "secondStepSetup.removed",
-  defaultMessage: "Passkeys removed, as you did not use them now: {names}. Yours? Add them again.",
+  defaultMessage:
+    "Passkeys removed, as you did not use them now: {names}. Yours? Open your data, then add them again.",
 });
 
 export function SecondStepSetup({
@@ -118,6 +121,14 @@ export function SecondStepSetup({
   const title = (text: ReactNode) => <StepTitle as={Heading}>{text}</StepTitle>;
 
   const passkeys = useQuery(passkeysQuery).data?.length ?? 0;
+  // A passkey removed here still opens the keys: they are opened before it is made again.
+  const unlockFirst = passkey.error instanceof ApiError && passkey.error.slug === "unlock-first";
+  const keys = useQuery({ ...keysQuery(userId), enabled: unlockFirst });
+  const unlocked = !!useQuery(keyStatusQuery).data?.unlocked;
+  const { reset } = passkey;
+  useEffect(() => {
+    if (unlockFirst && unlocked) reset();
+  }, [unlockFirst, unlocked, reset]);
 
   if (turnedOn) {
     return (
@@ -129,6 +140,20 @@ export function SecondStepSetup({
       <div className="flex flex-col gap-3">
         {title(<FormattedMessage {...messages.app} />)}
         <AuthenticatorApp onDone={done} onBack={() => setWay("choose")} />
+      </div>
+    );
+  }
+  if (unlockFirst && keys.data) {
+    return (
+      <div className="flex flex-col gap-3" data-guide="second-step-setup">
+        {title(<FormattedMessage {...messages.passkey} />)}
+        <p className="text-sm">{errorMessage(intl, passkey.error)}</p>
+        <Unlock bundle={keys.data} nested />
+        <div>
+          <Button variant="ghost" onPress={reset} data-guide="second-step-setup-back">
+            <FormattedMessage {...messages.back} />
+          </Button>
+        </div>
       </div>
     );
   }

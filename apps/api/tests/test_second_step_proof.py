@@ -26,14 +26,22 @@ from test_second_step import (
     totp,
     unchanged,
 )
+from test_server_admin import join_server, server_project, start_over
 from webauthn_soft import SoftAuthenticator
 
 from ygg_api.admin import confirm_account_second_step, reset_account_second_step
+from ygg_api.auth import passkeys, sessions
 from ygg_api.auth.models import RecoveryCode, User
 from ygg_api.errors import ProblemError
 from ygg_api.settings import Settings
 
 CONSOLE = "/v1/admin/users"
+
+
+def made_keys(identity: Identity) -> dict[str, Any]:
+    """Keys as an app makes them first: opened by this browser alone."""
+    body = identity_keys(identity)
+    return {**body, "slots": [s for s in body["slots"] if s["kind"] == "device"]}
 
 
 class Owner:
@@ -44,7 +52,7 @@ class Owner:
         self.identity = Identity()
 
     async def set_keys(self) -> None:
-        kept = await self.http.put("/v1/me/keys", json=identity_keys(self.identity))
+        kept = await self.http.put("/v1/me/keys", json=made_keys(self.identity))
         assert kept.status_code == 200, kept.text
 
     async def proof(self) -> str:
@@ -302,7 +310,7 @@ async def test_keys_somebody_else_made_first_keep_no_passkey_of_theirs(
     passkey, mine = SoftAuthenticator(WEB_ORIGIN), Identity()
     async with make_client(ip="10.7.1.7") as thief:
         await emailed(thief, email, queued_code)
-        assert (await thief.put("/v1/me/keys", json=identity_keys(mine))).status_code == 200
+        assert (await thief.put("/v1/me/keys", json=made_keys(mine))).status_code == 200
         await give_slot(thief, mine, user_id, passkey)
     kinds = [s["kind"] for s in await queued(sessionmaker, "auth.send_second_step_email")]
     assert kinds == ["keys", "passkey-added"]
@@ -358,6 +366,82 @@ async def test_another_admin_of_the_project_confirms_for_that_project_alone(
     assert problem(await second.http.get(f"{ring.url}/members")) == "second-step-unproven"
 
 
+@pytest.mark.parametrize("by", ["superadmin", "admin"])
+async def test_letting_an_admin_back_in_says_nothing_about_their_second_step(
+    new_project: NewProject,
+    sign_in: SignIn,
+    superadmin: httpx2.AsyncClient,
+    make_client: ClientFactory,
+    queued_code: CodeReader,
+    sessionmaker: Sessions,
+    by: str,
+) -> None:
+    """An admin starts over, and somebody with their mailbox turns the second step on just before a
+    person lets them back in: that word is about the keys. The step takes its own."""
+    ring = await server_project(new_project)
+    second = await ring.join(sign_in, "admin")
+    await join_server(ring)
+    await change(sessionmaker, second.email, is_superadmin=True)
+    fresh, started = await start_over(second.http, second.id, sessionmaker)
+    assert started.status_code == 200, started.text
+    await overdue(sessionmaker, second.email)
+    async with make_client(ip="10.7.2.1") as thief:
+        await emailed(thief, second.email, queued_code)
+        await set_up(thief)
+        console = f"/v1/admin/projects/{ring.setup.id}"
+        if by == "superadmin":
+            [waiting] = [
+                m
+                for m in (await superadmin.get(console)).json()["members"]
+                if m["needsConfirmation"]
+            ]
+            # They see that a step was turned on, and when.
+            assert waiting["secondStepUnproven"] is not None
+            answer = await superadmin.post(
+                f"{console}/members/{second.id}/confirm",
+                json={"keyGeneration": waiting["keyGeneration"]},
+            )
+        else:
+            await ring.resync()
+            answer = await ring.admin.post(
+                f"{ring.url}/members/{second.id}/key",
+                json={
+                    "record": ring.sign(
+                        "member-key",
+                        userId=str(second.id),
+                        invitationId=None,
+                        x25519=fresh.x25519,
+                        ed25519=fresh.ed25519,
+                    )
+                },
+            )
+        assert answer.status_code == 200, answer.text
+        assert (await account(sessionmaker, second.email)).second_step_proven is False
+        assert problem(await thief.get(CONSOLE)) == "second-step-unproven"
+        assert problem(await thief.get(f"{ring.url}/members")) == "second-step-unproven"
+
+
+async def test_confirming_a_step_says_nothing_about_the_keys(
+    owner: Owner, settings: Settings, make_client: ClientFactory, queued_code: CodeReader
+) -> None:
+    """The other way round: keys somebody else made with the mailbox stay unvouched, or they would
+    prove the next step, after a reset."""
+    current = (await owner.http.get("/v1/me/keys")).json()
+    async with make_client(ip="10.7.2.2") as thief:
+        await emailed(thief, owner.email, queued_code)
+        mine = Identity()
+        new = {**identity_keys(mine), "previous": current["updatedAt"]}
+        kept = await thief.post("/v1/me/keys/start-over", json=new)
+        assert kept.status_code == 200, kept.text
+    await set_up(owner.http)
+    await confirm_account_second_step(settings, owner.email)
+    await reset_account_second_step(settings, owner.email)
+    async with make_client(ip="10.7.2.3") as thief:
+        await emailed(thief, owner.email, queued_code)
+        await set_up(thief, keysProof=unchanged(mine, owner.id, kept.json()))
+        assert problem(await thief.get(CONSOLE)) == "second-step-unproven"
+
+
 async def test_ygg_admin_confirms_a_lone_superadmin(
     owner: Owner, settings: Settings, sessionmaker: Sessions
 ) -> None:
@@ -375,6 +459,31 @@ async def test_ygg_admin_confirms_a_lone_superadmin(
 
 async def owner_proof(owner: Owner, http: httpx2.AsyncClient) -> str:
     return unchanged(owner.identity, owner.id, (await http.get("/v1/me/keys")).json())
+
+
+async def test_only_admins_turn_it_on(
+    sign_in: SignIn, make_client: ClientFactory, queued_code: CodeReader, sessionmaker: Sessions
+) -> None:
+    """Nobody asks others for it, and a mailbox thief who turned it on would lock them out."""
+    http, body = await sign_in()
+    email, laptop = body["user"]["email"], SoftAuthenticator(WEB_ORIGIN)
+    assert (await register_passkey(http, laptop)).status_code == 201
+    async with make_client(ip="10.7.2.4") as thief:
+        await emailed(thief, email, queued_code)
+        for path in ("authenticator/options", "passkey"):
+            refused = await thief.post(f"/v1/me/second-step/{path}", json={})
+            assert problem(refused) == "second-step-admins-only"
+    assert (await http.get("/v1/me")).status_code == 200
+    async with make_client(ip="10.7.2.5") as fresh:
+        assert (await passkey_sign_in(fresh, laptop)).status_code == 200
+    # Somebody who was an admin when they turned it on goes on with it, and may change it.
+    await change(sessionmaker, email, is_superadmin=True)
+    await set_up(http)
+    await change(sessionmaker, email, is_superadmin=False)
+    secret, codes = await set_up(http)
+    assert codes is None
+    async with make_client(ip="10.7.2.6") as fresh:
+        assert (await passes(fresh, email, queued_code, totp(secret))).status_code == 200
 
 
 # --- Resets and races -----------------------------------------------------------------------------
@@ -419,3 +528,71 @@ async def test_two_set_ups_at_once_leave_one_working_set_of_codes(
     assert sum(codes is not None for codes in shown) == 1
     async with sessionmaker() as db:
         assert len(list(await db.scalars(select(RecoveryCode)))) == 8
+
+
+@pytest.mark.parametrize("meanwhile", ["refreshes", "signs-in"])
+async def test_turning_it_on_while_another_browser_refreshes_or_signs_in(
+    sign_in: SignIn,
+    make_client: ClientFactory,
+    queued_code: CodeReader,
+    monkeypatch: pytest.MonkeyPatch,
+    meanwhile: str,
+) -> None:
+    """Everything locks the account first, then what belongs to it: nobody waits in a circle."""
+    http, body = await sign_in(is_superadmin=True)
+    laptop = SoftAuthenticator(WEB_ORIGIN)
+    async with make_client(ip="10.7.3.1") as other:
+        await emailed(other, body["user"]["email"], queued_code)
+        assert (await register_passkey(other, laptop)).status_code == 201
+        # The other browser's request has its rows; the set-up comes in between.
+        where, step = (
+            (sessions, "record_activity")
+            if meanwhile == "refreshes"
+            else (passkeys, "start_session")
+        )
+        unhurried, begun = getattr(where, step), asyncio.Event()
+
+        async def slow(*args: Any, **kwargs: Any) -> Any:
+            begun.set()
+            await asyncio.sleep(0.3)
+            return await unhurried(*args, **kwargs)
+
+        started = (await http.post("/v1/me/second-step/authenticator/options")).json()
+        monkeypatch.setattr(where, step, slow)
+
+        async def turn_on() -> httpx2.Response:
+            await begun.wait()
+            return await http.post(
+                "/v1/me/second-step/authenticator",
+                json={"setup": started["setup"], "code": totp(started["secret"])},
+            )
+
+        request = (
+            other.post("/v1/auth/refresh")
+            if meanwhile == "refreshes"
+            else passkey_sign_in(other, laptop)
+        )
+        first, second = await asyncio.gather(turn_on(), request)
+        assert first.status_code == 200, first.text
+        assert second.status_code < 500, second.text
+        # Whichever came first, that browser is signed out: this set-up did not use its passkey.
+        assert (await other.get("/v1/me")).status_code == 401
+
+
+async def test_adding_a_passkey_again_never_replaces_the_one_that_opens_the_keys(
+    owner: Owner, make_client: ClientFactory, queued_code: CodeReader
+) -> None:
+    """An authenticator keeps one passkey per account: making it again drops the one a key slot
+    names, for some people the only way to their keys. It needs the keys open."""
+    laptop = SoftAuthenticator(WEB_ORIGIN)
+    async with make_client(ip="10.7.4.1") as desk:
+        await emailed(desk, owner.email, queued_code)
+        await give_slot(desk, owner.identity, owner.id, laptop)
+    await set_up(owner.http)  # The keys are not shown: the passkey goes, its slot stays.
+    options = "/v1/me/passkeys/options"
+    assert problem(await owner.http.post(options)) == "unlock-first"
+    junk = unchanged(Identity(), owner.id, (await owner.http.get("/v1/me/keys")).json())
+    assert problem(await owner.http.post(options, json={"keysProof": junk})) == "unlock-first"
+    again = await owner.http.post(options, json={"keysProof": await owner.proof()})
+    assert again.status_code == 200, again.text
+    assert again.json()["options"]["excludeCredentials"] == []

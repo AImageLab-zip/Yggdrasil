@@ -41,6 +41,11 @@ const messages = defineMessages({
     id: "errors.passkeyExists",
     defaultMessage: "This passkey is already registered.",
   },
+  unlockFirst: {
+    id: "errors.unlockFirst",
+    defaultMessage:
+      "Open your data first: adding your passkey again would replace the one that opens it.",
+  },
   passkeySessionRequired: {
     id: "errors.passkeySessionRequired",
     defaultMessage: "Sign in with a passkey that opens your data to delete passkeys.",
@@ -302,6 +307,8 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.passkeyInvalid);
       case "passkey-exists":
         return intl.formatMessage(messages.passkeyExists);
+      case "unlock-first":
+        return intl.formatMessage(messages.unlockFirst);
       case "passkey-session-required":
         return intl.formatMessage(messages.passkeySessionRequired);
       case "confirmation-mismatch":

@@ -329,12 +329,10 @@ async def refresh(request: Request, db: Session, settings: AppSettings) -> Respo
     token = request.cookies.get(REFRESH_COOKIE)
     hashed = token_hash(token) if token else b""
     timestamp = now()
-    session = await db.scalar(
-        select(SessionRow)
-        .where(or_(SessionRow.refresh_hash == hashed, SessionRow.previous_refresh_hash == hashed))
-        .with_for_update()
-    )
-    if session is None:
+    held = or_(SessionRow.refresh_hash == hashed, SessionRow.previous_refresh_hash == hashed)
+    user = await assurance.lock(db, select(SessionRow.user_id).where(held))
+    session = await db.scalar(select(SessionRow).where(held).with_for_update())
+    if session is None or user is None:
         # An older token of the session, rotated out more than once: it was copied (audit
         # SEC2-02), and whoever holds the current one must not keep the session either.
         issued = issued_for(token, settings) if token else None
@@ -368,7 +366,6 @@ async def refresh(request: Request, db: Session, settings: AppSettings) -> Respo
         _set_refresh_cookie(response, fresh, session, timestamp)
         await browsers.adopt(db, request, response, session)
 
-    user = await db.get_one(User, session.user_id)
     ensure_active(user)
     session.expires_at = _ends(session, timestamp, settings)
     session.last_seen_at = timestamp

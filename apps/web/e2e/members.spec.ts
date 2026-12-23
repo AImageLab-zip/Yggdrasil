@@ -4,6 +4,7 @@ import { expectNoViolations } from "./axe.ts";
 import { Account, FreshProject } from "./fresh.ts";
 import {
   openOtherWays,
+  operatorSql,
   readMail,
   setUpKeys,
   signInAsSuperadmin,
@@ -267,14 +268,22 @@ test("an admin of a server-encrypted project who starts over waits for a person,
   await expectNoViolations(page);
 
   // The project has no other admin: a superadmin lets them in, with one press.
+  operatorSql(
+    "UPDATE users SET second_step_at = now(), second_step_proven = false WHERE email = %s",
+    [project.admin.email],
+  );
   const operator = await newPage(browser);
   await signInAsSuperadmin(operator);
   await operator.goto(`/admin/projects/${project.id}?tab=members`);
   const row = operator.locator('[data-guide="console-started-over"]');
   await expect(row).toContainText("Make sure it was them");
+  // A second step turned on meanwhile is shown, and is not confirmed with it.
+  const step = operator.locator('[data-guide="console-step-unproven"]');
+  await expect(step).toContainText(/Second sign-in step on since .+, to be confirmed/);
   await expectNoViolations(operator);
   await row.getByRole("button", { name: "Let back in" }).click();
   await expect(row).toHaveCount(0);
+  await expect(step).toBeVisible();
   const mail = await readMail(project.admin.email, /^You can open .* again$/);
   expect(mail).toContain("An operator let you back in");
   // The page they wait on opens by itself.

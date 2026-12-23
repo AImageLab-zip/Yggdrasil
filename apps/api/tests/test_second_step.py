@@ -506,10 +506,11 @@ async def test_the_only_passkey_of_a_second_step_without_an_app_stays(
 
 
 async def test_somebody_who_is_no_admin_may_turn_it_off(
-    sign_in: SignIn, make_client: ClientFactory, queued_code: CodeReader
+    sign_in: SignIn, make_client: ClientFactory, queued_code: CodeReader, sessionmaker: Sessions
 ) -> None:
-    http, body = await sign_in()
+    http, body = await sign_in(is_superadmin=True)
     await set_up(http)
+    await change(sessionmaker, body["user"]["email"], is_superadmin=False)
     assert (await http.get("/v1/me/second-step")).json()["mayTurnOff"] is True
     assert (await http.delete("/v1/me/second-step")).status_code == 204
     async with make_client() as fresh:
@@ -612,7 +613,7 @@ async def test_the_console_does_not_take_a_second_step_away_by_removing_its_pass
     admin: Admin, sign_in: SignIn
 ) -> None:
     http, _ = admin
-    other, body = await sign_in()
+    other, body = await sign_in(is_superadmin=True)
     assert (await register_passkey(other, SoftAuthenticator(WEB_ORIGIN))).status_code == 201
     assert (await other.post("/v1/me/second-step/passkey", json={})).status_code == 200
     passkey = (await other.get("/v1/me/passkeys")).json()[0]["id"]

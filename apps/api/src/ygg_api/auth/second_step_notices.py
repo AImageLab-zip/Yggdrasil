@@ -57,7 +57,7 @@ TEXTS = catalog(
             "passkey-removed.body": "A passkey was removed from your Yggdrasil account, {when}: "
             "{names}.",
             "dropped": "Passkeys removed, as they were not used to set it up: {names}. If one is "
-            "yours, add it again.",
+            "yours, open your data and add it again.",
             "unnamed": "without a name",
             "reset.subject": "Second sign-in step reset",
             "reset.body": "An operator took away the second sign-in step of your Yggdrasil "
@@ -96,7 +96,7 @@ TEXTS = catalog(
             "passkey-removed.body": "Una passkey è stata rimossa dal tuo account Yggdrasil il "
             "{when}: {names}.",
             "dropped": "Passkey rimosse, perché non usate per configurarlo: {names}. Se una è tua, "
-            "aggiungila di nuovo.",
+            "apri i tuoi dati e aggiungila di nuovo.",
             "unnamed": "senza nome",
             "reset.subject": "Secondo passaggio di accesso azzerato",
             "reset.body": "Un gestore ha tolto il secondo passaggio di accesso del tuo account "

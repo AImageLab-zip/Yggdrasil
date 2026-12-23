@@ -412,6 +412,47 @@ test("a second step set up with the keys locked is confirmed with the data passw
   await page.context().close();
 });
 
+test("a removed passkey that opens the data is made again only with the data open", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const account = await Account.create(uniqueEmail("root"));
+  createUser(account.email, { superadmin: true });
+  passedFirstTimeGuides(account.email);
+  const own = await fresh(browser);
+  await addVirtualAuthenticator(own);
+  await own.goto("/sign-in");
+  await enterEmailCode(own, account.email);
+  await unlockWithPassword(own);
+  await expect(setUp(own)).toBeVisible();
+  await own.goto("/account/passkeys");
+  await completeWelcome(own);
+  await own.getByRole("button", { name: "Add passkey" }).click();
+  await expect(own.locator('[data-guide="passkey-unlocks"]')).toBeVisible();
+  await own.context().close();
+  // As when somebody else turns the second step on, or an operator removes it.
+  operatorSql("DELETE FROM passkeys WHERE user_id = (SELECT id FROM users WHERE email = %s)", [
+    account.email,
+  ]);
+  const page = await fresh(browser);
+  await addVirtualAuthenticator(page);
+  await page.goto("/sign-in");
+  await enterEmailCode(page, account.email);
+  await expect(unlockScreen(page)).toBeVisible();
+  await page.goto("/account/passkeys");
+  await setUp(page).locator('[data-guide="second-step-setup-passkey"]').click();
+  await expect(setUp(page)).toContainText("would replace the one that opens it");
+  await expect(unlockScreen(page)).toBeVisible();
+  await expectNoViolations(page);
+  await picture(page, "setup-unlock-first");
+  await unlockWithPassword(page);
+  await page.getByRole("button", { name: "Remember this browser" }).click();
+  await setUp(page).locator('[data-guide="second-step-setup-passkey"]').click();
+  await page.locator('[data-guide="recovery-codes-kept"]').click();
+  await expect(page.locator('[data-guide="passkey-unlocks"]')).toBeVisible();
+  await page.context().close();
+});
+
 test("without keys to show, another superadmin confirms it, and the Console opens", async ({
   browser,
 }) => {

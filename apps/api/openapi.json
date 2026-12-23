@@ -511,6 +511,19 @@
             "title": "Role",
             "type": "string"
           },
+          "secondStepUnproven": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When their second sign-in step was turned on, while nothing but the mailbox stands behind it:\nletting them back in does not confirm it (`POST /v1/admin/users/{id}/second-step/confirm`).",
+            "title": "Secondstepunproven"
+          },
           "siteId": {
             "anyOf": [
               {
@@ -9167,6 +9180,26 @@
           "slots"
         ],
         "title": "KeysIn",
+        "type": "object"
+      },
+      "KeysProof": {
+        "additionalProperties": false,
+        "properties": {
+          "keysProof": {
+            "anyOf": [
+              {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's identity's signature of an unchanged bundle (specs/ygg1 \u00a711.5, the stored keys\nas both the previous and the next), sent when they are unlocked: it shows that more than the\nmailbox stands behind this request.",
+            "title": "Keysproof"
+          }
+        },
+        "title": "KeysProof",
         "type": "object"
       },
       "LeaseOut": {
@@ -25208,8 +25241,25 @@
     },
     "/v1/me/passkeys/options": {
       "post": {
-        "description": "Start registering a passkey. With the second sign-in step on, which a passkey passes, it\nneeds that step passed in the last minutes (403 `second-step-required`).",
+        "description": "Start registering a passkey. With the second sign-in step on, which a passkey passes, it\nneeds that step passed in the last minutes (403 `second-step-required`).\n\nAn authenticator keeps one passkey for the account: making it again replaces the one it had. So\nwhile a key slot names a passkey that was removed here, which still opens the keys, this needs\nthe keys open (`keysProof`, 409 `unlock-first`), or it could take the only way to them.",
         "operationId": "me_start_passkey_registration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/KeysProof"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -25538,7 +25588,7 @@
     },
     "/v1/me/second-step/authenticator/options": {
       "post": {
-        "description": "A new secret for an authenticator app. Nothing changes until its first code is sent back.",
+        "description": "A new secret for an authenticator app. Nothing changes until its first code is sent back. For\nadmins (403 `second-step-admins-only`), and whoever has the second step on.",
         "operationId": "me_start_authenticator",
         "responses": {
           "200": {

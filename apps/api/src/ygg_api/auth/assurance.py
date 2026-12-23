@@ -27,9 +27,10 @@ Everything else an account signs in with starts from the moment the step is turn
 (``second_step._begin``): what the mailbox alone could have made before is gone.
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.auth.models import Session, User
@@ -60,6 +61,19 @@ class SecondStepState(ApiModel):
     withheld: bool = False
     """Unproven, and an admin's time is over: what only admins may do waits (403
     `second-step-unproven`) until it is proven or a person confirms it."""
+
+
+async def lock(db: AsyncSession, user_id: Select[uuid.UUID]) -> User | None:
+    """The account ``user_id`` finds, locked. **The account's row comes first**, before its
+    sessions, passkeys, challenges and codes: turning the second step on takes all of them, and
+    somebody refreshing or signing in elsewhere at the same moment would otherwise wait for it in a
+    circle."""
+    return await db.scalar(
+        select(User)
+        .where(User.id == user_id.scalar_subquery())
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def is_admin(db: AsyncSession, user: User) -> bool:

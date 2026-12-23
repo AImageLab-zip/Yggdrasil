@@ -33,7 +33,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from ygg_api.auth import assurance, ratelimit, second_step_notices
+from ygg_api.auth import assurance, keys, ratelimit, second_step_notices
 from ygg_api.auth.models import (
     CeremonyKind,
     KeyBundleVersion,
@@ -58,7 +58,7 @@ from ygg_api.auth.sessions import (
 from ygg_api.auth.users import Me
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
-from ygg_api.schema import ApiModel, Base64Bytes
+from ygg_api.schema import ApiModel, Base64Bytes, byte_length
 from ygg_api.settings import Settings
 
 CEREMONY_TTL = timedelta(minutes=5)
@@ -169,13 +169,33 @@ def _timeout_ms() -> int:
 # --- Registration (signed in) ------------------------------------------------------------------
 
 
+class KeysProof(ApiModel):
+    keys_proof: Annotated[Base64Bytes, byte_length(64, 64)] | None = None
+    """The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
+    as both the previous and the next), sent when they are unlocked: it shows that more than the
+    mailbox stands behind this request."""
+
+
 @me_router.post("/options")
 async def start_passkey_registration(
-    auth: SettingUpAuth, db: Session, settings: AppSettings
+    auth: SettingUpAuth, db: Session, settings: AppSettings, body: KeysProof | None = None
 ) -> CeremonyOptions:
     """Start registering a passkey. With the second sign-in step on, which a passkey passes, it
-    needs that step passed in the last minutes (403 `second-step-required`)."""
+    needs that step passed in the last minutes (403 `second-step-required`).
+
+    An authenticator keeps one passkey for the account: making it again replaces the one it had. So
+    while a key slot names a passkey that was removed here, which still opens the keys, this needs
+    the keys open (`keysProof`, 409 `unlock-first`), or it could take the only way to them."""
     assurance.require_recent(auth.user, auth.session)
+    if await _slots_without_passkey(db, auth.user.id):
+        proof = body.keys_proof if body is not None else None
+        if proof is None or not await keys.proves(db, auth.user, proof):
+            raise ProblemError(
+                409,
+                "unlock-first",
+                "Open your keys first: a passkey removed here may still open them, and adding it "
+                "again replaces it.",
+            )
     existing = await db.scalars(
         select(Passkey.credential_id).where(Passkey.user_id == auth.user.id)
     )
@@ -325,6 +345,21 @@ async def drop_others(
     dropped = [row for row in rows if row.id not in shown]
     await db.execute(delete(Passkey).where(Passkey.id.in_([row.id for row in dropped])))
     return {row.id for row in rows} & shown, names_of(dropped)
+
+
+async def _slots_without_passkey(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether a key slot of the account names a passkey it no longer has."""
+    registered = select(Passkey.credential_id).where(Passkey.user_id == user_id)
+    found = await db.scalar(
+        select(KeySlot.id)
+        .where(
+            KeySlot.user_id == user_id,
+            KeySlot.credential_id.is_not(None),
+            KeySlot.credential_id.not_in(registered),
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def _named_by_a_slot(db: AsyncSession, credential_id: bytes) -> bool:
@@ -531,10 +566,12 @@ async def _verify_assertion(
     db: AsyncSession, credential: dict[str, Any], challenge: bytes, settings: Settings
 ) -> tuple[User, Passkey]:
     raw_id = _b64url(credential.get("rawId"))
+    named = Passkey.credential_id == raw_id
+    user = await assurance.lock(db, select(Passkey.user_id).where(named))
     passkey = await db.scalar(
-        select(Passkey).where(Passkey.credential_id == raw_id).with_for_update()
+        select(Passkey).where(named).with_for_update().execution_options(populate_existing=True)
     )
-    if passkey is None:
+    if passkey is None or user is None:
         raise _invalid("This passkey is not registered.")
     try:
         verified = verify_authentication_response(
@@ -555,4 +592,4 @@ async def _verify_assertion(
     passkey.sign_count = verified.new_sign_count
     passkey.backed_up = verified.credential_backed_up
     passkey.last_used_at = now()
-    return await db.get_one(User, passkey.user_id), passkey
+    return user, passkey

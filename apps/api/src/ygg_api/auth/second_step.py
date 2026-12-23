@@ -67,6 +67,7 @@ from ygg_api.auth.assurance import SecondStepState
 from ygg_api.auth.models import Passkey, RecoveryCode, SecondStepChallenge, SignInMethod, User
 from ygg_api.auth.models import Session as SessionRow
 from ygg_api.auth.passkeys import (
+    KeysProof,
     PasskeyAssertion,
     confirm_with_passkey,
     drop_others,
@@ -287,18 +288,16 @@ async def pass_second_step(
     await ratelimit.hit(
         db, settings, "second-step-ip", client_network(request), settings.auth_requests_per_ip
     )
-    pending = await db.scalar(
-        select(SecondStepChallenge)
-        .where(
-            SecondStepChallenge.token_hash == token_hash(body.token),
-            SecondStepChallenge.expires_at > now(),
-        )
-        .with_for_update()
+    asked = select(SecondStepChallenge).where(
+        SecondStepChallenge.token_hash == token_hash(body.token),
+        SecondStepChallenge.expires_at > now(),
     )
-    if pending is None:
+    # The account first, then what belongs to it, as everywhere (``assurance.lock``).
+    user = await assurance.lock(db, asked.with_only_columns(SecondStepChallenge.user_id))
+    pending = await db.scalar(asked.with_for_update())
+    if pending is None or user is None:
         await db.commit()
         raise ProblemError(400, "second-step-expired", "This sign-in expired. Start again.")
-    user = await db.get_one(User, pending.user_id, with_for_update=True, populate_existing=True)
     ensure_active(user)
     try:
         right = await _take_code(db, settings, user, body.code)
@@ -385,11 +384,22 @@ class AuthenticatorSetup(ApiModel):
     """Pass it back with the first code; it holds the secret, encrypted, and expires."""
 
 
+async def _require_may_turn_on(db: AsyncSession, user: User) -> None:
+    """Only admins turn it on; whoever has it on from when they were one goes on with it. Others are
+    never asked for it, and an emailed code would be enough to lock them out of their account."""
+    if user.second_step_at is None and not await assurance.is_admin(db, user):
+        raise ProblemError(
+            403, "second-step-admins-only", "Only admins sign in with a second step."
+        )
+
+
 @me_router.post("/authenticator/options")
 async def start_authenticator(
     auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> AuthenticatorSetup:
-    """A new secret for an authenticator app. Nothing changes until its first code is sent back."""
+    """A new secret for an authenticator app. Nothing changes until its first code is sent back. For
+    admins (403 `second-step-admins-only`), and whoever has the second step on."""
+    await _require_may_turn_on(db, auth.user)
     assurance.require_recent(auth.user, auth.session)
     secret = secrets.token_bytes(SECRET_BYTES)
     encoded = base64.b32encode(secret).decode()
@@ -417,13 +427,6 @@ def _secret_of(settings: Settings, user: User, setup: str) -> bytes:
     if values is None or values["expires"] < now().timestamp():
         raise ProblemError(400, "second-step-expired", "This set-up expired. Start again.")
     return base64.b32decode(values["secret"])
-
-
-class KeysProof(ApiModel):
-    keys_proof: Annotated[Base64Bytes, byte_length(64, 64)] | None = None
-    """The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
-    as both the previous and the next), sent when they are unlocked: it shows that more than the
-    mailbox stands behind this request."""
 
 
 class AuthenticatorCode(KeysProof):
@@ -535,6 +538,7 @@ async def set_authenticator(
     code the app shows. Changing it needs the second step passed in the last minutes (403
     `second-step-required`)."""
     user, session = await _locked(db, auth)
+    await _require_may_turn_on(db, user)
     assurance.require_recent(user, session)
     secret = _secret_of(settings, user, body.setup)
     code = _spelled(body.code)
@@ -571,6 +575,7 @@ async def use_passkeys(
     when the account has only others). Signing in with an emailed code then needs a passkey, or a
     recovery code. The account's other passkeys go, but those that open its keys when `keysProof`
     shows them: they could be anybody's who had the mailbox, and the email names them."""
+    await _require_may_turn_on(db, auth.user)
     assurance.require_recent(auth.user, auth.session)
     if await _passkeys(db, auth.user.id) == 0:
         raise ProblemError(409, "no-passkey", "Register a passkey first.")
@@ -578,6 +583,7 @@ async def use_passkeys(
     if body.assertion is not None or not shown:
         shown.add(await confirm_with_passkey(db, auth.user, body.assertion, settings))
     user, session = await _locked(db, auth)
+    await _require_may_turn_on(db, user)
     assurance.require_recent(user, session)
     return await _turn_on(
         db,
@@ -647,13 +653,13 @@ async def _audit_proven(db: AsyncSession, user: User, *, actor_id: uuid.UUID | N
 
 
 async def vouch_for(db: AsyncSession, user: User, *, actor_id: uuid.UUID | None) -> bool:
-    """A person made sure that ``user``'s second step, on but unproven, and their keys are theirs:
-    a superadmin, or an operator on the server. Audited in the instance chain and emailed; whether
-    there was a step to confirm. The caller locks ``user`` and commits.
+    """A person made sure that ``user``'s second step, on but unproven, is theirs: a superadmin, or
+    an operator on the server. Audited in the instance chain and emailed; whether there was a step
+    to confirm. The caller locks ``user`` and commits.
 
     Everything the step takes was made by whoever turned it on (``_begin``), so there is nothing to
-    take away."""
-    user.keys_vouched = True
+    take away. It says nothing about the keys, which somebody else may have made: they would prove
+    the next step, after a reset. Nor does a word about the keys say anything about the step."""
     if user.second_step_at is None or user.second_step_proven:
         return False
     user.second_step_proven = True

@@ -1909,6 +1909,10 @@ export interface paths {
          * Start Passkey Registration
          * @description Start registering a passkey. With the second sign-in step on, which a passkey passes, it
          *     needs that step passed in the last minutes (403 `second-step-required`).
+         *
+         *     An authenticator keeps one passkey for the account: making it again replaces the one it had. So
+         *     while a key slot names a passkey that was removed here, which still opens the keys, this needs
+         *     the keys open (`keysProof`, 409 `unlock-first`), or it could take the only way to them.
          */
         post: operations["me_start_passkey_registration"];
         delete?: never;
@@ -2023,7 +2027,8 @@ export interface paths {
         put?: never;
         /**
          * Start Authenticator
-         * @description A new secret for an authenticator app. Nothing changes until its first code is sent back.
+         * @description A new secret for an authenticator app. Nothing changes until its first code is sent back. For
+         *     admins (403 `second-step-admins-only`), and whoever has the second step on.
          */
         post: operations["me_start_authenticator"];
         delete?: never;
@@ -5569,6 +5574,12 @@ export interface components {
             needsConfirmation: boolean;
             /** Role */
             role: string;
+            /**
+             * Secondstepunproven
+             * @description When their second sign-in step was turned on, while nothing but the mailbox stands behind it:
+             *     letting them back in does not confirm it (`POST /v1/admin/users/{id}/second-step/confirm`).
+             */
+            secondStepUnproven?: string | null;
             /** Siteid */
             siteId: string | null;
             state: components["schemas"]["MembershipState"];
@@ -9721,6 +9732,16 @@ export interface components {
             slots: components["schemas"]["Slot-Input"][];
             /** X25519 */
             x25519: string;
+        };
+        /** KeysProof */
+        KeysProof: {
+            /**
+             * Keysproof
+             * @description The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
+             *     as both the previous and the next), sent when they are unlocked: it shows that more than the
+             *     mailbox stands behind this request.
+             */
+            keysProof?: string | null;
         };
         /**
          * LeaseOut
@@ -18987,7 +19008,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["KeysProof"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -506,9 +506,6 @@ async def admit(
     if membership.state is not MembershipState.ACTIVE:
         # Let in (an invitee, or a member whose new keys were confirmed): they hear of it.
         await notices.let_in(db, membership)
-    if invitation_id is None and membership.role == Role.ADMIN and user.second_step_at is not None:
-        # New keys, which this admin made sure of: so they did of who signs in with that step.
-        membership.admin_confirmed_at = datetime.now(UTC)
     membership.state = MembershipState.ACTIVE
     membership.record_seq = record.seq
     if body.wrap is not None:

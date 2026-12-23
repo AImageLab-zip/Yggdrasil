@@ -477,6 +477,9 @@ class AdminMember(ApiModel):
     needs_confirmation: bool
     """An admin of a server-encrypted project who started over and waits for a superadmin (`POST
     …/members/{id}/confirm`) or another of its admins to say it was them."""
+    second_step_unproven: datetime | None = None
+    """When their second sign-in step was turned on, while nothing but the mailbox stands behind it:
+    letting them back in does not confirm it (`POST /v1/admin/users/{id}/second-step/confirm`)."""
     key_generation: int
     """How many identities the account has had: what a confirmation names."""
     flags: MemberFlags
@@ -647,6 +650,7 @@ async def _members(db: AsyncSession, project_id: uuid.UUID) -> list[AdminMember]
             needs_confirmation=membership.state is MembershipState.AWAITING_KEY
             and state is not None
             and policy.needs_confirmation(state, user),
+            second_step_unproven=None if user.second_step_proven else user.second_step_at,
             key_generation=user.key_generation,
             flags=MemberFlags(
                 can_upload=membership.can_upload,
