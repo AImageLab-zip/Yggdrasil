@@ -39,7 +39,7 @@ import { OpenWindowLine } from "./Maintenance.tsx";
 import { NewProjectButton, RequestActions } from "./RequestPage.tsx";
 import { RequestData } from "./RequestsPage.tsx";
 import { RequestStatusBadge } from "./requestStatus.tsx";
-import { HealthBadge, healthWarnings, Services } from "./Services.tsx";
+import { HealthBadge, healthWarnings, lowDisk, Services } from "./Services.tsx";
 
 const messages = defineMessages({
   heading: { id: "admin.overview.heading", defaultMessage: "Overview" },
@@ -103,6 +103,11 @@ const storageLine = defineMessage<{ allocated: string }>({
 const nearQuota = defineMessage<{ percent: number }>({
   id: "admin.overview.nearQuota",
   defaultMessage: "Storage at {percent, number, ::percent} of its quota",
+});
+
+const diskLow = defineMessage<{ percent: number }>({
+  id: "admin.overview.diskLow",
+  defaultMessage: "Database disk filling up: {percent, number, ::percent} free",
 });
 
 const projectsLine = defineMessage<{ active: number; setup: number }>({
@@ -285,6 +290,10 @@ export function troubles(
       health.queue.status !== "ok" ||
       health.migrations.pending;
     if (down) out.push({ key: "services", text: intl.formatMessage(messages.servicesDegraded) });
+    const free = lowDisk(health);
+    if (free !== null) {
+      out.push({ key: "disk", text: intl.formatMessage(diskLow, { percent: free }) });
+    }
     if (health.exportWorker.status === "not-seen") {
       out.push({ key: "worker", text: intl.formatMessage(messages.workerNotSeen) });
     }

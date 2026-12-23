@@ -310,6 +310,16 @@ if [[ -z "$api_key" || "$api_key" != "$worker_key" ]]; then
   exit 1
 fi
 echo "smoke: the API and the job worker hold the same open_projects_key"
+# Both can measure the disk the database is on (its volume, mounted read-only), and read nothing there.
+for service in api worker; do
+  "${compose[@]}" exec -T "$service" python -c "import os, sys
+from ygg_api.instance.disk import measure
+from ygg_api.settings import get_settings
+settings = get_settings()
+if measure(settings).status == 'unknown' or os.access(settings.database_disk_path, os.R_OK): sys.exit(1)" ||
+    { echo "smoke: $service cannot measure the database's disk, or can read its files" >&2; exit 1; }
+done
+echo "smoke: the API and the job worker measure the database's disk"
 # A second `migrate` (as every `up` runs it) finds the bucket (and on Garage the key) in place.
 "${compose[@]}" run --rm --no-deps migrate >/dev/null
 echo "smoke: migrate ran again (storage bootstrap is idempotent)"

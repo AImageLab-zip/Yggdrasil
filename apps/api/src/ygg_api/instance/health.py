@@ -1,6 +1,7 @@
 """Instance health for the superadmin console (spec §13): database, storage (reachable, and how
-much the projects use of what their quotas allow), job queue, the hosting server's export worker,
-the keys of open projects, email delivery, the last backup, version and pending migrations.
+much the projects use of what their quotas allow), the free space of the database's disk, job
+queue, the hosting server's export worker, the keys of open projects, email delivery, the last
+backup, version and pending migrations.
 
 `GET /v1/health/ready` stays the load balancer's probe; this report is for people and says what
 is wrong. Each probe has its own timeout, so one dependency that hangs does not hide the others.
@@ -24,6 +25,7 @@ from ygg_api.auth.sessions import AppSettings, Superadmin
 from ygg_api.db import Session
 from ygg_api.exports import instance as bundled_worker
 from ygg_api.instance import project_keys
+from ygg_api.instance.disk import DiskHealth, measure
 from ygg_api.instance.usage import storage_used
 from ygg_api.projects.models import Project
 from ygg_api.projects.notify import send_invitation_email
@@ -113,12 +115,13 @@ class InstanceHealth(ApiModel):
     status: Literal["ok", "degraded"]
     """`degraded` when any probe failed, no worker is alive, the export worker is configured
     but not seen, the API or the worker lacks the key of open projects, or migrations are
-    pending."""
+    pending. A disk filling up is not: everything still works."""
     version: str
     checked_at: datetime
     database: HealthProbe
     storage: HealthProbe
     storage_use: StorageUse
+    disk: DiskHealth
     queue: QueueHealth
     export_worker: ExportWorkerHealth
     project_keys: project_keys.ProjectKeysHealth
@@ -259,6 +262,7 @@ async def instance_health(
         database=database,
         storage=storage_probe,
         storage_use=use,
+        disk=measure(settings),
         queue=queue,
         export_worker=exporter,
         project_keys=keys,

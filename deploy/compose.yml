@@ -79,6 +79,9 @@ x-api-env: &api-env
   # them; the landing build below reads the same value for the privacy notice.
   YGG_DEMO_ACCOUNT_RETENTION_DAYS: ${YGG_DEMO_ACCOUNT_RETENTION_DAYS:-}
   YGG_LOG_LEVEL: ${YGG_LOG_LEVEL:-INFO}
+  # The database's own volume, mounted read-only to ask how full its disk is. Its directory is
+  # private to PostgreSQL's user: the API's (10001, no capabilities) can read nothing in it.
+  YGG_DATABASE_DISK_PATH: /run/database-disk
   # OpenTelemetry: empty, nothing is exported; http://otel-collector:4318 with the
   # `otel` profile's collector, or any OTLP/HTTP receiver the `telemetry` network reaches.
   YGG_OTEL_ENDPOINT: ${YGG_OTEL_ENDPOINT:-}
@@ -86,8 +89,16 @@ x-api-env: &api-env
 # Every service also has a memory limit (YGG_<SERVICE>_MEM_LIMIT in deploy/.env, Docker's units:
 # 512m, 2g) and a process limit, so that one runaway (an export, a huge study's decode, a query)
 # cannot take the host's memory from the other services or stacks on it.
+#
+# And a bounded log: Docker keeps everything a container ever wrote unless told otherwise, and a
+# log that fills the disk stops the database (at most 100 MB per service here).
 x-hardening: &hardening
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 20m
+      max-file: "5"
   security_opt:
     - no-new-privileges:true
   cap_drop: [ALL]
@@ -230,6 +241,14 @@ services:
        export_worker_token, open_projects_key, llm_api_key]
     group_add: ["${YGG_SECRETS_GID:-10000}"]
     tmpfs: [/tmp]
+    volumes:
+      - &database-disk
+        type: volume
+        source: postgres-data
+        target: /run/database-disk
+        read_only: true
+        volume:
+          nocopy: true
     # Egress: the console's health page probes the SMTP server. Exports: the bundled export
     # worker's way in. Telemetry: to the optional collector.
     networks: [proxy, data, egress, exports, telemetry]
@@ -256,6 +275,8 @@ services:
     environment:
       <<: *api-env
       YGG_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      # Touched while the database has this worker's heartbeats: the health check reads its age.
+      YGG_WORKER_ALIVE_FILE: /tmp/worker-alive
       # The API's key of open projects, here too: the worker starts their automatic processors
       # and admits their invitees. The console's Status page says so when it is missing.
       YGG_OPEN_PROJECTS_KEY_FILE: /run/secrets/open_projects_key
@@ -263,6 +284,8 @@ services:
       [postgres_password, s3_secret_access_key, auth_pepper, smtp_password, open_projects_key]
     group_add: ["${YGG_SECRETS_GID:-10000}"]
     tmpfs: [/tmp]
+    volumes:
+      - *database-disk
     # Egress: the worker's way out to the SMTP server.
     networks: [egress, data, telemetry]
     depends_on:

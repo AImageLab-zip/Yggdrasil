@@ -1,14 +1,16 @@
 import argparse
 import asyncio
+import os
 import subprocess
 import sys
+import time
 import uuid
-from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from botocore.exceptions import ClientError
 from conftest import create_user
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ygg_api import admin
@@ -88,21 +90,18 @@ async def test_create_project_makes_a_shell_for_its_first_admin(
     assert taken.value.slug == "slug-taken"
 
 
-async def test_worker_alive_needs_a_recent_heartbeat(
-    settings: Settings, sessionmaker: async_sessionmaker[AsyncSession]
-) -> None:
-    assert not await worker_alive(settings)
-    async with sessionmaker() as db:
-        await db.execute(
-            text("INSERT INTO procrastinate_workers (last_heartbeat) VALUES (now() - :age)"),
-            {"age": timedelta(minutes=5)},
-        )
-        await db.commit()
-    assert not await worker_alive(settings)
-    async with sessionmaker() as db:
-        await db.execute(text("INSERT INTO procrastinate_workers DEFAULT VALUES"))
-        await db.commit()
-    assert await worker_alive(settings)
+def test_worker_alive_needs_a_recent_heartbeat(settings: Settings, tmp_path: Path) -> None:
+    file = tmp_path / "alive"
+    checked = settings.model_copy(update={"worker_alive_file": file})
+    assert not worker_alive(checked)
+    file.touch()
+    assert worker_alive(checked)
+    old = time.time() - 61
+    os.utime(file, (old, old))
+    assert not worker_alive(checked)
+    # Nothing to look at is no health.
+    with pytest.raises(SystemExit, match="YGG_WORKER_ALIVE_FILE"):
+        worker_alive(settings.model_copy(update={"worker_alive_file": None}))
 
 
 def test_empty_settings_count_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:

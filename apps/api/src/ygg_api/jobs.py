@@ -7,23 +7,35 @@ exists, so it never runs.
 ``ygg-worker`` runs two workers in one process (``run_workers``): the housekeeping that may take
 long (`PURGE_QUEUE`) has its own, so that it never holds back an email or the leases' expiry.
 Several jobs therefore run at once: a task that must not overlap itself takes ``**alone(name)``.
+
+``ygg-worker`` either works or ends. It waits for a database that is not there yet; once it runs,
+a `Watchdog` ends the process when a worker stopped by itself or the database shows no heartbeat
+of theirs for a minute, so that Compose starts it again.
 """
 
 import asyncio
 import logging
+import os
+import threading
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, TypedDict
 
 import procrastinate
+import psycopg
 from procrastinate import signals
 from procrastinate.tasks import Task
+from procrastinate.worker import Worker
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import db, telemetry
 from ygg_api.logs import configure_logging
-from ygg_api.settings import get_settings
+from ygg_api.settings import Settings, get_settings
+
+logger = logging.getLogger(__name__)
 
 # The worker imports these modules so their tasks are registered.
 TASK_MODULES = [
@@ -44,6 +56,7 @@ TASK_MODULES = [
     "ygg_api.instance.requests",
     "ygg_api.instance.notices",
     "ygg_api.instance.alerts",
+    "ygg_api.instance.disk",
     "ygg_api.instance.maintenance",
     "ygg_api.plugins.notify",
     "ygg_api.instance.legal",
@@ -117,55 +130,166 @@ async def defer(
     ).defer_async(**kwargs)
 
 
-async def run_workers(bound: procrastinate.App) -> None:
-    """Run every queue's worker (`WORKERS`) until a signal, or until one of them stops by itself:
-    the others then finish their jobs and stop too, so that whoever started the process sees
-    it end and starts it again."""
-    workers = [
-        asyncio.create_task(
-            bound.run_worker_async(
-                queues=[queue],
-                name=queue,
-                concurrency=concurrency,
-                install_signal_handlers=False,
-                worker_middleware=[telemetry.job_middleware],
+GRACE_SECONDS = 60.0
+"""How long `ygg-worker` may go without a sign of life (`Watchdog`)."""
+HEARTBEAT_SECONDS = 10.0
+"""How often each worker writes its heartbeat (Procrastinate's default)."""
+RETRY_SECONDS = 5.0
+"""How often a starting worker looks for a database that is not there."""
+
+
+class Watchdog(threading.Thread):
+    """Ends the process, with an error, once nobody fed it for ``grace`` seconds.
+
+    A thread and ``os._exit``, not an exception in the event loop: what it guards against (a query
+    whose answer never comes, a job that never ends, clean-up that waits for either) would hold an
+    orderly exit too. The jobs it cuts short are recovered (``instance.purge.recover_jobs``).
+
+    Each feed also touches ``alive_file``, whose age the container's health check reads
+    (``ygg-admin check-worker``).
+    """
+
+    def __init__(self, grace: float, alive_file: Path | None = None) -> None:
+        super().__init__(name="watchdog", daemon=True)
+        self._grace = grace
+        self._alive_file = alive_file
+        self._fed = time.monotonic()
+        self._disarmed = threading.Event()
+
+    def feed(self, *, alive: bool = True) -> None:
+        """Start the grace again; without ``alive`` the health check hears nothing of it."""
+        self._fed = time.monotonic()
+        if alive and self._alive_file is not None:
+            self._alive_file.touch()
+
+    def disarm(self) -> None:
+        self._disarmed.set()
+
+    def run(self) -> None:
+        while not self._disarmed.wait(min(1.0, self._grace / 4)):
+            if time.monotonic() - self._fed > self._grace:
+                # On its own thread: with the log's reader stuck, writing to it would block.
+                message = "No sign of life from the job workers: ending the process"
+                threading.Thread(target=logger.critical, args=(message,), daemon=True).start()
+                time.sleep(1)
+                os._exit(1)
+
+
+async def _watch(bound: procrastinate.App, workers: list[Worker], watchdog: Watchdog) -> None:
+    """Feed the watchdog while the database has a recent heartbeat of every worker. A query that
+    fails or never returns feeds nothing."""
+    while True:
+        try:
+            row = await bound.connector.execute_query_one_async(
+                "SELECT count(*) AS alive FROM procrastinate_workers WHERE id = ANY(%(ids)s)"
+                " AND last_heartbeat > now() - make_interval(secs => %(age)s)",
+                ids=[worker.worker_id for worker in workers if worker.worker_id is not None],
+                age=3 * HEARTBEAT_SECONDS,
             )
+        except procrastinate.exceptions.ConnectorException:
+            logger.warning("The database does not answer the job workers")
+        else:
+            if row["alive"] == len(workers):
+                watchdog.feed()
+        await asyncio.sleep(HEARTBEAT_SECONDS / 2)
+
+
+async def run_workers(bound: procrastinate.App, watchdog: Watchdog | None = None) -> None:
+    """Run every queue's worker (`WORKERS`) until a signal or a cancellation, which let their jobs
+    finish. When one of them stops by itself the others stop too and this raises, so that whoever
+    started the process sees it end and starts it again; jobs then have what is left of
+    ``watchdog``'s grace to finish."""
+    bound.perform_import_paths()  # type: ignore[no-untyped-call]
+    workers = [
+        Worker(
+            bound,
+            queues=[queue],
+            name=queue,
+            concurrency=concurrency,
+            install_signal_handlers=False,
+            update_heartbeat_interval=HEARTBEAT_SECONDS,
+            worker_middleware=[telemetry.job_middleware],
         )
         for queue, concurrency in WORKERS.items()
     ]
-    stopping = asyncio.Event()
+    runs = [asyncio.create_task(worker.run()) for worker in workers]  # type: ignore[no-untyped-call]
+    watch = asyncio.create_task(_watch(bound, workers, watchdog)) if watchdog else None
+    stopping = False
+    requested = False
 
     def stop() -> None:
         # Once: a worker cancelled again would leave the jobs it is finishing.
-        if not stopping.is_set():
-            stopping.set()
-            for worker in workers:
-                worker.cancel()
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            for run in runs:
+                run.cancel()
 
-    with signals.on_stop(stop):
+    def request_stop() -> None:
+        nonlocal requested
+        requested = True
+        if watchdog:
+            watchdog.disarm()
+        stop()
+
+    with signals.on_stop(request_stop):
         try:
-            await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(runs, return_when=asyncio.FIRST_COMPLETED)
+        except asyncio.CancelledError:
+            request_stop()
+            raise
         finally:
             stop()
-            ended = await asyncio.gather(*workers, return_exceptions=True)
+            if watch:
+                watch.cancel()
+            ended = await asyncio.gather(*runs, return_exceptions=True)
     for outcome in ended:
         if isinstance(outcome, Exception):  # not the cancellation of a requested stop
             raise outcome
+    if not requested:
+        # Procrastinate ends a worker without an error when its listening connection fails.
+        raise RuntimeError("A job worker stopped by itself")
 
 
-async def _run_worker() -> None:
+async def _wait_for_database(settings: Settings, watchdog: Watchdog) -> None:
+    """Return once the database answers. Waiting here, and not in a restart every half minute,
+    keeps a long outage to one line of the log."""
+    waiting = False
+    while True:
+        try:
+            connection = await psycopg.AsyncConnection.connect(
+                settings.database_dsn, **db.CONNECTION_OPTIONS
+            )
+        except psycopg.OperationalError:
+            if not waiting:
+                logger.warning("The database is not available: waiting for it")
+            waiting = True
+            watchdog.feed(alive=False)
+            await asyncio.sleep(RETRY_SECONDS)
+        else:
+            await connection.close()
+            if waiting:
+                logger.info("The database is available")
+            return
+
+
+async def _run_worker(watchdog: Watchdog) -> None:
     # Imported here: it imports the project modules, which import this one.
     from ygg_api.instance import project_keys
 
+    await _wait_for_database(get_settings(), watchdog)
     async with db.open_database(get_settings()) as pool, open_jobs(pool) as bound:
         async with session() as task_session:
             await project_keys.announce(task_session, get_settings())
-        await run_workers(bound)
+        await run_workers(bound, watchdog)
 
 
 def main() -> None:
     """``ygg-worker``: run jobs until SIGINT or SIGTERM."""
-    configure_logging(get_settings().log_level)
-    telemetry.configure(get_settings(), "ygg-worker")
-    logging.getLogger(__name__).info("Worker starting")
-    asyncio.run(_run_worker())
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    telemetry.configure(settings, "ygg-worker")
+    logger.info("Worker starting")
+    watchdog = Watchdog(GRACE_SECONDS, settings.worker_alive_file)
+    watchdog.start()
+    asyncio.run(_run_worker(watchdog))

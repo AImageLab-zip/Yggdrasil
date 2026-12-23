@@ -195,6 +195,24 @@ test("console pages have no axe violations", async ({ page }) => {
   await expectNoViolations(page);
 });
 
+test("a database disk that fills up needs attention", async ({ page }) => {
+  await signInAsSuperadmin(page);
+  await page.route("**/v1/admin/health", async (route) => {
+    const response = await route.fetch();
+    const disk = { status: "low", freeBytes: 128 * 2 ** 30, totalBytes: 914 * 2 ** 30 };
+    await route.fulfill({ response, json: { ...(await response.json()), disk } });
+  });
+  await page.goto("/admin");
+  await expect(page.locator('[data-guide="console-overview-attention"]')).toContainText(
+    "Database disk filling up: 14% free",
+  );
+  await page.goto("/admin/status");
+  const disk = page.locator('[data-guide="console-health-disk"]');
+  await expect(disk).toContainText("Low space");
+  await expect(disk).toContainText("128 GiB free of 914 GiB (14%)");
+  await expectNoViolations(page);
+});
+
 test("a superadmin creates a project for a first admin they name", async ({ page }) => {
   await signInAsSuperadmin(page);
   await page.goto("/admin/projects");

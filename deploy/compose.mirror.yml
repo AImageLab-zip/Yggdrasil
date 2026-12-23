@@ -6,6 +6,11 @@
 services:
   mailpit:
     image: axllent/mailpit:v1.31.4@sha256:b68349e3a014b90c5610bfb26b2ae36f3892d7b8cf25ee140c6c71c98d2fcf48
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
     restart: unless-stopped
     # Hardened as the application's containers: it holds every code and invitation the mirror
     # sends. Not root, read-only, no capabilities; its database lives in /tmp (memory), so a

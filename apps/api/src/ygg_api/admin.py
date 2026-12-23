@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -19,7 +20,7 @@ import ygg_api.annotations.models
 import ygg_api.data.models
 import ygg_api.instance.models
 import ygg_api.processors.models  # noqa: F401
-from ygg_api import audit, backup, db, migrations
+from ygg_api import audit, backup, db, jobs, migrations
 from ygg_api.auth.keys import reset_identity, restore_keys
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.auth.users import get_or_create_user, normalize_email
@@ -27,7 +28,6 @@ from ygg_api.errors import ProblemError
 from ygg_api.exports import sweep as export_sweep
 from ygg_api.garage import GarageAdmin
 from ygg_api.instance import actions, maintenance, users
-from ygg_api.instance.health import WORKER_ALIVE
 from ygg_api.logs import configure_logging
 from ygg_api.projects import policy
 from ygg_api.projects.models import Encryption, Project
@@ -164,23 +164,21 @@ def _restore(settings: Settings, args: argparse.Namespace) -> None:
     )
 
 
-async def worker_alive(settings: Settings) -> bool:
-    """Whether a job worker sent a heartbeat recently (as the console's health page counts)."""
-
-    async def run(session: AsyncSession) -> bool:
-        since = datetime.now(UTC) - WORKER_ALIVE
-        alive = await session.scalar(
-            text("SELECT count(*) FROM procrastinate_workers WHERE last_heartbeat >= :since"),
-            {"since": since},
-        )
-        return bool(alive)
-
-    return await _in_session(settings, run)
+def worker_alive(settings: Settings) -> bool:
+    """Whether this container's job worker had its heartbeats in the database within the last
+    minute: it touches the file while it finds them there (``jobs.Watchdog``)."""
+    file = settings.worker_alive_file
+    if file is None:
+        raise SystemExit("ygg-admin: check-worker: YGG_WORKER_ALIVE_FILE is not set")
+    try:
+        return time.time() - file.stat().st_mtime < jobs.GRACE_SECONDS
+    except FileNotFoundError:
+        return False
 
 
 def _check_worker(settings: Settings, _: argparse.Namespace) -> None:
-    if not asyncio.run(worker_alive(settings)):
-        sys.exit("ygg-admin: no job worker sent a heartbeat in the last minute")
+    if not worker_alive(settings):
+        sys.exit("ygg-admin: the job worker had no heartbeat in the last minute")
 
 
 async def _in_session[T](settings: Settings, run: Callable[[AsyncSession], Awaitable[T]]) -> T:
@@ -538,8 +536,8 @@ def parser() -> argparse.ArgumentParser:
     bootstrap.set_defaults(run=_storage_bootstrap)
     commands.add_parser(
         "check-worker",
-        help="Exit with an error unless a job worker sent a heartbeat in the last minute (the "
-        "worker container's health check).",
+        help="Exit with an error unless this container's job worker had a heartbeat in the last "
+        "minute (its health check).",
     ).set_defaults(run=_check_worker)
 
     commands.add_parser(

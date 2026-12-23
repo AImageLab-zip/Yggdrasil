@@ -5,6 +5,11 @@ name: yggdrasil-dev
 services:
   postgres:
     image: postgres:17
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
     env_file: dev.env
     ports:
       - "127.0.0.1:5432:5432"
@@ -22,6 +27,7 @@ services:
   # web console stays off.
   rustfs:
     image: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+    logging: *logging
     env_file: dev.env
     environment:
       RUSTFS_CONSOLE_ENABLE: "false"
@@ -42,6 +48,7 @@ services:
   # garage/init.sh with its own dev-only key.
   garage:
     image: dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+    logging: *logging
     profiles: [garage]
     volumes:
       - ./garage/garage.toml:/etc/garage.toml:ro
@@ -58,6 +65,7 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.31.4
+    logging: *logging
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
@@ -71,6 +79,7 @@ services:
   # run against RustFS. Off unless asked for (profile s3-compat). Dev-only key in seaweedfs/s3.json.
   seaweedfs:
     image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    logging: *logging
     profiles: [s3-compat]
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
     volumes:
@@ -89,6 +98,7 @@ services:
   # deploy/compose.dev.yml --profile otel up -d otel-collector`, then YGG_OTEL_ENDPOINT.
   otel-collector:
     image: otel/opentelemetry-collector:0.161.0@sha256:b6d2b9a85b1029d05b5ad913150c1f014eed4ae99be81a1813ca5ade4a191913
+    logging: *logging
     profiles: [otel]
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:

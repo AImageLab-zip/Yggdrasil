@@ -20,6 +20,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     func,
@@ -226,9 +227,10 @@ class InstanceSetting(Base):
 
 
 class JobWorker(Base):
-    """The job worker as it last started (`ygg-worker`): which escrow key it holds, so that the
-    console can say when it is not the one open projects name (`instance.project_keys`). One row
-    at most."""
+    """What the job worker (`ygg-worker`) keeps about itself: which escrow key it held when it
+    last started, so that the console can say when it is not the one open projects name
+    (`instance.project_keys`), and what it told the superadmins about the disk. One row at
+    most."""
 
     __tablename__ = "job_worker"
     __table_args__ = (CheckConstraint("id = 1", name="one_row"),)
@@ -237,3 +239,6 @@ class JobWorker(Base):
     escrow_public: Mapped[bytes | None] = mapped_column(LargeBinary)
     """The public key of its ``YGG_OPEN_PROJECTS_KEY``; null when it has none."""
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    disk_warned: Mapped[int | None] = mapped_column(SmallInteger)
+    """The percentage of free disk space (`instance.disk`) below which the superadmins last got
+    an email; null once the disk recovered."""

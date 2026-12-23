@@ -7380,6 +7380,25 @@ export interface components {
              */
             userId: string;
         };
+        /**
+         * DiskHealth
+         * @description The disk that holds the database.
+         */
+        DiskHealth: {
+            /**
+             * Freebytes
+             * @description What an ordinary process, the database among them, may still write.
+             */
+            freeBytes: number | null;
+            /**
+             * Status
+             * @description `low`: less than 15% free; `critical`: less than 7%; `unknown`: the server cannot tell.
+             * @enum {string}
+             */
+            status: "ok" | "low" | "critical" | "unknown";
+            /** Totalbytes */
+            totalBytes: number | null;
+        };
         /** DismissalCount */
         DismissalCount: {
             /**
@@ -8776,6 +8795,7 @@ export interface components {
              */
             checkedAt: string;
             database: components["schemas"]["HealthProbe"];
+            disk: components["schemas"]["DiskHealth"];
             email: components["schemas"]["EmailHealth"];
             exportWorker: components["schemas"]["ExportWorkerHealth"];
             migrations: components["schemas"]["MigrationState"];
@@ -8785,7 +8805,7 @@ export interface components {
              * Status
              * @description `degraded` when any probe failed, no worker is alive, the export worker is configured
              *     but not seen, the API or the worker lacks the key of open projects, or migrations are
-             *     pending.
+             *     pending. A disk filling up is not: everything still works.
              * @enum {string}
              */
             status: "ok" | "degraded";

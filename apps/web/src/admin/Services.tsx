@@ -1,6 +1,6 @@
 /**
- * The instance's services for the Status page and the Overview (spec §13): database, object
- * storage and what the projects use of it, email, the job queue, the hosting server's export
+ * The instance's services for the Status page and the Overview (spec §13): database, the free
+ * space of its disk, object storage and what the projects use of it, email, the job queue, the hosting server's export
  * worker, whether the API and the job worker hold the server-managed keys, the last backup, the database migrations and the version, as one line each.
  * Migration revisions are behind Details: an operator needs them, nobody else does.
  */
@@ -25,6 +25,13 @@ const messages = defineMessages({
   noWorker: { id: "admin.health.noWorker", defaultMessage: "No live worker" },
   migrationsPending: { id: "admin.health.migrationsPending", defaultMessage: "Pending" },
   database: { id: "admin.health.database", defaultMessage: "Database" },
+  disk: { id: "admin.health.disk", defaultMessage: "Database disk" },
+  diskLow: { id: "admin.health.diskLow", defaultMessage: "Low space" },
+  diskCritical: { id: "admin.health.diskCritical", defaultMessage: "Almost full" },
+  diskUnknown: {
+    id: "admin.health.diskUnknown",
+    defaultMessage: "Free space unknown: the server cannot measure it",
+  },
   storage: { id: "admin.health.storage", defaultMessage: "Object storage" },
   email: { id: "admin.health.email", defaultMessage: "Email (SMTP)" },
   queue: { id: "admin.health.queue", defaultMessage: "Job queue" },
@@ -47,6 +54,11 @@ const messages = defineMessages({
   },
   backup: { id: "admin.health.backup", defaultMessage: "Backup" },
   noBackup: { id: "admin.health.noBackup", defaultMessage: "None recorded" },
+});
+
+const diskFree = defineMessage<{ free: string; total: string; percent: number }>({
+  id: "admin.health.diskFree",
+  defaultMessage: "{free} free of {total} ({percent, number, ::percent})",
 });
 
 const storageUse = defineMessage<{ used: string; allocated: string }>({
@@ -116,10 +128,20 @@ export function healthWarnings(health: InstanceHealth): boolean {
   return (queue.oldestDueSeconds ?? 0) > LATE_SECONDS || queue.failed24H > 0 || email.failed24H > 0;
 }
 
+/** The share of the database's disk that is free when that is little, else null. */
+export function lowDisk({ disk }: InstanceHealth): number | null {
+  return disk.status === "low" || disk.status === "critical" ? freeShare(disk) : null;
+}
+
+/** Rounded down to whole percents: 14.9% free is below 15%, never "15%". */
+function freeShare(disk: InstanceHealth["disk"]): number {
+  return Math.floor((100 * (disk.freeBytes ?? 0)) / (disk.totalBytes || 1)) / 100;
+}
+
 /** The overall state as a badge: reachable, reachable with warnings, or degraded. */
 export function HealthBadge({ health }: { health: InstanceHealth }) {
   const ok = health.status === "ok";
-  const warn = ok && healthWarnings(health);
+  const warn = ok && (healthWarnings(health) || lowDisk(health) !== null);
   return (
     <Badge tone={ok ? (warn ? "warn" : "ok") : "error"} data-guide="console-health-status">
       {ok && !warn ? <CircleCheck aria-hidden /> : <CircleAlert aria-hidden />}
@@ -199,6 +221,22 @@ export function Services({ compact = false }: { compact?: boolean }) {
           guide="console-health-database"
         >
           {ms(data.database.latencyMs)}
+        </Service>
+        <Service
+          name={<FormattedMessage {...messages.disk} />}
+          ok={data.disk.status === "unknown" ? undefined : data.disk.status === "ok"}
+          failure={data.disk.status === "critical" ? messages.diskCritical : messages.diskLow}
+          guide="console-health-disk"
+        >
+          {data.disk.status === "unknown" ? (
+            <FormattedMessage {...messages.diskUnknown} />
+          ) : (
+            intl.formatMessage(diskFree, {
+              free: formatBytes(intl, data.disk.freeBytes ?? 0),
+              total: formatBytes(intl, data.disk.totalBytes ?? 0),
+              percent: freeShare(data.disk),
+            })
+          )}
         </Service>
         <Service
           name={<FormattedMessage {...messages.storage} />}

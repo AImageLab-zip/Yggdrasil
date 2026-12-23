@@ -382,6 +382,24 @@ docker compose -f deploy/compose.yml --profile otel up -d --wait
 
 Riceve su una rete interna `telemetry`, raccoglie il `/metrics` dell'API con il token delle metriche e, per impostazione predefinita, registra solo un riepilogo di ciò che riceve (`docker compose -f deploy/compose.yml logs otel-collector`). Per inviare i dati al tuo backend di monitoraggio, copia `deploy/otel/collector.yaml`, aggiungi un exporter (come `otlp_http` con l'endpoint del tuo backend) alle sue pipeline, e imposta `YGG_OTEL_COLLECTOR_CONFIG` al percorso della copia. Tieni le credenziali del collector per quel backend in file che legge, non nel suo ambiente. I servizi rispettano anche le variabili standard `OTEL_*` (per esempio `OTEL_TRACES_SAMPLER=traceidratio` con `OTEL_TRACES_SAMPLER_ARG=0.1`) quando un override di Compose le aggiunge al loro ambiente. Un worker di esportazione gestito da un'istituzione invia a `OTEL_EXPORTER_OTLP_ENDPOINT` quando è installato l'extra `otel` (la sua immagine lo ha).
 
+## Monitoraggio
+
+Cosa controlla la piattaforma da sola:
+
+- **Il disco del database.** Quando è pieno si ferma tutta la piattaforma, qualunque programma della macchina lo abbia riempito. **Console** › **Stato** mostra lo spazio libero (del disco che contiene il volume `postgres-data`), o che il server non può misurarlo. Ogni superamministratore riceve un'email quando è libero meno del 15% e una quando è libero meno del 7%, poi più finché non è di nuovo libero il 20%. `/metrics` riporta `ygg_database_disk_free_bytes` e `ygg_database_disk_size_bytes`.
+- **Il worker dei job.** Se perde il database per un minuto termina, Compose lo riavvia, e aspetta che il database risponda. Nel frattempo `docker compose ps` lo mostra come unhealthy.
+- **I propri log.** Docker conserva al massimo 100 MB per container (5 file da 20 MB). Vale solo per i container di Yggdrasil: per gli altri sulla macchina imposta `log-opts` nel `daemon.json` di Docker.
+
+Cosa devi controllare tu dall'esterno, perché una macchina ferma non può avvisare:
+
+- **La disponibilità, da un'altra macchina.** Interroga `https://<host dell'app>/v1/health/ready` ogni minuto, con un qualsiasi servizio di monitoraggio, e fatti avvisare per una via che non dipenda da questo server. Risponde 200 quando il database e lo storage rispondono entrambi, 503 quando uno dei due non risponde; nessuna risposta significa che la macchina, la rete o Caddy sono fermi.
+
+  ```bash
+  curl -fsS --max-time 10 https://ygg.example.org/v1/health/ready
+  ```
+
+- **Il disco dello storage**, se `rustfs-data` è su un disco diverso da quello del database, e ogni altro disco della macchina: la piattaforma misura solo quello del database.
+
 ## Aggiornamenti
 
 1. Leggi le note di rilascio, e fai un backup.
@@ -391,6 +409,8 @@ Riceve su una rete interna `telemetry`, raccoglie il `/metrics` dell'API con il 
 **Da Garage a RustFS (ottobre 2026).** RustFS ha sostituito Garage come storage incluso. Un'istanza installata prima di allora tiene i suoi file nei volumi di Garage: da ora aggiungi `-f deploy/compose.garage.yml` a ogni comando `docker compose` (`init-env.sh --missing` te lo ricorda). Se lo dimentichi, `migrate` trova un RustFS vuoto il cui bucket non ha nessuno dei file che il database elenca, si rifiuta di crearlo e si ferma, e nient'altro parte; aggiungi il file e avvia di nuovo, poi rimuovi il container RustFS creato da quell'avvio (`docker compose -f deploy/compose.yml -f deploy/compose.garage.yml --profile rustfs-unused rm -sf rustfs`). Per passare invece a RustFS, copia il bucket (senza `exports/`) da Garage a RustFS con un qualsiasi strumento S3, come rclone, prima di avviare senza il file.
 
 **Processori automatici nei progetti con chiavi gestite dal server (dicembre 2026).** Fino a questa release il worker dei job non riceveva `open_projects_key`, quindi i processori automatici di questi progetti non partivano mai. Ora `deploy/compose.yml` la dà al worker: se usi un tuo file Compose, aggiungi il segreto e `YGG_OPEN_PROJECTS_KEY_FILE` al servizio `worker`, come li ha `api`. Niente di ciò che è stato caricato prima dell'aggiornamento parte da solo: i processori automatici partono su ciò che viene caricato dopo. Per elaborare i dati precedenti, un superamministratore usa **Esegui su ogni serie** (**ogni studio**, **ogni paziente**) in **Processori** › **Connessioni**.
+
+`deploy/upgrade.sh`, se compili le immagini sul server, fa tutto questo con un backup, una prova e il ripristino automatico. Non parte con meno di 20 GB liberi più tre volte la dimensione del database (`YGG_UPGRADE_FREE_GB`), e quando riesce riduce la cache di compilazione di Docker, condivisa da tutti i progetti della macchina, a 40 GB (`YGG_UPGRADE_BUILD_CACHE`).
 
 `migrate` gira prima che partano la nuova API e il nuovo worker; le migrazioni vanno solo in avanti, quindi tornare a una release precedente significa ripristinare il backup fatto prima dell'aggiornamento. Aggiorna una release alla volta quando le note lo chiedono.
 

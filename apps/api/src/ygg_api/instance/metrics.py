@@ -10,7 +10,8 @@ Two kinds of metrics:
   status, and their durations (`MetricsMiddleware`).
 - **Instance gauges**, read from the database at scrape time: projects by status, live assets
   and their bytes, users, live sessions, annotations, processor jobs, background jobs and live
-  workers. They are instance totals only, never per-project figures.
+  workers; and the free space and size of the database's disk, absent when the server cannot
+  tell (`instance.disk`). They are instance totals only, never per-project figures.
 """
 
 import hmac
@@ -36,6 +37,7 @@ from ygg_api.auth.sessions import AppSettings
 from ygg_api.data.models import Asset
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
+from ygg_api.instance.disk import measure
 from ygg_api.processors.models import Job
 from ygg_api.projects.models import Project
 from ygg_api.telemetry import operation_name
@@ -176,6 +178,24 @@ async def _instance(db: AsyncSession) -> Iterator[Metric]:
     )
 
 
+def _disk(settings: AppSettings) -> list[Metric]:
+    disk = measure(settings)
+    if disk.status == "unknown":
+        return []
+    return [
+        _single(
+            "ygg_database_disk_free_bytes",
+            "Free space on the disk that holds the database.",
+            disk.free_bytes,
+        ),
+        _single(
+            "ygg_database_disk_size_bytes",
+            "Size of the disk that holds the database.",
+            disk.total_bytes,
+        ),
+    ]
+
+
 def _authorized(request: Request, settings: AppSettings) -> None:
     if settings.metrics_token is None:
         raise ProblemError(404, "not-found", "Metrics are not enabled.")
@@ -190,6 +210,6 @@ async def metrics(request: Request, settings: AppSettings, db: Session) -> Respo
     """The Prometheus text exposition of the HTTP and instance metrics."""
     _authorized(request, settings)
     scrape = CollectorRegistry(auto_describe=False)
-    scrape.register(_Families(list(await _instance(db))))
+    scrape.register(_Families([*await _instance(db), *_disk(settings)]))
     body = generate_latest(scrape) + generate_latest(HTTP)
     return Response(content=body, media_type=CONTENT_TYPE_LATEST)

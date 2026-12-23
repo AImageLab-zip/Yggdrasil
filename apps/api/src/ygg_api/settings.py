@@ -143,6 +143,17 @@ class Settings(BaseSettings):
     )
     database_pool_min_size: int = Field(1, ge=0, description="Connections kept open.")
     database_pool_max_size: int = Field(10, ge=1, description="Upper bound on connections.")
+    database_disk_path: Path | None = Field(
+        None,
+        description="A directory on the disk that holds the database, whose free space the "
+        "console, the metrics and the superadmins' warnings report (`compose.yml` mounts the "
+        "database's volume there, read-only). Unset: unknown.",
+    )
+    worker_alive_file: Path | None = Field(
+        None,
+        description="A file the job worker touches while the database has its heartbeats, for "
+        "its container's health check (`ygg-admin check-worker`).",
+    )
 
     # --- Object storage (any S3 API) ------------------------------------------------------
     s3_endpoint_url: str = Field(

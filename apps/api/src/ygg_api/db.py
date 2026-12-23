@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 
 import psycopg
 from fastapi import Depends, Request
@@ -87,15 +87,31 @@ async def locked_now(db: AsyncSession) -> datetime:
     return moment
 
 
+# A server that vanishes without closing its connections (a container removed, a host cut off)
+# leaves a query waiting for an answer that never comes, for as long as Linux's defaults take to
+# give up (hours). With these a dead connection fails within a minute.
+CONNECTION_OPTIONS: dict[str, Any] = {
+    "connect_timeout": 10,
+    "keepalives_idle": 20,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 30_000,
+}
+
+
 def create_pool(settings: Settings) -> AsyncConnectionPool:
     """A closed pool; open it with ``await pool.open()``."""
     return AsyncConnectionPool(
         settings.database_dsn,
+        kwargs=CONNECTION_OPTIONS,
         min_size=settings.database_pool_min_size,
         max_size=settings.database_pool_max_size,
         open=False,
         close_returns=True,
         check=AsyncConnectionPool.check_connection,
+        # Then the next request starts over: by default the pauses between attempts grow to
+        # minutes, and the API would stay down that long after the database is back.
+        reconnect_timeout=15,
         name="ygg",
     )
 

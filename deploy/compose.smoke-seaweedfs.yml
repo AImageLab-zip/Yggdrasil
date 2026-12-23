@@ -5,6 +5,11 @@
 services:
   seaweedfs:
     image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
     # The name resolves on each network to the address there, so its servers find each other
     # from both.
     command:
@@ -25,6 +30,7 @@ services:
   # The bucket, created beforehand as an operator would (storage-bootstrap only configures it).
   seaweedfs-bucket:
     image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    logging: *logging
     entrypoint:
       ["sh", "-c", "echo \"s3.bucket.create -name $$BUCKET\" | weed shell -master=seaweedfs:9333"]
     environment:

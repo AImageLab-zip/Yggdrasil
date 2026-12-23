@@ -23,6 +23,7 @@ const healthy = {
   exportWorker: { status: "ok" },
   projectKeys: { status: "ok" },
   migrations: { pending: false },
+  disk: { status: "ok", freeBytes: 60, totalBytes: 100 },
 } as unknown as InstanceHealth;
 
 describe("needs attention", () => {
@@ -46,6 +47,26 @@ describe("needs attention", () => {
       [null, "Server-managed keys are missing"],
       ["full", "Storage at 95% of its quota"],
     ]);
+  });
+});
+
+describe("the database's disk", () => {
+  const disk = (status: string, freeBytes: number | null) =>
+    ({
+      ...healthy,
+      disk: { status, freeBytes, totalBytes: freeBytes === null ? null : 1000 },
+    }) as InstanceHealth;
+
+  it("needs attention when little is free, never rounded up", () => {
+    expect(troubles(intl, disk("low", 149), []).map((t) => t.text)).toEqual([
+      "Database disk filling up: 14% free",
+    ]);
+    expect(troubles(intl, disk("critical", 50), [])).toHaveLength(1);
+  });
+
+  it("is not listed when there is room or the server cannot tell", () => {
+    expect(troubles(intl, disk("ok", 400), [])).toEqual([]);
+    expect(troubles(intl, disk("unknown", null), [])).toEqual([]);
   });
 });
 
