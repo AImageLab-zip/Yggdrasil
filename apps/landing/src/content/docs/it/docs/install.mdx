@@ -158,6 +158,12 @@ Chi ha perso l'app di autenticazione, le passkey e i codici di recupero si rivol
 docker compose -f deploy/compose.yml exec api ygg-admin reset-second-step tu@example.org
 ```
 
+**Quando c'è scritto "da confermare".** Chi configura il passaggio senza aprire le sue chiavi (ha dimenticato la password dei dati, o non l'ha mai avuta) dopo i suoi 30 giorni, o dopo un azzeramento, ha mostrato solo la sua email. Continua a fare tutto tranne ciò che spetta agli amministratori, finché non inserisce la password dei dati o qualcuno conferma che è stato lui: un altro amministratore del progetto, oppure tu, con **Conferma il secondo passaggio** nella sua pagina in **Console → Utenti**. Prima chiediglielo, per telefono o di persona. Per un superamministratore senza un altro a cui chiedere:
+
+```bash
+docker compose -f deploy/compose.yml exec api ygg-admin confirm-second-step tu@example.org
+```
+
 I segreti delle app di autenticazione sono cifrati con una chiave derivata da `deploy/secrets/auth_pepper`: conserva quel file con i backup. Se va perso o cambia, i codici delle app non funzionano più; le passkey e i codici di recupero sì.
 
 ## Catalogo dei processori

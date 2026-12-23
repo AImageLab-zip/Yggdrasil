@@ -30,7 +30,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import StringConstraints
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -291,6 +291,8 @@ say who is signed in and where: nothing of a project."""
 async def _superadmin(auth: CurrentAuth) -> Auth:
     if not auth.user.is_superadmin:
         raise ProblemError(403, "forbidden", "Only superadmins may do this.")
+    if not assurance.acts_as_superadmin(auth.user):
+        raise assurance.proof_required()
     return auth
 
 
@@ -450,6 +452,17 @@ async def revoke_passkey_sessions(
     commits."""
     await _revoke(
         db, and_(SessionRow.user_id == user_id, SessionRow.passkey_id == passkey_id), by_operator
+    )
+
+
+async def revoke_other_sessions(
+    db: AsyncSession, session: SessionRow, *, kept_passkeys: set[uuid.UUID]
+) -> None:
+    """End every other session of the account but those one of ``kept_passkeys`` opened. The caller
+    commits."""
+    kept = and_(SessionRow.passkey_id.is_not(None), SessionRow.passkey_id.in_(kept_passkeys))
+    await _revoke(
+        db, and_(SessionRow.user_id == session.user_id, SessionRow.id != session.id, not_(kept))
     )
 
 

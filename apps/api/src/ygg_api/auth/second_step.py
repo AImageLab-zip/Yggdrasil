@@ -22,11 +22,20 @@ and works once; only its SHA-256 is kept, so they still work should the server l
 Their checks do not wait for the count above: wrong authenticator codes sent by somebody else must
 not keep the owner out.
 
+**What it starts from** (``_begin``). Before it is on, an emailed code makes sessions and passkeys,
+and turns it on. So the moment it is turned on, and again the moment it is proven
+(``auth.assurance``), the account keeps what whoever did that has just shown (with the account's
+keys, the passkeys that open them): every other passkey, authenticator app,
+recovery code and session goes, and the email says which passkeys. **Proving** it later takes the
+account's keys together with the authenticator app or a passkey (``POST …/prove``).
+
 **Changes** (another authenticator app, new recovery codes, a passkey more or less, turning it
 off) need the second step passed in the last minutes (``assurance.require_recent``), and are
 emailed to the account, as is a reset. **A superadmin resets** another person's
 (``instance.users``), and ``ygg-admin reset-second-step`` anybody's: then the emailed code is enough
-again, and an admin turns it on again before anything else.
+again, and an admin, whose time is over at once, turns it on again before anything else. **A
+superadmin confirms** the unproven one of a person who cannot prove it, and ``ygg-admin
+confirm-second-step`` anybody's.
 """
 
 import base64
@@ -49,7 +58,7 @@ from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 from fastapi import APIRouter, Request, Response
 from pydantic import StringConstraints
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
@@ -57,19 +66,26 @@ from ygg_api.auth import assurance, guard, keys, ratelimit, second_step_notices
 from ygg_api.auth.assurance import SecondStepState
 from ygg_api.auth.models import Passkey, RecoveryCode, SecondStepChallenge, SignInMethod, User
 from ygg_api.auth.models import Session as SessionRow
-from ygg_api.auth.passkeys import PasskeyAssertion, confirm_with_passkey
+from ygg_api.auth.passkeys import (
+    PasskeyAssertion,
+    confirm_with_passkey,
+    drop_others,
+    shown_in,
+)
 from ygg_api.auth.sessions import (
     AppSettings,
     SettingUpAuth,
     client_network,
     ensure_active,
     now,
+    revoke_other_sessions,
     start_session,
 )
 from ygg_api.auth.tokens import new_token, token_hash
 from ygg_api.auth.users import Me
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
+from ygg_api.projects.models import Membership
 from ygg_api.schema import ApiModel, Base64Bytes, byte_length
 from ygg_api.settings import Settings
 
@@ -282,7 +298,7 @@ async def pass_second_step(
     if pending is None:
         await db.commit()
         raise ProblemError(400, "second-step-expired", "This sign-in expired. Start again.")
-    user = await db.get_one(User, pending.user_id, with_for_update=True)
+    user = await db.get_one(User, pending.user_id, with_for_update=True, populate_existing=True)
     ensure_active(user)
     try:
         right = await _take_code(db, settings, user, body.code)
@@ -333,9 +349,7 @@ async def _passkeys(db: AsyncSession, user_id: uuid.UUID) -> int:
 async def _mine(db: AsyncSession, settings: Settings, user: User) -> MySecondStep:
     state = await assurance.settle(db, settings, user)
     return MySecondStep(
-        on=state.on,
-        due=state.due,
-        required=state.required,
+        **state.model_dump(),
         since=user.second_step_at,
         authenticator=user.totp_secret is not None,
         passkeys=await _passkeys(db, user.id),
@@ -351,9 +365,14 @@ async def get_second_step(auth: SettingUpAuth, db: Session, settings: AppSetting
 
 
 async def _locked(db: AsyncSession, auth: SettingUpAuth) -> tuple[User, SessionRow]:
-    """The caller's account and session, locked: two changes at once come one after the other."""
-    user = await db.get_one(User, auth.user.id, with_for_update=True)
-    session = await db.get_one(SessionRow, auth.session.id, with_for_update=True)
+    """The caller's account and session, locked and as they are now: two changes at once come one
+    after the other, and the second sees what the first did (401 if it ended this session)."""
+    user = await db.get_one(User, auth.user.id, with_for_update=True, populate_existing=True)
+    session = await db.get_one(
+        SessionRow, auth.session.id, with_for_update=True, populate_existing=True
+    )
+    if session.revoked_at is not None:
+        raise ProblemError(401, "unauthenticated", "Sign in again.")
     return user, session
 
 
@@ -416,13 +435,60 @@ class SecondStepOn(ApiModel):
     second_step: MySecondStep
     recovery_codes: list[str] | None
     """Shown this once: null when the ones the account has stay good."""
+    removed_passkeys: list[str]
+    """The names of the passkeys that went, not having been used for this; empty for one without a
+    name."""
 
 
 async def _proven(db: AsyncSession, user: User, proof: bytes | None) -> bool:
     """Whether whoever asks showed more than the mailbox, as ``assurance`` describes."""
     if user.key_generation == 0:
-        return True
+        return not assurance.time_is_over(user)
+    return await _shows_keys(db, user, proof)
+
+
+async def _shows_keys(db: AsyncSession, user: User, proof: bytes | None) -> bool:
     return user.keys_vouched and proof is not None and await keys.proves(db, user, proof)
+
+
+async def _begin(
+    db: AsyncSession,
+    user: User,
+    session: SessionRow,
+    *,
+    shown: set[uuid.UUID],
+    app: bool,
+    by_keys: bool,
+) -> tuple[list[str], list[str]]:
+    """Leave the account what ``session`` has just shown: the passkeys in ``shown`` and those of the
+    session; the authenticator app (``app``); and, if it showed the account's keys (``by_keys``),
+    the passkeys that open them. New recovery codes, and the names of the passkeys that went.
+    Everything else could have been made with an emailed code, or by whoever turned the step on."""
+    if not app:
+        user.totp_secret = None
+        user.totp_counter = None
+    shown = shown | await shown_in(db, session)
+    kept, dropped = await drop_others(db, user, shown, by_keys=by_keys)
+    await revoke_other_sessions(db, session, kept_passkeys=kept)
+    await db.execute(delete(SecondStepChallenge).where(SecondStepChallenge.user_id == user.id))
+    return await _new_recovery_codes(db, user), dropped
+
+
+async def _done(
+    db: AsyncSession,
+    settings: Settings,
+    user: User,
+    codes: list[str] | None,
+    dropped: list[str],
+) -> SecondStepOn:
+    await db.flush()
+    result = SecondStepOn(
+        second_step=await _mine(db, settings, user),
+        recovery_codes=codes,
+        removed_passkeys=dropped,
+    )
+    await db.commit()
+    return result
 
 
 async def _turn_on(
@@ -433,15 +499,21 @@ async def _turn_on(
     *,
     proof: bytes | None,
     how: str,
+    shown: set[uuid.UUID],
+    app: bool,
 ) -> SecondStepOn:
     first = user.second_step_at is None
+    proven = (first or not user.second_step_proven) and await _proven(db, user, proof)
+    codes, dropped = None, list[str]()
+    if first or proven:
+        by_keys = await _shows_keys(db, user, proof)
+        codes, dropped = await _begin(db, user, session, shown=shown, app=app, by_keys=by_keys)
     if first:
         user.second_step_at = now()
-        user.second_step_proven = await _proven(db, user, proof)
-    elif not user.second_step_proven and await _proven(db, user, proof):
+        user.second_step_proven = False
+    if proven:
         user.second_step_proven = True
     session.second_step_at = now()
-    codes = await _new_recovery_codes(db, user) if first else None
     await audit.append(
         db,
         audit.AuditAction.USER_SECOND_STEP_ON,
@@ -450,11 +522,9 @@ async def _turn_on(
         instance=True,
         note=how,
     )
-    await second_step_notices.notify(db, user, "on" if first else "changed")
-    await db.flush()
-    result = SecondStepOn(second_step=await _mine(db, settings, user), recovery_codes=codes)
-    await db.commit()
-    return result
+    kind: second_step_notices.Kind = "on" if first else "proven" if proven else "changed"
+    await second_step_notices.notify(db, user, kind, names=dropped)
+    return await _done(db, settings, user, codes, dropped)
 
 
 @me_router.post("/authenticator")
@@ -473,20 +543,123 @@ async def set_authenticator(
         raise _wrong_code()
     user.totp_secret = _seal(settings, "totp-secret", user.id, secret)
     user.totp_counter = step
-    return await _turn_on(db, settings, user, session, proof=body.keys_proof, how="authenticator")
+    return await _turn_on(
+        db,
+        settings,
+        user,
+        session,
+        proof=body.keys_proof,
+        how="authenticator",
+        shown=set(),
+        app=True,
+    )
+
+
+class UsePasskey(KeysProof):
+    assertion: PasskeyAssertion | None = None
+    """An assertion by one of the caller's passkeys, over a challenge from
+    `POST /v1/me/passkeys/confirm/options`; not needed for one this session registered or signed
+    in with."""
 
 
 @me_router.post("/passkey")
 async def use_passkeys(
-    body: KeysProof, auth: SettingUpAuth, db: Session, settings: AppSettings
+    body: UsePasskey, auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> SecondStepOn:
-    """Turn the second step on with the account's passkeys alone (409 `no-passkey` without one):
-    signing in with an emailed code then needs one of them, or a recovery code."""
+    """Turn the second step on with a passkey the caller has here: one asserted now, or registered
+    or signed in with in this session (409 `no-passkey` without one, 403 `confirmation-required`
+    when the account has only others). Signing in with an emailed code then needs a passkey, or a
+    recovery code. The account's other passkeys go, but those that open its keys when `keysProof`
+    shows them: they could be anybody's who had the mailbox, and the email names them."""
+    assurance.require_recent(auth.user, auth.session)
+    if await _passkeys(db, auth.user.id) == 0:
+        raise ProblemError(409, "no-passkey", "Register a passkey first.")
+    shown = await shown_in(db, auth.session)
+    if body.assertion is not None or not shown:
+        shown.add(await confirm_with_passkey(db, auth.user, body.assertion, settings))
     user, session = await _locked(db, auth)
     assurance.require_recent(user, session)
-    if await _passkeys(db, user.id) == 0:
-        raise ProblemError(409, "no-passkey", "Register a passkey first.")
-    return await _turn_on(db, settings, user, session, proof=body.keys_proof, how="passkey")
+    return await _turn_on(
+        db,
+        settings,
+        user,
+        session,
+        proof=body.keys_proof,
+        how="passkey",
+        shown=shown,
+        # Kept as it is where the step is on already, and this only adds a passkey to it.
+        app=False,
+    )
+
+
+class ProveSecondStep(ApiModel):
+    keys_proof: Annotated[Base64Bytes, byte_length(64, 64)]
+    """As `KeysProof` has it: the account's keys are open."""
+    code: Code | None = None
+    """What the authenticator app shows now; not a recovery code."""
+    assertion: PasskeyAssertion | None = None
+    """Or an assertion by one of the caller's passkeys, over a challenge from
+    `POST /v1/me/passkeys/confirm/options`."""
+
+
+@me_router.post("/prove")
+async def prove_second_step(
+    body: ProveSecondStep, auth: SettingUpAuth, db: Session, settings: AppSettings
+) -> SecondStepOn:
+    """Show that the second step is the account's owner's, where it was turned on with nothing more
+    than the mailbox (``assurance``): with the account's keys (403 `keys-proof-invalid`), and what
+    passes the step now. Whatever was not shown goes, as when it is turned on, and the recovery
+    codes are new. Changes nothing once it is proven."""
+    _require_on(auth.user)
+    if not await _proven(db, auth.user, body.keys_proof):
+        raise ProblemError(
+            403, "keys-proof-invalid", "The account's keys do not vouch for this request."
+        )
+    asked = StepUp(code=body.code, assertion=body.assertion)
+    passkey = await step_up(db, settings, auth.user, asked, recovery=False)
+    user, session = await _locked(db, auth)
+    _require_on(user)
+    session.second_step_at = now()
+    if user.second_step_proven or not await _proven(db, user, body.keys_proof):
+        return await _done(db, settings, user, None, [])
+    codes, dropped = await _begin(
+        db,
+        user,
+        session,
+        shown=set() if passkey is None else {passkey},
+        app=passkey is None,
+        by_keys=True,
+    )
+    user.second_step_proven = True
+    await _audit_proven(db, user, actor_id=user.id)
+    await second_step_notices.notify(db, user, "proven", names=dropped)
+    return await _done(db, settings, user, codes, dropped)
+
+
+async def _audit_proven(db: AsyncSession, user: User, *, actor_id: uuid.UUID | None) -> None:
+    await audit.append(
+        db,
+        audit.AuditAction.USER_SECOND_STEP_PROVEN,
+        actor_id=actor_id,
+        object_id=user.id,
+        instance=True,
+    )
+
+
+async def vouch_for(db: AsyncSession, user: User, *, actor_id: uuid.UUID | None) -> bool:
+    """A person made sure that ``user``'s second step, on but unproven, and their keys are theirs:
+    a superadmin, or an operator on the server. Audited in the instance chain and emailed; whether
+    there was a step to confirm. The caller locks ``user`` and commits.
+
+    Everything the step takes was made by whoever turned it on (``_begin``), so there is nothing to
+    take away."""
+    user.keys_vouched = True
+    if user.second_step_at is None or user.second_step_proven:
+        return False
+    user.second_step_proven = True
+    await _audit_proven(db, user, actor_id=actor_id)
+    await second_step_notices.notify(db, user, "confirmed")
+    return True
 
 
 class RecoveryCodes(ApiModel):
@@ -526,14 +699,14 @@ async def step_up(
     confirmation: StepUp | None,
     *,
     recovery: bool,
-) -> None:
+) -> uuid.UUID | None:
     """Check that the person at the keyboard is ``user`` now, with a passkey or a code (403
-    `confirmation-required` without either). Commits, so what they gave confirms one thing."""
+    `confirmation-required` without either), and say which passkey, if one. Commits, so what they
+    gave confirms one thing."""
     code = confirmation.code if confirmation is not None else None
     if code is None:
         assertion = confirmation.assertion if confirmation is not None else None
-        await confirm_with_passkey(db, user, assertion, settings)
-        return
+        return await confirm_with_passkey(db, user, assertion, settings)
     user = await db.get_one(User, user.id, with_for_update=True, populate_existing=True)
     try:
         right = await _take_code(db, settings, user, code, recovery=recovery)
@@ -541,6 +714,7 @@ async def step_up(
         await db.commit()
     if not right:
         raise _wrong_code()
+    return None
 
 
 @me_router.post("/confirm", status_code=204, response_class=Response)
@@ -561,6 +735,12 @@ async def turn_off(db: AsyncSession, user: User) -> None:
     audits, tells the person and commits."""
     user.second_step_at = None
     user.second_step_proven = False
+    # Another admin's word was about the step that goes.
+    await db.execute(
+        update(Membership)
+        .where(Membership.user_id == user.id, Membership.admin_confirmed_at.is_not(None))
+        .values(admin_confirmed_at=None)
+    )
     user.totp_secret = None
     user.totp_counter = None
     await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
@@ -569,10 +749,13 @@ async def turn_off(db: AsyncSession, user: User) -> None:
 
 async def reset(db: AsyncSession, user: User, *, actor_id: uuid.UUID | None) -> None:
     """Take ``user``'s second step away for an operator who made sure of the person: they sign in
-    with an emailed code, and an admin turns it on again before anything else. Audited in the
-    instance chain and emailed. The caller locks ``user`` and commits."""
+    with an emailed code, and an admin turns it on again before anything else: their time is over
+    now, or whoever reads the mailbox would have the rest of it. Audited in the instance chain and
+    emailed. The caller locks ``user`` and commits."""
     _require_on(user)
     await turn_off(db, user)
+    if await assurance.is_admin(db, user):
+        user.second_step_due = now()
     await audit.append(
         db,
         audit.AuditAction.USER_SECOND_STEP_RESET,

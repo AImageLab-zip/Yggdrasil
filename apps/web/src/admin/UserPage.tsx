@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  UserRoundCheck,
   UserX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -59,6 +60,7 @@ import {
   type AdminUserDetail,
   adminUserQuery,
   canDeleteUser,
+  confirmSecondStep,
   deleteUser,
   type ProjectCreationRight,
   removePasskey,
@@ -282,6 +284,9 @@ const messages = defineMessages({
     id: "admin.user.secondStepConfirm",
     defaultMessage: "Reset second step",
   },
+  vouch: { id: "admin.user.vouch", defaultMessage: "Confirm second step" },
+  vouchTitle: { id: "admin.user.vouchTitle", defaultMessage: "Is this second step theirs?" },
+  vouchDone: { id: "admin.user.vouchDone", defaultMessage: "Confirmed. They are emailed." },
   secondStepDone: { id: "admin.user.secondStepDone", defaultMessage: "Second step reset." },
   signOut: { id: "admin.user.signOut", defaultMessage: "Sign out all sessions" },
   signOutTitle: {
@@ -328,6 +333,17 @@ const messages = defineMessages({
     id: "admin.user.notDeletable",
     defaultMessage: "Only unused accounts can be deleted. Suspend instead.",
   },
+});
+
+const secondStepUnproven = defineMessage<{ date: string }>({
+  id: "admin.user.secondStepUnproven",
+  defaultMessage: "On since {date}, to be confirmed",
+});
+
+const vouchText = defineMessage<{ date: string }>({
+  id: "admin.user.vouchText",
+  defaultMessage:
+    "It was turned on {date} with nothing but an emailed code behind it: someone who took over their email could have done it. Ask them, by phone or in person, if it was them.",
 });
 
 const secondStepDue = defineMessage<{ date: string }>({
@@ -600,6 +616,56 @@ function SecondStepDialog({ user, close }: { user: AdminUserDetail; close: () =>
   );
 }
 
+/** For a person who cannot show that their second step is theirs: no keys, or a forgotten password. */
+function VouchDialog({
+  user,
+  since,
+  close,
+}: {
+  user: AdminUserDetail;
+  since: string;
+  close: () => void;
+}) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const { ask, dialog } = useStepUp();
+  const vouch = useMutation({
+    mutationFn: () => ask((proof) => confirmSecondStep(queryClient, user.id, since, proof)),
+    onSuccess: () => {
+      toasts.add({ title: intl.formatMessage(messages.vouchDone), tone: "ok" }, { timeout: 8000 });
+      close();
+    },
+  });
+  return (
+    <ActionDialog
+      title={intl.formatMessage(messages.vouchTitle)}
+      isOpen
+      close={close}
+      guide="console-vouch-dialog"
+    >
+      <p className="text-sm font-medium break-all">{user.email}</p>
+      <p className="text-sm">
+        <FormattedMessage
+          {...vouchText}
+          values={{ date: formatDateTime(intl, since, "dateTime") }}
+        />
+      </p>
+      <Failure error={vouch.error} />
+      <Footer close={close}>
+        <Button
+          variant="primary"
+          onPress={() => vouch.mutate()}
+          isPending={vouch.isPending}
+          data-guide="console-vouch-confirm"
+        >
+          <FormattedMessage {...messages.vouch} />
+        </Button>
+      </Footer>
+      {dialog}
+    </ActionDialog>
+  );
+}
+
 function SignOutDialog({ user, close }: { user: AdminUserDetail; close: () => void }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
@@ -716,7 +782,7 @@ function DeleteDialog({ user, close }: { user: AdminUserDetail; close: () => voi
 
 function UserActions({ user }: { user: AdminUserDetail }) {
   const [open, setOpen] = useState<
-    "status" | "reset" | "second-step" | "sign-out" | "superadmin" | "delete" | null
+    "status" | "reset" | "second-step" | "vouch" | "sign-out" | "superadmin" | "delete" | null
   >(null);
   const close = () => setOpen(null);
   const active = user.status === "active";
@@ -753,6 +819,12 @@ function UserActions({ user }: { user: AdminUserDetail }) {
           <Smartphone aria-hidden />
           <FormattedMessage {...messages.secondStepReset} />
         </Button>
+        {user.secondStepUnproven && (
+          <Button onPress={() => setOpen("vouch")} data-guide="console-user-vouch">
+            <UserRoundCheck aria-hidden />
+            <FormattedMessage {...messages.vouch} />
+          </Button>
+        )}
         <Button
           onPress={() => setOpen("sign-out")}
           isDisabled={!user.sessions.some((session) => session.active)}
@@ -798,6 +870,9 @@ function UserActions({ user }: { user: AdminUserDetail }) {
       )}
       {open === "reset" && <ResetDialog user={user} close={close} />}
       {open === "second-step" && <SecondStepDialog user={user} close={close} />}
+      {open === "vouch" && user.secondStepUnproven && (
+        <VouchDialog user={user} since={user.secondStepUnproven} close={close} />
+      )}
       {open === "sign-out" && <SignOutDialog user={user} close={close} />}
       {!deletable && (
         <p className="text-xs text-fg-muted">
@@ -1189,13 +1264,17 @@ export function AdminUserPage() {
               </Fact>
               <Fact label={intl.formatMessage(messages.secondStep)}>
                 <span data-guide="console-user-second-step-state">
-                  {user.secondStep
-                    ? intl.formatMessage(messages.secondStepOn)
-                    : user.secondStepDue
-                      ? intl.formatMessage(secondStepDue, {
-                          date: formatDateTime(intl, user.secondStepDue, "date"),
-                        })
-                      : intl.formatMessage(messages.secondStepOff)}
+                  {user.secondStepUnproven
+                    ? intl.formatMessage(secondStepUnproven, {
+                        date: formatDateTime(intl, user.secondStepUnproven, "date"),
+                      })
+                    : user.secondStep
+                      ? intl.formatMessage(messages.secondStepOn)
+                      : user.secondStepDue
+                        ? intl.formatMessage(secondStepDue, {
+                            date: formatDateTime(intl, user.secondStepDue, "date"),
+                          })
+                        : intl.formatMessage(messages.secondStepOff)}
                 </span>
               </Fact>
               <Fact label={intl.formatMessage(messages.keys)}>

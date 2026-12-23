@@ -140,7 +140,7 @@ async def create_approval(
     body: DeviceApprovalRequest, auth: SettingUpAuth, db: Session
 ) -> DeviceApproval:
     """A new device asks a trusted device of the account for the keys (step 1)."""
-    user = await db.get_one(User, auth.user.id, with_for_update=True)
+    user = await db.get_one(User, auth.user.id, with_for_update=True, populate_existing=True)
     if user.x25519_public is None:
         raise ProblemError(404, "keys-not-set", "This account has no identity keys yet.")
     await db.execute(

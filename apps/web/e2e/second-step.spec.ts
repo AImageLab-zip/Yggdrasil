@@ -8,6 +8,7 @@ import { createHmac } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
+import { Account, FreshProject } from "./fresh.ts";
 import {
   accountMenu,
   addVirtualAuthenticator,
@@ -22,7 +23,9 @@ import {
   readOtp,
   setUpKeys,
   signInAsSuperadmin,
+  signInWithDevice,
   uniqueEmail,
+  unlockScreen,
   unlockWithPassword,
   yggAdmin,
 } from "./helpers.ts";
@@ -30,7 +33,12 @@ import {
 const SHOTS = process.env.YGG_SIGN_IN_SHOTS;
 
 /** The page as it is now, on a laptop and on a phone. */
-async function picture(page: Page, name: string): Promise<void> {
+async function picture(
+  page: Page,
+  name: string,
+  /** Off for a page that a phone does not show. */
+  { phone = true } = {},
+): Promise<void> {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   // The axe sweep leaves the page in the other theme.
@@ -40,6 +48,7 @@ async function picture(page: Page, name: string): Promise<void> {
     ["laptop", 1366, 768],
     ["phone", 390, 844],
   ] as const) {
+    if (size === "phone" && !phone) continue;
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${SHOTS}/${name}-${size}.png` });
@@ -226,9 +235,7 @@ test("a new browser asks an admin the data password, then the second step, on on
   await other.context().close();
 });
 
-test("once the time is over the app asks for it first, on the spot, and then opens", async ({
-  page,
-}) => {
+test("once the time is over the app asks for it first, on the spot", async ({ page }) => {
   const email = createUser(uniqueEmail("root"), { superadmin: true });
   passedFirstTimeGuides(email);
   await page.goto("/sign-in");
@@ -249,8 +256,9 @@ test("once the time is over the app asks for it first, on the spot, and then ope
   await expect(setUp(page)).toBeVisible();
   await useApp(page);
   await expect(setUp(page)).toHaveCount(0);
+  // This account has no keys that could show it was them: somebody confirms it first.
   await page.goto("/admin");
-  await expect(console_(page)).toBeVisible();
+  await expect(page.locator('[data-guide="console-waits"]')).toContainText("Ask a superadmin");
 });
 
 test("a superadmin resets a person's second step; the server's command resets a superadmin's", async ({
@@ -362,4 +370,132 @@ test("the sign-in fits a phone at every step, in Italian too", async ({ browser 
   ).toHaveAttribute("href", /^otpauth:\/\/totp\//);
   await expectNoSidewaysScroll(page);
   await context.close();
+});
+
+/** Past the time to set the second step up. */
+const overdue = (email: string) =>
+  operatorSql("UPDATE users SET second_step_due = now() - interval '1 day' WHERE email = %s", [
+    email,
+  ]);
+
+test("a second step set up with the keys locked is confirmed with the data password, then a code", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const account = await Account.create(uniqueEmail("root"));
+  createUser(account.email, { superadmin: true });
+  passedFirstTimeGuides(account.email);
+  overdue(account.email);
+  const page = await fresh(browser);
+  await page.goto("/sign-in");
+  await enterEmailCode(page, account.email);
+  await expect(unlockScreen(page)).toBeVisible();
+  // They leave the password for later: a mailbox is all this browser has shown.
+  await page.goto("/admin");
+  const { secret } = await useApp(page);
+  await completeWelcome(page);
+  await expect(page.locator('[data-guide="console-waits"]')).toBeVisible();
+  await expect(console_(page)).toHaveCount(0);
+  await expectNoViolations(page);
+  await picture(page, "console-waits");
+  await page.locator('[data-guide="prove-second-step-password"]').click();
+  await unlockWithPassword(page);
+  await page.getByRole("button", { name: "Remember this browser" }).click();
+  await expect(page.getByLabel("Code from your authenticator app")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use a recovery code" })).toHaveCount(0);
+  await expectNoViolations(page);
+  await picture(page, "prove-code");
+  await page.getByLabel("Code from your authenticator app").fill(appCode(secret));
+  await expect(page.locator('[data-guide="recovery-codes"]').getByRole("listitem")).toHaveCount(8);
+  await page.locator('[data-guide="recovery-codes-kept"]').click();
+  await expect(console_(page)).toBeVisible();
+  await page.context().close();
+});
+
+test("without keys to show, another superadmin confirms it, and the Console opens", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const email = createUser(uniqueEmail("root"), { superadmin: true });
+  passedFirstTimeGuides(email);
+  overdue(email);
+  const page = await fresh(browser);
+  await page.goto("/sign-in");
+  await enterEmailCode(page, email);
+  await useApp(page);
+  await completeWelcome(page);
+  await page.goto("/admin");
+  await expect(page.locator('[data-guide="prove-second-step"]')).toContainText("Ask a superadmin");
+  await expectNoViolations(page);
+  await picture(page, "console-waits-ask");
+  // Their projects, and everything that is not an admin's, are open all the while.
+  await page.goto("/");
+  await setUpKeys(page);
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(page.locator('[data-guide="second-step-notice"]')).toContainText(
+    "once someone confirms",
+  );
+  await picture(page, "notice-withheld");
+
+  const other = await fresh(browser);
+  const own = createUser(uniqueEmail("root"), { superadmin: true });
+  passedFirstTimeGuides(own);
+  await other.goto("/sign-in");
+  await enterEmailCode(other, own);
+  const { secret } = await useApp(other);
+  await completeWelcome(other);
+  await other.goto("/admin/users");
+  await other.getByRole("searchbox").first().fill(email);
+  await other.getByRole("link", { name: email }).click();
+  await expect(other.locator('[data-guide="console-user-second-step-state"]')).toContainText(
+    "to be confirmed",
+  );
+  await other.locator('[data-guide="console-user-vouch"]').click();
+  await expect(other.locator('[data-guide="console-vouch-dialog"]')).toBeVisible();
+  await expectNoViolations(other);
+  await picture(other, "console-vouch", { phone: false });
+  await other.locator('[data-guide="console-vouch-confirm"]').click();
+  await other.getByLabel("Code from your authenticator app").fill(appCode(secret));
+  await expect(other.getByText("Confirmed. They are emailed.")).toBeVisible();
+  await expect(other.locator('[data-guide="console-user-vouch"]')).toHaveCount(0);
+  await page.goto("/admin");
+  await expect(console_(page)).toBeVisible();
+  await page.context().close();
+  await other.context().close();
+});
+
+test("in a project another admin confirms it, and they act as an admin there again", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const project = await FreshProject.create("held-back");
+  const second = await Account.create(uniqueEmail("held-back"));
+  await project.admit(second, "admin");
+  passedFirstTimeGuides(second.email);
+  overdue(second.email);
+  const page = await fresh(browser);
+  await page.goto("/sign-in");
+  await enterEmailCode(page, second.email);
+  await expect(unlockScreen(page)).toBeVisible();
+  await page.goto("/account/passkeys");
+  await useApp(page);
+  await completeWelcome(page);
+
+  const admin = await fresh(browser);
+  await signInWithDevice(admin, project.admin.email, project.admin.device);
+  await expect(admin.getByText(/Confirm it's really Erika Tester/)).toBeVisible();
+  await admin.goto(`/projects/${project.id}/people`);
+  const item = admin.locator('[data-guide="needs-you-item"]');
+  await expect(item).toContainText("Is it really Erika Tester?");
+  await expectNoViolations(admin);
+  await item.getByRole("button", { name: "Confirm" }).click();
+  const dialog = admin.locator('[data-guide="confirm-step-dialog"]');
+  await expect(dialog).toContainText("ask them first, by phone or in person");
+  await picture(admin, "people-confirm", { phone: false });
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(item).toHaveCount(0);
+  const mail = await readMail(second.email, /act as an admin of .* again$/);
+  expect(mail).toContain("confirmed that your second sign-in step is yours");
+  await page.context().close();
+  await admin.context().close();
 });

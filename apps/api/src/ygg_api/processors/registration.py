@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, contracts
 from ygg_api.annotations import tasks
+from ygg_api.auth import assurance
 from ygg_api.auth.models import User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
 from ygg_api.db import Session
@@ -522,7 +523,7 @@ async def register(
         raise ProblemError(409, "no-manifest", "Publish a manifest that enables it first.")
     document = await tasks.manifest(db, project.id, project.manifest_version)
     _check_entry(document, await pipeline.step(db, project, body.processor), body)
-    if not auth.user.is_superadmin:
+    if not assurance.acts_as_superadmin(auth.user):
         await _check_offered(db, project, body)
     if await count_active(db, project, ProcessorKind.PROCESSOR) >= project.quota_processors:
         raise ProblemError(
@@ -664,7 +665,7 @@ async def rotate_token(
 ) -> TokenResponse:
     """Replace the processor's token; the previous one stops working at once. A superadmin's
     (owner decision of 29 November 2026): tokens are the operators' business."""
-    if not auth.user.is_superadmin:
+    if not assurance.acts_as_superadmin(auth.user):
         raise ProblemError(403, "superadmin-required", "Only superadmins handle processor tokens.")
     row = await find(db, access.project, processor_id)
     if row.status is not ProcessorStatus.ACTIVE:

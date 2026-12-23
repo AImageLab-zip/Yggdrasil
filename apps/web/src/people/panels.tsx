@@ -59,6 +59,7 @@ import { initials } from "../shell/AccountMenu.tsx";
 import {
   AccessDialog,
   ConfirmKeyDialog,
+  ConfirmStepDialog,
   Failure,
   InviteDialog,
   LetBackInDialog,
@@ -78,6 +79,7 @@ import {
   needsKeyMessage,
   roleTexts,
   shareWithMessage,
+  stepTitleMessage,
   twoAdminsMessage,
   waitingForMessage,
 } from "./messages.ts";
@@ -129,6 +131,7 @@ function MemberState({
   waits,
   onConfirm,
   onLetBackIn,
+  onConfirmStep,
 }: {
   projectId: string;
   member: Member;
@@ -136,12 +139,25 @@ function MemberState({
   waits: boolean;
   onConfirm: (review: ConfirmReview) => void;
   onLetBackIn: () => void;
+  onConfirmStep: () => void;
 }) {
   const intl = useIntl();
   const waiting = waits && member.state === "awaiting_key" && !!member.keys;
   const review = useQuery({ ...keyReviewQuery(projectId, member), enabled: waiting });
   // A log being read again may not hold the invitation yet: no verdict until it is read.
   const reading = useIsFetching({ queryKey: projectKeysQuery(projectId).queryKey }) > 0;
+  if (member.state === "active" && member.heldBackSince) {
+    return (
+      <Button
+        onPress={onConfirmStep}
+        className="h-7 border-warn/50 bg-warn/10 px-2 text-xs text-warn-fg hover:bg-warn/20"
+        data-guide="member-confirm-step"
+      >
+        <UserRoundCheck aria-hidden />
+        <FormattedMessage {...messages.stepConfirm} />
+      </Button>
+    );
+  }
   if (member.state === "active") {
     return (
       <Badge tone="ok">
@@ -280,17 +296,22 @@ function Person({ member, isMe }: { member: Member; isMe: boolean }) {
 function NeedsYou({
   items,
   back,
+  steps,
   onConfirm,
   onLetBackIn,
+  onConfirmStep,
 }: {
   items: readonly { member: Member; review: ConfirmReview }[];
   /** Admins of a server-encrypted project who started over: nothing to compare. */
   back: readonly Member[];
+  /** Admins whose second sign-in step waits for somebody to say it is them. */
+  steps: readonly Member[];
   onConfirm: (member: Member, review: ConfirmReview) => void;
   onLetBackIn: (member: Member) => void;
+  onConfirmStep: (member: Member) => void;
 }) {
   const intl = useIntl();
-  if (items.length === 0 && back.length === 0) return null;
+  if (items.length + back.length + steps.length === 0) return null;
   return (
     <ul
       aria-label={intl.formatMessage(messages.needsYouTitle)}
@@ -335,6 +356,26 @@ function NeedsYou({
           </div>
           <Button variant="primary" onPress={() => onLetBackIn(member)}>
             <FormattedMessage {...messages.letBackIn} />
+          </Button>
+        </li>
+      ))}
+      {steps.map((member) => (
+        <li
+          key={member.userId}
+          className="flex flex-wrap items-center gap-3 rounded-panel border border-warn/40 bg-warn/10 px-4 py-3"
+          data-guide="needs-you-item"
+        >
+          <UserRoundCheck aria-hidden className="size-5 shrink-0 text-warn-fg" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="wrap-anywhere text-sm font-medium" title={member.email}>
+              {intl.formatMessage(stepTitleMessage, { name: memberName(member) ?? member.email })}
+            </span>
+            <span className="text-xs text-fg-muted">
+              <FormattedMessage {...messages.stepText} />
+            </span>
+          </div>
+          <Button variant="primary" onPress={() => onConfirmStep(member)}>
+            <FormattedMessage {...messages.stepConfirm} />
           </Button>
         </li>
       ))}
@@ -440,7 +481,9 @@ export function PeopleBoard({
         items={needsYou}
         back={waits ? [] : members.filter((member) => member.needsConfirmation)}
         onConfirm={(member, review) => setDialog({ kind: "confirm", member, review })}
+        steps={members.filter((member) => member.heldBackSince)}
         onLetBackIn={(member) => setDialog({ kind: "back", member })}
+        onConfirmStep={(member) => setDialog({ kind: "step", member })}
       />
       <div
         className={cn(
@@ -494,6 +537,7 @@ export function PeopleBoard({
                     waits={waits}
                     onConfirm={(review) => setDialog({ kind: "confirm", member, review })}
                     onLetBackIn={() => setDialog({ kind: "back", member })}
+                    onConfirmStep={() => setDialog({ kind: "step", member })}
                   />
                 </Cell>
                 <Cell className="whitespace-nowrap text-fg-muted max-2xl:hidden">
@@ -567,6 +611,14 @@ export function PeopleBoard({
       )}
       {dialog?.kind === "back" && (
         <LetBackInDialog projectId={project.id} member={dialog.member} close={close} />
+      )}
+      {dialog?.kind === "step" && dialog.member.heldBackSince && (
+        <ConfirmStepDialog
+          projectId={project.id}
+          member={dialog.member}
+          since={dialog.member.heldBackSince}
+          close={close}
+        />
       )}
       {dialog?.kind === "confirm" && (
         <ConfirmKeyDialog

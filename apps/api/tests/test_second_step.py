@@ -114,7 +114,14 @@ async def test_only_admins_are_asked_and_their_time_starts_when_they_become_one(
     sign_in: SignIn, new_project: NewProject, sessionmaker: Sessions
 ) -> None:
     _, reader = await sign_in()
-    assert reader["user"]["secondStep"] == {"on": False, "due": None, "required": False}
+    assert reader["user"]["secondStep"] == {
+        "on": False,
+        "due": None,
+        "required": False,
+        "unproven": False,
+        "byKeys": False,
+        "withheld": False,
+    }
 
     # The first admin of a new project was signed in before it existed: the clock starts at the
     # next refresh, and stops once they are no longer an admin.
@@ -148,6 +155,7 @@ SETTING_UP = {
     "me_use_passkeys",
     "me_renew_recovery_codes",
     "me_confirm",
+    "me_prove_second_step",
     "me_turn_off_mine",
     "me_get_keys",
     "me_put_keys",
@@ -187,14 +195,14 @@ async def test_past_their_time_an_admin_can_only_set_it_up_and_does_so_on_the_sp
     me = (await http.get("/v1/me")).json()
     assert me["secondStep"]["required"] is True
 
-    # Nobody is locked out: the same session goes on once it is set up.
+    # Nobody is locked out: the same session goes on once it is set up, but for what only an admin
+    # may do. This account has no keys to show, so a person makes sure of them first.
     await set_up(http)
-    assert (await http.get("/v1/admin/users")).status_code == 200
-    assert (await http.get("/v1/me")).json()["secondStep"] == {
-        "on": True,
-        "due": None,
-        "required": False,
-    }
+    state = (await http.get("/v1/me")).json()["secondStep"]
+    assert (state["on"], state["required"]) == (True, False)
+    assert (state["unproven"], state["withheld"]) == (True, True)
+    assert (await http.get("/v1/projects")).status_code == 200
+    assert problem(await http.get("/v1/admin/users")) == "second-step-unproven"
 
 
 def problem(response: httpx2.Response) -> str:
@@ -557,6 +565,15 @@ async def test_a_superadmin_resets_another_persons_with_a_step_up_of_their_own(
         assert opened["user"]["secondStep"]["required"] is True
         assert problem(await fresh.get("/v1/admin/users")) == "second-step-setup"
         await set_up(fresh)
+        assert problem(await fresh.get("/v1/admin/users")) == "second-step-unproven"
+        # The superadmin says once more that it is them, now that it is on.
+        since = (await http.get(f"/v1/admin/users/{user_id}")).json()["secondStepUnproven"]
+        confirm = f"/v1/admin/users/{user_id}/second-step/confirm"
+        assert problem_type(await http.post(confirm, json={"since": since})) == (
+            "confirmation-required"
+        )
+        told = await http.post(confirm, json={"since": since, "code": totp(secret, steps=1)})
+        assert told.status_code == 200, told.text
         assert (await fresh.get("/v1/admin/users")).status_code == 200
     own = await http.post(
         f"/v1/admin/users/{(await http.get('/v1/me')).json()['id']}/second-step/reset", json={}

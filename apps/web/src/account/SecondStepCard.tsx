@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button } from "@yggdrasil/ui";
 import { useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import { ProveSecondStep } from "../auth/ProveSecondStep.tsx";
 import { AuthenticatorApp, RecoveryCodes, SecondStepSetup } from "../auth/SecondStepSetup.tsx";
 import { useStepUp } from "../auth/StepUp.tsx";
 import {
@@ -23,6 +24,8 @@ import { Card } from "./Card.tsx";
 const messages = defineMessages({
   title: { id: "secondStepCard.title", defaultMessage: "Second sign-in step" },
   on: { id: "secondStepCard.on", defaultMessage: "On" },
+  unproven: { id: "secondStepCard.unproven", defaultMessage: "To be confirmed" },
+  confirmed: { id: "secondStepCard.confirmed", defaultMessage: "Second sign-in step confirmed" },
   turnedOn: { id: "secondStepCard.turnedOn", defaultMessage: "Second sign-in step is on" },
   withApp: {
     id: "secondStepCard.withApp",
@@ -73,6 +76,8 @@ export function SecondStepCard() {
   };
   if (!wanted) return null;
   const isOn = !!step.data?.on;
+  // Until it is shown to be theirs, that is the one thing to do here.
+  const unproven = isOn && !!me?.secondStep?.unproven;
   const failure = renew.error ?? off.error;
 
   return (
@@ -80,8 +85,8 @@ export function SecondStepCard() {
       title={<FormattedMessage {...messages.title} />}
       action={
         isOn && (
-          <Badge tone="ok">
-            <FormattedMessage {...messages.on} />
+          <Badge tone={unproven ? "warn" : "ok"}>
+            <FormattedMessage {...(unproven ? messages.unproven : messages.on)} />
           </Badge>
         )
       }
@@ -93,14 +98,25 @@ export function SecondStepCard() {
         </p>
       )}
       {step.data && !isOn && <SecondStepSetup due={step.data.due} heading="h3" onDone={turnedOn} />}
-      {step.data && isOn && doing === "app" && (
+      {unproven && me && (
+        <ProveSecondStep
+          me={me}
+          onDone={() =>
+            toasts.add(
+              { title: intl.formatMessage(messages.confirmed), tone: "ok" },
+              { timeout: 5000 },
+            )
+          }
+        />
+      )}
+      {step.data && isOn && !unproven && doing === "app" && (
         <AuthenticatorApp
           onBack={() => setDoing(undefined)}
           onDone={(result) => void settleSecondStep(queryClient, result).then(turnedOn)}
         />
       )}
       {doing === "codes" && <RecoveryCodes codes={codes} onKept={() => setDoing(undefined)} />}
-      {step.data && isOn && !doing && (
+      {step.data && isOn && !unproven && !doing && (
         <>
           <p className="text-xs text-fg-muted">
             <FormattedMessage

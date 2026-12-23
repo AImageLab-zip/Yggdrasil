@@ -271,9 +271,13 @@ export function useNeeds(
             ? reviewQueries[i]?.data?.kind === "confirm"
             : entry.member.needsConfirmation),
       );
-      const only = confirm.length === 1 ? confirm[0]?.member : undefined;
-      const name = only && (memberName(only) ?? only.email);
-      needs.push({ kind: "keys", project, count: confirm.length, ...(name && { name }) });
+      // And admins whose second sign-in step waits for another one to say it is them.
+      const names = [
+        ...confirm.map(({ member }) => memberName(member) ?? member.email),
+        ...(row.heldBack ?? []),
+      ];
+      const name = names.length === 1 ? names[0] : undefined;
+      needs.push({ kind: "keys", project, count: names.length, ...(name && { name }) });
     }
     if (row.consensus != null) {
       const item = row.consensusItem ?? undefined;

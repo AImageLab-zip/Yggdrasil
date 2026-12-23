@@ -27,6 +27,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Any
 
@@ -49,10 +50,11 @@ from test_data import (
 )
 
 from ygg_api.annotations.models import Annotation, AnnotationStatus
-from ygg_api.auth.models import AccountTier, KeySlot, SignInMethod
+from ygg_api.auth.models import AccountTier, KeySlot, SignInMethod, User
 from ygg_api.auth.models import Session as SessionRow
 from ygg_api.data.models import Asset, EncryptedRow, Patient, Series, Study
 from ygg_api.projects.authz import (
+    HELD_BACK,
     STATUS_ALLOWS,
     VISITOR_STATUSES,
     Flag,
@@ -163,6 +165,7 @@ GATES: dict[str, GateSpec] = {
     "admin_change_project_creation": Gate.SUPERADMIN,
     # With a step-up in the body.
     "admin_reset_user_second_step": Gate.SUPERADMIN,
+    "admin_confirm_user_second_step": Gate.SUPERADMIN,
     "admin_revoke_user_sign_ins": Gate.SUPERADMIN,
     "admin_remove_user_passkey": Gate.SUPERADMIN,
     "admin_get_console_settings": Gate.SUPERADMIN,
@@ -209,6 +212,7 @@ GATES: dict[str, GateSpec] = {
     "me_use_passkeys": Gate.USER,
     "me_renew_recovery_codes": Gate.USER,
     "me_confirm": Gate.USER,
+    "me_prove_second_step": Gate.USER,
     "me_turn_off_mine": Gate.USER,
     "me_list_my_invitations": Gate.USER,
     "me_invitation_log": Gate.INVITEE,
@@ -305,6 +309,7 @@ GATES: dict[str, GateSpec] = {
     "members_list_members": P.USAGE_READ,
     "members_invite": P.MEMBERS_MANAGE,
     "members_admit": P.MEMBERS_MANAGE,
+    "members_confirm_admin_step": P.MEMBERS_MANAGE,
     "members_change_role": P.MEMBERS_MANAGE,
     "members_update_member": P.MEMBERS_MANAGE,
     "members_remove": P.MEMBERS_MANAGE,
@@ -755,6 +760,30 @@ async def bench(
             assert rows.all()
             await db.commit()
         bench.actors.append(Actor("superadmin-otp", http, superadmin=True))
+        # Admins whose second sign-in step nothing but the mailbox stands behind, their time to set
+        # it up over (`auth.assurance.withheld`): none of an admin's powers, here or in the Console.
+        email = f"held-back-{uuid.uuid4().hex[:8]}@example.org"
+        user = await create_user(sessionmaker, email, is_superadmin=True)
+        http = await _session(make_client, stack, queued_code, email, "10.37.1.2")
+        async with sessionmaker() as db:
+            db.add(
+                Membership(
+                    project_id=setup.id,
+                    user_id=user.id,
+                    role=Role.ADMIN,
+                    state=MembershipState.ACTIVE,
+                )
+            )
+            await db.execute(
+                update(User)
+                .where(User.id == user.id)
+                .values(
+                    second_step_at=datetime.now(UTC),
+                    second_step_due=datetime.now(UTC) - timedelta(minutes=1),
+                )
+            )
+            await db.commit()
+        bench.actors.append(Actor("held-back", http, HELD_BACK, member=True))
         bench.actors.append(
             Actor("anonymous", await stack.enter_async_context(make_client()), session=False)
         )

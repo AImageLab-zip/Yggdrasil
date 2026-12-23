@@ -621,6 +621,25 @@ export async function resetSecondStep(
   await refresh(queryClient);
 }
 
+/**
+ * Says that a person's second sign-in step, turned on (`since`) with nothing but their mailbox
+ * behind it, is theirs, with the superadmin's own (`proof`).
+ */
+export async function confirmSecondStep(
+  queryClient: QueryClient,
+  userId: string,
+  since: string,
+  proof: StepUpProof,
+): Promise<void> {
+  unwrap(
+    await api.POST("/v1/admin/users/{user_id}/second-step/confirm", {
+      params: { path: { user_id: userId } },
+      body: { ...proof, since },
+    }),
+  );
+  await refresh(queryClient);
+}
+
 export interface ProjectCreationRight {
   allowed: boolean;
   limit: number;

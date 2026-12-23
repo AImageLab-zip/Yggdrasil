@@ -4,7 +4,7 @@
  * entry chunk.
  */
 
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -520,8 +520,13 @@ const adminRoute = createRoute({
 
 const AdminLayout = lazyRouteComponent(() => import("./admin/AdminLayout.tsx"), "AdminLayout");
 
+const ConsoleWaits = lazyRouteComponent(() => import("./admin/ConsoleWaits.tsx"), "ConsoleWaits");
+
 function AdminGate() {
   const { superadmin } = adminRoute.useRouteContext();
+  // Opens by itself once their second sign-in step is theirs, or somebody confirmed it.
+  const withheld = !!useQuery(meQuery).data?.secondStep?.withheld;
+  if (superadmin && withheld) return <ConsoleWaits />;
   return superadmin ? <AdminLayout /> : <ConsoleRestricted />;
 }
 

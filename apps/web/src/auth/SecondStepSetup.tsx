@@ -23,7 +23,7 @@ import {
   type TurnedOn,
   usePasskeyAsSecondStep,
 } from "./secondStep.ts";
-import { meQuery } from "./session.ts";
+import { meQuery, passkeysQuery } from "./session.ts";
 
 const messages = defineMessages({
   title: { id: "secondStepSetup.title", defaultMessage: "Set up your second sign-in step" },
@@ -35,6 +35,10 @@ const messages = defineMessages({
   passkeyText: {
     id: "secondStepSetup.passkeyText",
     defaultMessage: "Your fingerprint, face or a security key. No codes when you sign in.",
+  },
+  othersGo: {
+    id: "secondStepSetup.othersGo",
+    defaultMessage: "Only the one you use now stays: add the others again after.",
   },
   app: { id: "secondStepSetup.app", defaultMessage: "Use an authenticator app" },
   appText: {
@@ -69,12 +73,18 @@ const messages = defineMessages({
   codesLabel: { id: "secondStepSetup.codesLabel", defaultMessage: "Recovery codes" },
   copy: { id: "secondStepSetup.copy", defaultMessage: "Copy" },
   copied: { id: "secondStepSetup.copied", defaultMessage: "Recovery codes copied" },
+  unnamed: { id: "secondStepSetup.unnamedPasskey", defaultMessage: "one without a name" },
   kept: { id: "secondStepSetup.kept", defaultMessage: "I saved them" },
 });
 
 const dueMessage = defineMessage<{ date: string }>({
   id: "secondStepSetup.due",
   defaultMessage: "You can wait until {date}.",
+});
+
+const removedMessage = defineMessage<{ names: string }>({
+  id: "secondStepSetup.removed",
+  defaultMessage: "Passkeys removed, as you did not use them now: {names}. Yours? Add them again.",
 });
 
 export function SecondStepSetup({
@@ -107,12 +117,11 @@ export function SecondStepSetup({
   });
   const title = (text: ReactNode) => <StepTitle as={Heading}>{text}</StepTitle>;
 
-  if (turnedOn?.recoveryCodes) {
+  const passkeys = useQuery(passkeysQuery).data?.length ?? 0;
+
+  if (turnedOn) {
     return (
-      <div className="flex flex-col gap-3">
-        {title(<FormattedMessage {...messages.codesTitle} />)}
-        <RecoveryCodes codes={turnedOn.recoveryCodes} onKept={() => void settle(turnedOn)} />
-      </div>
+      <TurnedOnCodes turnedOn={turnedOn} heading={Heading} onKept={() => void settle(turnedOn)} />
     );
   }
   if (way === "app") {
@@ -151,6 +160,12 @@ export function SecondStepSetup({
         </Button>
         <p className="text-xs text-fg-muted">
           <FormattedMessage {...messages.passkeyText} />
+          {passkeys > 1 && (
+            <>
+              {" "}
+              <FormattedMessage {...messages.othersGo} />
+            </>
+          )}
         </p>
         <p role="alert" className="text-xs text-error-fg empty:hidden">
           {passkey.isError ? errorMessage(intl, passkey.error) : null}
@@ -183,6 +198,39 @@ export function SecondStepSetup({
         </div>
       )}
       {dialog}
+    </div>
+  );
+}
+
+/**
+ * The step is on, or proven to be the person's own: the new recovery codes, and which passkeys are
+ * gone with it.
+ */
+export function TurnedOnCodes({
+  turnedOn: { recoveryCodes, removedPasskeys },
+  heading: Heading = "h3",
+  onKept,
+}: {
+  turnedOn: TurnedOn;
+  heading?: "h1" | "h2" | "h3";
+  onKept: () => void;
+}) {
+  const intl = useIntl();
+  const names = removedPasskeys.map((name) => name || intl.formatMessage(messages.unnamed));
+  return (
+    <div className="flex flex-col gap-3">
+      <StepTitle as={Heading}>
+        <FormattedMessage {...messages.codesTitle} />
+      </StepTitle>
+      {names.length > 0 && (
+        <p className="text-sm" data-guide="removed-passkeys">
+          <FormattedMessage
+            {...removedMessage}
+            values={{ names: intl.formatList(names, { type: "conjunction" }) }}
+          />
+        </p>
+      )}
+      <RecoveryCodes codes={recoveryCodes ?? []} onKept={onKept} />
     </div>
   );
 }

@@ -24,6 +24,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
+from ygg_api.auth import second_step
 from ygg_api.auth.models import User, UserStatus
 from ygg_api.auth.sessions import AppSettings, Superadmin
 from ygg_api.auth.users import Email, get_or_create_user
@@ -217,7 +218,7 @@ async def confirm_member(
         raise ProblemError(409, "nothing-to-confirm", "This person does not wait for that.")
     await policy.policy_of(state).confirm(db, settings, project, state, user)
     # An operator made sure of the person, not of one project: their other ones take the keys too.
-    user.keys_vouched = True
+    await second_step.vouch_for(db, user, actor_id=actor_id)
     await notices.notify_admins(
         db, project, "confirmed", person=notices.person_name(user), except_id=user.id
     )

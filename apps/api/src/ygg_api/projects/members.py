@@ -21,7 +21,7 @@ Where the two kinds of project differ is decided in ``policy``.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -40,7 +40,15 @@ from ygg_api.errors import ProblemError
 from ygg_api.processors import registration
 from ygg_api.processors.models import Processor
 from ygg_api.projects import demo, epochs, log, notices, policy, server
-from ygg_api.projects.authz import Flag, Permission, ProjectAccess, Role, allowed, flags_of
+from ygg_api.projects.authz import (
+    Flag,
+    Permission,
+    ProjectAccess,
+    Role,
+    allowed,
+    flags_of,
+    held_back,
+)
 from ygg_api.projects.models import (
     KeyWrap,
     Membership,
@@ -81,6 +89,10 @@ class MemberOut(ApiModel):
     """An admin of a server-encrypted project who started over: they wait until another admin (this
     list's reader) or a superadmin says it was them (``policy.needs_confirmation``). Only the list
     of members says it."""
+    held_back_since: datetime | None = None
+    """An admin whose powers wait for another admin (this list's reader) or a superadmin to say it
+    is them: when they turned on the second sign-in step that nothing but their mailbox stands
+    behind. `POST …/members/{userId}/confirm` takes it back."""
     created_at: datetime
     updated_at: datetime
 
@@ -100,6 +112,11 @@ class MemberOut(ApiModel):
             record_seq=membership.record_seq,
             keys=_public_keys(user),
             needs_confirmation=needs_confirmation,
+            held_back_since=(
+                user.second_step_at
+                if membership.state is MembershipState.ACTIVE and held_back(membership, user)
+                else None
+            ),
             created_at=membership.created_at,
             updated_at=membership.updated_at,
         )
@@ -369,6 +386,7 @@ async def invite(
     membership.state = (
         MembershipState.INVITED if user.x25519_public is None else MembershipState.AWAITING_KEY
     )
+    membership.admin_confirmed_at = None
     membership.site_id = body.site_id
     membership.invitation_id = uuid.UUID(record.str_field("invitationId"))
     membership.record_seq = record.seq
@@ -396,6 +414,51 @@ async def invite(
     if membership.state is MembershipState.AWAITING_KEY:
         await db.flush()
         await policy.policy_of(state).admit_waiting(db, settings, project, state, user.id)
+    await db.commit()
+    return await _out(db, membership, user)
+
+
+class StepConfirmation(ApiModel):
+    since: datetime
+    """Their `heldBackSince` as it was shown: a second step turned on after the admin made sure of
+    the person is not confirmed by the same press."""
+
+
+@router.post("/members/{user_id}/confirm")
+async def confirm_admin_step(
+    user_id: uuid.UUID,
+    body: StepConfirmation,
+    access: Annotated[ProjectAccess, allowed(Permission.MEMBERS_MANAGE, lock=True)],
+    auth: CurrentAuth,
+    db: Session,
+) -> MemberOut:
+    """Say that another admin of the project is who they say, where their second sign-in step was
+    turned on with nothing but their mailbox behind it and their time is over (`heldBackSince`; 409
+    `nothing-to-confirm` for anybody else): they act as an admin of this project again. Their other
+    projects ask their own admins, or a superadmin asks for all."""
+    membership, user = await _member(db, access.project, user_id, lock=True)
+    if membership.state is not MembershipState.ACTIVE or not held_back(membership, user):
+        raise ProblemError(409, "nothing-to-confirm", "This person does not wait for that.")
+    if user.second_step_at != body.since:
+        raise ProblemError(
+            409, "second-step-changed", "They set it up again meanwhile: make sure it was them."
+        )
+    membership.admin_confirmed_at = datetime.now(UTC)
+    await notices.notify_admins(
+        db,
+        access.project,
+        "step-confirmed",
+        person=notices.person_name(user),
+        except_id=user.id,
+    )
+    await notices.notify(db, access.project.id, user.id, "step-confirmed-you")
+    await audit.append(
+        db,
+        audit.AuditAction.MEMBER_CONFIRM,
+        actor_id=auth.user.id,
+        object_id=user.id,
+        project_id=access.project.id,
+    )
     await db.commit()
     return await _out(db, membership, user)
 
@@ -443,6 +506,9 @@ async def admit(
     if membership.state is not MembershipState.ACTIVE:
         # Let in (an invitee, or a member whose new keys were confirmed): they hear of it.
         await notices.let_in(db, membership)
+    if invitation_id is None and membership.role == Role.ADMIN and user.second_step_at is not None:
+        # New keys, which this admin made sure of: so they did of who signs in with that step.
+        membership.admin_confirmed_at = datetime.now(UTC)
     membership.state = MembershipState.ACTIVE
     membership.record_seq = record.seq
     if body.wrap is not None:

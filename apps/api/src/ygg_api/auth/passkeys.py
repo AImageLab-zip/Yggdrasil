@@ -10,6 +10,7 @@ reported PRF support at registration (``clientExtensionResults.prf.enabled``).
 
 import base64
 import uuid
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
@@ -32,7 +33,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from ygg_api.auth import assurance, ratelimit
+from ygg_api.auth import assurance, ratelimit, second_step_notices
 from ygg_api.auth.models import (
     CeremonyKind,
     KeyBundleVersion,
@@ -42,6 +43,7 @@ from ygg_api.auth.models import (
     User,
     WebAuthnChallenge,
 )
+from ygg_api.auth.models import Session as SessionRow
 from ygg_api.auth.sessions import (
     AppSettings,
     Auth,
@@ -197,7 +199,8 @@ async def start_passkey_registration(
 async def register_passkey(
     body: PasskeyRegistration, auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> PasskeyCredential:
-    """Finish registering a passkey."""
+    """Finish registering a passkey. The account is emailed: until its second step is on, an emailed
+    code is enough to come here."""
     assurance.require_recent(auth.user, auth.session)
     challenge = await _take_challenge(db, body.challenge_id, CeremonyKind.REGISTER, auth.user.id)
     try:
@@ -228,8 +231,18 @@ async def register_passkey(
         prf=_prf_enabled(body.credential),
         name=body.name,
         created_at=now(),
+        session_id=auth.session.id,
     )
+    # The step may have been turned on, and this session ended, while the browser asked for it.
+    user = await db.get_one(User, auth.user.id, with_for_update=True, populate_existing=True)
+    session = await db.get_one(
+        SessionRow, auth.session.id, with_for_update=True, populate_existing=True
+    )
+    if session.revoked_at is not None:
+        raise ProblemError(401, "unauthenticated", "Sign in again.")
+    assurance.require_recent(user, session)
     db.add(row)
+    await second_step_notices.notify(db, user, "passkey-added", names=names_of([row]))
     await db.commit()
     return PasskeyCredential.of(row, removable=await _may_remove(db, auth, row.id))
 
@@ -263,18 +276,55 @@ async def start_passkey_confirmation(
 
 async def confirm_with_passkey(
     db: AsyncSession, user: User, assertion: PasskeyAssertion | None, settings: Settings
-) -> None:
+) -> uuid.UUID:
     """Check a fresh assertion by one of `user`'s passkeys over a challenge issued to them by
-    `start_passkey_confirmation` (403 `confirmation-required` without one). Commits the used
-    challenge, so an assertion confirms one action."""
+    `start_passkey_confirmation` (403 `confirmation-required` without one), and say which. Commits
+    the used challenge, so an assertion confirms one action."""
     if assertion is None:
         raise ProblemError(403, "confirmation-required", "Confirm this action with your passkey.")
     challenge = await _take_challenge(
         db, assertion.challenge_id, CeremonyKind.AUTHENTICATE, user.id
     )
-    owner, _ = await _verify_assertion(db, assertion.credential, challenge, settings)
+    owner, passkey = await _verify_assertion(db, assertion.credential, challenge, settings)
     if owner.id != user.id:
         raise _invalid("This passkey belongs to another account.")
+    return passkey.id
+
+
+def names_of(passkeys: Iterable[Passkey]) -> list[str]:
+    """The passkeys as an email about them names them: by the label they were given, if any."""
+    return [passkey.name or "" for passkey in passkeys]
+
+
+async def shown_in(db: AsyncSession, session: SessionRow) -> set[uuid.UUID]:
+    """The passkeys whoever holds ``session`` has: the one that opened it, and those registered in
+    it."""
+    registered = await db.scalars(
+        select(Passkey.id).where(
+            Passkey.user_id == session.user_id, Passkey.session_id == session.id
+        )
+    )
+    return {*registered, *([session.passkey_id] if session.passkey_id else [])}
+
+
+async def drop_others(
+    db: AsyncSession, user: User, shown: set[uuid.UUID], *, by_keys: bool
+) -> tuple[set[uuid.UUID], list[str]]:
+    """Remove the account's passkeys but those in ``shown``, and with ``by_keys`` those that open
+    its keys, which whoever asks has just shown: any of the others may be somebody else's, who may
+    have made the keys too. Returns the ones kept and the
+    names of the ones removed. Their sessions are the caller's to end."""
+    if by_keys:
+        shown = shown | await _unlocking_passkeys(db, user.id)
+    # Locked first: a sign-in with one of them is then over, or finds it gone.
+    rows = list(
+        await db.scalars(
+            select(Passkey).where(Passkey.user_id == user.id).order_by(Passkey.id).with_for_update()
+        )
+    )
+    dropped = [row for row in rows if row.id not in shown]
+    await db.execute(delete(Passkey).where(Passkey.id.in_([row.id for row in dropped])))
+    return {row.id for row in rows} & shown, names_of(dropped)
 
 
 async def _named_by_a_slot(db: AsyncSession, credential_id: bytes) -> bool:
@@ -380,7 +430,7 @@ async def delete_passkey(passkey_id: uuid.UUID, auth: CurrentAuth, db: Session) 
             "passkey-session-required",
             "Sign in with a passkey that unlocks your keys to delete passkeys.",
         )
-    user = await db.get_one(User, auth.user.id, with_for_update=True)
+    user = await db.get_one(User, auth.user.id, with_for_update=True, populate_existing=True)
     assurance.require_recent(user, auth.session)
     if user.second_step_at is not None and user.totp_secret is None:
         others = await db.scalar(
@@ -396,10 +446,11 @@ async def delete_passkey(passkey_id: uuid.UUID, auth: CurrentAuth, db: Session) 
     deleted = await db.scalar(
         delete(Passkey)
         .where(Passkey.id == passkey_id, Passkey.user_id == auth.user.id)
-        .returning(Passkey.id)
+        .returning(Passkey)
     )
     if deleted is None:
         raise ProblemError(404, "not-found", "No such passkey.")
+    await second_step_notices.notify(db, user, "passkey-removed", names=names_of([deleted]))
     await db.commit()
     return Response(status_code=204)
 

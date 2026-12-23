@@ -60,6 +60,12 @@ export const messages = defineMessages({
       "They started over after losing access. Let them back in if you know it was them.",
   },
   letBackIn: { id: "members.back.action", defaultMessage: "Let back in" },
+  stepText: {
+    id: "members.step.text",
+    defaultMessage: "They can't act as an admin until someone confirms it's them.",
+  },
+  stepConfirm: { id: "members.step.action", defaultMessage: "Confirm" },
+  stepDone: { id: "members.step.done", defaultMessage: "Confirmed: they act as an admin again" },
   compareCode: { id: "members.needsYou.compare", defaultMessage: "Compare numbers" },
   rolesTitle: { id: "members.roles.title", defaultMessage: "Roles" },
   emails: { id: "members.emails", defaultMessage: "Emails" },
@@ -246,9 +252,20 @@ export const backMessage = defineMessage<{ email: string }>({
     "{email} started over after losing access, and is an admin here. Someone who took over their email could have done it: ask them first, by phone or in person.",
 });
 
+export const stepTitleMessage = defineMessage<{ name: string }>({
+  id: "members.step.title",
+  defaultMessage: "Is it really {name}?",
+});
+
+export const stepMessage = defineMessage<{ email: string; date: string }>({
+  id: "members.step.confirm",
+  defaultMessage:
+    "{email} set up their second sign-in step on {date} with nothing but an emailed code behind it. Someone who took over their email could have done it: ask them first, by phone or in person.",
+});
+
 export type DialogState =
   | {
-      readonly kind: "role" | "access" | "remove" | "code" | "back";
+      readonly kind: "role" | "access" | "remove" | "code" | "back" | "step";
       readonly member: Member;
     }
   | { readonly kind: "confirm"; readonly member: Member; readonly review: ConfirmReview }

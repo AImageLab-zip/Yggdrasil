@@ -468,3 +468,16 @@ export const admissionsQuery = queryOptions({
   refetchOnWindowFocus: true,
   retry: false,
 });
+
+/**
+ * Says that another admin, whose second sign-in step was turned on (`since`) with nothing but their
+ * mailbox behind it, is who they say: they act as an admin of the project again.
+ */
+export async function confirmStep(projectId: string, userId: string, since: string): Promise<void> {
+  unwrap(
+    await api.POST("/v1/projects/{project_id}/members/{user_id}/confirm", {
+      params: { path: { project_id: projectId, user_id: userId } },
+      body: { since },
+    }),
+  );
+}

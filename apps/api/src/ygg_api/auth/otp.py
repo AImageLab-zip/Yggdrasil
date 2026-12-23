@@ -372,7 +372,8 @@ async def verify_code(
             expires_at=challenge.grant_expires_at,
         )
 
-    user = await db.scalar(select(User).where(User.email == body.email))
+    # Locked: a session opened as the second step is being turned on would outlive it.
+    user = await db.scalar(select(User).where(User.email == body.email).with_for_update())
     created = False
     if user is None and body.purpose is OtpPurpose.SIGN_UP:
         user = await signup.create_demo_account(db, request, settings, body.email)

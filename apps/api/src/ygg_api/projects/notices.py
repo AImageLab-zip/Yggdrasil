@@ -41,6 +41,8 @@ Kind = Literal[
     "appointed-you",
     "confirmed",
     "confirmed-you",
+    "step-confirmed",
+    "step-confirmed-you",
 ]
 
 TEXTS = catalog(
@@ -61,6 +63,12 @@ TEXTS = catalog(
             "confirmed-you.subject": "You can open {title} again",
             "confirmed-you.body": "An operator let you back in to the Yggdrasil project “{title}”, "
             "as an admin, after your account started over.",
+            "step-confirmed.subject": "{person} acts as an admin of {title} again",
+            "step-confirmed.body": "An admin of the Yggdrasil project “{title}” confirmed that the "
+            "second sign-in step of {person} is theirs.",
+            "step-confirmed-you.subject": "You act as an admin of {title} again",
+            "step-confirmed-you.body": "Another admin of the Yggdrasil project “{title}” "
+            "confirmed that your second sign-in step is yours.",
             "removed.subject": "You were removed from {title}",
             "removed.body": "An admin removed you from the Yggdrasil project “{title}”. You can "
             "no longer open it.",
@@ -96,6 +104,12 @@ TEXTS = catalog(
             "confirmed-you.subject": "Puoi di nuovo aprire {title}",
             "confirmed-you.body": "Un gestore ti ha riammesso al progetto Yggdrasil “{title}”, "
             "come amministratore, dopo che il tuo account ha ricominciato.",
+            "step-confirmed.subject": "{person} amministra di nuovo {title}",
+            "step-confirmed.body": "Un amministratore del progetto Yggdrasil “{title}” ha "
+            "confermato che il secondo passaggio di accesso di {person} è suo.",
+            "step-confirmed-you.subject": "Amministri di nuovo {title}",
+            "step-confirmed-you.body": "Un altro amministratore del progetto Yggdrasil “{title}” "
+            "ha confermato che il tuo secondo passaggio di accesso è tuo.",
             "removed.subject": "Sei stato rimosso da {title}",
             "removed.body": "Un amministratore ti ha rimosso dal progetto Yggdrasil “{title}”. "
             "Non puoi più aprirlo.",
@@ -210,7 +224,7 @@ def _holds(kind: str, project: Project, membership: Membership | None, version: 
         return False
     if kind in ("suspended", "archived"):
         return membership.role == Role.ADMIN and project.status is ProjectStatus(kind)
-    if kind in ("appointed", "appointed-you", "confirmed", "confirmed-you"):
+    if kind.startswith(("appointed", "confirmed", "step-confirmed")):
         return membership.role == Role.ADMIN
     if kind == "settings":
         return (project.manifest_version or 0) >= (version or 0)

@@ -21,6 +21,7 @@ import { FormattedMessage, useIntl } from "react-intl";
 import { meQuery } from "../auth/session.ts";
 import { KEYED, keyWorker } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
+import { formatDateTime } from "../i18n/DateTime.tsx";
 import { type Project, sitesQuery } from "../projects/data.ts";
 import { joinRequestsQuery } from "../projects/demo.tsx";
 import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
@@ -28,6 +29,7 @@ import {
   admit,
   candidateOf,
   changeRole,
+  confirmStep,
   invite,
   type Member,
   type MemberFlags,
@@ -64,6 +66,8 @@ import {
   revokeMessage,
   rotateOfferMessage,
   sendInvitationsMessage,
+  stepMessage,
+  stepTitleMessage,
 } from "./messages.ts";
 
 export function useSites(projectId: string) {
@@ -820,6 +824,52 @@ export function LetBackInDialog({
         <Button variant="primary" onPress={() => share.mutate()} isPending={share.isPending}>
           <ShieldCheck aria-hidden />
           <FormattedMessage {...messages.letBackIn} />
+        </Button>
+      </Actions>
+    </MemberDialog>
+  );
+}
+
+/**
+ * Another admin whose second sign-in step was turned on with nothing but their mailbox behind it,
+ * their time to set it up over: somebody here says that it is them, and they act as an admin of this
+ * project again (`authz.held_back` in the API).
+ */
+export function ConfirmStepDialog({
+  projectId,
+  member,
+  since,
+  close,
+}: {
+  projectId: string;
+  member: Member;
+  since: string;
+  close: () => void;
+}) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: async () => confirmStep(projectId, member.userId, since),
+    onSuccess: () => done(queryClient, projectId, intl.formatMessage(messages.stepDone), close),
+  });
+  return (
+    <MemberDialog
+      title={intl.formatMessage(stepTitleMessage, { name: memberName(member) ?? member.email })}
+      isOpen
+      close={close}
+      guide="confirm-step-dialog"
+    >
+      <p className="text-sm">
+        <FormattedMessage
+          {...stepMessage}
+          values={{ email: member.email, date: formatDateTime(intl, since, "long") }}
+        />
+      </p>
+      <Failure error={confirm.error} />
+      <Actions onCancel={close}>
+        <Button variant="primary" onPress={() => confirm.mutate()} isPending={confirm.isPending}>
+          <ShieldCheck aria-hidden />
+          <FormattedMessage {...messages.stepConfirm} />
         </Button>
       </Actions>
     </MemberDialog>

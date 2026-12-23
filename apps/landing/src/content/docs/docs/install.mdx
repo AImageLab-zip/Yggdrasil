@@ -158,6 +158,12 @@ Someone who lost their authenticator app, passkeys and recovery codes asks you. 
 docker compose -f deploy/compose.yml exec api ygg-admin reset-second-step you@example.org
 ```
 
+**When it says "to be confirmed".** Someone who sets the step up without opening their keys (they forgot their data password, or never had one) once their 30 days are over, or after a reset, has shown nothing but their email. They go on with everything except what only admins do, until they enter their data password, or somebody confirms it was them: another admin of the project, or you, with **Confirm second step** on their page in **Console → Users**. Ask them first, by phone or in person. For a superadmin with no other superadmin to ask:
+
+```bash
+docker compose -f deploy/compose.yml exec api ygg-admin confirm-second-step you@example.org
+```
+
 Authenticator apps' secrets are encrypted with a key derived from `deploy/secrets/auth_pepper`: keep that file with your backups. If it is ever lost or changed, authenticator codes stop working; passkeys and recovery codes still do.
 
 ## Processor catalog

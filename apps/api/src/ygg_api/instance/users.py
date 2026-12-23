@@ -57,7 +57,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
-from ygg_api.auth import second_step
+from ygg_api.auth import second_step, second_step_notices
 from ygg_api.auth.keys import reset_identity
 from ygg_api.auth.models import (
     AccountTier,
@@ -68,7 +68,7 @@ from ygg_api.auth.models import (
     UserStatus,
 )
 from ygg_api.auth.models import Session as SessionRow
-from ygg_api.auth.passkeys import PasskeyAssertion
+from ygg_api.auth.passkeys import PasskeyAssertion, names_of
 from ygg_api.auth.second_step import Code, StepUp, step_up
 from ygg_api.auth.sessions import (
     AppSettings,
@@ -117,6 +117,10 @@ class AdminUser(ApiModel):
     """Projects it created on its own that still exist."""
     second_step: bool = False
     """Its second sign-in step is on."""
+    second_step_unproven: datetime | None = None
+    """When it was turned on, while nothing but the mailbox stands behind it: a superadmin who made
+    sure of the person confirms it (`POST …/second-step/confirm`). An admin whose time is over has
+    none of an admin's powers until then."""
     second_step_due: datetime | None = None
     """An admin without it has to turn it on by then."""
     profile: AccountProfile | None = None
@@ -219,6 +223,7 @@ def _user_out(user: User, passkeys: int, projects: int, created: int = 0) -> dic
         "project_limit": user.project_limit,
         "projects_created": created,
         "second_step": user.second_step_at is not None,
+        "second_step_unproven": None if user.second_step_proven else user.second_step_at,
         "second_step_due": user.second_step_due if user.second_step_at is None else None,
         "profile": profile_of(user),
         "terms_version": user.terms_version,
@@ -535,13 +540,16 @@ async def remove_passkeys(
 
     Key-bundle slots stay: a slot is the client's to change (a signed change, specs/ygg1
     §11.5), and without the passkey nobody can sign in to fetch it."""
-    query = select(Passkey.id).where(Passkey.user_id == user.id)
+    query = select(Passkey).where(Passkey.user_id == user.id).order_by(Passkey.id)
     if passkey_id is not None:
         query = query.where(Passkey.id == passkey_id)
-    removed = sorted(await db.scalars(query))
+    removed = list(await db.scalars(query))
+    if removed:
+        names = names_of(removed)
+        await second_step_notices.notify(db, user, "passkey-removed", names=names)
     for found in removed:
-        await revoke_passkey_sessions(db, user.id, found, by_operator=True)
-        await db.execute(delete(Passkey).where(Passkey.id == found))
+        await revoke_passkey_sessions(db, user.id, found.id, by_operator=True)
+        await db.execute(delete(Passkey).where(Passkey.id == found.id))
         await audit.append(
             db,
             audit.AuditAction.USER_PASSKEY_REMOVE,
@@ -630,6 +638,41 @@ async def reset_user_second_step(
     await _locked(db, user_id)
     await _confirmed(db, settings, auth.user, body)
     await second_step.reset(db, await _locked(db, user_id), actor_id=auth.user.id)
+    await db.commit()
+    return await _detail(db, user_id)
+
+
+class SecondStepConfirmation(SecondStepReset):
+    since: datetime
+    """Their `secondStepUnproven` as the Console showed it: one turned on after the superadmin made
+    sure of the person is not confirmed by the same press (409 `second-step-changed`)."""
+
+
+@router.post("/{user_id}/second-step/confirm")
+async def confirm_user_second_step(
+    user_id: uuid.UUID,
+    body: SecondStepConfirmation,
+    auth: Superadmin,
+    db: Session,
+    settings: AppSettings,
+) -> AdminUserDetail:
+    """Say that a person's second sign-in step, turned on with nothing but their mailbox behind it,
+    is theirs, once the superadmin made sure of them (409 `nothing-to-confirm` for a proven one or
+    none). Needs the caller's own step-up; audited and emailed to the person. Never the caller's
+    own (409 `own-account`): they open their keys, or another superadmin or `ygg-admin
+    confirm-second-step` does it."""
+    if user_id == auth.user.id:
+        raise ProblemError(409, "own-account", "Another superadmin has to confirm yours.")
+    await _confirmed(db, settings, auth.user, body)
+    user = await _locked(db, user_id)
+    if user.second_step_at is not None and not user.second_step_proven:
+        if user.second_step_at != body.since:
+            raise ProblemError(
+                409, "second-step-changed", "They set it up again meanwhile: make sure it was them."
+            )
+        await second_step.vouch_for(db, user, actor_id=auth.user.id)
+    else:
+        raise ProblemError(409, "nothing-to-confirm", "This person does not wait for that.")
     await db.commit()
     return await _detail(db, user_id)
 

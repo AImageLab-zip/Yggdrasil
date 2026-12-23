@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api.annotations import assignments, correction, tasks
 from ygg_api.annotations.models import SECOND_READING, Annotation, AnnotationStatus
 from ygg_api.errors import ProblemError
-from ygg_api.projects.authz import ProjectAccess, Role
+from ygg_api.projects.authz import ProjectAccess
 
 _SPAN = 1 << 64
 
@@ -186,7 +186,7 @@ async def gives_known_answer(
 ) -> bool:
     """Whether a new annotation of ``task`` by the caller is a known answer: the task takes
     known answers and the caller is an admin who is not one of its assignees."""
-    if task is None or not known_answers(task) or access.membership.role != Role.ADMIN:
+    if task is None or not known_answers(task) or not access.admin:
         return False
     if not assignments.assigned_task(task):
         return True

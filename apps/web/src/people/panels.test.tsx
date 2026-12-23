@@ -18,8 +18,15 @@ vi.mock("../crypto/keys.ts", async (original) => ({
   }),
 }));
 
-const member = (userId: string, state: Member["state"], role = "annotator", back = false) =>
+const member = (
+  userId: string,
+  state: Member["state"],
+  role = "annotator",
+  back = false,
+  heldBackSince: string | null = null,
+) =>
   ({
+    heldBackSince,
     needsConfirmation: back,
     userId,
     email: `${userId}@example.org`,
@@ -48,13 +55,15 @@ const keysOf = (open: boolean) =>
   }) as unknown as ProjectKeys;
 
 /** The People page's board, with what the server says (`said`) and what the log does (`log`). */
-async function board(said: boolean, log: boolean, back = false) {
+async function board(said: boolean, log: boolean, back = false, held: string | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["me"], { id: "ada" });
   client.setQueryData(["keyed", "p1", "keys"], keysOf(log));
   const members = [
     member("ada", "active", "admin"),
-    member("bruno", "awaiting_key", back ? "admin" : "annotator", back),
+    held
+      ? member("bruno", "active", "admin", false, held)
+      : member("bruno", "awaiting_key", back ? "admin" : "annotator", back),
   ];
   render(
     <QueryClientProvider client={client}>
@@ -99,6 +108,18 @@ describe("PeopleBoard", () => {
     expect(dialog.textContent).toMatch(/ask them first, by phone or in person/);
     expect(dialog.textContent).not.toMatch(/number|key|digit/i);
   });
+
+  test.each([true, false])(
+    "asks who an admin is whose second step nobody vouches for (server: %s)",
+    async (server) => {
+      await board(server, server, false, "2026-12-23T10:00:00Z");
+      expect(document.body.textContent).toMatch(/Is it really bruno@example.org\?/);
+      await userEvent.click(screen.getAllByRole("button", { name: "Confirm" })[0] as HTMLElement);
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).toMatch(/ask them first, by phone or in person/);
+      expect(dialog.textContent).not.toMatch(/number|digit/i);
+    },
+  );
 
   test("still compares numbers in an end-to-end encrypted log whose server only asks for a word", async () => {
     await board(true, false, true);

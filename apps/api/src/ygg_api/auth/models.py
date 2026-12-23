@@ -123,8 +123,7 @@ class User(IdMixin, TimestampMixin, Base):
     second_step_due: Mapped[datetime | None] = _ts(nullable=True)
     """From when this admin cannot go on without one; null for everybody else."""
     second_step_proven: Mapped[bool] = mapped_column(server_default=false(), default=False)
-    """Whether it was turned on by someone who showed more than the mailbox: a signature by the
-    account's keys, or an account that never had any."""
+    """Whether more than the mailbox stands behind it (``auth.assurance``)."""
     totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     """The authenticator app's secret, encrypted under a key derived from the server's pepper."""
     totp_counter: Mapped[int | None] = mapped_column(BigInteger)
@@ -456,6 +455,9 @@ class Passkey(IdMixin, Base):
     name: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_used_at: Mapped[datetime | None] = _ts(nullable=True)
+    session_id: Mapped[uuid.UUID | None]
+    """The session that registered it, which has shown it by that (``auth.passkeys.shown_in``).
+    Not a foreign key: the session may be long gone."""
 
 
 class WebAuthnChallenge(IdMixin, Base):

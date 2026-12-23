@@ -619,6 +619,7 @@ async def test_users_are_searched_by_email(
         "projectsCreated": 0,
         "secondStep": False,
         "secondStepDue": None,
+        "secondStepUnproven": None,
         "profile": None,
         "termsVersion": None,
         "termsAcceptedAt": None,

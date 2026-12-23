@@ -199,6 +199,9 @@ class Membership(TimestampMixin, Base):
     record_seq: Mapped[int | None]
     """The signed record that last created or changed the membership; null for the creator
     until the genesis record."""
+    admin_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When another admin of the project said that this one, whose second sign-in step is unproven,
+    is who they say (``auth.assurance``): an admin's powers here do not wait. Gone with the step."""
 
 
 class JoinRequest(Base):

@@ -148,6 +148,14 @@ const messages = defineMessages({
     id: "errors.passkeyConfirmationRequired",
     defaultMessage: "Confirm with your second sign-in step.",
   },
+  secondStepUnproven: {
+    id: "errors.secondStepUnproven",
+    defaultMessage: "Confirm your second sign-in step first, under Account, Passkeys.",
+  },
+  secondStepChanged: {
+    id: "errors.secondStepChanged",
+    defaultMessage: "They set it up again meanwhile. Reload, and ask them again.",
+  },
   secondStepRequired: {
     id: "errors.secondStepRequired",
     defaultMessage: "Confirm it's you with your second sign-in step.",
@@ -328,6 +336,10 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.emailMismatch);
       case "confirmation-required":
         return intl.formatMessage(messages.passkeyConfirmationRequired);
+      case "second-step-unproven":
+        return intl.formatMessage(messages.secondStepUnproven);
+      case "second-step-changed":
+        return intl.formatMessage(messages.secondStepChanged);
       case "second-step-required":
         return intl.formatMessage(messages.secondStepRequired);
       case "second-step-invalid":

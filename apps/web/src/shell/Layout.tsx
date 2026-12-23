@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Modal, ModalOverlay } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { needsProfile } from "../account/needs.ts";
-import { asksSecondStep } from "../auth/secondStep.ts";
+import { asksSecondStep, mustProveSecondStep } from "../auth/secondStep.ts";
 import { meQuery } from "../auth/session.ts";
 import { keyStatusQuery } from "../crypto/keys.ts";
 import { GuideOffer } from "../guides/GuideContext.tsx";
@@ -172,7 +172,9 @@ export function Layout() {
         >
           <InLayout value={true}>
             {keysReplaced && <KeysReplacedNotice key={keysReplaced} at={keysReplaced} />}
-            {!secondStep && me && asksSecondStep(me) && <SecondStepNotice me={me} />}
+            {!secondStep && me && (asksSecondStep(me) || mustProveSecondStep(me)) && (
+              <SecondStepNotice me={me} />
+            )}
             {secondStep ? (
               <div className="mx-auto max-w-md py-6">
                 <Suspense fallback={null}>

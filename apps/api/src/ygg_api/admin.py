@@ -403,6 +403,33 @@ def _reset_identity(settings: Settings, args: argparse.Namespace) -> None:
         sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
 
 
+async def confirm_account_second_step(settings: Settings, email: str) -> None:
+    """Say that an account's unproven second sign-in step is its owner's
+    (``second_step.vouch_for``), after making sure of the person: for a superadmin no other can
+    confirm. Audited and emailed."""
+
+    async def run(session: AsyncSession) -> str:
+        user = await session.scalar(
+            select(User).where(User.email == normalize_email(email)).with_for_update()
+        )
+        if user is None:
+            raise ProblemError(404, "not-found", f"No account {email}.")
+        if not await second_step.vouch_for(session, user, actor_id=None):
+            raise ProblemError(409, "nothing-to-confirm", f"{email} does not wait for that.")
+        await session.commit()
+        return str(user.id)
+
+    user_id = await _in_session(settings, run)
+    logger.info("Second sign-in step confirmed", extra={"user_id": user_id})
+
+
+def _confirm_second_step(settings: Settings, args: argparse.Namespace) -> None:
+    try:
+        asyncio.run(confirm_account_second_step(settings, args.email))
+    except ProblemError as exc:
+        sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
+
+
 def _reset_second_step(settings: Settings, args: argparse.Namespace) -> None:
     try:
         asyncio.run(reset_account_second_step(settings, args.email))
@@ -691,6 +718,15 @@ def parser() -> argparse.ArgumentParser:
     )
     second.add_argument("email", type=_email)
     second.set_defaults(run=_reset_second_step)
+
+    vouch = commands.add_parser(
+        "confirm-second-step",
+        help="Say that an account's second sign-in step is its owner's, once you made sure it was "
+        "them: for a superadmin whose powers wait because they turned it on without their data "
+        "password, and whom no other superadmin can confirm. Audited and emailed.",
+    )
+    vouch.add_argument("email", type=_email)
+    vouch.set_defaults(run=_confirm_second_step)
 
     restore = commands.add_parser(
         "restore-keys",

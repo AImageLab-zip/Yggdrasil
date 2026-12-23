@@ -1487,6 +1487,19 @@
             "description": "An admin without it has to turn it on by then.",
             "title": "Secondstepdue"
           },
+          "secondStepUnproven": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was turned on, while nothing but the mailbox stands behind it: a superadmin who made\nsure of the person confirms it (`POST \u2026/second-step/confirm`). An admin whose time is over has\nnone of an admin's powers until then.",
+            "title": "Secondstepunproven"
+          },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
           },
@@ -1661,6 +1674,19 @@
             ],
             "description": "An admin without it has to turn it on by then.",
             "title": "Secondstepdue"
+          },
+          "secondStepUnproven": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was turned on, while nothing but the mailbox stands behind it: a superadmin who made\nsure of the person confirms it (`POST \u2026/second-step/confirm`). An admin whose time is over has\nnone of an admin's powers until then.",
+            "title": "Secondstepunproven"
           },
           "sessions": {
             "description": "Sign-in history, newest first: open sessions and those ended in the last 30 days.",
@@ -3231,6 +3257,7 @@
           "user.identity-reset",
           "user.keys-restore",
           "user.second-step-on",
+          "user.second-step-proven",
           "user.second-step-off",
           "user.second-step-reset",
           "user.recovery-code",
@@ -9142,26 +9169,6 @@
         "title": "KeysIn",
         "type": "object"
       },
-      "KeysProof": {
-        "additionalProperties": false,
-        "properties": {
-          "keysProof": {
-            "anyOf": [
-              {
-                "contentEncoding": "base64",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The account's identity's signature of an unchanged bundle (specs/ygg1 \u00a711.5, the stored keys\nas both the previous and the next), sent when they are unlocked: it shows that more than the\nmailbox stands behind this request.",
-            "title": "Keysproof"
-          }
-        },
-        "title": "KeysProof",
-        "type": "object"
-      },
       "LeaseOut": {
         "additionalProperties": false,
         "description": "`urn:ygg:schema:processor:api:lease:1`.",
@@ -10445,6 +10452,19 @@
             "description": "The account's profile names (spec \u00a74), so admins see people rather than addresses; null\nuntil the account gives its profile.",
             "title": "Givenname"
           },
+          "heldBackSince": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An admin whose powers wait for another admin (this list's reader) or a superadmin to say it\nis them: when they turned on the second sign-in step that nothing but their mailbox stands\nbehind. `POST \u2026/members/{userId}/confirm` takes it back.",
+            "title": "Heldbacksince"
+          },
           "invitationId": {
             "anyOf": [
               {
@@ -10823,6 +10843,12 @@
           "flags": {
             "$ref": "#/components/schemas/MemberFlags"
           },
+          "heldBack": {
+            "default": false,
+            "description": "An admin's powers wait: the caller's second sign-in step was turned on without their keys,\nand their time is over. Until they prove it, or another admin or a superadmin confirms them,\n`permissions` are those another role can have.",
+            "title": "Heldback",
+            "type": "boolean"
+          },
           "permissions": {
             "description": "What the role and flags allow, before the project's status gates them.",
             "items": {
@@ -10862,6 +10888,12 @@
         "properties": {
           "authenticator": {
             "title": "Authenticator",
+            "type": "boolean"
+          },
+          "byKeys": {
+            "default": false,
+            "description": "The account has keys that prove it; without, or once they were replaced with an emailed code,\nonly a person can.",
+            "title": "Bykeys",
             "type": "boolean"
           },
           "due": {
@@ -10912,6 +10944,18 @@
               }
             ],
             "title": "Since"
+          },
+          "unproven": {
+            "default": false,
+            "description": "On, but turned on with nothing more than the mailbox: `POST /v1/me/second-step/prove`.",
+            "title": "Unproven",
+            "type": "boolean"
+          },
+          "withheld": {
+            "default": false,
+            "description": "Unproven, and an admin's time is over: what only admins may do waits (403\n`second-step-unproven`) until it is proven or a person confirms it.",
+            "title": "Withheld",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12965,6 +13009,21 @@
             "description": "The caller's own drafts of the current manifest's tasks.",
             "title": "Drafts"
           },
+          "heldBack": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Admins whose powers here wait until another admin says it is them (`heldBackSince` of the\nmembers), by name, or address where they gave none.",
+            "title": "Heldback"
+          },
           "projectId": {
             "format": "uuid",
             "title": "Projectid",
@@ -13874,6 +13933,47 @@
           "processors"
         ],
         "title": "ProposalRuns",
+        "type": "object"
+      },
+      "ProveSecondStep": {
+        "additionalProperties": false,
+        "properties": {
+          "assertion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PasskeyAssertion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Or an assertion by one of the caller's passkeys, over a challenge from\n`POST /v1/me/passkeys/confirm/options`."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the authenticator app shows now; not a recovery code.",
+            "title": "Code"
+          },
+          "keysProof": {
+            "contentEncoding": "base64",
+            "description": "As `KeysProof` has it: the account's keys are open.",
+            "title": "Keysproof",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keysProof"
+        ],
+        "title": "ProveSecondStep",
         "type": "object"
       },
       "Provenance": {
@@ -15495,6 +15595,47 @@
         "title": "SecondStep",
         "type": "object"
       },
+      "SecondStepConfirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "assertion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PasskeyAssertion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A fresh assertion by the caller's own passkey, over a challenge from\n`POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`)."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead, a code from the caller's authenticator app.",
+            "title": "Code"
+          },
+          "since": {
+            "description": "Their `secondStepUnproven` as the Console showed it: one turned on after the superadmin made\nsure of the person is not confirmed by the same press (409 `second-step-changed`).",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since"
+        ],
+        "title": "SecondStepConfirmation",
+        "type": "object"
+      },
       "SecondStepOn": {
         "additionalProperties": false,
         "properties": {
@@ -15513,13 +15654,22 @@
             "description": "Shown this once: null when the ones the account has stay good.",
             "title": "Recoverycodes"
           },
+          "removedPasskeys": {
+            "description": "The names of the passkeys that went, not having been used for this; empty for one without a\nname.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Removedpasskeys",
+            "type": "array"
+          },
           "secondStep": {
             "$ref": "#/components/schemas/MySecondStep"
           }
         },
         "required": [
           "secondStep",
-          "recoveryCodes"
+          "recoveryCodes",
+          "removedPasskeys"
         ],
         "title": "SecondStepOn",
         "type": "object"
@@ -15599,6 +15749,12 @@
         "additionalProperties": false,
         "description": "What the app has to ask about the second sign-in step.",
         "properties": {
+          "byKeys": {
+            "default": false,
+            "description": "The account has keys that prove it; without, or once they were replaced with an emailed code,\nonly a person can.",
+            "title": "Bykeys",
+            "type": "boolean"
+          },
           "due": {
             "anyOf": [
               {
@@ -15620,6 +15776,18 @@
             "default": false,
             "description": "That time has passed: every other request answers 403 `second-step-setup`.",
             "title": "Required",
+            "type": "boolean"
+          },
+          "unproven": {
+            "default": false,
+            "description": "On, but turned on with nothing more than the mailbox: `POST /v1/me/second-step/prove`.",
+            "title": "Unproven",
+            "type": "boolean"
+          },
+          "withheld": {
+            "default": false,
+            "description": "Unproven, and an admin's time is over: what only admins may do waits (403\n`second-step-unproven`) until it is proven or a person confirms it.",
+            "title": "Withheld",
             "type": "boolean"
           }
         },
@@ -17416,6 +17584,22 @@
         "title": "StatusIn",
         "type": "object"
       },
+      "StepConfirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "since": {
+            "description": "Their `heldBackSince` as it was shown: a second step turned on after the admin made sure of\nthe person is not confirmed by the same press.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since"
+        ],
+        "title": "StepConfirmation",
+        "type": "object"
+      },
       "StepUp": {
         "additionalProperties": false,
         "description": "Either of the two.",
@@ -18581,6 +18765,37 @@
           "outputTokens"
         ],
         "title": "Usage",
+        "type": "object"
+      },
+      "UsePasskey": {
+        "additionalProperties": false,
+        "properties": {
+          "assertion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PasskeyAssertion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An assertion by one of the caller's passkeys, over a challenge from\n`POST /v1/me/passkeys/confirm/options`; not needed for one this session registered or signed\nin with."
+          },
+          "keysProof": {
+            "anyOf": [
+              {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's identity's signature of an unchanged bundle (specs/ygg1 \u00a711.5, the stored keys\nas both the previous and the next), sent when they are unlocked: it shows that more than the\nmailbox stands behind this request.",
+            "title": "Keysproof"
+          }
+        },
+        "title": "UsePasskey",
         "type": "object"
       },
       "UserActor": {
@@ -22691,6 +22906,70 @@
         ]
       }
     },
+    "/v1/admin/users/{user_id}/second-step/confirm": {
+      "post": {
+        "description": "Say that a person's second sign-in step, turned on with nothing but their mailbox behind it,\nis theirs, once the superadmin made sure of them (409 `nothing-to-confirm` for a proven one or\nnone). Needs the caller's own step-up; audited and emailed to the person. Never the caller's\nown (409 `own-account`): they open their keys, or another superadmin or `ygg-admin\nconfirm-second-step` does it.",
+        "operationId": "admin_confirm_user_second_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondStepConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Confirm User Second Step",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/users/{user_id}/second-step/reset": {
       "post": {
         "description": "Take a person's second sign-in step away, once the superadmin made sure of them: they lost\ntheir authenticator app, passkeys and recovery codes. They then sign in with an emailed code,\nand an admin sets it up again before anything else. Needs the caller's own step-up; audited and\nemailed to the person. Never the caller's own (409 `own-account`): that is `ygg-admin\nreset-second-step` on the server.",
@@ -24835,7 +25114,7 @@
         ]
       },
       "post": {
-        "description": "Finish registering a passkey.",
+        "description": "Finish registering a passkey. The account is emailed: until its second step is on, an emailed\ncode is enough to come here.",
         "operationId": "me_register_passkey",
         "requestBody": {
           "content": {
@@ -25346,13 +25625,13 @@
     },
     "/v1/me/second-step/passkey": {
       "post": {
-        "description": "Turn the second step on with the account's passkeys alone (409 `no-passkey` without one):\nsigning in with an emailed code then needs one of them, or a recovery code.",
+        "description": "Turn the second step on with a passkey the caller has here: one asserted now, or registered\nor signed in with in this session (409 `no-passkey` without one, 403 `confirmation-required`\nwhen the account has only others). Signing in with an emailed code then needs a passkey, or a\nrecovery code. The account's other passkeys go, but those that open its keys when `keysProof`\nshows them: they could be anybody's who had the mailbox, and the email names them.",
         "operationId": "me_use_passkeys",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/KeysProof"
+                "$ref": "#/components/schemas/UsePasskey"
               }
             }
           },
@@ -25391,6 +25670,58 @@
           }
         },
         "summary": "Use Passkeys",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/second-step/prove": {
+      "post": {
+        "description": "Show that the second step is the account's owner's, where it was turned on with nothing more\nthan the mailbox (``assurance``): with the account's keys (403 `keys-proof-invalid`), and what\npasses the step now. Whatever was not shown goes, as when it is turned on, and the recovery\ncodes are new. Changes nothing once it is proven.",
+        "operationId": "me_prove_second_step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProveSecondStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondStepOn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Prove Second Step",
         "tags": [
           "me"
         ]
@@ -33441,6 +33772,80 @@
           }
         },
         "summary": "Update Member",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/members/{user_id}/confirm": {
+      "post": {
+        "description": "Say that another admin of the project is who they say, where their second sign-in step was\nturned on with nothing but their mailbox behind it and their time is over (`heldBackSince`; 409\n`nothing-to-confirm` for anybody else): they act as an admin of this project again. Their other\nprojects ask their own admins, or a superadmin asks for all.",
+        "operationId": "members_confirm_admin_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Confirm Admin Step",
         "tags": [
           "members"
         ]
