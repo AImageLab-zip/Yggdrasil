@@ -104,6 +104,7 @@ async function stored() {
     files.set(id, { id: asset, plaintext, container: await sealed(asset, plaintext) });
   }
   const fetched: string[] = [];
+  let dropped = 0;
   vi.stubGlobal("fetch", async (url: string) => {
     fetched.push(url);
     const file = [...files.values()].find(({ id }) => url.endsWith(id));
@@ -117,10 +118,14 @@ async function stored() {
     ],
     session: {
       api: {
-        POST: async (_: string, { body }: { body: { ids: string[] } }) => ({
-          response: new Response(),
-          data: { downloads: body.ids.map((id) => ({ id, url: `https://storage/${id}` })) },
-        }),
+        POST: async (_: string, { body }: { body: { ids: string[] } }) => {
+          // The connection drops once: a check of hours goes on.
+          if (dropped++ === 0) throw new TypeError("connection lost");
+          return {
+            response: new Response(),
+            data: { downloads: body.ids.map((id) => ({ id, url: `https://storage/${id}` })) },
+          };
+        },
       },
     },
   } as unknown as Project;

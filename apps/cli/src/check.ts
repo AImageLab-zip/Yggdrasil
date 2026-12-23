@@ -241,12 +241,16 @@ export async function checkFiles(
       }
       for (let at = 0; at < unread.length; at += URLS) {
         const some = unread.slice(at, at + URLS);
-        const { downloads } = unwrap(
-          await project.session.api.POST("/v1/projects/{project_id}/assets/downloads", {
-            params: { path: { project_id: project.id } },
-            body: { ids: some.map(({ id }) => id) },
-            ...(signal && { signal }),
-          }),
+        const { downloads } = await withRetry(
+          async () =>
+            unwrap(
+              await project.session.api.POST("/v1/projects/{project_id}/assets/downloads", {
+                params: { path: { project_id: project.id } },
+                body: { ids: some.map(({ id }) => id) },
+                ...(signal && { signal }),
+              }),
+            ),
+          { ...(signal && { signal }) },
         );
         const urls = new Map(downloads.map(({ id, url }) => [id, url]));
         await each(some, async ({ id }) => {
