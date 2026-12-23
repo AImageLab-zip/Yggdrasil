@@ -11562,6 +11562,14 @@ export interface components {
         ProjectAdmin: {
             /** Email */
             email: string;
+            /**
+             * Familyname
+             * @description The admin's profile names, so that members see who imported an annotation; null until the
+             *     account gives its profile.
+             */
+            familyName: string | null;
+            /** Givenname */
+            givenName: string | null;
             keys: components["schemas"]["PublicKeys"];
         };
         /**

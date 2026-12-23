@@ -240,8 +240,8 @@ export interface AnnotateSectionProps {
   labelmaps: WorkspaceLabelmaps;
   /** The patient's annotations, opened (processor proposals, readers' annotations to correct). */
   annotations: readonly OpenedAnnotation[];
-  /** Members' names by ID, for who imported an annotation. */
-  names?: ReadonlyMap<string, string>;
+  /** The names, by member ID, of those who may have imported an annotation. */
+  importers?: ReadonlyMap<string, string>;
   /** Rendered between the heading and the tasks (the image choice of an asset section). */
   children?: ReactNode;
   /** The reader's shapes and saved masks on the section's target. */
@@ -319,7 +319,7 @@ export function AnnotateSection({
   assignedTo = () => undefined,
   labelmaps,
   annotations,
-  names = NO_NAMES,
+  importers = NO_NAMES,
   children,
   parents = [],
   regionTasks = () => [],
@@ -800,7 +800,7 @@ export function AnnotateSection({
           task={task}
           items={importedAnswers(annotations, task.id, targetId)}
           registry={registry}
-          names={names}
+          names={importers}
           onUse={{
             enabled: writable,
             use: (item) => onChange(key, task, item.body, [item.row.id]),
@@ -997,7 +997,7 @@ export function AnnotateSection({
                   task={task}
                   items={importedAnswers(annotations, task.id, section.target.id)}
                   registry={registry}
-                  names={names}
+                  names={importers}
                 />
                 <Proposals
                   projectId={projectId}
@@ -1082,7 +1082,7 @@ export function AnnotateSection({
                           task={task}
                           items={importedAnswers(annotations, task.id, section.target.id, frame)}
                           registry={registry}
-                          names={names}
+                          names={importers}
                         />
                       )}
                       <Proposals

@@ -144,11 +144,11 @@ export function ImportedAnswers({
         ]);
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
-  return (
+  const section = (
     <PanelSection
       title={intl.formatMessage(messages.title)}
       icon={Import}
-      className="pb-3"
+      className={onUse ? "border-b-0" : "pb-3"}
       disclosure={{
         id: "imported",
         defaultOpen: true,
@@ -210,4 +210,6 @@ export function ImportedAnswers({
       </ul>
     </PanelSection>
   );
+  // A question's card is padded: the section goes to its edges, as every section of the panel.
+  return onUse ? <div className="-mx-3">{section}</div> : section;
 }

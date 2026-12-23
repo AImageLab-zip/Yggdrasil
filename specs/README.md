@@ -149,6 +149,7 @@ And for a manifest published once the log has a `pipeline` record: it has no `pr
    - a box has `min ≤ max` on every axis;
    - labelmap segment values and labels are unique.
 4. **Provenance:** the actor is the authenticated user or processor, and processor revisions have method `automatic` or `semi-automatic`. The exception is a migrated revision (since 1.21.0): an admin's client writes it when publishing a manifest version, the actor stays the annotation's author (a member: processors' outputs are archived, never migrated, since only their processor signs them) and `provenance.migratedBy` names the admin.
+5. **Origin** (since 1.79.0): only an imported annotation (envelope `dataset`) has a payload `origin`; readers ignore it on any other, and on one whose importer's signature does not verify. A `person` has an `author`.
 
 ## Adding or changing a schema
 

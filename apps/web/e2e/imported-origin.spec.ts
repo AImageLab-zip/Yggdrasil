@@ -14,6 +14,7 @@ import {
   expectSynced,
   signInWithOtp,
   uniqueEmail,
+  unlockHere,
   unlockWithDeviceKey,
 } from "./helpers.ts";
 import { openSeries, uploadPhantom, volumeLoaded } from "./phantom.ts";
@@ -167,7 +168,7 @@ test("answers of another platform come in with their author, who signed nothing 
   await unlockWithDeviceKey(reader, annotator.device);
   const path = annotating(`/projects/${project.id}/workspace?item=${seriesId}`);
   await reader.goto(path);
-  await unlockWithDeviceKey(reader, annotator.device);
+  await unlockHere(reader);
   await volumeLoaded(reader);
   const report = reader.locator('[data-guide="task-report"]');
   const extent = reader.locator('[data-guide="task-extent"]');
@@ -181,7 +182,7 @@ test("answers of another platform come in with their author, who signed nothing 
     "Edited by Elena Vergine.",
   );
   await expect(answer.locator('[data-guide="imported-by"]')).toContainText(
-    "The author did not sign it here.",
+    /Imported by .+ on \d+ \w+ \d{4}\. The author did not sign it here\./,
   );
   await expect(report).not.toContainText("Ground truth");
   await answer.scrollIntoViewIfNeeded();
@@ -200,6 +201,9 @@ test("answers of another platform come in with their author, who signed nothing 
   await expect(extent.locator('[data-guide="imported-origin"]')).toHaveText(
     "Federico Rizzo, 2 November 2025, from Yggdrasil 3 (2 shapes)",
   );
+  await reader.locator('[data-guide="task-next"]').click();
+  await expect(extent.locator('[data-guide="imported-origin"]')).toBeVisible();
+  await reader.screenshot({ path: testInfo.outputPath("extent.png") });
   await other.close();
   expect(errors).toEqual([]);
 });

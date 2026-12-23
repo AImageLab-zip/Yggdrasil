@@ -12768,12 +12768,37 @@
             "title": "Email",
             "type": "string"
           },
+          "familyName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin's profile names, so that members see who imported an annotation; null until the\naccount gives its profile.",
+            "title": "Familyname"
+          },
+          "givenName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Givenname"
+          },
           "keys": {
             "$ref": "#/components/schemas/PublicKeys"
           }
         },
         "required": [
           "email",
+          "givenName",
+          "familyName",
           "keys"
         ],
         "title": "ProjectAdmin",
