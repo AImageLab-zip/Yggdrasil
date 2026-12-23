@@ -26,6 +26,7 @@ import {
   Play,
   Trash2,
   Unlock,
+  UserPlus,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Form } from "react-aria-components";
@@ -41,6 +42,7 @@ import { statusMessages } from "../projects/ProjectBadges.tsx";
 import { toasts } from "../toasts.ts";
 import {
   type AdminProject,
+  appointAdmin,
   deleteProject,
   type StatusAction,
   sendEndNotice,
@@ -387,6 +389,103 @@ function QuotasDialog({ project, close }: { project: AdminProject; close: () => 
         </Footer>
       </Form>
     </ActionDialog>
+  );
+}
+
+const appointMessages = defineMessages({
+  button: { id: "admin.actions.appoint", defaultMessage: "Add an admin" },
+  title: { id: "admin.actions.appointTitle", defaultMessage: "Add an admin" },
+  text: {
+    id: "admin.actions.appointText",
+    defaultMessage:
+      "For a project whose admins left or can't be reached. They can open its data and manage it. Its admins are emailed, and the audit log names you.",
+  },
+  email: { id: "admin.actions.appointEmail", defaultMessage: "Email" },
+  confirm: { id: "admin.actions.appointConfirm", defaultMessage: "Add as admin" },
+  done: { id: "admin.actions.appointDone", defaultMessage: "Admin added." },
+  notYet: {
+    id: "admin.actions.appointNotYet",
+    defaultMessage: "Possible once an admin of this project has opened Yggdrasil.",
+  },
+});
+
+function AppointDialog({ project, close }: { project: AdminProject; close: () => void }) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState("");
+  const appoint = useMutation({
+    mutationFn: () => appointAdmin(queryClient, project.id, email.trim()),
+    onSuccess: () => {
+      toasts.add(
+        { title: intl.formatMessage(appointMessages.done), tone: "ok" },
+        { timeout: 5000 },
+      );
+      close();
+    },
+  });
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    appoint.mutate();
+  };
+  return (
+    <ActionDialog
+      title={intl.formatMessage(appointMessages.title)}
+      isOpen
+      close={close}
+      guide="console-appoint-dialog"
+    >
+      <Form onSubmit={onSubmit} className="flex flex-col gap-3">
+        <p className="text-sm font-medium break-words">{project.title}</p>
+        <p className="text-sm text-fg-muted">
+          <FormattedMessage {...appointMessages.text} />
+        </p>
+        <TextField
+          label={intl.formatMessage(appointMessages.email)}
+          type="email"
+          inputMode="email"
+          autoComplete="off"
+          spellCheck="false"
+          value={email}
+          onChange={setEmail}
+          isRequired
+          autoFocus
+        />
+        <Failure error={appoint.error} />
+        <Footer close={close}>
+          <Button type="submit" variant="primary" isPending={appoint.isPending}>
+            <UserPlus aria-hidden />
+            <FormattedMessage {...appointMessages.confirm} />
+          </Button>
+        </Footer>
+      </Form>
+    </ActionDialog>
+  );
+}
+
+/**
+ * Adding an admin to a server-encrypted project, whose log the server signs; nothing for an
+ * end-to-end encrypted one, whose own admins alone can.
+ */
+export function AppointAdmin({ project }: { project: AdminProject }) {
+  const [isOpen, setOpen] = useState(false);
+  if (!project.open) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button
+        onPress={() => setOpen(true)}
+        isDisabled={!project.serverAdmin}
+        data-guide="console-appoint"
+      >
+        <UserPlus aria-hidden />
+        <FormattedMessage {...appointMessages.button} />
+      </Button>
+      {!project.serverAdmin && (
+        <p className="text-xs text-fg-muted" data-guide="console-not-converted">
+          <FormattedMessage {...appointMessages.notYet} />
+        </p>
+      )}
+      {isOpen && <AppointDialog project={project} close={() => setOpen(false)} />}
+    </div>
   );
 }
 

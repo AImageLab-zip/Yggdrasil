@@ -4,6 +4,7 @@ import type { Schemas } from "../api/client.ts";
 import { KEYED, keyWorker } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
 import { invitationLogQuery } from "./data.ts";
+import { KindNote } from "./ProjectBadges.tsx";
 
 const messages = defineMessages({
   safetyCodes: {
@@ -54,6 +55,13 @@ function SafetyCode({ projectId, admin }: { projectId: string; admin: ProjectAdm
       )}
     </li>
   );
+}
+
+/** What encryption the project one waits for has, from its log as this browser verified it. */
+export function InvitationEncryption({ invitation }: { invitation: Invitation }) {
+  const { data: log } = useQuery(invitationLogQuery(invitation.projectId));
+  if (!log || log.alert !== null || log.epoch === 0) return null;
+  return <KindNote kind={log.open ? "server" : "e2e"} />;
 }
 
 /**

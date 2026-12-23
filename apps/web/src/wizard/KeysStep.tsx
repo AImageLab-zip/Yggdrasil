@@ -1,35 +1,28 @@
 /**
- * Step 2, declarations and keys (spec §7, §8, §11 step 2): the anonymization declaration and the
- * acknowledgement that data is unrecoverable if every admin loses access, recorded in the audit
- * chain; then the project key pair, created in the crypto worker. Before the key exists, an admin
- * chooses who holds it, for good (spec §8): server-managed keys (an open project, the default since
- * the owner's decision of 28 Nov 2026) or end-to-end encryption. An open project's admin may then
- * make it a demo project (spec §9), and stop it being one, and choose the tasks whose annotations
- * its visitors see.
+ * Step 2, declarations and encryption (spec §7, §8, §11 step 2): the anonymization declaration and,
+ * in an end-to-end encrypted project, the acknowledgement that its data is lost if every admin
+ * loses access, recorded in the audit chain. The encryption itself was chosen when the project was
+ * created: the page says what it is, and an end-to-end encrypted project's key is made by itself
+ * once the declarations are in. An open project's admin may make it a demo project (spec §9), and
+ * stop it being one, and choose the tasks whose annotations its visitors see.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Checkbox } from "@yggdrasil/ui";
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { RotateCcw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { Radio, RadioGroup } from "react-aria-components";
-import {
-  defineMessage,
-  defineMessages,
-  FormattedMessage,
-  type MessageDescriptor,
-  useIntl,
-} from "react-intl";
+import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { meQuery } from "../auth/session.ts";
 import { DemoChoice, PublicTasksChoice } from "../projects/demo.tsx";
+import { EncryptionNote } from "../projects/ProjectBadges.tsx";
 import { Failure, Notice, Section, type WizardState } from "./parts.tsx";
-import { declarationsQuery, declare, escrowKeyQuery, keyProject } from "./setup.ts";
+import { declarationsQuery, declare, useProjectKey } from "./setup.ts";
 
 const messages = defineMessages({
   declarationsTitle: { id: "wizard.keys.declarationsTitle", defaultMessage: "Declarations" },
   declarationsText: {
     id: "wizard.keys.declarationsText",
     defaultMessage:
-      "Required before encryption. Recorded with your account and the time. The server cannot verify anonymization: it sees only encrypted data.",
+      "Recorded with your account and the time. Nobody checks the anonymization for you: the files are encrypted before they leave the browser.",
   },
   anonymization: {
     id: "wizard.keys.anonymization",
@@ -39,53 +32,21 @@ const messages = defineMessages({
   unrecoverable: {
     id: "wizard.keys.unrecoverable",
     defaultMessage:
-      "If every admin of an end-to-end encrypted project loses their password and all their devices, nobody can recover the data, not even the operator.",
+      "If every admin of this project loses their password and all their devices, nobody can recover the data, not even the operator.",
   },
   record: { id: "wizard.keys.record", defaultMessage: "Record declarations" },
   keysTitle: { id: "wizard.keys.keysTitle", defaultMessage: "Encryption" },
-  keysText: {
-    id: "wizard.keys.keysText",
-    defaultMessage:
-      "Your browser creates the project key. With server-managed keys the server keeps a copy; end to end, it never sees it.",
-  },
-  create: { id: "wizard.keys.create", defaultMessage: "Turn on encryption" },
-  createE2e: { id: "wizard.keys.createE2e", defaultMessage: "Turn on end-to-end encryption" },
-  createOpen: { id: "wizard.keys.createOpen", defaultMessage: "Turn on server-managed keys" },
-  readers: { id: "wizard.keys.readers", defaultMessage: "Who can read the data?" },
-  e2e: { id: "wizard.keys.e2e", defaultMessage: "End-to-end encrypted" },
-  e2eText: {
-    id: "wizard.keys.e2eText",
-    defaultMessage:
-      "Only members' devices read the data, never the server. For data from outside groups. Needs two admins, and an admin's browser lets invitees in.",
-  },
-  open: { id: "wizard.keys.open", defaultMessage: "Server-managed keys" },
-  openText: {
-    id: "wizard.keys.openText",
-    defaultMessage:
-      "For your lab's own work. Invitees get in as soon as they sign in, and one admin is enough. The server, and so its operator, can read the data.",
-  },
-  forGood: {
-    id: "wizard.keys.forGood",
-    defaultMessage: "This cannot be changed later.",
-  },
-  isOpen: {
-    id: "wizard.keys.isOpen",
-    defaultMessage: "Server-managed keys: the server can read the data.",
-  },
+  making: { id: "wizard.keys.making", defaultMessage: "Setting up the encryption…" },
+  retry: { id: "wizard.keys.retry", defaultMessage: "Try again" },
   declareFirst: {
     id: "wizard.keys.declareFirst",
-    defaultMessage: "Record the declarations first.",
+    defaultMessage: "It is set up as soon as the declarations are recorded.",
   },
 });
 
 const declaredMessage = defineMessage<{ who: string; when: Date }>({
   id: "wizard.keys.declared",
   defaultMessage: "Declarations recorded by {who} on {when, date, medium} at {when, time, short}.",
-});
-
-const keyedMessage = defineMessage({
-  id: "wizard.keys.keyed",
-  defaultMessage: "Encryption is on.",
 });
 
 const youMessage = defineMessage({ id: "wizard.keys.you", defaultMessage: "you" });
@@ -97,12 +58,14 @@ const anotherAdminMessage = defineMessage({
 export function Declarations({ wizard }: { wizard: WizardState }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
-  const projectId = wizard.project.id;
-  const declared = useQuery(declarationsQuery(projectId));
+  const { project } = wizard;
+  const declared = useQuery(declarationsQuery(project.id));
+  // What an end-to-end encrypted project's admins alone can lose.
+  const losable = project.encryption === "e2e";
   const { data: me } = useQuery(meQuery);
   const [anonymization, setAnonymization] = useState(false);
   const [unrecoverable, setUnrecoverable] = useState(false);
-  const record = useMutation({ mutationFn: () => declare(queryClient, projectId) });
+  const record = useMutation({ mutationFn: () => declare(queryClient, project) });
   const event = declared.data;
   return (
     <Section
@@ -118,14 +81,16 @@ export function Declarations({ wizard }: { wizard: WizardState }) {
       >
         <FormattedMessage {...messages.anonymization} />
       </Checkbox>
-      <Checkbox
-        isSelected={!!event || unrecoverable}
-        onChange={setUnrecoverable}
-        isDisabled={!!event}
-        data-guide="declare-unrecoverable"
-      >
-        <FormattedMessage {...messages.unrecoverable} />
-      </Checkbox>
+      {losable && (
+        <Checkbox
+          isSelected={!!event || unrecoverable}
+          onChange={setUnrecoverable}
+          isDisabled={!!event}
+          data-guide="declare-unrecoverable"
+        >
+          <FormattedMessage {...messages.unrecoverable} />
+        </Checkbox>
+      )}
       <Failure error={declared.error ?? record.error} />
       {event ? (
         <Notice tone="ok" guide="declarations-recorded">
@@ -141,7 +106,7 @@ export function Declarations({ wizard }: { wizard: WizardState }) {
         <Button
           variant="primary"
           className="self-start"
-          isDisabled={!anonymization || !unrecoverable || declared.isPending}
+          isDisabled={!anonymization || (losable && !unrecoverable) || declared.isPending}
           isPending={record.isPending}
           onPress={() => record.mutate()}
         >
@@ -153,114 +118,34 @@ export function Declarations({ wizard }: { wizard: WizardState }) {
   );
 }
 
-/** One of the two ways to protect the data, as a card to choose. */
-function ProtectionCard({
-  value,
-  title,
-  text,
-}: {
-  value: string;
-  title: MessageDescriptor;
-  text: MessageDescriptor;
-}) {
-  return (
-    <Radio
-      value={value}
-      className="flex flex-col gap-1 rounded-panel border-2 border-line bg-surface p-3 text-start outline-none data-focus-visible:focus-ring data-hovered:border-line-strong data-selected:border-signal-600 data-selected:bg-selected"
-    >
-      <span className="text-sm font-semibold">
-        <FormattedMessage {...title} />
-      </span>
-      <span className="text-sm text-fg-muted">
-        <FormattedMessage {...text} />
-      </span>
-    </Radio>
-  );
-}
-
-export function ProjectKey({
-  wizard,
-  preselect = true,
-}: {
-  wizard: WizardState;
-  /**
-   * Whether server-managed keys start chosen (the full editor's default). Guided creation never
-   * preselects the permanent choice: the person picks one.
-   */
-  preselect?: boolean;
-}) {
+/**
+ * The project's encryption, which its creation decided (spec §8): what it is, and, until an
+ * end-to-end encrypted project has its key, how that stands. Nothing to choose or turn on.
+ */
+export function ProjectKey({ wizard }: { wizard: WizardState }) {
   const intl = useIntl();
-  const queryClient = useQueryClient();
   const { project } = wizard;
-  // Server-managed keys are the default where the installation offers them (an escrow key).
-  const [choice, setChoice] = useState<"open" | "e2e" | null>(preselect ? "open" : null);
-  const escrow = useQuery({ ...escrowKeyQuery(project.id), enabled: project.epoch === 0 });
-  const open = choice === "open" && !!escrow.data;
-  const create = useMutation({
-    mutationFn: () => keyProject(queryClient, project.id, { open }),
-  });
+  const key = useProjectKey(project, wizard.declared);
   return (
-    <Section
-      title={intl.formatMessage(
-        project.epoch > 0 || !escrow.data ? messages.keysTitle : messages.readers,
-      )}
-      guide="wizard-project-key"
-      help={<FormattedMessage {...messages.keysText} />}
-    >
-      <Failure error={create.error} />
-      {project.epoch > 0 ? (
+    <Section title={intl.formatMessage(messages.keysTitle)} guide="wizard-project-key">
+      <EncryptionNote project={project} />
+      {key.done ? (
         <>
-          <Notice tone="ok" guide="project-keyed">
-            <FormattedMessage {...keyedMessage} />
-          </Notice>
-          {project.open && (
-            <Notice guide="project-open">
-              <FormattedMessage {...messages.isOpen} />
-            </Notice>
-          )}
           <DemoChoice project={project} />
           <PublicTasksChoice project={project} />
         </>
-      ) : (
+      ) : key.error ? (
         <div className="flex flex-col items-start gap-2">
-          {escrow.data && (
-            <RadioGroup
-              aria-label={intl.formatMessage(messages.readers)}
-              value={choice}
-              onChange={(value) => setChoice(value === "e2e" ? "e2e" : "open")}
-              isRequired={!preselect}
-              className="grid w-full gap-3 lg:grid-cols-2"
-              data-guide="project-open-choice"
-            >
-              <ProtectionCard value="open" title={messages.open} text={messages.openText} />
-              <ProtectionCard value="e2e" title={messages.e2e} text={messages.e2eText} />
-              <p className="text-xs text-fg-muted lg:col-span-2">
-                <FormattedMessage {...messages.forGood} />
-              </p>
-            </RadioGroup>
-          )}
-          {!wizard.declared && (
-            <p className="text-sm text-fg-muted">
-              <FormattedMessage {...messages.declareFirst} />
-            </p>
-          )}
-          <Button
-            variant="primary"
-            isDisabled={!wizard.declared || (!!escrow.data && choice === null)}
-            isPending={create.isPending}
-            onPress={() => create.mutate()}
-            data-guide="project-key-create"
-          >
-            <KeyRound aria-hidden />
-            <FormattedMessage
-              {...(!escrow.data || choice === null
-                ? messages.create
-                : open
-                  ? messages.createOpen
-                  : messages.createE2e)}
-            />
+          <Failure error={key.error} />
+          <Button onPress={key.retry} data-guide="project-key-retry">
+            <RotateCcw aria-hidden />
+            <FormattedMessage {...messages.retry} />
           </Button>
         </div>
+      ) : (
+        <p role="status" className="text-sm text-fg-muted" data-guide="project-key-state">
+          <FormattedMessage {...(key.making ? messages.making : messages.declareFirst)} />
+        </p>
       )}
     </Section>
   );

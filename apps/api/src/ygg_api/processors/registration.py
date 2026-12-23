@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api import audit, contracts
 from ygg_api.annotations import tasks
 from ygg_api.auth.models import User
-from ygg_api.auth.sessions import CurrentAuth
+from ygg_api.auth.sessions import AppSettings, CurrentAuth
 from ygg_api.db import Session
 from ygg_api.errors import InvalidParam, ProblemError
 from ygg_api.exports.models import FINAL as EXPORT_FINAL
@@ -48,7 +48,7 @@ from ygg_api.processors.models import (
     ProcessorStatus,
 )
 from ygg_api.processors.schema import Epoch, JobTarget, LocalId, ProcessorOut, utc
-from ygg_api.projects import epochs, log
+from ygg_api.projects import epochs, log, policy
 from ygg_api.projects.authz import Permission, ProjectAccess, allowed
 from ygg_api.projects.models import KeyWrap, Project
 from ygg_api.schema import ApiModel, Base64Bytes, byte_length
@@ -351,10 +351,11 @@ def check_descriptor_bytes(record: Record, descriptor_bytes: bytes, descriptor: 
 
 
 async def check_id_free(db: AsyncSession, registration_id: uuid.UUID) -> None:
-    """A registration ID must be new, and never a user's: wraps share one recipient namespace."""
-    taken = await db.get(Processor, registration_id) is not None
-    if taken or await db.get(User, registration_id) is not None:
-        raise ProblemError(409, "id-taken", "Choose another registration ID.")
+    """A registration ID must be new, never a user's nor a project's (the server's in its log):
+    wraps share one recipient namespace."""
+    for model in (Processor, User, Project):
+        if await db.get(model, registration_id) is not None:
+            raise ProblemError(409, "id-taken", "Choose another registration ID.")
 
 
 def _check_record(record: Record, body: RegistrationRequest) -> uuid.UUID:
@@ -496,12 +497,14 @@ async def register(
     body: RegistrationRequest,
     access: Annotated[ProjectAccess, allowed(Permission.PROCESSORS_MANAGE, lock=True)],
     auth: CurrentAuth,
+    settings: AppSettings,
     db: Session,
 ) -> RegistrationResponse:
     """Register a processor with its admin-signed `processor` record; the token is shown once.
 
     The current manifest must enable the processor's entry with the same access. A processor
-    with full-project access then needs the current epoch key (``POST …/{id}/wrap``).
+    with full-project access then needs the current epoch key (``POST …/{id}/wrap``), which in
+    an open project the server gives it here.
     """
     project = access.project
     record = log.decode(body.signed, project, auth.user)
@@ -509,7 +512,7 @@ async def register(
         raise ProblemError(422, "record-rejected", "Expected a processor record.")
     # The head first: a stale client learns to re-read before anything else. Every refusal
     # below rolls the append back with the transaction.
-    await log.append(db, project, body.signed, record)
+    state = await log.append(db, project, body.signed, record)
     processor_id = _check_record(record, body)
     if problems := descriptor_problems(body.descriptor):
         raise ProblemError(
@@ -554,6 +557,7 @@ async def register(
         object_id=processor_id,
         project_id=project.id,
     )
+    await policy.policy_of(state).share_with_processors(db, settings, project, state)
     await db.commit()
     await db.refresh(row)
     return RegistrationResponse(processor=ProcessorOut.of(row), token=token)

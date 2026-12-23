@@ -126,7 +126,11 @@ test("a request is approved and its requester sets the project up", async ({ bro
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(
     page.locator('[data-guide="console-project"] [data-guide="project-status"]'),
-  ).toHaveText("New");
+  ).toHaveText("Active");
+  // Nobody asked the superadmin to change it: server-encrypted, so set up by the server already.
+  await expect(
+    page.locator('[data-guide="console-project"] [data-guide="project-encryption"]'),
+  ).toHaveText("Server encrypted");
 
   // The requester is invited, signs in, sets up keys and opens the wizard.
   const invitation = await readMail(email, /^Set up your project /, asked);
@@ -255,7 +259,7 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   await page.getByRole("button", { name: "Reset identity" }).click();
   const reset = page.getByRole("alertdialog", { name: "Reset identity?" });
   await expect(reset.locator('[data-guide="console-reset-reshare"]')).toContainText(
-    "1 project needs an admin to re-share the key.",
+    "1 end-to-end encrypted project waits for one of its admins to let them back in.",
   );
   await expectNoViolations(page);
   // The project's only admin: nobody could confirm the new keys, so the reset is refused.

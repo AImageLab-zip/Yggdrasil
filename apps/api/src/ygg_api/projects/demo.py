@@ -35,7 +35,7 @@ from ygg_api.auth.users import profile_of
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.i18n import catalog, pick
-from ygg_api.projects import escrow, log
+from ygg_api.projects import escrow, log, policy
 from ygg_api.projects.authz import Permission, ProjectAccess, Role, allowed
 from ygg_api.projects.epochs import ChainEntry, EpochWrap
 from ygg_api.projects.models import (
@@ -78,9 +78,9 @@ async def set_demo(
     """Make an open project a demo project, which every demo account may view, or stop it being
     one; 409 `project-not-open` for an end-to-end encrypted project."""
     project = access.project
-    if body.demo and not project.open:
-        raise ProblemError(
-            409, "project-not-open", "Only an open project, with public data, can be a demo."
+    if body.demo:
+        policy.require_server_held(
+            project, "Only an open project, with public data, can be a demo."
         )
     if project.demo != body.demo:
         project.demo = body.demo
@@ -114,10 +114,8 @@ async def set_public_tasks(
     """The tasks whose annotations a demo project shows its visitors (spec §9), every one of them
     but drafts and second readings; 409 `project-not-open` for an end-to-end encrypted project."""
     project = access.project
-    if body.tasks and not project.open:
-        raise ProblemError(
-            409, "project-not-open", "Only an open project, with public data, publishes."
-        )
+    if body.tasks:
+        policy.require_server_held(project, "Only an open project, with public data, publishes.")
     tasks = sorted(set(body.tasks))
     if sorted(project.public_tasks) != tasks:
         project.public_tasks = tasks

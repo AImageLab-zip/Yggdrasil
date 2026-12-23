@@ -41,7 +41,12 @@ import {
   sortParam,
   sortProjects,
 } from "../projects/home.ts";
-import { type Invitation, InvitationCodes, WAITING_POLL_MS } from "../projects/InvitationCodes.tsx";
+import {
+  type Invitation,
+  InvitationCodes,
+  InvitationEncryption,
+  WAITING_POLL_MS,
+} from "../projects/InvitationCodes.tsx";
 import { NeedItem } from "../projects/NeedItem.tsx";
 import { NewProjectAction, useProjectCreation } from "../projects/NewProject.tsx";
 import { canSetUp, NEEDS_SHOWN, sortNeeds, useNeeds } from "../projects/needs.ts";
@@ -95,6 +100,11 @@ const messages = defineMessages({
   settingUpText: {
     id: "projects.settingUpText",
     defaultMessage: "Your access is being set up. This page updates by itself.",
+  },
+  backInText: {
+    id: "projects.backInText",
+    defaultMessage:
+      "You started over, and you are an admin here: another admin or this server's operator has to let you back in. This page updates by itself.",
   },
   waiting: { id: "projects.waiting", defaultMessage: "Waiting" },
 });
@@ -174,11 +184,16 @@ function InvitationItem({ invitation, card = false }: { invitation: Invitation; 
         <FormattedMessage
           {...(!awaiting
             ? messages.invitedText
-            : invitation.open
-              ? messages.settingUpText
-              : messages.awaitingKeyText)}
+            : invitation.needsConfirmation
+              ? messages.backInText
+              : invitation.open
+                ? messages.settingUpText
+                : messages.awaitingKeyText)}
         />
       </p>
+      {awaiting && !invitation.needsConfirmation && (
+        <InvitationEncryption invitation={invitation} />
+      )}
       {awaiting && !invitation.open && invitation.admins.length > 0 && (
         <InvitationCodes invitation={invitation} />
       )}

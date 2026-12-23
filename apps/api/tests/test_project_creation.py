@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from conftest import CodeReader, NewProject, SignIn
+from conftest import CodeReader, NewProject, SignIn, give_identity
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_authz import add_member
@@ -121,6 +121,7 @@ async def test_an_allowed_account_creates_its_own_projects_up_to_its_limit(
 ) -> None:
     http, signed_in = await sign_in()
     user_id = signed_in["user"]["id"]
+    await give_identity(sessionmaker, uuid.UUID(user_id))
     assert (await grant(superadmin, user_id, limit=2)).status_code == 200
 
     created = await http.post(
@@ -132,8 +133,11 @@ async def test_an_allowed_account_creates_its_own_projects_up_to_its_limit(
         "glioma-follow-up",
         "Glioma follow-up",
         "Longitudinal MRI.",
-        "shell",
+        "active",
     )
+    assert (project["encryption"], project["open"], project["serverAdmin"]) == ("server",) + (
+        True,
+    ) * 2
     assert project["membership"]["role"] == "admin"
     # The installation's default quotas, as the console's API has them.
     assert project["quotas"] == {"storageBytes": 100 * GIB, "members": 50, "processors": 5}
@@ -183,7 +187,7 @@ async def test_an_allowed_account_creates_its_own_projects_up_to_its_limit(
         for e in await instance_events(superadmin)
         if e["action"] == "project.create"
     ]
-    assert events == [("project.create", user_id, "self")] * 3
+    assert events == [("project.create", user_id, "self, server")] * 3
 
     # Superadmins have no limit and need no grant.
     for n in range(4):
@@ -225,7 +229,7 @@ async def test_approval_copies_the_request_into_the_brief_for_its_admins(
     sent = await submit(client, queued_code, email, summary="Gliomas.\nTwo readers each.")
     approved = await superadmin.post(
         f"/v1/admin/project-requests/{sent['id']}/approve",
-        json={"slug": f"g-{uuid.uuid4().hex[:6]}"},
+        json={"encryption": "e2e", "slug": f"g-{uuid.uuid4().hex[:6]}"},
     )
     assert approved.status_code == 200, approved.text
     project_id = approved.json()["projectId"]
@@ -258,7 +262,7 @@ async def test_approval_copies_the_request_into_the_brief_for_its_admins(
     italian = await submit(client, queued_code, locale="it", modalities=[], ethics="not-required")
     approved = await superadmin.post(
         f"/v1/admin/project-requests/{italian['id']}/approve",
-        json={"slug": f"i-{uuid.uuid4().hex[:6]}"},
+        json={"encryption": "e2e", "slug": f"i-{uuid.uuid4().hex[:6]}"},
     )
     async with sessionmaker() as db:
         brief = await db.scalar(
@@ -281,6 +285,7 @@ async def test_the_console_may_write_a_brief(
             "slug": "with-brief",
             "title": "With a brief",
             "adminEmail": signed_in["user"]["email"],
+            "encryption": "e2e",
             "brief": "  CT of the chest, two readers.  ",
         },
     )
@@ -293,6 +298,7 @@ async def test_the_console_may_write_a_brief(
             "slug": "no-brief",
             "title": "No brief",
             "adminEmail": signed_in["user"]["email"],
+            "encryption": "e2e",
             "brief": "   ",
         },
     )

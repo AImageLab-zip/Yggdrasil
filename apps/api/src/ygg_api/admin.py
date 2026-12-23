@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -19,16 +20,17 @@ import ygg_api.annotations.models
 import ygg_api.data.models
 import ygg_api.instance.models
 import ygg_api.processors.models  # noqa: F401
-from ygg_api import audit, backup, db, migrations
+from ygg_api import audit, backup, db, jobs, migrations
 from ygg_api.auth.keys import reset_identity, restore_keys
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.auth.users import get_or_create_user, normalize_email
 from ygg_api.errors import ProblemError
 from ygg_api.exports import sweep as export_sweep
 from ygg_api.garage import GarageAdmin
-from ygg_api.instance import maintenance, users
-from ygg_api.instance.health import WORKER_ALIVE
+from ygg_api.instance import actions, maintenance, users
 from ygg_api.logs import configure_logging
+from ygg_api.projects import policy
+from ygg_api.projects.models import Encryption, Project
 from ygg_api.projects.routes import CreateProject, create_shell
 from ygg_api.settings import Settings, get_settings
 from ygg_api.storage import Storage
@@ -162,23 +164,21 @@ def _restore(settings: Settings, args: argparse.Namespace) -> None:
     )
 
 
-async def worker_alive(settings: Settings) -> bool:
-    """Whether a job worker sent a heartbeat recently (as the console's health page counts)."""
-
-    async def run(session: AsyncSession) -> bool:
-        since = datetime.now(UTC) - WORKER_ALIVE
-        alive = await session.scalar(
-            text("SELECT count(*) FROM procrastinate_workers WHERE last_heartbeat >= :since"),
-            {"since": since},
-        )
-        return bool(alive)
-
-    return await _in_session(settings, run)
+def worker_alive(settings: Settings) -> bool:
+    """Whether this container's job worker had its heartbeats in the database within the last
+    minute: it touches the file while it finds them there (``jobs.Watchdog``)."""
+    file = settings.worker_alive_file
+    if file is None:
+        raise SystemExit("ygg-admin: check-worker: YGG_WORKER_ALIVE_FILE is not set")
+    try:
+        return time.time() - file.stat().st_mtime < jobs.GRACE_SECONDS
+    except FileNotFoundError:
+        return False
 
 
 def _check_worker(settings: Settings, _: argparse.Namespace) -> None:
-    if not asyncio.run(worker_alive(settings)):
-        sys.exit("ygg-admin: no job worker sent a heartbeat in the last minute")
+    if not worker_alive(settings):
+        sys.exit("ygg-admin: the job worker had no heartbeat in the last minute")
 
 
 async def _in_session[T](settings: Settings, run: Callable[[AsyncSession], Awaitable[T]]) -> T:
@@ -225,16 +225,71 @@ async def create_account(
 
 
 async def create_project(settings: Settings, body: CreateProject) -> str:
-    """Create a project shell for its first admin, as a superadmin would (on-prem path)."""
+    """Create a project for its first admin, as a superadmin would in the console."""
 
     async def run(session: AsyncSession) -> str:
-        project = await create_shell(session, body, actor_id=None)
+        project = await create_shell(session, settings, body, actor_id=None)
         await session.commit()
         return str(project.id)
 
     project_id = await _in_session(settings, run)
-    logger.info("Project shell created", extra={"project_id": project_id})
+    logger.info("Project created", extra={"project_id": project_id})
     return project_id
+
+
+async def set_encryption(settings: Settings, slug: str, encryption: Encryption) -> None:
+    """Change the encryption chosen for a project that has no key yet: one created before the
+    choice was a superadmin's, which became server-encrypted, or a wrong choice. Its first admin's
+    app then sets it up that way."""
+
+    async def run(session: AsyncSession) -> str:
+        project = await session.scalar(
+            select(Project).where(Project.slug == slug).with_for_update()
+        )
+        if project is None:
+            raise ProblemError(404, "not-found", f"No project {slug}.")
+        if project.epoch > 0 or policy.is_open(project):
+            raise ProblemError(
+                409, "project-keyed", "The project has its key: its encryption never changes."
+            )
+        project.encryption = encryption
+        await audit.append(
+            session,
+            audit.AuditAction.PROJECT_ENCRYPTION,
+            actor_id=None,
+            object_id=project.id,
+            project_id=project.id,
+            instance=True,
+            note=encryption.value,
+        )
+        await session.commit()
+        return str(project.id)
+
+    project_id = await _in_session(settings, run)
+    logger.info("Encryption chosen", extra={"project_id": project_id})
+
+
+async def confirm_admin(settings: Settings, slug: str, email: str) -> None:
+    """Let back in an admin of a server-encrypted project who started over, after making sure it
+    was them: what a superadmin does in the console, for a superadmin no other can confirm."""
+
+    async def run(session: AsyncSession) -> str:
+        project = await session.scalar(
+            select(Project).where(Project.slug == slug).with_for_update()
+        )
+        user = await session.scalar(
+            select(User).where(User.email == normalize_email(email)).with_for_update()
+        )
+        if project is None or user is None:
+            raise ProblemError(404, "not-found", f"No project {slug} or no account {email}.")
+        await actions.confirm_member(
+            session, settings, project, user, key_generation=None, actor_id=None
+        )
+        await session.commit()
+        return str(user.id)
+
+    user_id = await _in_session(settings, run)
+    logger.info("Admin let back in", extra={"user_id": user_id})
 
 
 async def reset_account_identity(
@@ -290,10 +345,29 @@ def _create_superadmin(settings: Settings, args: argparse.Namespace) -> None:
 
 def _create_project(settings: Settings, args: argparse.Namespace) -> None:
     try:
-        body = CreateProject(slug=args.slug, title=args.title, admin_email=args.admin_email)
+        body = CreateProject(
+            slug=args.slug,
+            title=args.title,
+            admin_email=args.admin_email,
+            encryption=args.encryption,
+        )
         print(asyncio.run(create_project(settings, body)))
     except ValidationError as exc:
         sys.exit(f"ygg-admin: {exc}")
+    except ProblemError as exc:
+        sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
+
+
+def _set_encryption(settings: Settings, args: argparse.Namespace) -> None:
+    try:
+        asyncio.run(set_encryption(settings, args.slug, Encryption(args.encryption)))
+    except ProblemError as exc:
+        sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
+
+
+def _confirm_admin(settings: Settings, args: argparse.Namespace) -> None:
+    try:
+        asyncio.run(confirm_admin(settings, args.slug, args.email))
     except ProblemError as exc:
         sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
 
@@ -462,8 +536,8 @@ def parser() -> argparse.ArgumentParser:
     bootstrap.set_defaults(run=_storage_bootstrap)
     commands.add_parser(
         "check-worker",
-        help="Exit with an error unless a job worker sent a heartbeat in the last minute (the "
-        "worker container's health check).",
+        help="Exit with an error unless this container's job worker had a heartbeat in the last "
+        "minute (its health check).",
     ).set_defaults(run=_check_worker)
 
     commands.add_parser(
@@ -527,19 +601,45 @@ def parser() -> argparse.ArgumentParser:
 
     project = commands.add_parser(
         "create-project",
-        help="Create a project shell and make an account its first admin, who then keys it "
-        "from the web app (as a superadmin does in the console). Prints the project ID.",
+        help="Create a project and make an account its first admin, who sets it up in the web "
+        "app (as a superadmin does in the console). Prints the project ID.",
     )
     project.add_argument("--slug", required=True)
     project.add_argument("--title", required=True)
     project.add_argument("--admin-email", required=True, type=_email)
+    project.add_argument(
+        "--encryption",
+        choices=[each.value for each in Encryption],
+        default=Encryption.SERVER.value,
+        help="Who holds the project's key, for good: this server, so that nobody in the project "
+        "ever waits for another person and its operator can read the data (server, the default), "
+        "or only its members' devices (e2e).",
+    )
     project.set_defaults(run=_create_project)
+
+    encryption = commands.add_parser(
+        "set-encryption",
+        help="Change the encryption chosen for a project that has no key yet.",
+    )
+    encryption.add_argument("slug")
+    encryption.add_argument("encryption", choices=[each.value for each in Encryption])
+    encryption.set_defaults(run=_set_encryption)
+
+    confirm = commands.add_parser(
+        "confirm-admin",
+        help="Let an admin of a server-encrypted project who started over back in, once you made "
+        "sure it was them (what a superadmin does in the console, project, Members).",
+    )
+    confirm.add_argument("slug")
+    confirm.add_argument("email", type=_email)
+    confirm.set_defaults(run=_confirm_admin)
 
     reset = commands.add_parser(
         "reset-identity",
         help="Clear an account's identity keys after verifying the person out of band. Their "
-        "projects wait until an admin compares safety codes with them and shares the key again; "
-        "every project is a first contact again for them.",
+        "server-encrypted projects open again as they sign in; end-to-end encrypted ones wait "
+        "until an admin compares safety codes with them and shares the key again. Every project "
+        "is a first contact again for them.",
     )
     reset.add_argument("email", type=_email)
     reset.add_argument(

@@ -6,7 +6,8 @@ import { type Member, membersQuery } from "../projects/members.ts";
 /**
  * The projects among `projects` whose only active admin is `userId`, given each project's
  * members (undefined while unknown: such a project is left out). The server applies the same
- * rule when it refuses a start-over (`last-admin`); this only warns ahead of it.
+ * rule when it refuses a start-over (`last-admin`), but for the projects whose log it is an admin
+ * of itself (`serverAdmin`); this only warns ahead of it.
  */
 export function soleAdminOf(
   userId: string,

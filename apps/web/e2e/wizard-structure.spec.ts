@@ -535,8 +535,7 @@ test("with the switch on, names are published encrypted and members read them", 
     await page.getByText(name).click();
   }
   await page.getByRole("button", { name: "Record declarations" }).click();
-  await page.locator('[data-guide="project-key-create"]').click();
-  await expect(page.locator('[data-guide="project-keyed"]')).toBeVisible();
+  await expect(page.locator('[data-guide="project-key-state"]')).toHaveCount(0);
 
   await goToStep(page, "review", "Review and publish");
   await expect(page.locator('[data-guide="wizard-summary"]')).toContainText(

@@ -14,6 +14,7 @@ or another process that appended meanwhile, never leaves a stale state in use.
 
 import uuid
 from collections import OrderedDict
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -54,7 +55,7 @@ class SignedRecord(ApiModel):
     """Ed25519 signature over `record`."""
     signer: UUID7
     """User ID of the signing admin; equals the record's signer. The project ID for a record
-    the server signs (`escrow-admission`, specs/ygg1 1.11)."""
+    the server signs in an open project (specs/ygg1 1.11, 1.16)."""
 
 
 class LogEntry(SignedRecord):
@@ -131,28 +132,42 @@ async def append(
 ) -> LogState:
     """Append a decoded record after replaying the log; the caller holds the project row lock
     (``require(..., lock=True)``) and commits. Returns the state after the record."""
+    return await append_all(db, project, [(signed, record)])
+
+
+async def append_all(
+    db: AsyncSession, project: Project, records: Sequence[tuple[SignedRecord, Record]]
+) -> LogState:
+    """``append`` of consecutive records that replay as one batch: a log the server founds is one
+    only with its first three (specs/ygg1 §14.1, 1.16)."""
     state = await log_state(db, project.id)
-    head_seq, head_hash = (state.head_seq, state.head_hash) if state else (0, bytes(32))
-    if record.seq != head_seq + 1 or record.previous != head_hash:
-        raise ProblemError(
-            409,
-            "log-conflict",
-            f"The log head is at {head_seq}: read the log again, re-check and sign again.",
-        )
+    head_seq = state.head_seq if state else 0
+    seq, previous = head_seq, state.head_hash if state else bytes(32)
+    for signed, record in records:
+        if record.seq != seq + 1 or record.previous != previous:
+            raise ProblemError(
+                409,
+                "log-conflict",
+                f"The log head is at {head_seq}: read the log again, re-check and sign again.",
+            )
+        seq, previous = record.seq, record_hash(signed.record)
     try:
-        after = replay_log(project.id, [(signed.record, signed.signature)], state=state)
+        after = replay_log(
+            project.id, [(signed.record, signed.signature) for signed, _ in records], state=state
+        )
     except Ygg1Error as error:
         raise _refused(error) from None
-    db.add(
+    db.add_all(
         LogRecord(
             project_id=project.id,
             seq=record.seq,
             type=record.type,
             record=signed.record,
             signature=signed.signature,
-            # The server's own records have no signing account (specs/ygg1 1.11).
-            signer_id=None if record.type == "escrow-admission" else signed.signer,
+            # The server's own records have no signing account (specs/ygg1 1.11, 1.16).
+            signer_id=None if signed.signer == project.id else signed.signer,
         )
+        for signed, record in records
     )
     await db.flush()
     return after

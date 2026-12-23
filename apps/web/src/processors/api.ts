@@ -504,7 +504,10 @@ export async function register(
       "the server's copy of the registration is not the one signed",
     );
   }
-  if (access === "full-project") await shareKey(queryClient, projectId, registered.processor.id);
+  // Where the server holds the project key it gave it to the processor as it registered it.
+  if (access === "full-project" && !processor.holdsKey) {
+    await shareKey(queryClient, projectId, registered.processor.id);
+  }
   await refresh(queryClient, projectId);
   return { processor, token: registered.token };
 }

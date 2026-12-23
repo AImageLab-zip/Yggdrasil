@@ -1574,6 +1574,12 @@ class LogState:
         """The admin set: user ID → Ed25519 public key."""
         return {uid: m.ed25519 for uid, m in self.members.items() if m.role == _ADMIN}
 
+    def server_is_admin(self) -> bool:
+        """Whether the server is an admin of the log (YGG1 1.16): the member whose ID is the
+        project's own, which replay accepts only in an open project's log."""
+        server = self.members.get(self.project_id)
+        return server is not None and server.role == _ADMIN
+
     def admin_keys(self, user_id: str, reaches: Callable[[FormerAdmin], bool]) -> list[bytes]:
         """The keys that may have signed as admin ``user_id`` (YGG1 1.15 §14.1): their current one
         if they are an admin, and each former one ``reaches`` accepts."""
@@ -1818,6 +1824,11 @@ def replay_log(
         raise _rejected("the log has no genesis record")
     if anchor_signer is not None and not anchored:
         raise _rejected("no record is signed by the anchor key")
+    # The project's own ID as a member is the server (1.16): only in an open project's log, and
+    # only with the keys its `escrow` and `escrow-signer` records name.
+    server = members.get(project)
+    if server is not None and (server.x25519 != escrow or server.ed25519 != escrow_signer):
+        raise _rejected("the server is a member only of an open project, with the keys it names")
     return LogState(
         project,
         pinned,

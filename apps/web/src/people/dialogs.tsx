@@ -21,8 +21,9 @@ import { FormattedMessage, useIntl } from "react-intl";
 import { meQuery } from "../auth/session.ts";
 import { KEYED, keyWorker } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
-import { sitesQuery } from "../projects/data.ts";
+import { type Project, sitesQuery } from "../projects/data.ts";
 import { joinRequestsQuery } from "../projects/demo.tsx";
+import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
 import {
   admit,
   candidateOf,
@@ -42,6 +43,8 @@ import { RoleName, roleMessages } from "../projects/ProjectBadges.tsx";
 import { toasts } from "../toasts.ts";
 import { normalizeEmail } from "./email.ts";
 import {
+  backMessage,
+  backTitleMessage,
   type ConfirmReview,
   codeTextMessage,
   compareMessage,
@@ -176,19 +179,16 @@ export function SiteField({
 export function RoleField({
   value,
   onChange,
-  description,
   autoFocus,
 }: {
   value: string;
   onChange: (role: string) => void;
-  description?: string;
   autoFocus?: boolean;
 }) {
   const intl = useIntl();
   return (
     <Select
       label={intl.formatMessage(messages.role)}
-      description={description}
       value={value}
       onChange={(key) => key !== null && onChange(String(key))}
       autoFocus={autoFocus}
@@ -217,20 +217,19 @@ function scoped<T extends { role: string; flags: MemberFlags; siteId: string | n
 }
 
 export function InviteDialog({
-  projectId,
+  project,
   initialEmail = "",
   guide = "members-invite",
   variant = "primary",
-  open: projectOpen = false,
 }: {
-  projectId: string;
-  /** An open project: the server admits annotators and viewers itself, never admins. */
-  open?: boolean;
+  project: Pick<Project, "id" | "encryption">;
   /** The address to invite, when the dialog answers a request to join. */
   initialEmail?: string;
   guide?: string;
   variant?: "primary" | "secondary";
 }) {
+  const projectId = project.id;
+  const waits = waitsForPeople(useEncryption(project));
   const intl = useIntl();
   const queryClient = useQueryClient();
   const [isOpen, setOpen] = useState(false);
@@ -280,7 +279,7 @@ export function InviteDialog({
       >
         <Form onSubmit={submit} className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">
-            <FormattedMessage {...messages.inviteText} />
+            <FormattedMessage {...(waits ? messages.inviteText : messages.inviteTextServer)} />
           </p>
           <TextField
             label={intl.formatMessage(messages.email)}
@@ -295,15 +294,7 @@ export function InviteDialog({
             isRequired
             autoFocus
           />
-          <RoleField
-            value={role}
-            onChange={setRole}
-            description={
-              projectOpen
-                ? intl.formatMessage(role === "admin" ? messages.openAdmin : messages.openMember)
-                : undefined
-            }
-          />
+          <RoleField value={role} onChange={setRole} />
           {role === "annotator" && <FlagsField value={flags} onChange={setFlags} />}
           {role !== "admin" && (
             <SiteField projectId={projectId} value={siteId} onChange={setSiteId} />
@@ -343,14 +334,14 @@ export function parseEmails(text: string): { valid: string[]; invalid: string[] 
  * field, each with its reason.
  */
 export function InviteForm({
-  projectId,
-  open: projectOpen,
+  project,
   onDone,
 }: {
-  projectId: string;
-  open: boolean;
+  project: Pick<Project, "id" | "encryption">;
   onDone: () => void;
 }) {
+  const projectId = project.id;
+  const waits = waitsForPeople(useEncryption(project));
   const intl = useIntl();
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
@@ -402,6 +393,9 @@ export function InviteForm({
       aria-label={intl.formatMessage(messages.invitePeople)}
       data-guide="invite-form"
     >
+      <p className="text-sm text-fg-muted">
+        <FormattedMessage {...(waits ? messages.inviteText : messages.inviteTextServer)} />
+      </p>
       <TextField
         label={intl.formatMessage(messages.emails)}
         description={intl.formatMessage(messages.emailsHelp)}
@@ -419,15 +413,7 @@ export function InviteForm({
         isRequired
         autoFocus
       />
-      <RoleField
-        value={role}
-        onChange={setRole}
-        description={
-          projectOpen
-            ? intl.formatMessage(role === "admin" ? messages.openAdmin : messages.openMember)
-            : undefined
-        }
-      />
+      <RoleField value={role} onChange={setRole} />
       {role === "annotator" && <FlagsField value={flags} onChange={setFlags} />}
       {role !== "admin" && <SiteField projectId={projectId} value={siteId} onChange={setSiteId} />}
       {failures.length > 0 && (
@@ -639,15 +625,15 @@ export function RemoveDialog({
   projectId,
   member,
   holdsKey,
-  open,
+  waits,
   close,
 }: {
   projectId: string;
   member: Member;
-  /** A member of the signed log: removing them rotates the project key, unless `open`. */
+  /** A member of the signed log: removing them rotates the project key where `waits`. */
   holdsKey: boolean;
-  /** The verified log makes the project open (YGG1 1.11: a removal does not rotate). */
-  open: boolean;
+  /** End-to-end encrypted: the removal rotates the key, and copies stay with who leaves. */
+  waits: boolean;
   close: () => void;
 }) {
   const intl = useIntl();
@@ -659,9 +645,7 @@ export function RemoveDialog({
       done(
         queryClient,
         projectId,
-        intl.formatMessage(
-          holdsKey ? (open ? messages.removedOpen : messages.removed) : messages.revoked,
-        ),
+        intl.formatMessage(holdsKey ? messages.removed : messages.revoked),
         close,
       ),
   });
@@ -679,9 +663,9 @@ export function RemoveDialog({
             ? revokeMessage
             : member.userId === me.data?.id
               ? removeSelfMessage
-              : open
-                ? removeOpenMessage
-                : removeMessage)}
+              : waits
+                ? removeMessage
+                : removeOpenMessage)}
           values={{ email: member.email }}
         />
       </p>
@@ -791,6 +775,51 @@ export function ConfirmKeyDialog({
         <Button variant="primary" onPress={() => share.mutate()} isPending={share.isPending}>
           <ShieldCheck aria-hidden />
           <FormattedMessage {...messages.shareKey} />
+        </Button>
+      </Actions>
+    </MemberDialog>
+  );
+}
+
+/**
+ * Letting an admin of a server-encrypted project who started over back in: another admin says it
+ * was them. No numbers here: the server could bind any keys itself (`policy.needs_confirmation` in
+ * the API, which the second sign-in step removes, and this dialog with it).
+ */
+export function LetBackInDialog({
+  projectId,
+  member,
+  close,
+}: {
+  projectId: string;
+  member: Member;
+  close: () => void;
+}) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const share = useMutation({
+    mutationFn: async () => {
+      const candidate = candidateOf(member);
+      if (!candidate) throw new Error("the member has no keys");
+      return admit(queryClient, projectId, candidate, "without-code");
+    },
+    onSuccess: () => done(queryClient, projectId, intl.formatMessage(messages.keyShared), close),
+  });
+  return (
+    <MemberDialog
+      title={intl.formatMessage(backTitleMessage, { name: memberName(member) ?? member.email })}
+      isOpen
+      close={close}
+      guide="let-back-in-dialog"
+    >
+      <p className="text-sm">
+        <FormattedMessage {...backMessage} values={{ email: member.email }} />
+      </p>
+      <Failure error={share.error} />
+      <Actions onCancel={close}>
+        <Button variant="primary" onPress={() => share.mutate()} isPending={share.isPending}>
+          <ShieldCheck aria-hidden />
+          <FormattedMessage {...messages.letBackIn} />
         </Button>
       </Actions>
     </MemberDialog>

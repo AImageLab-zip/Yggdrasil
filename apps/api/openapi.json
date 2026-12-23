@@ -472,6 +472,11 @@
             "title": "Joinedat",
             "type": "string"
           },
+          "keyGeneration": {
+            "description": "How many identities the account has had: what a confirmation names.",
+            "title": "Keygeneration",
+            "type": "integer"
+          },
           "lastSeenAt": {
             "anyOf": [
               {
@@ -496,6 +501,11 @@
               }
             ],
             "title": "Lastsigninat"
+          },
+          "needsConfirmation": {
+            "description": "An admin of a server-encrypted project who started over and waits for a superadmin (`POST\n\u2026/members/{id}/confirm`) or another of its admins to say it was them.",
+            "title": "Needsconfirmation",
+            "type": "boolean"
           },
           "role": {
             "title": "Role",
@@ -527,6 +537,8 @@
           "email",
           "role",
           "state",
+          "needsConfirmation",
+          "keyGeneration",
           "flags",
           "siteId",
           "joinedAt",
@@ -539,6 +551,11 @@
       "AdminMembership": {
         "additionalProperties": false,
         "properties": {
+          "open": {
+            "description": "Server-encrypted (spec \u00a78): after an identity reset the person is back in as they sign in;\nan end-to-end encrypted project waits for one of its admins.",
+            "title": "Open",
+            "type": "boolean"
+          },
           "projectId": {
             "format": "uuid",
             "title": "Projectid",
@@ -568,6 +585,7 @@
           "slug",
           "title",
           "projectStatus",
+          "open",
           "role",
           "state"
         ],
@@ -883,6 +901,10 @@
             "title": "Demo",
             "type": "boolean"
           },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "What was chosen when the project was created."
+          },
           "epoch": {
             "title": "Epoch",
             "type": "integer"
@@ -936,6 +958,11 @@
             ],
             "description": "While suspended, the status that resuming restores."
           },
+          "serverAdmin": {
+            "description": "Whether the server is an admin of an open project's log (specs/ygg1 1.16); until then its\nmembers still wait for an admin in some cases, and a superadmin cannot appoint one.",
+            "title": "Serveradmin",
+            "type": "boolean"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -977,7 +1004,9 @@
           "quotas",
           "manifestVersion",
           "epoch",
+          "encryption",
           "open",
+          "serverAdmin",
           "demo",
           "creatorId",
           "createdAt",
@@ -1021,6 +1050,10 @@
             "description": "A demo project, which every demo account may view (spec \u00a79).",
             "title": "Demo",
             "type": "boolean"
+          },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "What was chosen when the project was created."
           },
           "epoch": {
             "title": "Epoch",
@@ -1098,6 +1131,11 @@
             ],
             "description": "While suspended, the status that resuming restores."
           },
+          "serverAdmin": {
+            "description": "Whether the server is an admin of an open project's log (specs/ygg1 1.16); until then its\nmembers still wait for an admin in some cases, and a superadmin cannot appoint one.",
+            "title": "Serveradmin",
+            "type": "boolean"
+          },
           "sites": {
             "description": "The project's sites, by name, for the members' and jobs' site columns.",
             "items": {
@@ -1166,7 +1204,9 @@
           "quotas",
           "manifestVersion",
           "epoch",
+          "encryption",
           "open",
+          "serverAdmin",
           "demo",
           "creatorId",
           "createdAt",
@@ -2331,10 +2371,29 @@
         "title": "AnnouncementResponse",
         "type": "object"
       },
+      "Appointment": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "Who becomes an admin: a member, or anyone else, whose account is created if needed.",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "Appointment",
+        "type": "object"
+      },
       "Approval": {
         "additionalProperties": false,
         "description": "The project shell to create for the requester.",
         "properties": {
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "Who holds the project's key, as in ``CreateProject``."
+          },
           "quotas": {
             "$ref": "#/components/schemas/Quotas",
             "description": "Storage, member and processor quotas agreed with the requester (spec \u00a716)."
@@ -2368,7 +2427,8 @@
           }
         },
         "required": [
-          "slug"
+          "slug",
+          "encryption"
         ],
         "title": "Approval",
         "type": "object"
@@ -3031,8 +3091,10 @@
           "project.update",
           "project.genesis",
           "project.epoch",
+          "project.encryption",
           "project.open",
           "project.escrow-signer",
+          "project.server-admin",
           "project.demo",
           "project.public-tasks",
           "join.request",
@@ -3044,6 +3106,8 @@
           "project.end-notice",
           "member.invite",
           "member.key",
+          "member.appoint",
+          "member.confirm",
           "member.role",
           "member.update",
           "member.remove",
@@ -3823,6 +3887,21 @@
         "title": "CompleteRequest",
         "type": "object"
       },
+      "Confirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "keyGeneration": {
+            "description": "Their `keyGeneration` as the Console showed it: someone who starts over again after the\nsuperadmin made sure of the person is not let in by the same press.",
+            "title": "Keygeneration",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keyGeneration"
+        ],
+        "title": "Confirmation",
+        "type": "object"
+      },
       "ConnectionCheck": {
         "additionalProperties": false,
         "properties": {
@@ -3973,6 +4052,11 @@
             "description": "Where requesters' answers go (`YGG_PROJECT_REQUESTS_REPLY_TO`); asking for details is\nrefused while it is unset.",
             "title": "Requestreplyto"
           },
+          "serverEncryption": {
+            "description": "Whether this server holds a key for server-encrypted projects (YGG_OPEN_PROJECTS_KEY):\nwithout one, only end-to-end encrypted projects can be created.",
+            "title": "Serverencryption",
+            "type": "boolean"
+          },
           "unreadRequests": {
             "description": "Pending requests that arrived after this superadmin last opened the inbox.",
             "title": "Unreadrequests",
@@ -3985,6 +4069,7 @@
           "feedbackNotices",
           "unreadRequests",
           "openRequests",
+          "serverEncryption",
           "requestReplyTo"
         ],
         "title": "ConsoleSettings",
@@ -4195,7 +4280,7 @@
         "additionalProperties": false,
         "properties": {
           "adminEmail": {
-            "description": "The first admin, who keys the project. Created as an account if needed.",
+            "description": "The first admin. Created as an account if needed.",
             "title": "Adminemail",
             "type": "string"
           },
@@ -4211,6 +4296,10 @@
             ],
             "description": "What was asked for, as plain text, which the project's admins read to start the setup\n(a request's approval copies the request's own project fields here). Never sent anywhere.",
             "title": "Brief"
+          },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "Who holds the project's key, for good (spec \u00a78). `server`: this server, which sets the\nproject up at once (409 `open-projects-off` when it holds no key for such projects). `e2e`:\nonly the members' devices; the first admin's app makes the key."
           },
           "quotas": {
             "$ref": "#/components/schemas/Quotas"
@@ -4237,7 +4326,8 @@
         "required": [
           "slug",
           "title",
-          "adminEmail"
+          "adminEmail",
+          "encryption"
         ],
         "title": "CreateProject",
         "type": "object"
@@ -4296,7 +4386,7 @@
       },
       "Declarations": {
         "additionalProperties": false,
-        "description": "What a project admin declares before keying a project (spec \u00a77, \u00a78).",
+        "description": "What a project admin declares before the project holds data (spec \u00a77, \u00a78).",
         "properties": {
           "anonymization": {
             "const": true,
@@ -4305,15 +4395,14 @@
             "type": "boolean"
           },
           "unrecoverableData": {
-            "const": true,
-            "description": "The data cannot be recovered by anyone if every admin loses access (spec \u00a78).",
+            "default": false,
+            "description": "The data cannot be recovered by anyone if every admin loses access (spec \u00a78): required in\nan end-to-end encrypted project (422 `declaration-required`), not true in another.",
             "title": "Unrecoverabledata",
             "type": "boolean"
           }
         },
         "required": [
-          "anonymization",
-          "unrecoverableData"
+          "anonymization"
         ],
         "title": "Declarations",
         "type": "object"
@@ -4941,6 +5030,53 @@
         "title": "DiscardOut",
         "type": "object"
       },
+      "DiskHealth": {
+        "additionalProperties": false,
+        "description": "The disk that holds the database.",
+        "properties": {
+          "freeBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What an ordinary process, the database among them, may still write.",
+            "title": "Freebytes"
+          },
+          "status": {
+            "description": "`low`: less than 15% free; `critical`: less than 7%; `unknown`: the server cannot tell.",
+            "enum": [
+              "ok",
+              "low",
+              "critical",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "totalBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalbytes"
+          }
+        },
+        "required": [
+          "status",
+          "freeBytes",
+          "totalBytes"
+        ],
+        "title": "DiskHealth",
+        "type": "object"
+      },
       "DismissalCount": {
         "additionalProperties": false,
         "properties": {
@@ -5288,6 +5424,15 @@
         ],
         "title": "EncryptedText",
         "type": "object"
+      },
+      "Encryption": {
+        "description": "Who holds a project's key (spec \u00a78): chosen when the project is created, for good.",
+        "enum": [
+          "server",
+          "e2e"
+        ],
+        "title": "Encryption",
+        "type": "string"
       },
       "EndNotice": {
         "additionalProperties": false,
@@ -7784,6 +7929,9 @@
           "database": {
             "$ref": "#/components/schemas/HealthProbe"
           },
+          "disk": {
+            "$ref": "#/components/schemas/DiskHealth"
+          },
           "email": {
             "$ref": "#/components/schemas/EmailHealth"
           },
@@ -7800,7 +7948,7 @@
             "$ref": "#/components/schemas/QueueHealth"
           },
           "status": {
-            "description": "`degraded` when any probe failed, no worker is alive, the export worker is configured\nbut not seen, the API or the worker lacks the key of open projects, or migrations are\npending.",
+            "description": "`degraded` when any probe failed, no worker is alive, the export worker is configured\nbut not seen, the API or the worker lacks the key of open projects, or migrations are\npending. A disk filling up is not: everything still works.",
             "enum": [
               "ok",
               "degraded"
@@ -7826,6 +7974,7 @@
           "database",
           "storage",
           "storageUse",
+          "disk",
           "queue",
           "exportWorker",
           "projectKeys",
@@ -9704,7 +9853,7 @@
             "type": "string"
           },
           "signer": {
-            "description": "User ID of the signing admin; equals the record's signer. The project ID for a record\nthe server signs (`escrow-admission`, specs/ygg1 1.11).",
+            "description": "User ID of the signing admin; equals the record's signer. The project ID for a record\nthe server signs in an open project (specs/ygg1 1.11, 1.16).",
             "format": "uuid",
             "title": "Signer",
             "type": "string"
@@ -10185,6 +10334,11 @@
             ],
             "description": "The account's current public identity, to sign a `member-key` record and wrap to."
           },
+          "needsConfirmation": {
+            "description": "An admin of a server-encrypted project who started over: they wait until another admin (this\nlist's reader) or a superadmin says it was them (``policy.needs_confirmation``). Only the list\nof members says it.",
+            "title": "Needsconfirmation",
+            "type": "boolean"
+          },
           "recordSeq": {
             "anyOf": [
               {
@@ -10239,6 +10393,7 @@
           "invitationId",
           "recordSeq",
           "keys",
+          "needsConfirmation",
           "createdAt",
           "updatedAt"
         ],
@@ -10995,6 +11150,11 @@
       "OwnProject": {
         "additionalProperties": false,
         "properties": {
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "default": "server",
+            "description": "Always `server` but for a superadmin, who may choose (403 `encryption-choice`)."
+          },
           "summary": {
             "default": "",
             "description": "Public summary, which members see; it can be written later in the setup.",
@@ -11795,6 +11955,11 @@
             "title": "Admins",
             "type": "array"
           },
+          "needsConfirmation": {
+            "description": "In such a project, the caller is an admin who started over: another admin or a superadmin\nhas to let them back in (``policy.needs_confirmation``).",
+            "title": "Needsconfirmation",
+            "type": "boolean"
+          },
           "open": {
             "description": "Whether the server holds the project's key: the client then speaks of access being set\nup, not of keys or safety codes.",
             "title": "Open",
@@ -11834,6 +11999,7 @@
           "state",
           "updatedAt",
           "open",
+          "needsConfirmation",
           "admins"
         ],
         "title": "PendingMembership",
@@ -12643,6 +12809,10 @@
             "title": "Demo",
             "type": "boolean"
           },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "description": "What was chosen when the project was created. The verified log says what it is (`open`)."
+          },
           "epoch": {
             "description": "The current key epoch; 0 until the project is keyed.",
             "title": "Epoch",
@@ -12736,6 +12906,11 @@
           "quotas": {
             "$ref": "#/components/schemas/Quotas"
           },
+          "serverAdmin": {
+            "description": "Whether the server is an admin of the project's log (specs/ygg1 1.16), so that nobody\nwaits for a person: false in an end-to-end encrypted project, and in an open one until an\nadmin's app opens it once. That app checks its verified log, not this.",
+            "title": "Serveradmin",
+            "type": "boolean"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -12777,7 +12952,9 @@
           "quotas",
           "manifestVersion",
           "epoch",
+          "encryption",
           "open",
+          "serverAdmin",
           "demo",
           "publicTasks",
           "bannerAssetId",
@@ -15424,6 +15601,27 @@
         "title": "SeriesUpdate",
         "type": "object"
       },
+      "ServerAdmin": {
+        "additionalProperties": false,
+        "description": "The records that make the server an admin of an open project's log, in log order.",
+        "properties": {
+          "records": {
+            "description": "An `escrow-signer` record if the log has none, an `invitation` as admin whose email is\n`server`, and the `member-key` record that binds the server's keys, under the project's own\nID, to that invitation (specs/ygg1 1.16).",
+            "items": {
+              "$ref": "#/components/schemas/SignedRecord"
+            },
+            "maxItems": 3,
+            "minItems": 2,
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "records"
+        ],
+        "title": "ServerAdmin",
+        "type": "object"
+      },
       "SessionBeat": {
         "additionalProperties": false,
         "properties": {
@@ -15982,7 +16180,7 @@
             "type": "string"
           },
           "signer": {
-            "description": "User ID of the signing admin; equals the record's signer. The project ID for a record\nthe server signs (`escrow-admission`, specs/ygg1 1.11).",
+            "description": "User ID of the signing admin; equals the record's signer. The project ID for a record\nthe server signs in an open project (specs/ygg1 1.11, 1.16).",
             "format": "uuid",
             "title": "Signer",
             "type": "string"
@@ -20503,7 +20701,7 @@
         ]
       },
       "post": {
-        "description": "Create a project shell, make `adminEmail` its first admin (on-prem path) and email them.",
+        "description": "Create a project with the encryption the superadmin chose, make `adminEmail` its first\nadmin and email them.",
         "operationId": "admin_create_project",
         "requestBody": {
           "content": {
@@ -20672,6 +20870,70 @@
           }
         },
         "summary": "Get Admin Project",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/projects/{project_id}/admins": {
+      "post": {
+        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of\n23 December 2026): for a project whose admins left or cannot be reached. The server signs it in\nthe project's log; both audit chains name the superadmin, and every admin of the project gets\nan email, as does the person. Never in an end-to-end encrypted project (409\n`project-not-open`), and in an open one only once the server is an admin of its log (409\n`server-not-admin`).",
+        "operationId": "admin_appoint_admin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Appointment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Appoint Admin",
         "tags": [
           "admin"
         ]
@@ -20953,6 +21215,80 @@
           }
         },
         "summary": "Send End Notice",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/projects/{project_id}/members/{user_id}/confirm": {
+      "post": {
+        "description": "Let an admin of a server-encrypted project who started over back in, once the superadmin\nmade sure it was them: until the second sign-in step for admins exists, an email code is all it\ntakes to start over. Never for oneself (409 `own-account`: another superadmin, or `ygg-admin\nconfirm-admin`), nor in an end-to-end encrypted project (409 `project-not-open`).",
+        "operationId": "admin_confirm_admin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Confirm Admin",
         "tags": [
           "admin"
         ]
@@ -21823,7 +22159,7 @@
     },
     "/v1/admin/users/{user_id}/reset-identity": {
       "post": {
-        "description": "Clear the account's identity keys after verifying the person out of band.\n\nTheir active memberships become `awaiting_key` until a project admin re-shares the key to\nthe new identity they set up. Every session of the account ends; their passkeys still sign\nthem in unless `removePasskeys` removes them too.",
+        "description": "Clear the account's identity keys after verifying the person out of band.\n\nTheir active memberships become `awaiting_key`: in a server-encrypted project until they sign\nin and set up a new identity, in an end-to-end encrypted one until one of its admins\nre-shares the key to it. Every session of the account ends; their passkeys still sign\nthem in unless `removePasskeys` removes them too.",
         "operationId": "admin_reset_user_identity",
         "parameters": [
           {
@@ -23411,7 +23747,7 @@
     },
     "/v1/me/invitations": {
       "get": {
-        "description": "Projects the caller was invited to and still waits on: for identity keys (`invited`) or\nfor an admin to share the project key (`awaiting_key`). An invitee with keys of an open\nproject is admitted first, by the server (``escrow.admit_me``), so they never wait there.",
+        "description": "Projects the caller was invited to and still waits on: for identity keys (`invited`) or\nfor an admin to share the project key (`awaiting_key`). Whoever waits with keys for an open\nproject is let in first, by the server (``server.admit_me``), so nobody waits there but an\nadmin who started over (`needsConfirmation`).",
         "operationId": "me_list_my_invitations",
         "responses": {
           "200": {
@@ -23632,7 +23968,7 @@
     },
     "/v1/me/keys/start-over": {
       "post": {
-        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock\n(no trusted device, no passkey, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. Their memberships wait for an admin to confirm the new keys after comparing a\nsafety code with them (`awaiting_key`); the account's other sessions stay signed in and show\na notice, and its address gets one (specs/ygg1 \u00a710, \u00a714.4).",
+        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock\n(no trusted device, no passkey, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. In end-to-end encrypted projects their memberships wait for an admin to\nconfirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones\nthe server binds the new keys at once, but for an admin's, which wait until another admin or a\nsuperadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay\nsigned in and show a notice, and its address gets one (specs/ygg1 \u00a710, \u00a714.4).",
         "operationId": "me_start_over",
         "requestBody": {
           "content": {
@@ -26643,7 +26979,7 @@
         ]
       },
       "post": {
-        "description": "Create a project shell with the caller as its first admin, for an account a superadmin\nallowed to (403 `not-allowed-to-create`), while it has fewer than its limit of such projects\n(409 `project-limit-reached`; superadmins have none). The slug comes from the title (a\nnumber is added when another project has it) and the quotas are the installation's\ndefaults; the instance chain records `project.create` with the note `self`.",
+        "description": "Create a server-encrypted project with the caller as its first admin, for an account a\nsuperadmin allowed to (403 `not-allowed-to-create`), while it has fewer than its limit of\nsuch projects (409 `project-limit-reached`; superadmins have none). The slug comes from the\ntitle (a number is added when another project has it) and the quotas are the installation's\ndefaults; the instance chain records `project.create` with a note that begins with `self`.",
         "operationId": "projects_create_own_project",
         "requestBody": {
           "content": {
@@ -29701,7 +30037,7 @@
     },
     "/v1/projects/{project_id}/escrow-key": {
       "get": {
-        "description": "The key an admin names in the `escrow` record that makes the project open; 404\n`open-projects-off` when this server takes no open projects.",
+        "description": "The keys an admin names in the `escrow` and `escrow-signer` records of an open project; 404\n`open-projects-off` when this server takes no open projects.",
         "operationId": "keys_get_escrow_key",
         "parameters": [
           {
@@ -30796,7 +31132,7 @@
     },
     "/v1/projects/{project_id}/invitations": {
       "post": {
-        "description": "Invite someone by email with a signed `invitation` record, and email them. In an open\nproject the server admits an invitee who already has keys at once (specs/ygg1 1.11).",
+        "description": "Invite someone by email with a signed `invitation` record, and email them. In an open\nproject the server lets in an invitee who already has keys at once (specs/ygg1 1.16).",
         "operationId": "members_invite",
         "parameters": [
           {
@@ -33232,7 +33568,7 @@
         ]
       },
       "post": {
-        "description": "Register a processor with its admin-signed `processor` record; the token is shown once.\n\nThe current manifest must enable the processor's entry with the same access. A processor\nwith full-project access then needs the current epoch key (``POST \u2026/{id}/wrap``).",
+        "description": "Register a processor with its admin-signed `processor` record; the token is shown once.\n\nThe current manifest must enable the processor's entry with the same access. A processor\nwith full-project access then needs the current epoch key (``POST \u2026/{id}/wrap``), which in\nan open project the server gives it here.",
         "operationId": "processors_register",
         "parameters": [
           {
@@ -34794,6 +35130,63 @@
         "summary": "Chain Series",
         "tags": [
           "data"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/server-admin": {
+      "post": {
+        "description": "Make the server an admin of an open project's log (specs/ygg1 1.16) with records an admin's\napp signs, once: everyone who waits gets in at once, and nobody waits for an admin again. In\nan archived project too, whose members may still lose their keys. 409 `project-not-open` for\nan end-to-end encrypted project, whose log would refuse the records anyway.",
+        "operationId": "keys_make_server_admin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Make Server Admin",
+        "tags": [
+          "keys"
         ]
       }
     },

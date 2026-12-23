@@ -28,6 +28,11 @@ services:
     cap_drop: [ALL]
     read_only: true
     image: dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
     command: ["/garage", "server", "--single-node"]
     # Root (the image has no other user), in group 10003, which owns the admin socket (mode 0220)
     # and which `migrate` joins.

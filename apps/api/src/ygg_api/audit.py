@@ -72,13 +72,20 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 class AuditAction(StrEnum):
     PROJECT_CREATE = "project.create"
     """A project shell was created: by a superadmin (from the console or a request's approval),
-    by a command (no actor), or by its first admin on their own (note `self`)."""
+    by a command (no actor), or by its first admin on their own (the note begins with `self`).
+    The note ends with the encryption chosen, `server` or `e2e`."""
     PROJECT_UPDATE = "project.update"
     PROJECT_GENESIS = "project.genesis"
     PROJECT_EPOCH = "project.epoch"
+    PROJECT_ENCRYPTION = "project.encryption"
+    """An operator's command changed the encryption chosen for a project that has no key yet (the
+    note names it)."""
     PROJECT_OPEN = "project.open"
     PROJECT_ESCROW_SIGNER = "project.escrow-signer"
     """An open project named the server's key that admits its members (specs/ygg1 1.11)."""
+    PROJECT_SERVER_ADMIN = "project.server-admin"
+    """An admin's app made the server an admin of an open project's log (specs/ygg1 1.16): from
+    then on it lets members in, and binds their new keys, by itself (`member.key`, no actor)."""
     PROJECT_DEMO = "project.demo"
     """A project was made a demo project, or stopped being one (spec §9)."""
     PROJECT_PUBLIC_TASKS = "project.public-tasks"
@@ -95,6 +102,11 @@ class AuditAction(StrEnum):
     """A superadmin emailed the project's admins that it ends on a date."""
     MEMBER_INVITE = "member.invite"
     MEMBER_KEY = "member.key"
+    MEMBER_APPOINT = "member.appoint"
+    """A superadmin made someone an admin of a server-encrypted project (both chains)."""
+    MEMBER_CONFIRM = "member.confirm"
+    """A superadmin let an admin of a server-encrypted project who started over back in (both
+    chains)."""
     MEMBER_ROLE = "member.role"
     MEMBER_UPDATE = "member.update"
     MEMBER_REMOVE = "member.remove"

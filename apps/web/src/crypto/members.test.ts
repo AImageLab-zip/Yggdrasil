@@ -148,6 +148,10 @@ describe("wrap policy", () => {
     expect(code).not.toBe(await safetyCode(admin, reset));
     const unconfirmed = keys.admitMember(log.projectId, reset, { confirmed: false });
     expect((await rejection(unconfirmed)).code).toBe("confirmation-required");
+    // Saying it was them, without the code, is for open projects: not for this one, whatever a
+    // server that calls it open has the page ask.
+    const word = keys.admitMember(log.projectId, reset, { confirmed: true, withoutCode: true });
+    expect((await rejection(word)).code).toBe("confirmation-required");
 
     const admission = await keys.admitMember(log.projectId, reset, { confirmed: true });
     await log.push(admission.record);

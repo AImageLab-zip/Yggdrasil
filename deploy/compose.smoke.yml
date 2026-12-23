@@ -4,6 +4,11 @@
 services:
   mailpit:
     image: axllent/mailpit:v1.31.4@sha256:b68349e3a014b90c5610bfb26b2ae36f3892d7b8cf25ee140c6c71c98d2fcf48
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
     networks: [egress]
     ports:
       - "127.0.0.1:${YGG_SMOKE_MAILPIT_PORT:-18025}:8025"
@@ -30,6 +35,7 @@ services:
   # (deploy/smoke-client-address.py). Run by smoke.sh only.
   client-probe:
     image: ${YGG_API_IMAGE:-yggdrasil-api:local}
+    logging: *logging
     profiles: [probe]
     command: ["python", "/probe/smoke-client-address.py"]
     environment:

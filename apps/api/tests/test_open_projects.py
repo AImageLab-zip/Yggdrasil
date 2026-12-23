@@ -18,9 +18,11 @@ from test_projects import problem_type
 from test_requests_users import mail_to
 
 from ygg_api import jobs
+from ygg_api.admin import set_encryption
 from ygg_api.projects import escrow as server_escrow
 from ygg_api.projects import log as server_log
-from ygg_api.projects.models import KeyEpoch, KeyWrap, Project
+from ygg_api.projects import server
+from ygg_api.projects.models import Encryption, KeyEpoch, KeyWrap, Project
 from ygg_api.settings import Settings
 from yggdrasil_processor.crypto import open_key, public_key_of, seal_key
 
@@ -32,6 +34,9 @@ async def escrow_key(ring: Keyring) -> bytes:
 
 
 async def make_open(ring: Keyring) -> bytes:
+    """Open, by its admin's hand: as a project created before superadmins chose the encryption, or
+    one an operator marked server-encrypted since."""
+    await set_encryption(ring.setup.settings, ring.setup.body["slug"], Encryption.SERVER)
     key = await escrow_key(ring)
     record = ring.sign("escrow", x25519=key)
     response = await ring.admin.post(f"{ring.url}/escrow", json=record)
@@ -366,7 +371,7 @@ async def test_an_invitee_by_email_is_in_as_soon_as_they_sign_up(
         return False
 
     with monkeypatch.context() as patched:
-        patched.setattr(server_escrow, "admit_me", nothing)
+        patched.setattr(server, "admit_me", nothing)
         stuck = await invited(ring, sign_in, role="annotator")
     assert await state_of(ring, stuck.id) == "awaiting_key"
     assert (await stuck.http.get("/v1/me/invitations")).json() == []
@@ -396,7 +401,7 @@ async def test_an_end_to_end_project_gets_no_server_admission(
         state = await server_log.log_state(db, project.id)
         assert state is not None and state.escrow is None
         project.open = True  # Even with the column set, the log has no escrow signer.
-        after = await server_escrow.admit_waiting(db, settings, project, state)
+        after = await server.admit_waiting(db, settings, project, state)
         assert after is state
         await db.rollback()
     assert await state_of(ring, member.id) == "awaiting_key"

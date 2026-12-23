@@ -291,7 +291,13 @@ async def test_visitors_of_a_demo_project_see_derived_series(
     _, _, source, derived = await derive(bench)
     async with sessionmaker() as db:
         await db.execute(
-            update(Project).where(Project.id == bench.ring.setup.id).values(open=True, demo=True)
+            update(Project)
+            .where(Project.id == bench.ring.setup.id)
+            .values(
+                encryption="server",
+                open=True,
+                demo=True,
+            )
         )
         await db.commit()
     http, _, _ = await visitor(sign_in, sessionmaker)

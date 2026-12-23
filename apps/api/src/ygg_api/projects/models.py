@@ -43,6 +43,15 @@ class ProjectStatus(StrEnum):
     SUSPENDED = "suspended"
 
 
+class Encryption(StrEnum):
+    """Who holds a project's key (spec §8): chosen when the project is created, for good."""
+
+    SERVER = "server"
+    """Server-encrypted: this server does."""
+    E2E = "e2e"
+    """End-to-end encrypted: only its members' devices do."""
+
+
 class MembershipState(StrEnum):
     INVITED = "invited"
     AWAITING_KEY = "awaiting_key"
@@ -61,6 +70,11 @@ class Project(IdMixin, TimestampMixin, Base):
         ),
         CheckConstraint(
             "(status = 'suspended') = (resume_status IS NOT NULL)", name="suspension_resumes"
+        ),
+        CheckConstraint("server_admin_at IS NULL OR open", name="server_admin_only_open"),
+        one_of("encryption", Encryption),
+        CheckConstraint(
+            "epoch = 0 OR open = (encryption = 'server')", name="open_is_server_encrypted"
         ),
     )
 
@@ -85,14 +99,21 @@ class Project(IdMixin, TimestampMixin, Base):
     epoch: Mapped[int] = mapped_column(default=0)
     """The current key epoch; 0 until the project is keyed."""
     creator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    """The first admin, who signs the genesis record."""
+    """The first admin, who signs the genesis record unless the server does (server-encrypted)."""
     protocol: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Full protocol text: `EncryptedText`."""
     notes: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Internal notes: `EncryptedText`."""
+    encryption: Mapped[Encryption] = mapped_column(enum_column(Encryption))
+    """What was chosen for the project when it was created (by a superadmin; always `server` for
+    one a person creates on their own). The log says what it is: they agree once it has a key."""
     open: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """Open, not end-to-end encrypted (spec §8): the log's `escrow` record made it so, before the
     first epoch, and nothing makes it end-to-end encrypted again."""
+    server_admin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the server became an admin of an open project's log (specs/ygg1 1.16), so that nobody
+    waits for a person there; null until one of its admins opens the app, and always in an
+    end-to-end encrypted project."""
     demo: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """A demo project (spec §9): open, and readable by every demo account without membership,
     which annotates in its browser's memory only. Its admins turn it on and off."""
@@ -200,10 +221,10 @@ class LogRecord(Base):
 
     __tablename__ = "signed_log"
     __table_args__ = (
-        # Only the server signs an `escrow-admission` (specs/ygg1 1.11); every other record is an
-        # account's.
+        # An `escrow-admission` is always the server's (specs/ygg1 1.11). Which other records it
+        # signs, as an admin of the log (1.16), is for replay to allow.
         CheckConstraint(
-            "(signer_id IS NULL) = (type = 'escrow-admission')", name="signer_unless_server"
+            "type <> 'escrow-admission' OR signer_id IS NULL", name="signer_unless_server"
         ),
     )
 
@@ -215,13 +236,13 @@ class LogRecord(Base):
     record: Mapped[bytes] = mapped_column(LargeBinary)
     signature: Mapped[bytes] = mapped_column(LargeBinary)
     signer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
-    """The signing account; empty for a record the server signs (`escrow-admission`)."""
+    """The signing account; empty for a record the server signs (specs/ygg1 1.11, 1.16)."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     @property
     def signer(self) -> uuid.UUID:
         """The record's signer field: the account, or the project ID for the server's records
-        (specs/ygg1 §13.1, 1.11)."""
+        (specs/ygg1 §13.1)."""
         return self.signer_id or self.project_id
 
 

@@ -276,6 +276,28 @@ def test_open_project_log_negative(n: dict[str, Any]) -> None:
     assert error_code(run) == n["error"]
 
 
+SERVER = load("keys-log-server.json")
+
+
+def _pairs(entries: list[dict[str, Any]]) -> list[tuple[bytes, bytes]]:
+    return [(bytes.fromhex(e["record"]), bytes.fromhex(e["signature"])) for e in entries]
+
+
+@pytest.mark.parametrize("name", ["joined", "founded"])
+def test_log_the_server_is_an_admin_of(name: str) -> None:
+    """YGG1 1.16: made an admin by one, or the founder, of an open project's log."""
+    log = SERVER["logs"][name]
+    state = crypto.replay_log(SERVER["projectId"], _pairs(log["entries"]))
+    assert _summary(state) == log["state"]
+    assert state.server_is_admin()
+
+
+@pytest.mark.parametrize("n", SERVER["negative"], ids=lambda n: n["name"])
+def test_log_the_server_is_no_admin_of(n: dict[str, Any]) -> None:
+    code = error_code(lambda: crypto.replay_log(SERVER["projectId"], _pairs(n["log"])))
+    assert code == n["error"]
+
+
 SERVER_JOB = ESCROW["serverJob"]
 
 

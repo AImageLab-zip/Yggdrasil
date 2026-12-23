@@ -9,7 +9,8 @@ through a reset: the person starts over (``POST /v1/me/keys/start-over``, signed
 code and nothing else), or an operator resets it (``reset_identity``, which also ends the
 account's sessions). Project admins then re-share each project key to the new identity once they
 have compared a safety code with the person, which is what stops someone who took over the
-mailbox (specs/ygg1 §14.4); the account's other sessions and its email address are told.
+mailbox (specs/ygg1 §14.4), except in open projects, where the server does it at once for everyone
+but their admins; the account's other sessions and its email address are told.
 """
 
 import base64
@@ -31,7 +32,7 @@ from ygg_api.auth.models import DeviceApproval, KeyBundleVersion, KeySlot, SlotK
 from ygg_api.auth.sessions import AppSettings, CurrentAuth, now, revoke_user_sessions
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
-from ygg_api.projects import escrow
+from ygg_api.projects import log, policy, server
 from ygg_api.projects.authz import Role
 from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.schema import UUID7, ApiModel, Base64Bytes, byte_length
@@ -210,8 +211,9 @@ async def _keep_version(
 
 
 async def _sole_admin_of(db: AsyncSession, user_id: uuid.UUID) -> list[str]:
-    """The titles of the projects ``user_id`` is the only active admin of. Locks those projects'
-    rows (by ID, as the chains are locked), so two admins cannot both reset at once."""
+    """The titles of the projects ``user_id`` is the only active admin of, but for those the
+    server is an admin of too (``policy``), where a superadmin can let them back in. Locks those
+    projects' rows (by ID, as the chains are locked), so two admins cannot both reset at once."""
     projects = list(
         await db.scalars(
             select(Project)
@@ -236,7 +238,13 @@ async def _sole_admin_of(db: AsyncSession, user_id: uuid.UUID) -> list[str]:
             )
         )
     )
-    return [p.title for p in projects if p.id not in shared]
+    alone = [p for p in projects if p.id not in shared]
+    return [
+        p.title
+        for p in alone
+        if (state := await log.log_state(db, p.id)) is None
+        or not policy.policy_of(state).outlives_admins(state)
+    ]
 
 
 async def reset_identity(
@@ -258,8 +266,9 @@ async def reset_identity(
     every project whose membership now waits, so its admins see why. The caller commits.
 
     Refused (409 `last-admin`) while the account is the only active admin of a project, unless
-    ``force``: nobody could confirm its new keys, and the server never admits an admin, even
-    in an open project, so the project would be left without one for good.
+    ``force``: nobody could confirm its new keys, so the project would be left without an admin
+    for good. Not in an open project the server is an admin of (specs/ygg1 1.16), where a
+    superadmin can let them back in.
     """
     if not force and (sole := await _sole_admin_of(db, user.id)):
         raise ProblemError(
@@ -373,9 +382,9 @@ async def put_keys(
         )
     if stored is None:
         result = await _set_first_keys(db, user, body)
-        # An open project's invitee is in at once: the server admits them in this request
-        # (the job deferred above only retries what a lock or a race left waiting).
-        if await escrow.admit_me(db, settings, user):
+        # In open projects they are in at once: the server lets them in in this request (the
+        # job deferred above only retries what a lock or a race left waiting).
+        if await server.admit_me(db, settings, user):
             await db.commit()
         return result
     current = await _stored_slots(db, user.id)
@@ -407,22 +416,13 @@ async def _set_first_keys(db: AsyncSession, user: User, body: Keys) -> StoredKey
     """Sets an identity on an account that has none (first setup, or after a reset)."""
     user.key_generation += 1
     # Invitations now wait for an admin to wrap the project key to these keys; in an open
-    # project, the server admits the invitee itself (specs/ygg1 1.11) once these keys are stored.
-    waiting = list(
-        await db.scalars(
-            update(Membership)
-            .where(Membership.user_id == user.id, Membership.state == MembershipState.INVITED)
-            .values(state=MembershipState.AWAITING_KEY)
-            .returning(Membership.project_id)
-        )
+    # project, the server lets the person in itself once these keys are stored.
+    await db.execute(
+        update(Membership)
+        .where(Membership.user_id == user.id, Membership.state == MembershipState.INVITED)
+        .values(state=MembershipState.AWAITING_KEY)
     )
-    if waiting:
-        for project_id in await db.scalars(
-            select(Project.id).where(Project.id.in_(waiting), Project.open).order_by(Project.id)
-        ):
-            await jobs.defer(
-                db, escrow.admit_invitee, project_id=str(project_id), user_id=str(user.id)
-            )
+    await server.defer_admission(db, user.id)
     return await _store(db, user, body)
 
 
@@ -456,13 +456,17 @@ async def _store(db: AsyncSession, user: User, body: Keys) -> StoredKeys:
 
 
 @me_router.post("/start-over")
-async def start_over(body: StartOver, auth: CurrentAuth, db: Session) -> StoredKeys:
+async def start_over(
+    body: StartOver, auth: CurrentAuth, settings: AppSettings, db: Session
+) -> StoredKeys:
     """Replace the account's identity with a new one, for a person who lost every way to unlock
     (no trusted device, no passkey, no device to approve this one): the email code that opened
     this session is all it takes, so the server cannot tell the person from someone who took over
-    their mailbox. Their memberships wait for an admin to confirm the new keys after comparing a
-    safety code with them (`awaiting_key`); the account's other sessions stay signed in and show
-    a notice, and its address gets one (specs/ygg1 §10, §14.4).
+    their mailbox. In end-to-end encrypted projects their memberships wait for an admin to
+    confirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones
+    the server binds the new keys at once, but for an admin's, which wait until another admin or a
+    superadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay
+    signed in and show a notice, and its address gets one (specs/ygg1 §10, §14.4).
     """
     user = await db.get_one(User, auth.user.id, with_for_update=True)
     stored = _identity(user)
@@ -477,7 +481,10 @@ async def start_over(body: StartOver, auth: CurrentAuth, db: Session) -> StoredK
     if body.x25519 == stored.x25519 or body.ed25519 == stored.ed25519:
         raise ProblemError(409, "identity-exists", "Starting over needs a new identity.")
     await reset_identity(db, user, actor_id=user.id, started_over_in=auth.session.id)
-    return await _set_first_keys(db, user, body)
+    result = await _set_first_keys(db, user, body)
+    if await server.admit_me(db, settings, user):
+        await db.commit()
+    return result
 
 
 @me_router.get("")

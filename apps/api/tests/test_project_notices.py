@@ -4,7 +4,8 @@ suspended or archived with its reason (kept in both audit chains), and new setti
 import json
 
 import httpx2
-from conftest import SignIn
+from conftest import SignIn, give_identity
+from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_data import SEED, Data, data  # noqa: F401 (a fixture)
 from test_manifests import publication
@@ -12,6 +13,7 @@ from test_requests_users import mail_to, run_mail_jobs
 
 from ygg_api import audit
 from ygg_api.projects import notices
+from ygg_api.projects.models import Membership
 
 
 async def test_a_suspension_and_an_archive_tell_the_admins_why(
@@ -72,7 +74,20 @@ async def test_members_hear_when_let_in_removed_or_the_settings_change(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
     ring = data.ring
+    # Let in at once: the invitation's email is the only one.
     viewer = await ring.join(sign_in, "viewer")
+    await run_mail_jobs(sessionmaker, notices.TASK)
+    assert await mail_to(viewer.email) == []
+    # Let in after a wait: they hear of it.
+    async with sessionmaker() as db:
+        await db.execute(
+            update(Membership)
+            .where(Membership.user_id == viewer.id)
+            .values(state="awaiting_key", updated_at=func.now() - notices.WAITED)
+        )
+        await db.commit()
+    viewer.identity = await give_identity(sessionmaker, viewer.id)
+    assert (await ring.admit(viewer, invitation=False)).status_code == 200
     await run_mail_jobs(sessionmaker, notices.TASK)
     [granted] = await mail_to(viewer.email)
     assert granted["Subject"].startswith("You can now open ")

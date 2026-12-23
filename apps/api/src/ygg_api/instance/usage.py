@@ -46,8 +46,10 @@ from ygg_api.processors.models import (
     ProcessorKind,
     ProcessorStatus,
 )
+from ygg_api.projects import log, policy
 from ygg_api.projects.authz import Role
 from ygg_api.projects.models import (
+    Encryption,
     KeyWrap,
     Membership,
     MembershipState,
@@ -122,8 +124,13 @@ class AdminProject(ApiModel):
     quotas: Quotas
     manifest_version: int | None
     epoch: int
+    encryption: Encryption
+    """What was chosen when the project was created."""
     open: bool
     """Open, not end-to-end encrypted (spec §8)."""
+    server_admin: bool
+    """Whether the server is an admin of an open project's log (specs/ygg1 1.16); until then its
+    members still wait for an admin in some cases, and a superadmin cannot appoint one."""
     demo: bool
     """A demo project, which every demo account may view (spec §9)."""
     creator_id: uuid.UUID
@@ -306,7 +313,9 @@ def _project_out(
         quotas=Quotas.of(project),
         manifest_version=project.manifest_version,
         epoch=project.epoch,
+        encryption=project.encryption,
         open=project.open,
+        server_admin=project.server_admin_at is not None,
         demo=project.demo,
         creator_id=project.creator_id,
         created_at=project.created_at,
@@ -465,6 +474,11 @@ class AdminMember(ApiModel):
     """The account's given and family names, when it gave them."""
     role: str
     state: MembershipState
+    needs_confirmation: bool
+    """An admin of a server-encrypted project who started over and waits for a superadmin (`POST
+    …/members/{id}/confirm`) or another of its admins to say it was them."""
+    key_generation: int
+    """How many identities the account has had: what a confirmation names."""
     flags: MemberFlags
     site_id: uuid.UUID | None
     joined_at: datetime
@@ -617,35 +631,33 @@ async def _members(db: AsyncSession, project_id: uuid.UUID) -> list[AdminMember]
         .scalar_subquery()
     )
     rows = await db.execute(
-        select(
-            Membership,
-            User.email,
-            User.given_name,
-            User.family_name,
-            User.last_sign_in_at,
-            last_seen,
-        )
+        select(Membership, User, last_seen)
         .join(User, User.id == Membership.user_id)
         .where(Membership.project_id == project_id, Membership.state != MembershipState.REMOVED)
         .order_by(Membership.created_at, Membership.user_id)
     )
+    state = await log.log_state(db, project_id)
     return [
         AdminMember(
             user_id=membership.user_id,
-            email=email,
-            display_name=" ".join(name for name in (given, family) if name) or None,
+            email=user.email,
+            display_name=" ".join(filter(None, (user.given_name, user.family_name))) or None,
             role=membership.role,
             state=membership.state,
+            needs_confirmation=membership.state is MembershipState.AWAITING_KEY
+            and state is not None
+            and policy.needs_confirmation(state, user),
+            key_generation=user.key_generation,
             flags=MemberFlags(
                 can_upload=membership.can_upload,
                 can_run_processors=membership.can_run_processors,
             ),
             site_id=membership.site_id,
             joined_at=membership.created_at,
-            last_sign_in_at=signed_in,
+            last_sign_in_at=user.last_sign_in_at,
             last_seen_at=seen,
         )
-        for membership, email, given, family, signed_in, seen in rows
+        for membership, user, seen in rows
     ]
 
 

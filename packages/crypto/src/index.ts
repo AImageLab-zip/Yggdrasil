@@ -120,6 +120,7 @@ export {
   type ReplayOptions,
   type RetiredKey,
   replayLog,
+  serverIsAdmin,
   verifyEpochRecord,
 } from "./log.ts";
 export {

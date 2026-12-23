@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api.errors import ProblemError
 from ygg_api.exports.models import BundledWorker
 from ygg_api.processors.models import Deployment, Processor, ProcessorKind
+from ygg_api.projects import policy
 from ygg_api.projects.models import Project
 from ygg_api.settings import Settings
 
@@ -90,7 +91,8 @@ def is_stale(worker: Processor, bundled: BundledWorker | None, project: Project)
     In an open project an upgrade changes nothing: the worker goes on under the descriptor the
     registration signed (``BundledClaim.descriptor_bytes``), so what waits is still packaged."""
     return worker.deployment is Deployment.BUNDLED and not (
-        holds_keys(worker, bundled) and (project.open or runs_descriptor(worker, bundled))
+        holds_keys(worker, bundled)
+        and (policy.is_open(project) or runs_descriptor(worker, bundled))
     )
 
 

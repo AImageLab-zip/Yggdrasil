@@ -66,7 +66,12 @@ async def test_requests_leave_no_bodies_paths_or_queries(
         # A body (the title, plaintext metadata here, stands in for any body).
         created = await superadmin.post(
             "/v1/admin/projects",
-            json={"slug": f"t-{uuid.uuid4().hex[:8]}", "title": MARKER, "adminEmail": "x@e.org"},
+            json={
+                "slug": f"t-{uuid.uuid4().hex[:8]}",
+                "title": MARKER,
+                "adminEmail": "x@e.org",
+                "encryption": "server",
+            },
             headers={"traceparent": f"00-{FOREIGN_TRACE}-00f067aa0ba902b7-01", "X-Note": MARKER},
         )
         assert created.status_code == 201, created.text

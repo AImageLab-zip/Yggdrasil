@@ -29,6 +29,7 @@ from ygg_api.auth.sessions import AppSettings, Superadmin
 from ygg_api.db import Session
 from ygg_api.i18n import Locale, catalog, pick
 from ygg_api.instance.models import ProjectRequest, RequestStatus
+from ygg_api.projects import escrow
 from ygg_api.schema import ApiModel
 from ygg_api.settings import Settings, get_settings
 
@@ -246,6 +247,9 @@ class ConsoleSettings(ApiModel):
     """Pending requests that arrived after this superadmin last opened the inbox."""
     open_requests: int
     """Requests waiting for a decision (pending or details requested): the rail's count."""
+    server_encryption: bool
+    """Whether this server holds a key for server-encrypted projects (YGG_OPEN_PROJECTS_KEY):
+    without one, only end-to-end encrypted projects can be created."""
     request_reply_to: str | None
     """Where requesters' answers go (`YGG_PROJECT_REQUESTS_REPLY_TO`); asking for details is
     refused while it is unset."""
@@ -283,6 +287,7 @@ async def _settings(db: AsyncSession, user_id: uuid.UUID, settings: Settings) ->
         feedback_notices=feedback,
         unread_requests=await db.scalar(unread) or 0,
         open_requests=await db.scalar(waiting) or 0,
+        server_encryption=escrow.public_key(settings) is not None,
         request_reply_to=settings.project_requests_reply_to,
     )
 

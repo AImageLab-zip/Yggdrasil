@@ -1069,6 +1069,161 @@ write("keys-log-escrow.json", {
   })),
 });
 
+// The server as an admin of an open project (§13.4, YGG1 1.16): made one by an admin (`joined`), or
+// the founder of the log (`founded`). Its member ID is the project's, its keys those the `escrow`
+// and `escrow-signer` records name.
+
+const serverKeys = { x25519: escrowKey, ed25519: escrowSigner.publicKey };
+const serverInvitation = "0190f8a5-4000-7000-8000-0000000000ff";
+/** The next record after the first `after` of `chain`, by a person or by the server. */
+const serverRecord = (
+  chain: readonly Entry[],
+  signer: Person | "server",
+  body: RecordBody,
+  after = chain.length,
+) =>
+  record(signer === "server" ? "alice" : signer, body, {
+    projectId: escrowProject,
+    seq: after + 1,
+    previous: chain[after - 1]?.hash ?? new Uint8Array(32),
+    ...(signer === "server" ? { signerId: escrowProject, key: escrowSigner.privateKey } : {}),
+  });
+const memberKey = (who: Person, keys: Identity, invited: boolean): RecordBody => ({
+  type: "member-key",
+  userId: people[who].id,
+  invitationId: invited ? invitations[who as Invitee] : null,
+  ...keysOf(keys),
+});
+const serverBinding: RecordBody = {
+  type: "member-key",
+  userId: escrowProject,
+  invitationId: serverInvitation,
+  ...serverKeys,
+};
+const inviteServer: RecordBody = {
+  type: "invitation",
+  invitationId: serverInvitation,
+  email: "server",
+  role: "admin",
+};
+type Signed = readonly [Person | "server", RecordBody];
+const serverLogs = {
+  joined: [
+    ["alice", { type: "genesis", ...keysOf(people.alice.keys) }],
+    ["alice", { type: "escrow", x25519: escrowKey }],
+    ["alice", { type: "epoch", epoch: 1, publicKey: epochPk(1) }],
+    ["alice", { type: "escrow-signer", ed25519: escrowSigner.publicKey }],
+    ["alice", inviteServer],
+    ["alice", serverBinding],
+    // From here on the server signs: an admin admitted, a member's new keys, a rotation, a
+    // promotion, and the only human admins gone.
+    ["alice", invitationOf("bob", "admin")],
+    ["server", memberKey("bob", people.bob.keys, true)],
+    ["server", invitationOf("carol", "annotator")],
+    ["server", memberKey("carol", people.carol.keys, true)],
+    ["server", memberKey("bob", bobNew, false)],
+    ["server", { type: "epoch", epoch: 2, publicKey: epochPk(2) }],
+    ["server", { type: "removal", subjectId: people.alice.id }],
+    ["server", { type: "removal", subjectId: people.bob.id }],
+    ["server", { type: "role-change", userId: people.carol.id, role: "admin" }],
+  ],
+  founded: [
+    ["server", { type: "genesis", ...serverKeys }],
+    ["server", { type: "escrow", x25519: escrowKey }],
+    ["server", { type: "escrow-signer", ed25519: escrowSigner.publicKey }],
+    ["server", { type: "epoch", epoch: 1, publicKey: epochPk(1) }],
+    ["server", invitationOf("bob", "admin")],
+    ["server", memberKey("bob", people.bob.keys, true)],
+    ["bob", invitationOf("carol", "annotator")],
+    ["server", memberKey("carol", people.carol.keys, true)],
+  ],
+} satisfies Record<string, readonly Signed[]>;
+/** `base` continued with these records. */
+async function chainOf(records: readonly Signed[], base: readonly Entry[] = []): Promise<Entry[]> {
+  const chain = [...base];
+  for (const [signer, body] of records) chain.push(await serverRecord(chain, signer, body));
+  return chain;
+}
+const serverChains = {
+  joined: await chainOf(serverLogs.joined),
+  founded: await chainOf(serverLogs.founded),
+};
+/** An end-to-end encrypted log's first records, as its only admin signs them. */
+const endToEnd: readonly Signed[] = [
+  ["alice", { type: "genesis", ...keysOf(people.alice.keys) }],
+  ["alice", { type: "epoch", epoch: 1, publicKey: epochPk(1) }],
+  ["alice", inviteServer],
+];
+const serverFounds: Signed = ["server", { type: "genesis", ...serverKeys }];
+const unjoined = serverChains.joined.slice(0, 5);
+const serverNegatives = [
+  // Even an admin's own record cannot make the server a member of an end-to-end encrypted log.
+  { name: "server-in-end-to-end-log", log: await chainOf([...endToEnd, ["alice", serverBinding]]) },
+  {
+    name: "server-signs-in-end-to-end-log",
+    log: await chainOf([...endToEnd, ["server", memberKey("alice", bobNew, false)]]),
+  },
+  { name: "founded-by-the-server-without-escrow", log: await chainOf([serverFounds]) },
+  {
+    name: "founded-by-the-server-and-keyed-without-escrow",
+    log: await chainOf([
+      serverFounds,
+      ["server", { type: "epoch", epoch: 1, publicKey: epochPk(1) }],
+    ]),
+  },
+  {
+    name: "server-without-escrow-signer",
+    log: await chainOf(
+      [
+        ["alice", inviteServer],
+        ["alice", serverBinding],
+      ],
+      unjoined.slice(0, 3),
+    ),
+  },
+  {
+    name: "server-with-other-keys",
+    log: await chainOf(
+      [["alice", { ...serverBinding, ...keysOf(people.dave.keys) } as RecordBody]],
+      unjoined,
+    ),
+  },
+  {
+    name: "server-signs-before-it-is-an-admin",
+    log: await chainOf([["server", invitationOf("bob", "admin")]], unjoined),
+  },
+];
+for (const n of serverNegatives) {
+  const code = await replayLog(escrowProject, n.log).then(
+    () => "no error",
+    (e: { code?: string }) => e.code,
+  );
+  if (code !== "rejected") throw new Error(`${n.name}: ${code}`);
+}
+write("keys-log-server.json", {
+  description:
+    "YGG1 logs of open projects in which the server is an admin (specs/ygg1 §13.4, §14.1, §16; version 1.16): `joined`, made one by an admin's records, and `founded`, by the server. Each log's `entries` replay to its `state`; each negative's `log` is refused with `error`.",
+  projectId: escrowProject,
+  escrowKey: toHex(escrowKey),
+  escrowSigner: toHex(escrowSigner.publicKey),
+  logs: Object.fromEntries(
+    await Promise.all(
+      Object.entries(serverChains).map(async ([name, chain]) => [
+        name,
+        {
+          entries: chain.map((e) => ({
+            ...hex(e),
+            hash: toHex(e.hash),
+            fields: json(decodeRecord(e.record)),
+          })),
+          state: summary(await replayLog(escrowProject, chain)),
+        },
+      ]),
+    ),
+  ),
+  negative: serverNegatives.map((n) => ({ name: n.name, log: n.log.map(hex), error: "rejected" })),
+});
+
 // Safety codes (§15).
 
 const pairs: [string, Identity, Identity][] = [

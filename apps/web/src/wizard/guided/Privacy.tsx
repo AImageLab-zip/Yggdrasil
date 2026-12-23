@@ -1,8 +1,9 @@
 /**
  * The Privacy decision: what version 1 needs outside the tasks, one part at a time. The public
  * title and summary, the sites, the declarations and the encryption are the full editor's own
- * pieces (`BasicsStep.tsx`, `KeysStep.tsx`): the same autosave, the same audit record, the same key
- * creation, with nothing preselected. Retention and the ethics reference go into the manifest
+ * pieces (`BasicsStep.tsx`, `KeysStep.tsx`): the same autosave, the same audit record. The
+ * encryption was chosen when the project was created: only an end-to-end encrypted project, whose
+ * key this browser makes, has a part for it. Retention and the ethics reference go into the manifest
  * through `set_settings`.
  */
 import { Button, cn, NumberField, TextField } from "@yggdrasil/ui";
@@ -97,14 +98,17 @@ export function Privacy({ wizard, facts }: { wizard: WizardState; facts: Privacy
   const store = useBasicsAutosave(wizard.project.id);
   const missing = privacyMissing(facts);
   const [part, setPart] = useState<Part>(() => missing[0] ?? "retention");
-  const index = PARTS.indexOf(part);
+  const parts = PARTS.filter(
+    (candidate) => candidate !== "encryption" || wizard.project.encryption === "e2e",
+  );
+  const index = parts.indexOf(part);
   const done = (candidate: Part) =>
     candidate === "retention" ? false : !missing.includes(candidate as PrivacyPart);
   return (
     <div className="@container flex flex-col gap-3" data-guide="guided-privacy">
       <nav aria-label={intl.formatMessage(messages.parts)}>
         <ol className="grid grid-cols-3 gap-1 @[30rem]:grid-cols-5">
-          {PARTS.map((candidate) => {
+          {parts.map((candidate) => {
             const name = intl.formatMessage(partNames[candidate]);
             return (
               <li key={candidate} className="flex">
@@ -132,17 +136,17 @@ export function Privacy({ wizard, facts }: { wizard: WizardState; facts: Privacy
       {part === "title" && <PublicDetails project={wizard.project} store={store} />}
       {part === "sites" && <Sites project={wizard.project} />}
       {part === "declarations" && <Declarations wizard={wizard} />}
-      {part === "encryption" && <ProjectKey wizard={wizard} preselect={false} />}
+      {part === "encryption" && <ProjectKey wizard={wizard} />}
       {part === "retention" && <Settings wizard={wizard} />}
       <div className="flex gap-2">
         {index > 0 && (
-          <Button variant="ghost" onPress={() => setPart(PARTS[index - 1] ?? "title")}>
+          <Button variant="ghost" onPress={() => setPart(parts[index - 1] ?? "title")}>
             {intl.formatMessage(messages.back)}
           </Button>
         )}
-        {index < PARTS.length - 1 && (
+        {index < parts.length - 1 && (
           <Button
-            onPress={() => setPart(PARTS[index + 1] ?? "retention")}
+            onPress={() => setPart(parts[index + 1] ?? "retention")}
             data-guide="guided-privacy-next"
           >
             {intl.formatMessage(messages.next)}

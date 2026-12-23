@@ -23,6 +23,7 @@ import { type ReactNode, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
 import type { Project } from "../projects/data.ts";
+import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
 import {
   descriptorCheckQuery,
   jobIdParametersQuery,
@@ -392,10 +393,13 @@ export function DescriptorCheck({
   );
 }
 
+/** Giving a processor the project key, which only an end-to-end encrypted project's admin does. */
 export function ShareKey({ project, processor }: { project: Project; processor: Processor }) {
+  const waits = waitsForPeople(useEncryption(project));
   const intl = useIntl();
   const queryClient = useQueryClient();
   const share = useMutation({ mutationFn: () => shareKey(queryClient, project.id, processor.id) });
+  if (!waits) return null;
   return (
     <div className="flex basis-full flex-wrap items-center gap-2 text-sm text-warn-fg">
       <ShieldAlert aria-hidden className="size-4" />

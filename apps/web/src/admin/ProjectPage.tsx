@@ -1,4 +1,10 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import {
   Badge,
@@ -30,6 +36,7 @@ import {
   useIntl,
 } from "react-intl";
 import { ApiError } from "../api/client.ts";
+import { meQuery } from "../auth/session.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -37,7 +44,8 @@ import { formatDateTime } from "../i18n/DateTime.tsx";
 import { modalityName } from "../pluginText.ts";
 import { AccessBadge } from "../processors/ProcessorBadges.tsx";
 import { DemoBadge } from "../projects/demo.tsx";
-import { EncryptionBadge, RoleName, StatusBadge } from "../projects/ProjectBadges.tsx";
+import { ConsoleEncryptionBadge, RoleName, StatusBadge } from "../projects/ProjectBadges.tsx";
+import { toasts } from "../toasts.ts";
 import { AuditTable, ExportButton, shortId } from "./AuditTable.tsx";
 import { ConsolePage } from "./ConsolePage.tsx";
 import { BarList, DailyColumns, fillDays, lastDays, StatTile } from "./charts.tsx";
@@ -45,10 +53,11 @@ import {
   type AdminProject,
   type AdminProjectDetail,
   adminProjectQuery,
+  confirmMember,
   projectAuditQuery,
 } from "./data.ts";
 import { formatBytes, formatWhen } from "./format.ts";
-import { ProjectActions } from "./ProjectActions.tsx";
+import { AppointAdmin, ProjectActions } from "./ProjectActions.tsx";
 import { membershipStates } from "./UserPage.tsx";
 
 const route = getRouteApi("/app/admin/projects/$projectId");
@@ -68,7 +77,7 @@ const jobStatusMessages = defineMessages({
 
 const operatorsSee = defineMessage({
   id: "admin.project.operatorsSee",
-  defaultMessage: "Operators see usage and membership only, never images, annotations or keys.",
+  defaultMessage: "This page shows usage and membership only, never images or annotations.",
 });
 
 /** The app's plugins, loaded apart from the console (only Storage by modality names them). */
@@ -440,6 +449,63 @@ export function matchMembers<T extends { email: string; displayName?: string | n
   );
 }
 
+const backMessages = defineMessages({
+  button: { id: "admin.project.letBackIn", defaultMessage: "Let back in" },
+  text: {
+    id: "admin.project.startedOver",
+    defaultMessage: "Started over. Make sure it was them, by phone or in person.",
+  },
+  own: {
+    id: "admin.project.startedOverOwn",
+    defaultMessage: "You started over: another superadmin has to let you back in.",
+  },
+  done: { id: "admin.project.letBackInDone", defaultMessage: "Back in. They are emailed." },
+});
+
+/**
+ * An admin of a server-encrypted project who started over, whom the superadmin lets back in with
+ * one press (`policy.needs_confirmation` in the API, which the second sign-in step removes, and
+ * this with it).
+ */
+function LetBackIn({
+  projectId,
+  member,
+}: {
+  projectId: string;
+  member: AdminProjectDetail["members"][number];
+}) {
+  const intl = useIntl();
+  const queryClient = useQueryClient();
+  const { data: me } = useQuery(meQuery);
+  const confirm = useMutation({
+    mutationFn: () => confirmMember(queryClient, projectId, member),
+    onSuccess: () =>
+      toasts.add({ title: intl.formatMessage(backMessages.done), tone: "ok" }, { timeout: 5000 }),
+  });
+  const own = me?.id === member.userId;
+  return (
+    <div className="flex max-w-56 flex-col items-start gap-1" data-guide="console-started-over">
+      <p className="text-xs whitespace-normal text-fg-muted">
+        <FormattedMessage {...(own ? backMessages.own : backMessages.text)} />
+      </p>
+      {!own && (
+        <Button
+          onPress={() => confirm.mutate()}
+          isPending={confirm.isPending}
+          data-guide="console-let-back-in"
+        >
+          <FormattedMessage {...backMessages.button} />
+        </Button>
+      )}
+      {confirm.error && (
+        <p role="alert" className="text-xs whitespace-normal text-error-fg">
+          {errorMessage(intl, confirm.error)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Members({ project }: { project: AdminProjectDetail }) {
   const intl = useIntl();
   const sites = new Map(project.sites.map((site) => [site.id, site.name]));
@@ -450,6 +516,7 @@ function Members({ project }: { project: AdminProjectDetail }) {
   const shown = matchMembers(current, text);
   return (
     <div className="flex flex-col gap-3">
+      <AppointAdmin project={project} />
       {current.length > 5 && (
         <TextField
           label={intl.formatMessage(messages.searchMembers)}
@@ -502,9 +569,13 @@ function Members({ project }: { project: AdminProjectDetail }) {
                   <RoleName role={member.role} />
                 </Cell>
                 <Cell>
-                  <Badge tone={member.state === "awaiting_key" ? "warn" : "neutral"}>
-                    <FormattedMessage {...membershipStates[member.state]} />
-                  </Badge>
+                  {member.needsConfirmation ? (
+                    <LetBackIn projectId={project.id} member={member} />
+                  ) : (
+                    <Badge tone={member.state === "awaiting_key" ? "warn" : "neutral"}>
+                      <FormattedMessage {...membershipStates[member.state]} />
+                    </Badge>
+                  )}
                 </Cell>
                 <Cell>
                   {member.siteId
@@ -692,19 +763,25 @@ const recoveryMessage = defineMessage<{ count: number }>({
   defaultMessage: "Key holders: {count, plural, =0 {no admin} one {# admin} other {# admins}}",
 });
 
-const openRecoveryMessage = defineMessage<{ count: number }>({
-  id: "admin.projects.openRecoveryState",
-  defaultMessage:
-    "Key holders: the server and {count, plural, =0 {no admin} one {# admin} other {# admins}}",
+const adminsMessage = defineMessage<{ count: number }>({
+  id: "admin.projects.admins",
+  defaultMessage: "{count, plural, =0 {No admin} one {# admin} other {# admins}}",
 });
 
 /**
- * Re-share needs an admin who holds the key; fewer than two leaves no spare. An open project's
- * key is also held by the server, which re-shares it to members but never admits an admin, so
- * only a project with no admin left is a warning there.
+ * An end-to-end encrypted project is kept by the admins who hold its key: fewer than two leaves
+ * no spare. A server-encrypted one needs an admin only to manage it, and a superadmin can add one.
  */
 function RecoveryCell({ project }: { project: AdminProject }) {
   const count = project.recovery.adminsWithKey;
+  if (project.open) {
+    return (
+      <Badge tone={count === 0 ? "warn" : "neutral"} data-guide="recovery-state">
+        {count === 0 && <TriangleAlert aria-hidden />}
+        <FormattedMessage {...adminsMessage} values={{ count }} />
+      </Badge>
+    );
+  }
   if (project.epoch === 0) {
     return (
       <Badge data-guide="recovery-state">
@@ -712,14 +789,10 @@ function RecoveryCell({ project }: { project: AdminProject }) {
       </Badge>
     );
   }
-  const warn = project.open ? count === 0 : count < 2;
   return (
-    <Badge tone={warn ? "warn" : "neutral"} data-guide="recovery-state">
-      {warn && <TriangleAlert aria-hidden />}
-      <FormattedMessage
-        {...(project.open ? openRecoveryMessage : recoveryMessage)}
-        values={{ count }}
-      />
+    <Badge tone={count < 2 ? "warn" : "neutral"} data-guide="recovery-state">
+      {count < 2 && <TriangleAlert aria-hidden />}
+      <FormattedMessage {...recoveryMessage} values={{ count }} />
     </Badge>
   );
 }
@@ -772,7 +845,7 @@ export function AdminProjectPage() {
       badges={
         <>
           <StatusBadge status={project.status} />
-          <EncryptionBadge project={project} />
+          <ConsoleEncryptionBadge project={project} />
           <DemoBadge project={project} />
           <RecoveryCell project={project} />
         </>

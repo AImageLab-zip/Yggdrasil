@@ -154,7 +154,7 @@ test("five questions make a project, each answer a change with Undo, then versio
     await expect(option(page, "none")).toBeVisible();
   });
 
-  await test.step("models, then Privacy: nothing permanent is preselected", async () => {
+  await test.step("models, then Privacy: nothing is declared for the person", async () => {
     await option(page, "none").click();
     await expect(decision(page, "models")).toHaveAttribute("data-state", "decided");
     await page.locator('[data-guide="guided-privacy-sites"]').click();
@@ -168,18 +168,9 @@ test("five questions make a project, each answer a change with Undo, then versio
     }
     await page.getByRole("button", { name: "Record declarations" }).click();
     await expect(page.locator('[data-guide="declarations-recorded"]')).toBeVisible();
-    await page.locator('[data-guide="guided-privacy-encryption"]').click();
-    const create = page.locator('[data-guide="project-key-create"]');
-    const choice = page.locator('[data-guide="project-open-choice"]');
-    // The installation's escrow key, once read, offers the choice (none is preselected).
-    await choice.waitFor({ timeout: 10_000 }).catch(() => undefined);
-    if (await choice.isVisible()) {
-      await expect(choice.getByRole("radio", { checked: true })).toHaveCount(0);
-      await expect(create).toBeDisabled();
-      await page.getByText(/For your lab's own work/).click();
-    }
-    await create.click();
-    // Decided, the panel closes on its own, so its "Encryption is on." may never be seen.
+    // The encryption was chosen when the project was created: the key makes itself.
+    await expect(page.locator('[data-guide="guided-privacy"]').getByRole("radio")).toHaveCount(0);
+    // Decided, the panel closes on its own.
     await expect(decision(page, "privacy")).toHaveAttribute("data-state", "decided", {
       timeout: 30_000,
     });

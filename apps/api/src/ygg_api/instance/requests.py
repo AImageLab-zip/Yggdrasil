@@ -48,6 +48,7 @@ from ygg_api.instance.models import (
     RequestStatus,
     Support,
 )
+from ygg_api.projects.models import Encryption
 from ygg_api.projects.routes import CreateProject, Quotas, Slug, Summary, Title, create_shell
 from ygg_api.schema import ApiModel
 from ygg_api.settings import get_settings
@@ -506,6 +507,8 @@ class Approval(ApiModel):
 
     slug: Slug
     """Unique URL name: lowercase letters, digits and inner hyphens."""
+    encryption: Encryption
+    """Who holds the project's key, as in ``CreateProject``."""
     title: Title | None = None
     """The project's title; the requested one when absent."""
     summary: Summary = ""
@@ -529,8 +532,10 @@ async def approve_request(
         )
     project = await create_shell(
         db,
+        settings,
         CreateProject(
             slug=body.slug,
+            encryption=body.encryption,
             title=body.title or row.project_title,
             summary=body.summary,
             admin_email=row.email,

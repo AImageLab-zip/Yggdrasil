@@ -240,6 +240,10 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     const dialog = page.getByRole("dialog", { name: "Approve this request?" });
     // The storage quota starts empty: the superadmin sets it (the request only asked for volume).
     await dialog.getByRole("textbox", { name: "Storage quota" }).fill("100");
+    // End-to-end encrypted, so a second admin's browser is needed; server encryption is chosen
+    // unless the superadmin changes it.
+    await expect(dialog.getByRole("radio", { name: /^Server encryption/ })).toBeChecked();
+    await dialog.getByText(/^End-to-end encryption/).click();
     await dialog.getByRole("button", { name: "Approve and invite" }).click();
     await expect(dialog).toBeHidden();
     expect(await readMail(requesterEmail, /^Set up your project /, approvedAt)).toContain(title);
@@ -270,10 +274,8 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
       await requester.getByText(name).click();
     }
     await requester.getByRole("button", { name: "Record declarations" }).click();
-    // End-to-end encrypted, so a second admin's browser is needed (server-managed is the default).
-    await requester.getByText(/Only members' devices read the data/).click();
-    await requester.locator('[data-guide="project-key-create"]').click();
-    await expect(requester.locator('[data-guide="project-keyed"]')).toHaveText("Encryption is on.");
+    // The browser makes the key by itself, now that both are declared.
+    await expect(requester.locator('[data-guide="project-status"]')).toHaveText("Setting up");
   });
 
   await test.step("invites a second admin, who joins; the project becomes active", async () => {

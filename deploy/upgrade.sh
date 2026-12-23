@@ -18,10 +18,16 @@
 #   YGG_UPGRADE_COMPOSE_FILES   the compose files under deploy/, in order (default compose.yml)
 #   YGG_UPGRADE_REHEARSE        0: no rehearsal (a test stack); default 1
 #   YGG_UPGRADE_CANARY_SUBNET   the rehearsal's proxy subnet (default 172.30.37.0/24)
+#   YGG_UPGRADE_FREE_GB         free space a build needs, in GB (default 20); three times the
+#                               database's size is added for its dump and copies
+#   YGG_UPGRADE_BUILD_CACHE     what a finished upgrade keeps of Docker's build cache, the whole
+#                               machine's (default 40GB)
 # The checks reach YGG_APP_URL, YGG_SITE_URL and YGG_S3_URL through the host's own port
 # (127.0.0.1, whatever DNS says); *.localhost names are checked without verifying the
 # certificate (Caddy's local CA).
 #
+# 0. Room:      refused, with nothing changed, when Docker's disk or this checkout's has less free
+#               space than the upgrade needs.
 # 1. Build:     images tagged with the commit (<image>:<sha>, the names in deploy/.env); the
 #               running ones keep serving.
 # 2. Back up:   a dump of the database (.logs/backups/), checked readable.
@@ -32,6 +38,8 @@
 #               then `compose up --wait` and the public URLs.
 # 5. Recover:   if migrate, the start or the checks fail, the app stops, the database is
 #               replaced by the dump of step 2, and the :previous images start again.
+# 6. Clean up:  the last few builds and dumps stay, and a bounded build cache. Never volumes, nor
+#               images in use.
 #
 # The only compose project `compose` commands touch is the stack's own, named in deploy/.env.
 # The rehearsal is created with -p and removed by its label only, never with `compose down`:
@@ -78,6 +86,11 @@ for image in "$(setting YGG_API_IMAGE yggdrasil-api:local)" "$(setting YGG_WEB_I
 	# The stack runs <name>:local, which an upgrade retags (from :<sha>, the old one to :previous).
 	[[ $image == *:local ]] || { echo "$image: set the images in deploy/.env to <name>:local."; exit 2; }
 done
+FREE_GB=$(setting YGG_UPGRADE_FREE_GB 20)
+BUILD_CACHE=$(setting YGG_UPGRADE_BUILD_CACHE 40GB)
+# Newer Docker's name for the option, which hides the older one.
+KEEP_CACHE=--keep-storage
+if docker builder prune --help 2>/dev/null | grep -q -- --max-used-space; then KEEP_CACHE=--max-used-space; fi
 KEEP_BUILDS=3
 KEEP_DUMPS=10
 BACKUPS=.logs/backups
@@ -232,6 +245,27 @@ elif ! "${STACK[@]}" ps --status running -q postgres | grep -q .; then
 	exit 1
 fi
 
+# --- 0. Room ---------------------------------------------------------------------------------
+# A full disk stops the running database too, so an upgrade that may fill it does not start.
+need=$FREE_GB
+if [ "$FRESH" = 0 ]; then
+	# The dump, the rehearsal's copy and, should it come to that, the restored database.
+	size=$("${STACK[@]}" exec -T postgres psql -U ygg -d ygg -Atc "SELECT pg_database_size('ygg')")
+	need=$((need + 3 * size / 1000000000))
+fi
+for dir in "$(docker info -f '{{.DockerRootDir}}')" "$PWD"; do
+	free=$(df -Pk "$dir" 2>/dev/null | awk 'NR == 2 { print int($4 * 1024 / 1000000000) }') || true
+	if [ -z "$free" ]; then
+		echo "Warning: cannot tell the free space of $dir."
+	elif [ "$free" -lt "$need" ]; then
+		echo "Not enough disk space: $dir has $free GB free, this upgrade needs $need GB."
+		echo "Nothing was changed. What Docker holds: docker system df. Its build cache can go:"
+		echo "docker builder prune --force $KEEP_CACHE $BUILD_CACHE"
+		window finish --failed
+		exit 1
+	fi
+done
+
 # --- 1. Build --------------------------------------------------------------------------------
 say "Building ${REPOS[*]} :$SHA"
 YGG_COMMIT=$(git rev-parse HEAD)
@@ -359,5 +393,8 @@ for repo in "${REPOS[@]}"; do
 		while read -r tag; do docker image rm "$repo:$tag" >/dev/null || true; done
 done
 ls -1t "$BACKUPS"/pre-*.dump | tail -n +$((KEEP_DUMPS + 1)) | xargs -r rm -f
+# Every build adds to the cache and Docker never empties it: without this it takes the disk.
+docker builder prune --force "$KEEP_CACHE" "$BUILD_CACHE" | tail -1 ||
+	echo "Warning: could not trim Docker's build cache."
 
 say "Live: $(git log -1 --format='%h %s')  (log: $LOG)"

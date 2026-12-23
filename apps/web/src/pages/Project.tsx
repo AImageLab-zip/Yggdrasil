@@ -25,7 +25,7 @@ import { KeyNotice } from "../projects/KeyNotice.tsx";
 import { NeedItem } from "../projects/NeedItem.tsx";
 import { sortNeeds, useNeeds } from "../projects/needs.ts";
 import { DecryptedText, Failure, Opened } from "../projects/Opened.tsx";
-import { ProjectBadges } from "../projects/ProjectBadges.tsx";
+import { EncryptionNote, ProjectBadges } from "../projects/ProjectBadges.tsx";
 import { ProjectBanner } from "../projects/ProjectBanner.tsx";
 import {
   Card,
@@ -292,6 +292,7 @@ function Header({ project, children }: { project: Project; children?: ReactNode 
         <div className="flex flex-col gap-1.5 pt-1">
           {project.summary && <p className="text-fg">{project.summary}</p>}
           <ProjectBadges project={project} />
+          <EncryptionNote project={project} />
         </div>
       }
       actions={children}

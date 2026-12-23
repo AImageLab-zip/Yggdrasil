@@ -28,7 +28,7 @@ const m = defineMessages({
   },
   varies: { id: "guided.fact.varies", defaultMessage: "by task" },
   endToEnd: { id: "guided.fact.endToEnd", defaultMessage: "end-to-end encrypted" },
-  open: { id: "guided.fact.open", defaultMessage: "server-managed keys" },
+  open: { id: "guided.fact.open", defaultMessage: "server encrypted" },
   add: {
     id: "guided.request.add",
     defaultMessage:

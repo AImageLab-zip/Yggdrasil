@@ -22,6 +22,7 @@ import { TOURS } from "../guides/tours.ts";
 import { ApproveDevice } from "../keys/ApproveDevice.tsx";
 import { SetPassword } from "../keys/SetPassword.tsx";
 import { useSoleAdminOf } from "../keys/soleAdmin.ts";
+import { knownEncryption, waitsForPeople } from "../projects/encryption.ts";
 import { toasts } from "../toasts.ts";
 
 const messages = defineMessages({
@@ -69,7 +70,9 @@ export function SecurityPage() {
     queryFn: () => keyWorker().deviceSlot(userId),
     enabled: !!me,
   });
-  const soleAdmin = useSoleAdminOf(userId, !!me);
+  const soleAdmin = useSoleAdminOf(userId, !!me).filter((project) =>
+    waitsForPeople(knownEncryption(queryClient, project)),
+  );
   const { approve } = useSearch({ from: "/app/account/account-keys/security" });
 
   const done = (message: { id: string; defaultMessage: string }) => () => {

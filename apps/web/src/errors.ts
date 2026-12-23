@@ -82,6 +82,11 @@ const messages = defineMessages({
     defaultMessage:
       "Access to this project is being updated. Work stays on this device until then.",
   },
+  notTheFounder: {
+    id: "errors.notTheFounder",
+    defaultMessage:
+      "This project was not started by your browser, so it can't be set up as it was promised. Don't use it: write to this server's operator.",
+  },
   rotationPending: {
     id: "errors.rotationPending",
     defaultMessage: "An access change is pending: nothing new can be added. Tell an admin.",
@@ -357,6 +362,7 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
     if (error.code === "no-matching-slot") return intl.formatMessage(messages.passkeyCannotUnlock);
     if (error.code === "log-alert") return intl.formatMessage(messages.logAlert);
     if (error.code === "no-epoch-key") return intl.formatMessage(messages.noEpochKey);
+    if (error.code === "not-the-founder") return intl.formatMessage(messages.notTheFounder);
     if (error.code === "rotation-pending") return intl.formatMessage(messages.rotationPending);
     if (error.code === "epoch-behind") return intl.formatMessage(messages.epochBehind);
     if (error.code === "manifest-mismatch" || error.code === "pipeline-mismatch") {

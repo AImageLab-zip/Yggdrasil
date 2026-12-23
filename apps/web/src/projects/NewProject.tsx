@@ -17,6 +17,8 @@ import { meQuery } from "../auth/session.ts";
 import { errorMessage } from "../errors.ts";
 import { useOperatorEmail } from "../shell/OperatorContact.tsx";
 import { projectsQuery } from "./data.ts";
+import { EncryptionChoice, useServerEncryption } from "./EncryptionChoice.tsx";
+import type { Encryption } from "./encryption.ts";
 
 type ProjectCreation = Schemas["ProjectCreation"];
 
@@ -125,11 +127,16 @@ function NewProjectDialog({ creation, close }: { creation: ProjectCreation; clos
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
+  // Everyone's own project is server-encrypted; a superadmin chooses, as in the console.
+  const chooses = !!useQuery(meQuery).data?.isSuperadmin;
+  const available = useServerEncryption(chooses);
+  const [chosen, setEncryption] = useState<Encryption>("server");
+  const encryption = available === false ? "e2e" : chosen;
   const create = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/v1/projects", {
-          body: { title: title.trim(), summary: summary.trim() },
+          body: { title: title.trim(), summary: summary.trim(), encryption },
         }),
       ),
     onSuccess: async (project) => {
@@ -190,6 +197,9 @@ function NewProjectDialog({ creation, close }: { creation: ProjectCreation; clos
             maxLength={2000}
             rows={3}
           />
+          {chooses && (
+            <EncryptionChoice value={encryption} available={available} onChange={setEncryption} />
+          )}
           {creation.limit !== null && (
             <p className="text-xs text-fg-muted tabular-nums" data-guide="projects-new-used">
               {intl.formatMessage(usedMessage, {
