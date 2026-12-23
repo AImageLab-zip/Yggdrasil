@@ -5,6 +5,7 @@ import { Account, FreshProject } from "./fresh.ts";
 import {
   readMail,
   setUpKeys,
+  signInWithDevice,
   signInWithOtp,
   uniqueEmail,
   unlockWithDeviceKey,
@@ -50,7 +51,7 @@ async function expectKey(page: Page, project: FreshProject): Promise<void> {
   await expect(page.locator('[data-guide="project-protocol"]')).toContainText(project.protocol);
 }
 
-test("an invitee gets the key from the admin's app on its next load", async ({ browser }) => {
+test("an invitee gets the key from the admin's app when it opens", async ({ browser }) => {
   const project = await FreshProject.create("invite");
   const admin = await adminPage(browser, project);
   await openMembers(admin, project);
@@ -69,7 +70,9 @@ test("an invitee gets the key from the admin's app on its next load", async ({ b
   await expect(dialog).toBeHidden();
   await expect(memberRow(admin, email)).toContainText("Invited");
 
-  // The invitee sets up keys and waits; the admin's safety code is on the invitation.
+  // No admin's app is open: the invitee sets up keys and waits; the admin's safety code is on
+  // the invitation.
+  await admin.goto("about:blank");
   const invitee = await newPage(browser);
   await signInWithOtp(invitee, email);
   await setUpKeys(invitee);
@@ -82,14 +85,121 @@ test("an invitee gets the key from the admin's app on its next load", async ({ b
     .filter({ hasText: project.admin.email });
   await expect(code.locator(".font-mono")).toHaveText(SAFETY_CODE);
 
+  // The emailed link says the same: invited, waiting for an admin, named here.
+  await invitee.goto(`/projects/${project.id}`);
+  const waiting = invitee.locator('[data-guide="project-waiting"]');
+  await expect(
+    waiting.getByRole("heading", { name: `Waiting for access to ${project.title}` }),
+  ).toBeVisible();
+  await expect(waiting).toContainText(`Admins who can let you in: ${project.admin.email}`);
+  await waiting.getByText("An admin is calling you?").click();
+  await expect(waiting.locator(".font-mono")).toHaveText(SAFETY_CODE);
+  await expectNoViolations(invitee);
+
   // The admin's app opens again and shares the key: two admins hold it, the project is active.
-  await admin.reload();
+  await admin.goto(`/projects/${project.id}/members`);
   await expect(memberRow(admin, email)).toContainText("Has access");
   await expect(admin.locator('[data-guide="project-status"]')).toHaveText("Active");
   await expect(admin.locator('[data-guide="two-admins"]')).toHaveCount(0);
 
-  await invitee.reload();
-  await expectKey(invitee, project);
+  // The page the invitee waits on opens the project by itself.
+  await expect(invitee.locator('[data-guide="project-protocol"]')).toContainText(project.protocol, {
+    timeout: 30_000,
+  });
+});
+
+test("an open admin's app lets in a person with an account, and their emailed link opens", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const project = await FreshProject.create("email-link");
+  // The invitee has an account with keys already; so has a second one, invited later.
+  const people = [
+    await Account.create(uniqueEmail("known")),
+    await Account.create(uniqueEmail("known")),
+  ];
+  const admin = await adminPage(browser, project);
+  await openMembers(admin, project);
+
+  for (const person of people) {
+    await admin.getByRole("button", { name: "Invite people" }).click();
+    const dialog = admin.getByRole("form", { name: "Invite people" });
+    await dialog.getByRole("textbox", { name: "Emails" }).fill(person.email);
+    await dialog.getByRole("button", { name: "Send invitation" }).click();
+    await expect(dialog).toBeHidden();
+
+    // In another browser, the link of the email they get opens the project: the admin did
+    // nothing more.
+    const mail = await readMail(person.email, new RegExp(project.title));
+    const link = mail.match(/https?:\/\/\S+\/projects\/[0-9a-f-]{36}/)?.[0];
+    expect(link).toBe(`${new URL(admin.url()).origin}/projects/${project.id}`);
+    const invitee = await newPage(browser);
+    await signInWithDevice(invitee, person.email, person.device);
+    await invitee.goto(link ?? "");
+    await expect(invitee.locator('[data-guide="project-protocol"]')).toContainText(
+      project.protocol,
+      { timeout: 30_000 },
+    );
+    await expect(memberRow(admin, person.email)).toContainText("Has access");
+    await invitee.context().close();
+  }
+
+  // Someone invited from elsewhere while this app stays open gets in within a minute.
+  const later = await Account.create(uniqueEmail("later"));
+  await project.invite(later.email, "annotator");
+  const waiting = await newPage(browser);
+  await signInWithDevice(waiting, later.email, later.device);
+  await waiting.goto(`/projects/${project.id}`);
+  await expect(waiting.locator('[data-guide="project-protocol"]')).toContainText(project.protocol, {
+    timeout: 80_000,
+  });
+});
+
+test("an open project's admin invites an account as admin: in at once, no word of keys", async ({
+  browser,
+}) => {
+  const project = await FreshProject.create("open-admin", { open: true });
+  const known = await Account.create(uniqueEmail("known-admin"));
+  const admin = await adminPage(browser, project);
+  await openMembers(admin, project);
+  await admin.getByRole("button", { name: "Invite people" }).click();
+  const dialog = admin.getByRole("form", { name: "Invite people" });
+  await dialog.getByRole("textbox", { name: "Emails" }).fill(known.email);
+  await dialog.getByRole("button", { name: /Role$/ }).click();
+  await admin.getByRole("option", { name: "Admin" }).click();
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(dialog).toBeHidden();
+  // Done as the dialog closes: nobody waits.
+  const invitations = ok(await known.session.api.GET("/v1/me/invitations"), "the invitations");
+  expect(invitations).toEqual([]);
+
+  // Without any admin's app, a new account invited as admin still waits: its page says only
+  // that access is being set up.
+  await admin.context().close();
+  const later = uniqueEmail("new-admin");
+  await project.invite(later, "admin");
+  const page = await newPage(browser);
+  await signInWithOtp(page, later);
+  await setUpKeys(page);
+  await page.goto(`/projects/${project.id}`);
+  const waiting = page.locator('[data-guide="project-waiting"]');
+  await expect(waiting).toContainText("Your access is being set up");
+  await expect(waiting).not.toContainText(/admin|numbers|key/i);
+});
+
+test("the page of a project one is not in says nothing about it, but with which account", async ({
+  browser,
+}) => {
+  const project = await FreshProject.create("not-in");
+  const stranger = await Account.create(uniqueEmail("stranger"));
+  const page = await newPage(browser);
+  await signInWithDevice(page, stranger.email, stranger.device);
+  await page.goto(`/projects/${project.id}`);
+  const state = page.locator('[data-guide="project-not-found"]');
+  await expect(state).toContainText("It does not exist, or you are not in it.");
+  await expect(state).toContainText(`You are signed in as ${stranger.email}.`);
+  await expect(page.getByText(project.title)).toHaveCount(0);
+  await expectNoViolations(page);
 });
 
 test("an open project's invitee gets the key from the server, no admin's app needed", async ({

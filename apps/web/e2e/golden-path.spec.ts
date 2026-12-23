@@ -289,9 +289,6 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     const second = await newPage(browser);
     await signInWithOtp(second, email);
     await setUpKeys(second);
-    await expect(
-      second.locator('[data-guide="invitation"]').filter({ hasText: title }),
-    ).toContainText("Waiting for access");
     await second.context().close();
 
     // The first admin's app admits the new admin (a signed invitation, keys never seen).

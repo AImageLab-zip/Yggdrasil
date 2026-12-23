@@ -30,7 +30,6 @@ import {
   BRUNO,
   CHIARA,
   clearAdaAnnotations,
-  inviteToSeed,
   SEED_SLUG,
   SEED_TITLE,
   signInSeeded,
@@ -121,11 +120,14 @@ test("a seeded member opens the project and sees its decrypted texts and secret"
 
 test("a pending invitee sees the invitation and no project data", async ({ page }) => {
   const email = uniqueEmail("invitee");
-  const projectId = await inviteToSeed(email);
+  // A project whose admin has no app open: an open one would let them in.
+  const project = await FreshProject.create("pending");
+  const projectId = project.id;
+  await project.invite(email);
   await signInWithOtp(page, email);
   await setUpKeys(page);
 
-  const invitation = page.locator('[data-guide="invitation"]').filter({ hasText: SEED_TITLE });
+  const invitation = page.locator('[data-guide="invitation"]').filter({ hasText: project.title });
   await expect(invitation).toContainText("Waiting for access");
   await expect(invitation).toContainText("Viewer");
   // With no project yet, the invitation is the page's main content, not "No projects yet".
@@ -134,7 +136,7 @@ test("a pending invitee sees the invitation and no project data", async ({ page 
   await expectNoViolations(page);
 
   await page.goto(`/projects/${projectId}`);
-  await expect(page.locator('[data-guide="project-not-found"]')).toBeVisible();
+  await expect(page.locator('[data-guide="project-waiting"]')).toBeVisible();
   await expect(page.locator('[data-guide="project-protocol"]')).toHaveCount(0);
 
   // The gated pages show the same state and ask for the project once, not in a loop.
@@ -145,7 +147,7 @@ test("a pending invitee sees the invitation and no project data", async ({ page 
     };
     page.on("request", count);
     await page.goto(`/projects/${projectId}/${sub}`);
-    await expect(page.locator('[data-guide="project-not-found"]')).toBeVisible();
+    await expect(page.locator('[data-guide="project-waiting"]')).toBeVisible();
     await page.waitForTimeout(2_000);
     page.off("request", count);
     expect(asked).toBeLessThanOrEqual(3);

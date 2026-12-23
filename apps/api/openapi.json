@@ -11637,6 +11637,11 @@
             "title": "Admins",
             "type": "array"
           },
+          "open": {
+            "description": "Whether the server holds the project's key: the client then speaks of access being set\nup, not of keys or safety codes.",
+            "title": "Open",
+            "type": "boolean"
+          },
           "projectId": {
             "format": "uuid",
             "title": "Projectid",
@@ -11670,6 +11675,7 @@
           "role",
           "state",
           "updatedAt",
+          "open",
           "admins"
         ],
         "title": "PendingMembership",

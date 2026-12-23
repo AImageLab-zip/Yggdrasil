@@ -33,8 +33,8 @@ TEXTS = catalog(
             "subject": "Invitation to {title}",
             "invited": "You have been invited to the Yggdrasil project “{title}” as {role}.",
             "invited-by": "{inviter} invited you to the Yggdrasil project “{title}” as {role}.",
-            "sign-in": "Sign in at {url} with this email address. The first time, a project "
-            "admin then lets your browser in: tell them once you have signed in.",
+            "sign-in": "Sign in at {url} with this email address. If the project does not open "
+            "yet, that page says which admins can let you in, and opens it once one does.",
             "first-visit": "On your first visit you give your name and affiliation and accept the "
             "research-use terms.",
             "ignore": "If you did not expect this, ignore this email.",
@@ -54,9 +54,9 @@ TEXTS = catalog(
             "subject": "Invito a {title}",
             "invited": "Sei stato invitato al progetto Yggdrasil “{title}” come {role}.",
             "invited-by": "{inviter} ti ha invitato al progetto Yggdrasil “{title}” come {role}.",
-            "sign-in": "Accedi su {url} con questo indirizzo email. La prima volta, un "
-            "amministratore del progetto deve poi far entrare il tuo browser: avvisalo quando "
-            "hai effettuato l'accesso.",
+            "sign-in": "Accedi su {url} con questo indirizzo email. Se il progetto non si apre "
+            "ancora, quella pagina dice quali amministratori possono farti entrare, e lo apre "
+            "appena uno lo fa.",
             "first-visit": "Alla prima visita indichi nome e affiliazione e accetti le condizioni "
             "d'uso per la ricerca.",
             "ignore": "Se non te lo aspettavi, ignora questa email.",

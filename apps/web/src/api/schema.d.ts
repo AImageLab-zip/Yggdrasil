@@ -10651,6 +10651,12 @@ export interface components {
              */
             admins: components["schemas"]["ProjectAdmin"][];
             /**
+             * Open
+             * @description Whether the server holds the project's key: the client then speaks of access being set
+             *     up, not of keys or safety codes.
+             */
+            open: boolean;
+            /**
              * Projectid
              * Format: uuid
              */
