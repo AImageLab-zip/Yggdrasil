@@ -6,7 +6,7 @@
   },
   "tasks": {
     "check": "deno check src/main.ts",
-    "bundle": "deno bundle --platform deno --quiet -o dist/ygg.js src/main.ts",
+    "bundle": "deno bundle --platform deno --quiet -o dist/ygg.js src/main.ts && deno run --allow-read --allow-write --allow-env --allow-run=git scripts/stamp.ts",
     "compile": {
       "command": "deno compile --no-config --no-check --allow-read --allow-write --allow-net --allow-env --allow-sys --no-prompt -o dist/ygg dist/ygg.js",
       "dependencies": ["bundle"]
