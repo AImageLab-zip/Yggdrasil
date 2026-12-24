@@ -46,7 +46,7 @@
       "items": { "$ref": "urn:ygg:schema:common:1#/$defs/manifestVersion" }
     },
     "internal": {
-      "description": "Since 1.81.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.",
+      "description": "Since 1.82.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.",
       "const": "Internal, not checked: may contain personal data"
     },
     "snapshot": {

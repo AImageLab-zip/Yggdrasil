@@ -37,7 +37,7 @@ __all__ = [
 FORMAT = "yggdrasil-native-export"
 FORMAT_VERSION = 1
 INTERNAL = "Internal, not checked: may contain personal data"
-"""What the manifest of an internal release says (contracts 1.81.0)."""
+"""What the manifest of an internal release says (contracts 1.82.0)."""
 ATTRIBUTION = "Yggdrasil by AImageLab"
 NATIVE = "ygg-native"
 LABELMAPS = "nifti-labelmaps"
@@ -112,7 +112,7 @@ class Parameters:
     """``trackFrames`` (since 1.47.0): shape tables also list tracked shapes on the frames
     between and after their keyframes (§7)."""
     internal: bool = False
-    """``internal`` (since 1.81.0): for the project's own work; the manifest says that nobody
+    """``internal`` (since 1.82.0): for the project's own work; the manifest says that nobody
     checked its data for what identifies a person."""
 
     def labels_of(self, task: str) -> set[str] | None:

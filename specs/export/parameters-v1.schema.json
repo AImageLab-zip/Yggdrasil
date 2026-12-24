@@ -42,7 +42,7 @@
       "type": "boolean"
     },
     "internal": {
-      "description": "Since 1.81.0: true for a release made for the project's own work, whose data nobody checked for what identifies a person: the export manifest says so (`internal`). Absent otherwise. A worker that predates it refuses the parameter, so clients send it only when true.",
+      "description": "Since 1.82.0: true for a release made for the project's own work, whose data nobody checked for what identifies a person: the export manifest says so (`internal`). Absent otherwise. A worker that predates it refuses the parameter, so clients send it only when true.",
       "const": true
     },
     "statuses": {

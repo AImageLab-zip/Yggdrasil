@@ -94,7 +94,7 @@ class ExportCreateRequest(ApiModel):
     purpose: ExportPurpose | None = None
     """Required (422 `data-check-required`, as an app from before it was asked is told too): to
     share with others, or for the project's own work. It never changes: a release to share is made
-    anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.81.0)."""
+    anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.82.0)."""
     data_check: DataCheck = None
     """Required to share (422 `data-check-required`): the version of the text by which the admin
     states that the data holds nothing that identifies a person (spec §7; currently 1). Not kept

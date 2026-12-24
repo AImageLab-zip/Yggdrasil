@@ -2754,7 +2754,7 @@ export interface ExportManifest {
    */
   manifestVersions: ManifestVersion[];
   /**
-   * Since 1.81.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.
+   * Since 1.82.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.
    */
   internal?: "Internal, not checked: may contain personal data";
   /**
@@ -2838,7 +2838,7 @@ export interface ExportParameters {
    */
   trackFrames?: boolean;
   /**
-   * Since 1.81.0: true for a release made for the project's own work, whose data nobody checked for what identifies a person: the export manifest says so (`internal`). Absent otherwise. A worker that predates it refuses the parameter, so clients send it only when true.
+   * Since 1.82.0: true for a release made for the project's own work, whose data nobody checked for what identifies a person: the export manifest says so (`internal`). Absent otherwise. A worker that predates it refuses the parameter, so clients send it only when true.
    */
   internal?: true;
   /**

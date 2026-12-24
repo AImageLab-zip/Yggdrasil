@@ -7868,7 +7868,7 @@ export interface components {
             /**
              * @description Required (422 `data-check-required`, as an app from before it was asked is told too): to
              *     share with others, or for the project's own work. It never changes: a release to share is made
-             *     anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.81.0).
+             *     anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.82.0).
              */
             purpose?: components["schemas"]["ExportPurpose"] | null;
             /**
