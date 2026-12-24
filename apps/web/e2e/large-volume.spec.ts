@@ -202,6 +202,16 @@ function smallCard(): void {
   };
 }
 
+/** Refuses 3D textures of more than 256 kB, as Chromium does those of more than 1 GiB. */
+function smallTextures(): void {
+  const { texStorage3D } = WebGL2RenderingContext.prototype;
+  WebGL2RenderingContext.prototype.texStorage3D = function (target, levels, format, w, h, d) {
+    // More levels than a texture has: refused with INVALID_OPERATION and no storage.
+    const refused = w * h * d > 2 ** 18;
+    texStorage3D.call(this, target, refused ? 32 : levels, format, w, h, d);
+  };
+}
+
 /** Reports a graphics card without memory for 3D textures. */
 function fullCard(): void {
   let refused = false;
@@ -218,7 +228,13 @@ function fullCard(): void {
 }
 
 for (const { name, card, says, retry } of [
-  { name: "wider than the graphics card draws", card: smallCard, says: "at most 256", retry: 0 },
+  { name: "wider than the graphics card draws", card: smallCard, says: "graphics card", retry: 0 },
+  {
+    name: "of more bytes than a texture holds",
+    card: smallTextures,
+    says: "graphics card",
+    retry: 0,
+  },
   { name: "without memory on the graphics card", card: fullCard, says: "enough memory", retry: 1 },
 ]) {
   test(`a scan ${name} says so, with its size`, async ({ page }) => {

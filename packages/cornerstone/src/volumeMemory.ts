@@ -67,6 +67,7 @@ export function maxVolumeSide(): number {
 interface VolumeTexture {
   get(...names: string[]): {
     context?: WebGL2RenderingContext | null;
+    handle?: WebGLTexture | 0 | null;
     _openGLRenderWindow?: unknown;
   };
   releaseGraphicsResources(window: unknown): void;
@@ -76,20 +77,30 @@ const textureOf = (volumeId: string) =>
   (cache.getVolume(volumeId) as { vtkOpenGLTexture?: VolumeTexture } | undefined)?.vtkOpenGLTexture;
 
 /**
- * Whether the graphics card had no memory for a volume just drawn: WebGL tells through its error
- * flag, or by losing the context, and the views stay black.
+ * Why a volume just drawn is not on the graphics card, where the views would show it black or one
+ * grey: no `memory` for it (WebGL's error flag says, or the context is lost), or a texture larger
+ * than the `graphics` card or the browser takes. Chromium refuses one of more than 1 GiB, whatever
+ * its sides, with an error any other mistake may leave: the texture itself tells, by having no
+ * storage. Undefined when it is there.
  */
-export function textureFailed(volumeId: string): boolean {
-  const gl = textureOf(volumeId)?.get("context").context;
-  if (!gl) return false;
-  if (gl.isContextLost()) return true;
-  // Each error is told once, in any order; there are at most five kinds.
+export function textureFailure(volumeId: string): "memory" | "graphics" | undefined {
+  const { context: gl, handle } = textureOf(volumeId)?.get("context", "handle") ?? {};
+  if (!gl) return undefined;
+  if (gl.isContextLost()) return "memory";
+  let refused = false;
+  // Each kind of error is told once, in any order; there are at most five.
   for (let n = 0; n < 8; n++) {
     const error = gl.getError();
-    if (error === gl.OUT_OF_MEMORY) return true;
-    if (error === gl.NO_ERROR) return false;
+    if (error === gl.OUT_OF_MEMORY) return "memory";
+    if (error === gl.NO_ERROR) break;
+    refused ||= error === gl.INVALID_OPERATION || error === gl.INVALID_VALUE;
   }
-  return false;
+  if (!refused || !handle) return undefined;
+  const bound = gl.getParameter(gl.TEXTURE_BINDING_3D) as WebGLTexture | null;
+  gl.bindTexture(gl.TEXTURE_3D, handle);
+  const stored = gl.getTexParameter(gl.TEXTURE_3D, gl.TEXTURE_IMMUTABLE_FORMAT);
+  gl.bindTexture(gl.TEXTURE_3D, bound);
+  return stored ? undefined : "graphics";
 }
 
 /**

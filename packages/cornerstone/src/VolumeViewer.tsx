@@ -127,7 +127,7 @@ import {
   zoomPercent,
 } from "./stack.ts";
 import { exposeRenderingSurfaces, exposeVolume } from "./testHooks.ts";
-import { maxVolumeSide, textureFailed } from "./volumeMemory.ts";
+import { textureFailure } from "./volumeMemory.ts";
 import { showGrey, useRenderingSurfaces } from "./volumeRendering.ts";
 import {
   loadVolume,
@@ -192,6 +192,11 @@ const messages = defineMessages({
     id: "volumeViewer.tooLarge",
     defaultMessage:
       "This scan is too large for a browser, which opens at most 2 GB of voxels. Upload a copy with fewer voxels.",
+  },
+  graphics: {
+    id: "volumeViewer.graphics",
+    defaultMessage:
+      "This scan is too large for this computer's graphics card. Open it on another computer, or upload a copy with fewer voxels.",
   },
   memory: {
     id: "volumeViewer.memory",
@@ -326,7 +331,7 @@ interface Overlay {
   readonly zoom?: number;
 }
 
-type ErrorMessage = "failed" | "unsupported" | "sheared" | "tooLarge" | "tooWide" | "memory";
+type ErrorMessage = "failed" | "unsupported" | "sheared" | "tooLarge" | "graphics" | "memory";
 
 type Status =
   | { kind: "loading" }
@@ -561,18 +566,11 @@ function VolumeControls({
 
 function errorOf(code: VolumeErrorCode | undefined): ErrorMessage {
   if (code === "too-large") return "tooLarge";
-  if (code === "too-wide") return "tooWide";
-  if (code === "memory") return "memory";
+  if (code === "graphics" || code === "memory") return code;
   if (code === "unsupported") return "unsupported";
   if (code === "geometry") return "sheared";
   return "failed";
 }
-
-const tooWideMessage = defineMessage<{ limit: number }>({
-  id: "volumeViewer.tooWide",
-  defaultMessage:
-    "This scan is too large for this computer's graphics card, which draws at most {limit} voxels along each side. Open it on another computer, or upload a copy with fewer voxels.",
-});
 
 const scanSizeMessage = defineMessage<{
   columns: number;
@@ -1142,12 +1140,12 @@ function VolumeViews({
       }
       // The address' zoom and pan, on the first plane.
       if (main && opening) applyCamera(main, opening);
-      // The first drawing puts the voxels on the graphics card: without memory for them there, the
+      // The first drawing puts the voxels on the graphics card: without room for them there, the
       // views would stay black and say nothing. A context lost later leaves them black as well.
       const { volumeId: drawnId, size } = volume;
       const checkTexture = () => {
-        if (closed || shut || !textureFailed(drawnId)) return;
-        fail(new VolumeLoadError("memory", size));
+        const why = closed || shut ? undefined : textureFailure(drawnId);
+        if (why) fail(new VolumeLoadError(why, size));
       };
       for (const viewport of [...viewports.values(), ...(rendering ? [rendering] : [])]) {
         const { element } = viewport;
@@ -1879,9 +1877,7 @@ function VolumeViews({
           })}
         >
           {[
-            status.message === "tooWide"
-              ? intl.formatMessage(tooWideMessage, { limit: maxVolumeSide() })
-              : intl.formatMessage(messages[status.message]),
+            intl.formatMessage(messages[status.message]),
             status.size && sizeText(intl, status.size),
             status.message === "failed" && status.cause
               ? intl.formatMessage(causeMessages[status.cause])

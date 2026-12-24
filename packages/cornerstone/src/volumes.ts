@@ -81,8 +81,8 @@ export type VolumeErrorCode =
   | "geometry"
   /** More than the 2 GiB of voxels a file may hold. */
   | "too-large"
-  /** Longer on one side than the graphics card draws. */
-  | "too-wide"
+  /** Larger than the graphics card, or the browser for it, draws. */
+  | "graphics"
   /** No memory for it, in the page or on the graphics card. */
   | "memory";
 
@@ -241,7 +241,7 @@ const VOXEL_BYTES: Readonly<Record<string, number>> = {
 /** Holds the memory of volume `volumeId`, or fails when it cannot be shown at that size. */
 function hold(volumeId: string, dimensions: readonly number[], voxelBytes: number): VolumeSize {
   const size = { dimensions, bytes: dimensions.reduce((a, b) => a * b, voxelBytes) };
-  if (Math.max(...dimensions) > maxVolumeSide()) throw new VolumeLoadError("too-wide", size);
+  if (Math.max(...dimensions) > maxVolumeSide()) throw new VolumeLoadError("graphics", size);
   if (!holdVolume(volumeId, size.bytes)) throw new VolumeLoadError("memory", size);
   return size;
 }
