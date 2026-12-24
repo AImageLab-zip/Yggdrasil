@@ -25,7 +25,7 @@ import { DateTime } from "../i18n/DateTime.tsx";
 import type { Project } from "../projects/data.ts";
 import { jobsQuery, processorsQuery, proposalRunsQuery } from "./api.ts";
 import type { OfferedProcessor } from "./catalog.ts";
-import { entryProblems, isSeriesOutput } from "./descriptor.ts";
+import { entryProblems, isSeriesOutput, seriesTaken } from "./descriptor.ts";
 import { JobStatusBadge, JobTargets } from "./JobsPanel.tsx";
 import { StepPanel } from "./PipelineEditor.tsx";
 import { AccessBadge, TriggerBadge } from "./ProcessorBadges.tsx";
@@ -569,9 +569,10 @@ function ProcessorDetails(
         );
 
   // Reads and writes, from the verified descriptor and the entry's bindings.
-  const modalities = descriptor
+  const takes = descriptor && seriesTaken(descriptor, entry, manifest);
+  const modalities = takes
     ? (manifest?.modalities ?? [])
-        .filter((m) => descriptor.inputs.modalities.includes(m.plugin))
+        .filter((m) => takes({ plugin: m.plugin, modality: m.id }))
         .map((m) => modalityLabel(naming, m.id))
     : [];
   const unbound = descriptor

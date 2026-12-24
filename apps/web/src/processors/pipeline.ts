@@ -15,7 +15,13 @@
  */
 import type { Manifest, ManifestProcessor, ProcessorDescriptor } from "@yggdrasil/specs";
 import type { Processor } from "./api.ts";
-import { annotationInputs, inputStatuses, inputTasks, isSeriesOutput } from "./descriptor.ts";
+import {
+  annotationInputs,
+  inputStatuses,
+  inputTasks,
+  isSeriesOutput,
+  seriesTaken,
+} from "./descriptor.ts";
 
 /** Where a processor entry stands, worst first in `PROCESSOR_STATES` order. */
 export type ProcessorState =
@@ -312,8 +318,9 @@ export function buildPipeline(input: PipelineInput): Pipeline {
     // What starts it.
     const waits = entry.trigger === "on-upload" && shape.reads.some((read) => !read.optional);
     if (entry.trigger === "on-upload" && !waits) {
-      const read = descriptor
-        ? modalities.filter((m) => descriptor.inputs.modalities.includes(m.plugin))
+      const takes = descriptor && seriesTaken(descriptor, entry, manifest);
+      const read = takes
+        ? modalities.filter((m) => takes({ plugin: m.plugin, modality: m.id }))
         : [];
       const starts = read.length > 0 ? read.map((m) => m.id) : [undefined];
       for (const modality of starts) {

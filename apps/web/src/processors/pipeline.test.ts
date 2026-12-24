@@ -172,6 +172,17 @@ describe("buildPipeline", () => {
     expect(edge(pipeline, nodeId.upload("ct"), nodeId.processor("cls"))?.kind).toBe("trigger");
   });
 
+  it("draws only the uploads of the modality entry whose task a step writes", () => {
+    const manifest = {
+      ...MANIFEST,
+      modalities: [...MANIFEST.modalities, { id: "mri", plugin: "ygg.volume@1" }],
+      tasks: MANIFEST.tasks.map((task) => ({ ...task, modality: "ct" })),
+    } as unknown as Manifest;
+    const pipeline = buildPipeline(input({ manifest }));
+    expect(edge(pipeline, nodeId.upload("ct"), nodeId.processor("seg"))).toBeDefined();
+    expect(edge(pipeline, nodeId.upload("mri"), nodeId.processor("seg"))).toBeUndefined();
+  });
+
   it("puts tasks only people write in the first column", () => {
     const manifest = {
       ...MANIFEST,

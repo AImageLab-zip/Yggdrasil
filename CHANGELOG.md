@@ -14,6 +14,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 ### For project admins
 
 - **Run on every item goes on past the ones it cannot run on.** It leaves them out and says at the end how many, and why. Before, it stopped at the first.
+- **A processor runs only on the images of the task it writes.** A project that adds one processor to several tasks, for example one for panoramics and one for photos, no longer runs each on all the 2D images: not on upload, not from "Run on every series", not from the workspace.
 
 ### For model developers
 
