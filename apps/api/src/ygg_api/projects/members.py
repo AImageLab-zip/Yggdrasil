@@ -161,6 +161,10 @@ class Removal(ApiModel):
 
 class ProjectAdmin(ApiModel):
     email: str
+    given_name: str | None
+    family_name: str | None
+    """The admin's profile names, so that members see who imported an annotation; null until the
+    account gives its profile."""
     keys: PublicKeys
 
 
@@ -291,7 +295,12 @@ async def list_admins(
         .order_by(User.email)
     )
     return [
-        ProjectAdmin(email=admin.email, keys=keys)
+        ProjectAdmin(
+            email=admin.email,
+            given_name=admin.given_name,
+            family_name=admin.family_name,
+            keys=keys,
+        )
         for admin in rows
         if (keys := _public_keys(admin))
     ]
@@ -689,7 +698,14 @@ async def list_my_invitations(
         .order_by(User.email)
     ):
         if keys := _public_keys(admin):
-            admins.setdefault(project_id, []).append(ProjectAdmin(email=admin.email, keys=keys))
+            admins.setdefault(project_id, []).append(
+                ProjectAdmin(
+                    email=admin.email,
+                    given_name=admin.given_name,
+                    family_name=admin.family_name,
+                    keys=keys,
+                )
+            )
     return [
         PendingMembership(
             project_id=project.id,

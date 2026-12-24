@@ -12768,12 +12768,37 @@
             "title": "Email",
             "type": "string"
           },
+          "familyName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin's profile names, so that members see who imported an annotation; null until the\naccount gives its profile.",
+            "title": "Familyname"
+          },
+          "givenName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Givenname"
+          },
           "keys": {
             "$ref": "#/components/schemas/PublicKeys"
           }
         },
         "required": [
           "email",
+          "givenName",
+          "familyName",
           "keys"
         ],
         "title": "ProjectAdmin",
@@ -14897,6 +14922,60 @@
           "record"
         ],
         "title": "Removal",
+        "type": "object"
+      },
+      "RemoveImportIn": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "description": "The dataset whose annotations are deleted.",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*\\S[^\\x00-\\x1f\\x7f]*$",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Count only.",
+            "title": "Dryrun",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "RemoveImportIn",
+        "type": "object"
+      },
+      "RemoveImportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "description": "How many are still there: call again until none is.",
+            "title": "Left",
+            "type": "integer"
+          },
+          "restored": {
+            "description": "Processors' annotations the dataset had superseded, brought back by the last call (with\n`dryRun`, how many it would bring back).",
+            "title": "Restored",
+            "type": "integer"
+          },
+          "tasks": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many annotations of the dataset this call deleted (with `dryRun`, how many there are),\nby task ID.",
+            "title": "Tasks",
+            "type": "object"
+          }
+        },
+        "required": [
+          "tasks",
+          "left",
+          "restored"
+        ],
+        "title": "RemoveImportOut",
         "type": "object"
       },
       "RemovedPlugin": {
@@ -19444,7 +19523,7 @@
   },
   "info": {
     "title": "Yggdrasil API",
-    "version": "0.0.0"
+    "version": "4.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -29243,7 +29322,7 @@
     },
     "/v1/projects/{project_id}/annotations": {
       "get": {
-        "description": "The annotations the caller may see at their current revision, in `(updatedAt, id)`\norder, optionally of one target, patient, series or task. An annotator sees the others'\nannotations of an independent task on a target once they have submitted their own there.\nWith `archived`, the annotations manifest edits archived, which stay readable.\n\nA visitor of a demo project gets what it publishes (spec \u00a79: published annotations, those\nof public tasks and processors' outputs, never drafts), each member named by a pseudonym and\nwithout their signature.",
+        "description": "The annotations the caller may see at their current revision, in `(updatedAt, id)`\norder, optionally of one target, patient, series, task or imported dataset. An annotator sees\nthe others' annotations of an independent task on a target once they have submitted their own\nthere.\nWith `archived`, the annotations manifest edits archived, which stay readable.\n\nA visitor of a demo project gets what it publishes (spec \u00a79: published annotations, those\nof public tasks and processors' outputs, never drafts), each member named by a pseudonym and\nwithout their signature.",
         "operationId": "annotations_list_annotations",
         "parameters": [
           {
@@ -29324,6 +29403,25 @@
               ],
               "description": "A task ID.",
               "title": "Task"
+            }
+          },
+          {
+            "description": "Imported annotations of this dataset only.",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Imported annotations of this dataset only.",
+              "title": "Dataset"
             }
           },
           {
@@ -29679,6 +29777,70 @@
           }
         },
         "summary": "Get Progress",
+        "tags": [
+          "annotations"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/annotations/remove-import": {
+      "post": {
+        "description": "Deletes every annotation a dataset's import brought in (`annotations.import`, `ygg\nannotate --remove`), as deleting each does: tombstones the purge removes in time, the\nregion-level answers on their shapes with them; what readers started from them stays theirs.\nAt most 5000 a call. With the last ones, the processors' annotations the dataset had\nsuperseded come back. Audited as deletions, once per call and site (`annotation.delete`).",
+        "operationId": "annotations_remove_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Remove Import",
         "tags": [
           "annotations"
         ]

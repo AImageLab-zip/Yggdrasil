@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ygg:schema:annotation:origin:1",
+  "title": "AnnotationOrigin",
+  "description": "Since 1.79.0: where an imported annotation (envelope `dataset`) was made before it was brought in: who made it, when, in which system and as which record. It travels in the encrypted payload, so the importing member's signature covers it: a statement of the importer's, never the author's signature. Clients show it only on imported annotations, and always with who imported them; an annotation started from an imported one does not carry it.",
+  "type": "object",
+  "required": ["system", "authorKind"],
+  "properties": {
+    "system": {
+      "description": "The system or dataset the annotation comes from, as shown to people (`Yggdrasil 3`).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "authorKind": {
+      "description": "What made it: `person`; `algorithm` (a program or an AI model, never shown as a person); `import-script` (a script loaded it into the system, `author` being the account it ran under: who read the item is not known); `unknown`.",
+      "enum": ["person", "algorithm", "import-script", "unknown"]
+    },
+    "author": {
+      "description": "The author's name, as shown to people. Required for a `person` (checked by clients).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "created": {
+      "description": "When it was made there.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/timestamp"
+    },
+    "modified": {
+      "description": "When it was last changed there, if it was.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/timestamp"
+    },
+    "editedBy": {
+      "description": "Who else changed it there, by name, in order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "description": "A name.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+      }
+    },
+    "record": {
+      "description": "The record in that system: `<table>:<id>`.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    },
+    "recordSha256": {
+      "description": "SHA-256 of the record as it was archived, so that whoever holds the archive can check the claim.",
+      "$ref": "urn:ygg:schema:common:1#/$defs/sha256"
+    },
+    "note": {
+      "description": "What else a reader should know, in the importer's words (`Started from the algorithm's answer`).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$(?!\\n)"
+    }
+  },
+  "additionalProperties": false
+}

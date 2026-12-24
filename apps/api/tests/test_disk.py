@@ -189,6 +189,9 @@ def upgrade(tmp_path: Path) -> Callable[[int], tuple[int, str, list[str]]]:
     (checkout / "deploy").mkdir(parents=True)
     tools.mkdir()
     shutil.copy(DEPLOY / "upgrade.sh", checkout / "deploy" / "upgrade.sh")
+    # The version the images are built with.
+    (checkout / "apps" / "api").mkdir(parents=True)
+    shutil.copy(DEPLOY.parent / "apps" / "api" / "pyproject.toml", checkout / "apps" / "api")
     (checkout / "deploy" / ".env").write_text(
         "YGG_APP_URL=https://app.example.org\nYGG_SITE_URL=https://example.org\n"
         "YGG_S3_URL=https://s3.example.org\nYGG_UPGRADE_REHEARSE=0\n"

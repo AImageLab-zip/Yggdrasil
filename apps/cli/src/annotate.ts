@@ -30,6 +30,8 @@
  *   PNG, voxel values of a NIfTI file, or `#rrggbb` colours of a colour PNG. `ignore` lists values
  *   left as background; any other value fails the file. `0` (and `#000000`) is background unless
  *   `labels` names it.
+ * - `authorship`: who made the output's annotations, when and in which system
+ *   (`specs/annotation/origin-v1.schema.json`), kept with each and shown to readers.
  * - Masks of a series-level labelmap task are NIfTI files on the series' geometry (the same
  *   dimensions, spacing, origin and axes); those of an asset-level task are PNG or NIfTI masks of
  *   the picture's or the video frame's pixels.
@@ -43,8 +45,8 @@
  * (`specs/geometry/volume-v1.md` §6: a gzipped NIfTI with nothing of the file's header but its
  * geometry), attached files sent byte for byte, each encrypted as a derived asset of its series,
  * and their annotations sealed and signed as the importing member's, named by the dataset.
- * Classifications and tables of the SDK's plans are not read yet: the command says which outputs
- * it skips.
+ * Classifications and tables of the SDK's plans are not read: the command says which outputs it
+ * skips. Those come as ready answers (`answers.ts`).
  */
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -52,13 +54,15 @@ import { assetPixelGeometry, sameGeometry, writeLabelmap } from "@yggdrasil/corn
 import { pngSamples } from "@yggdrasil/cornerstone/png";
 import { readVolumeFile } from "@yggdrasil/cornerstone/volume-file";
 import { uuidv7 } from "@yggdrasil/crypto";
-import type {
-  AssetMeta,
-  AttachedFile,
-  AttachmentFileBody,
-  Manifest,
-  Task,
-  VolumeGeometry,
+import {
+  type AnnotationOrigin,
+  type AssetMeta,
+  type AttachedFile,
+  type AttachmentFileBody,
+  type Manifest,
+  type Task,
+  type VolumeGeometry,
+  validate,
 } from "@yggdrasil/specs";
 
 export const LABELMAP = "ygg.segmentation.labelmap@1";
@@ -104,6 +108,8 @@ export interface PlanOutput {
   readonly attach?: boolean;
   /** Attached files: the media type they are stored as (else by extension). */
   readonly mediaType?: string;
+  /** Where the output's annotations were made (`authorship` in the plan), kept with each. */
+  readonly made?: AnnotationOrigin;
 }
 
 export interface ImportPlan {
@@ -202,9 +208,32 @@ export function parseImportPlan(text: string, fallbackName?: string): ImportPlan
       label: typeof spec.label === "string" && spec.label ? spec.label : "label",
       origin,
       offset: [offset[0] as number, offset[1] as number],
+      ...madeOf(task, spec),
     });
   });
   return { dataset, outputs, skipped };
+}
+
+/** An output's `authorship`: who made its annotations, when and where (`origin-v1`). */
+function madeOf(task: string, spec: Record<string, unknown>): { made?: AnnotationOrigin } {
+  if (spec.authorship === undefined) return {};
+  const checked = validate("urn:ygg:schema:annotation:origin:1", spec.authorship);
+  if (!checked.ok) {
+    const error = checked.errors.at(-1);
+    throw new ImportPlanError(
+      `output ${task}: "authorship"${error?.instancePath ?? ""} ${error?.message ?? "is not valid"}`,
+    );
+  }
+  const problem = originProblem(checked.value);
+  if (problem) throw new ImportPlanError(`output ${task}: "authorship": ${problem}`);
+  return { made: checked.value };
+}
+
+/** What is wrong with an origin beyond its schema: a person has a name. */
+export function originProblem(origin: AnnotationOrigin | undefined): string | undefined {
+  return origin?.authorKind === "person" && origin.author === undefined
+    ? "a person needs an author"
+    : undefined;
 }
 
 /** An output of files attached as they are: `files` (or `file`) and an optional `mediaType`. */
@@ -234,6 +263,7 @@ function attachOutput(task: string, spec: Record<string, unknown>): PlanOutput {
     offset: [0, 0],
     attach: true,
     ...(mediaType !== undefined && { mediaType }),
+    ...madeOf(task, spec),
   };
 }
 
@@ -774,8 +804,12 @@ export function maskPayload(candidate: MaskCandidate, assetId: string, mask: Mas
       candidate.target.kind === "series"
         ? { space: "voxel", frameOfReference: "series" }
         : { space: "pixel", ...(candidate.frame !== undefined && { frame: candidate.frame }) },
+    ...originOf(candidate.output),
   };
 }
+
+/** The payload's `origin`, when the output says where its annotations were made. */
+const originOf = ({ made }: Pick<PlanOutput, "made">) => (made ? { origin: made } : {});
 
 // --- Shapes ---------------------------------------------------------------------------------------
 
@@ -940,15 +974,22 @@ export function readShapes(
 }
 
 /** The annotation payload of attached files (`ygg.attachment.file@1`: a body, no selector). */
-export function filesPayload(files: readonly AttachedFile[]): { body: AttachmentFileBody } {
+export function filesPayload(
+  files: readonly AttachedFile[],
+  output: Pick<PlanOutput, "made"> = {},
+): { body: AttachmentFileBody; origin?: AnnotationOrigin } {
   const [first, ...rest] = files;
   if (!first) throw new MaskError("no file to attach");
-  return { body: { files: [first, ...rest] } };
+  return { body: { files: [first, ...rest] }, ...originOf(output) };
 }
 
 /** The annotation payload of one imported shape. */
-export function shapePayload(shape: ImportedShape): unknown {
-  return { body: { label: shape.label }, selector: { space: "pixel", geometry: shape.geometry } };
+export function shapePayload(shape: ImportedShape, output: Pick<PlanOutput, "made"> = {}): unknown {
+  return {
+    body: { label: shape.label },
+    selector: { space: "pixel", geometry: shape.geometry },
+    ...originOf(output),
+  };
 }
 
 /** Reads a plan file; the plan's folder is where its relative `root` is. */

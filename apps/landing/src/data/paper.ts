@@ -13,7 +13,7 @@ export const PAPER_URL = `https://arxiv.org/abs/${ARXIV_ID}`;
 
 export const paper = {
   title: "Is an AI Agent a Medical Reader?",
-  subtitle: "Yggdrasil: A Controlled Human-Agent Annotation Study for Medical Image Segmentation",
+  subtitle: "A Controlled Human-Agent Annotation Study for Medical Image Segmentation",
   authors: ["Lorenzo Borghi", "Federico Bolelli"],
   affiliation: "University of Modena and Reggio Emilia, Italy",
   year: 2026,
@@ -22,7 +22,7 @@ export const paper = {
 
 export const paperBibtex = `@misc{borghi2026agentreader,
   author        = {Borghi, Lorenzo and Bolelli, Federico},
-  title         = {Is an {AI} Agent a Medical Reader? {Yggdrasil}: A Controlled Human-Agent Annotation Study for Medical Image Segmentation},
+  title         = {Is an {AI} Agent a Medical Reader? A Controlled Human-Agent Annotation Study for Medical Image Segmentation},
   year          = {2026},
   eprint        = {${ARXIV_ID}},
   archivePrefix = {arXiv},

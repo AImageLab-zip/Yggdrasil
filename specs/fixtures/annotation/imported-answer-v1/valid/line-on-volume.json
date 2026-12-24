@@ -1,0 +1,18 @@
+{
+  "task": "length",
+  "patient": "P-1",
+  "timepoint": "first",
+  "sequence": "flair",
+  "dataset": "D",
+  "body": {
+    "label": "length"
+  },
+  "selector": {
+    "space": "voxel",
+    "frameOfReference": "series",
+    "geometry": {
+      "type": "LineString",
+      "coordinates": [[1, 2, 3], [4, 5, 3]]
+    }
+  }
+}

@@ -8,7 +8,7 @@
 
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { RpcError } from "@yggdrasil/plugin-api/rpc";
-import type { AnnotationPayload, ConsensusRule } from "@yggdrasil/specs";
+import type { AnnotationOrigin, AnnotationPayload, ConsensusRule } from "@yggdrasil/specs";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import type { Authorship } from "../crypto/data.ts";
 import { KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
@@ -80,6 +80,17 @@ async function listAnnotations(
  */
 export function isImported(row: Pick<Annotation, "dataset">): boolean {
   return typeof row.dataset === "string" && row.dataset !== "";
+}
+
+/**
+ * Where an imported annotation was made (payload `origin`, contracts 1.79.0): only on imported
+ * ones, and only while the importer's signature, which covers it, verifies.
+ */
+export function originOf(
+  item: Pick<OpenedAnnotation, "row" | "payload" | "authorship">,
+): AnnotationOrigin | undefined {
+  const verified = item.authorship === undefined || item.authorship.verified;
+  return isImported(item.row) && verified ? item.payload?.origin : undefined;
 }
 
 /**

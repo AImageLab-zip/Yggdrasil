@@ -19,8 +19,10 @@ import {
   sealBoundObject,
   signAnnotation,
   uuidv7,
+  verifyAnnotation,
 } from "@yggdrasil/crypto";
 import {
+  type AnnotationPayload,
   type EntityMeta,
   type Manifest,
   onlyConfigErrors,
@@ -37,6 +39,7 @@ import { type Pin, readPin, writePin } from "./config.ts";
 const LOG_PAGE = 1000;
 const ROW_PAGE = 1000;
 const ENTITY_META = "urn:ygg:schema:data:entity-meta:1";
+const ANNOTATION_PAYLOAD = "urn:ygg:schema:annotation:payload:1";
 const MANIFEST = "urn:ygg:schema:manifest:1";
 export const DEID_SECRET = "deid-uid";
 
@@ -278,6 +281,70 @@ export class Project {
       keyMode: "derived",
       signedBy: { user: this.userId, signature: toBase64(signature) },
     };
+  }
+
+  /** Opens a member's annotation at its current revision; undefined when it does not open. */
+  openAnnotation(row: Schemas["AnnotationOut"]): AnnotationPayload | undefined {
+    const { enc, epoch, keyMode } = row.payload;
+    if (keyMode !== "derived" || !this.secrets.has(epoch)) return undefined;
+    const context = {
+      type: "annotation-payload",
+      projectId: this.id,
+      targetKind: row.target.kind,
+      targetId: row.target.id,
+      task: row.task,
+    } as const;
+    try {
+      const plaintext = openBoundObject(
+        deriveObjectKey(this.secret(epoch), row.id),
+        fromBase64(enc),
+        { context: context as BoundContext, objectId: row.id, revision: row.revision },
+      );
+      const payload: unknown = JSON.parse(new TextDecoder().decode(plaintext));
+      return validate(ANNOTATION_PAYLOAD, payload).ok ? (payload as AnnotationPayload) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Whether an imported annotation's current revision is signed by a member the verified log
+   * knows (YGG1 1.7 §6.5): any member who may import may have revised it.
+   */
+  signatureVerifies(row: Schemas["AnnotationOut"]): boolean {
+    const { enc, epoch, signedBy } = row.payload;
+    const { actor, derivedFrom } = row.provenance;
+    if (!signedBy || actor.kind !== "user") return false;
+    try {
+      verifyAnnotation(
+        this.log,
+        {
+          signer: signedBy.user,
+          author: actor.id,
+          annotationId: row.id,
+          revision: row.revision,
+          epoch,
+          context: {
+            projectId: this.id,
+            targetKind: row.target.kind,
+            targetId: row.target.id,
+            task: row.task,
+          },
+          consensus: null,
+          derivedFrom: derivedFrom ?? [],
+          payload: fromBase64(enc),
+        },
+        fromBase64(signedBy.signature),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The key of asset `id`, which a member sealed under `epoch`. */
+  assetKey(id: string, epoch: number): Uint8Array {
+    return deriveObjectKey(this.secret(epoch), id);
   }
 
   /** Opens a row's `enc_meta`; undefined when it does not open or verify. */

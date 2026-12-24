@@ -1,0 +1,15 @@
+{
+  "task": "report-ios",
+  "patient": "B2B-0012",
+  "dataset": "Yggdrasil 3: FedericoRizzo",
+  "body": {
+    "text": "Class I."
+  },
+  "selector": {
+    "space": "pixel",
+    "geometry": {
+      "type": "MultiPolygon",
+      "coordinates": []
+    }
+  }
+}

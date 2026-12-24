@@ -82,12 +82,55 @@ Il **piano di importazione** è lo stesso JSON dell'[importatore dell'SDK](/it/d
 - **Maschere.** Una maschera a livello di serie è un file NIfTI sulla geometria della serie; quella di un'immagine o di un fotogramma è un PNG (valori di grigio, indici di palette o colori `#rrggbb`) o un file NIfTI dei suoi pixel. `labels` fa corrispondere i valori del file agli ID delle etichette; `ignore` elenca i valori lasciati come sfondo, e qualsiasi altro valore fa fallire il file. Le maschere vengono lette e riscritte sulla tua macchina come labelmap della piattaforma, quindi nulla dell'intestazione del file viene inviato.
 - **Poligoni e riquadri** arrivano da file GeoJSON (tra cui l'export di QuPath) o LabelMe, sulle immagini. `label` indica la proprietà con la classe di ogni forma (`label` di default, `classification.name` per QuPath); `labels` fa corrispondere le classi agli ID delle etichette (`"*"` per ogni altra classe; `{"*": "*"}` tiene ogni classe come l'etichetta con lo stesso ID, che il task deve avere); `origin` dice se le coordinate partono dagli angoli dei pixel (`corner`, il default) o dai centri (`center`), e `offset` ([x, y]) viene aggiunto prima.
 - **File allegati.** In un task di allegati, `files` indica i file da allegare così come sono, con gli stessi segnaposto: ogni file preso dal modello di una serie finisce in un'unica annotazione di quella serie (o della sua immagine, in un task di immagini), quindi più esecuzioni di un agente su una serie danno un allegato con più file. `mediaType` è il tipo con cui vengono conservati (di default dall'estensione: `.json`, `.gz`, `.pdf`, …, altrimenti `application/octet-stream`), che i **Tipi di file accettati** del task devono includere; una serie con più file del suo **File per lettore e oggetto** fallisce, come un file oltre 200 MB. Ogni file viene cifrato sulla tua macchina, mai letto. Una serie che ha già l'allegato del dataset resta com'è: i file aggiunti dopo non vi vengono aggiunti.
+- **Chi le ha fatte.** `authorship` in un output lo dice per tutti i suoi file: lo stesso oggetto di `origin`, qui sotto.
 - **Chi le vede.** Le impostazioni di ogni task dicono quando gli annotatori vedono le annotazioni importate (**Ground truth importata**): sempre, dopo aver inviato la propria risposta, o mai. Di default, un task indipendente le mostra dopo l'invio, ogni altro task sempre. Non contano come letture: l'avanzamento e "Elemento successivo" le escludono.
-- **Partire da queste.** In un task non indipendente, le forme e le maschere del dataset sono il punto di partenza: le forme appaiono come risposte, e la tua prima modifica di una ne crea una tua copia; la tua maschera parte come copia di quella del dataset quando inizi a dipingere. L'annotazione del dataset resta com'era. In un task indipendente restano proposte, con "Usa".
+- **Partire da queste.** In un task non indipendente, le forme e le maschere del dataset sono il punto di partenza: le forme appaiono come risposte, e la tua prima modifica di una ne crea una tua copia; la tua maschera parte come copia di quella del dataset quando inizi a dipingere. L'annotazione del dataset resta com'era. Le risposte a una domanda (testo, scelte, numeri) appaiono nella scheda del task, sotto **Importate**, con "Usa".
 - **Sostituire le risposte di un processore.** Quando le annotazioni del dataset erano già state importate tramite un processore, `--supersede <voce del processore>` ritira le annotazioni di quel processore su ogni immagine coperta dall'importazione, una volta salvati i suoi file: restano nel progetto e negli export (contrassegnate), ma non vengono più mostrate. `--dry-run` le conta; `--supersede <voce> --restore-superseded` le riporta.
 - **Importazioni interrotte.** Esegui di nuovo lo stesso comando: ciò che è stato salvato non viene inviato di nuovo. Lo stato dell'importazione è conservato, cifrato, in `~/.config/yggdrasil/imports/`; `--restart` lo dimentica.
 
-Classificazioni, numeri e testi da una tabella non sono ancora importati dal comando: li gestisce ancora l'[importatore dell'SDK](/it/docs/processor-sdk/#importare-annotazioni-esistenti).
+Classificazioni, numeri e testi da una tabella non si leggono da un piano: forniscili come risposte pronte, qui sotto, o usa l'[importatore dell'SDK](/it/docs/processor-sdk/#importare-annotazioni-esistenti).
+
+### Risposte pronte, con i loro autori
+
+Le annotazioni fatte altrove (un'altra piattaforma, un foglio di calcolo) si importano da un file **JSON Lines**, una risposta per riga, per ogni task tranne maschere e file allegati: testo, scelte, numeri, termini, forme, e i segni su video e registrazioni, su pazienti, studi, serie e immagini.
+
+```sh
+ygg annotate --answers answers.jsonl --project my-study --dry-run   # controlla ogni riga, non invia nulla
+ygg annotate --answers answers.jsonl --project my-study
+```
+
+```json
+{"task": "report", "patient": "P-0012", "dataset": "Old platform: F. Rizzo", "body": {"text": "Class I on both sides."}, "origin": {"system": "Old platform", "authorKind": "person", "author": "Federico Rizzo", "created": "2025-11-02T09:14:07Z"}}
+```
+
+- **L'elemento.** `patient` è lo pseudonimo. `study` (la sua descrizione) o `timepoint`, e `series` (la sua descrizione) o `sequence`, servono solo quando il paziente ne ha più d'uno: deve corrispondere esattamente un elemento.
+- **La risposta.** `body` è ciò che il tipo del task conserva, e `selector` dove si trova una forma; un poligono di più parti diventa una forma per ogni parte. La <a href={sourceFile("specs/annotation/imported-answer-v1.md")}>specifica del formato</a> ha un esempio di ognuna.
+- **L'autore.** `origin` dice chi ha fatto la risposta (`person`, `algorithm`, `import-script` o `unknown`), quando, in quale sistema e in quale record. I lettori vedono "Federico Rizzo, 2 novembre 2025, da Old platform" e, sotto, chi l'ha importata e che l'autore non l'ha firmata qui. Tu firmi ciò che importi, `origin` compreso; nessuno firma al posto dell'autore. Lo riportano anche i rilasci. `dataset` è conservato in chiaro sul server: il nome di una persona scritto lì vi si può leggere.
+- **I controlli.** Ogni riga viene controllata prima di inviare qualsiasi cosa; una riga sbagliata ferma l'importazione, che elenca i problemi per numero di riga. `--dry-run` conta anche le annotazioni per task e dataset.
+- **Eseguirlo di nuovo** invia solo ciò che il progetto non ha ancora, da qualsiasi computer. Una risposta diversa da quella che il dataset ha già dato lì viene segnalata e mai sovrascritta.
+
+### Annullare un'importazione
+
+```sh
+ygg annotate --remove "Old platform: F. Rizzo" --project my-study
+```
+
+Conta le annotazioni del dataset per task, chiede di scrivere il nome del dataset (`--yes` non lo chiede) e le elimina. Le risposte che i lettori hanno iniziato da queste restano loro, e le annotazioni di un processore che il dataset aveva sostituito tornano. `--dry-run` conta soltanto. Serve lo stesso permesso dell'importazione; il registro di audit riporta l'eliminazione. Per importare di nuovo il dataset da un piano aggiungi `--restart`; per le risposte pronte non serve nulla.
+
+## Controllare ciò che è conservato
+
+`ygg check` rilegge ciò che un progetto contiene e lo confronta con ciò che dovrebbe esserci. Non cambia nulla.
+
+```sh
+ygg upload ./dataset --project my-study --mapping mapping.csv --record stored.jsonl
+ygg check --files stored.jsonl --project my-study --record read-back.jsonl
+ygg check --answers answers.jsonl --project my-study
+```
+
+- **File.** Ogni file conservato dei pazienti elencati viene scaricato, decifrato e sottoposto a hash sulla tua macchina, e il suo SHA-256 confrontato con l'elenco: un oggetto JSON per riga, con `patient` (lo pseudonimo) e `sha256`, e `series` (la descrizione della serie), `sequence` e `file` dove li conosci. La piattaforma conserva file **de-identificati**, quindi i loro hash non sono quelli dei tuoi originali: `ygg upload --record` li scrive durante il caricamento. Anche i file allegati da un'importazione vengono confrontati, quando l'elenco li nomina.
+- **Conservare il risultato.** `--record <file>` scrive una riga per ogni file riletto. Esegui di nuovo il controllo con lo stesso file e riprende da dove si era fermato. Senza `--files` legge quelli di tutti i pazienti.
+- **Risposte.** `--answers` confronta il file delle [risposte pronte](#risposte-pronte-con-i-loro-autori) con ciò che i suoi dataset hanno nel progetto, nei due sensi, e verifica la firma di chi ha importato su ognuna.
+- Elenca ciò che manca, è diverso o non è nell'elenco, ed esce con codice 1 se c'è qualcosa.
 
 ## Caricamenti interrotti
 

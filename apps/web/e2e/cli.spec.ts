@@ -1,23 +1,18 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { decryptAsset, deriveObjectKey, epochSecret, ready } from "@yggdrasil/crypto";
 import { readPart10 } from "@yggdrasil/deid";
-import { SEED_PASSWORD } from "../../../scripts/seed/project.ts";
 import { ctSeries, newUid } from "../../../scripts/seed/synthetic.ts";
-import { WEB_URL } from "./env.ts";
 import { FreshProject, openRowMeta } from "./fresh.ts";
-import { readOtp, signInWithDevice } from "./helpers.ts";
+import { signInWithDevice } from "./helpers.ts";
 import { openSeries } from "./phantom.ts";
+import { loginYgg, Ygg } from "./ygg.ts";
 
 // The `ygg` command line: signed in by email code and the data password,
 // it de-identifies, encrypts and uploads a folder of DICOM files; an interrupted upload resumes
 // without duplicates, and the result opens in the web app like a browser's upload. Running it
 // again sends only files it has not stored, with its kept state or without (re-upload matching).
-
-const ROOT = new URL("../../../", import.meta.url).pathname;
-const MAIN = join(ROOT, "apps/cli/src/main.ts");
 
 const MANIFEST = JSON.stringify({
   manifestVersion: 1,
@@ -37,82 +32,6 @@ const MANIFEST = JSON.stringify({
 
 const REAL_NAME = "Rossi^Maria";
 const REAL_ID = "MRN-CLI-7";
-
-/** A running `ygg` process: its stderr as lines, its stdin, and its exit code. */
-class Ygg {
-  readonly process: ChildProcess;
-  readonly lines: string[] = [];
-  private buffer = "";
-  readonly exited: Promise<number>;
-
-  constructor(args: readonly string[], configDir: string, env: Record<string, string> = {}) {
-    // The compiled binary when CI built one, else the sources through Deno.
-    const binary = process.env.YGG_CLI_BINARY;
-    const [program, prefix] = binary ? [binary, []] : ["deno", ["run", "-A", MAIN]];
-    this.process = spawn(program, [...prefix, ...args], {
-      cwd: ROOT,
-      env: { ...process.env, ...env, YGG_CONFIG_DIR: configDir, NO_COLOR: "1" },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    const take = (chunk: Buffer) => {
-      this.buffer += chunk.toString("utf8");
-      const parts = this.buffer.split("\n");
-      this.buffer = parts.pop() ?? "";
-      this.lines.push(...parts);
-    };
-    this.process.stderr?.on("data", take);
-    this.process.stdout?.on("data", take);
-    this.exited = new Promise((resolve) =>
-      this.process.on("exit", (code, signal) => resolve(code ?? (signal ? 128 : 1))),
-    );
-  }
-
-  /** The text so far, with a prompt not yet ended by a newline. */
-  get text(): string {
-    return [...this.lines, this.buffer].join("\n");
-  }
-
-  /** Waits until the output matches `pattern`; returns the match. */
-  async waitFor(pattern: RegExp, timeout = 60_000): Promise<RegExpExecArray> {
-    await expect
-      .poll(() => pattern.test(this.text), { message: `${pattern} in:\n${this.text}`, timeout })
-      .toBe(true);
-    const match = pattern.exec(this.text);
-    if (!match) throw new Error(`${pattern} matched, then did not`);
-    return match;
-  }
-
-  write(line: string): void {
-    this.process.stdin?.write(`${line}\n`);
-  }
-
-  async code(timeout = 120_000): Promise<number> {
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<number>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`ygg did not exit:\n${this.text}`)), timeout);
-    });
-    try {
-      return await Promise.race([this.exited, late]);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-}
-
-/** `ygg login`: the email code, then the data password (specs/ygg1 §11.3), with no approval. */
-async function login(email: string, configDir: string): Promise<void> {
-  const asked = new Date(Date.now() - 1000);
-  const ygg = new Ygg(["login", "--server", WEB_URL, "--email", email], configDir);
-  await ygg.waitFor(/Code from the email: /);
-  ygg.write(await readOtp(email, asked));
-  await ygg.waitFor(/Data password: /);
-  ygg.write("not the data password");
-  await ygg.waitFor(/Wrong password\. Try again\./);
-  ygg.write(SEED_PASSWORD);
-  expect(await ygg.code()).toBe(0);
-  expect(ygg.text).toContain("This machine can now open your data.");
-  expect(ygg.text).not.toContain("/security?approve=");
-}
 
 test("the ygg command line uploads a folder that opens in the web app, resuming after a stop", async ({
   page,
@@ -141,7 +60,7 @@ test("the ygg command line uploads a folder that opens in the web app, resuming 
   const mapping = testInfo.outputPath("mapping.csv");
 
   await signInWithDevice(page, project.admin.email, project.admin.device);
-  await login(project.admin.email, configDir);
+  await loginYgg(project.admin.email, configDir);
 
   // The mapping file lacks the patient: nothing is sent.
   writeFileSync(mapping, "real_id,pseudonym\r\nSOMEONE-ELSE,CLI-999\r\n");

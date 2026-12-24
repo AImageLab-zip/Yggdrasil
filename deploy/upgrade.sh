@@ -270,7 +270,9 @@ done
 say "Building ${REPOS[*]} :$SHA"
 YGG_COMMIT=$(git rev-parse HEAD)
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-export YGG_VERSION="0.0.0+$SHA" YGG_COMMIT SOURCE_DATE_EPOCH
+# The release this checkout follows (or is), and the commit.
+VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/api/pyproject.toml)
+export YGG_VERSION="$VERSION+$SHA" YGG_COMMIT SOURCE_DATE_EPOCH
 YGG_API_IMAGE=$API_REPO:$SHA YGG_WEB_IMAGE=$WEB_REPO:$SHA YGG_EXPORT_WORKER_IMAGE=$EXPORT_REPO:$SHA \
 	"${STACK[@]}" build
 

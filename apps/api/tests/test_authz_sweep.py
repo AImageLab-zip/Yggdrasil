@@ -369,6 +369,7 @@ GATES: dict[str, GateSpec] = {
     "annotations_get_work": P.ANNOTATIONS_WRITE,
     "annotations_create_annotation": P.ANNOTATIONS_WRITE,
     "annotations_supersede": P.ANNOTATIONS_IMPORT,
+    "annotations_remove_import": P.ANNOTATIONS_IMPORT,
     "annotations_revise_annotation": P.ANNOTATIONS_WRITE,
     "annotations_delete_annotation": P.ANNOTATIONS_WRITE,
     "annotations_undelete_annotation": P.ANNOTATIONS_WRITE,
@@ -486,6 +487,7 @@ SAMPLE_BODIES: dict[str, Callable[[], Any]] = {
         ]
     },
     "annotations_set_status": lambda: {"status": "submitted", "revision": 1},
+    "annotations_remove_import": lambda: {"dataset": "Ground truth", "dryRun": True},
     "annotations_supersede": lambda: {
         "processor": "threshold",
         "dataset": "Ground truth",
@@ -970,6 +972,7 @@ WORLD_BODIES: dict[str, Callable[[World], Any]] = {
     },
     "data_download_assets": lambda w: {"ids": [w.source, w.mask]},
     "annotations_create_annotation": lambda w: w.lab.body("finding", "series", w.series),
+    "annotations_remove_import": lambda w: {"dataset": "Ground truth", "dryRun": True},
     "annotations_supersede": lambda w: {
         "processor": "threshold",
         "dataset": "Ground truth",

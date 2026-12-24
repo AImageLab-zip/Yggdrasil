@@ -400,24 +400,48 @@ export interface Archive {
   manifestVersion: number;
 }
 /**
- * The encrypted part of an annotation (spec §6): the body, validated by the body schema of the envelope's type, and the optional selector. Only clients and processors see it; the server stores it as ciphertext.
+ * One line of the JSON Lines file `ygg annotate --answers` imports (since 1.79.0): a ready answer to a task, and the patient, study, series or image it is of. Rules beyond this schema: `imported-answer-v1.md`.
  */
-export interface AnnotationPayload {
+export interface ImportedAnswer {
   /**
-   * Validated against `urn:ygg:schema:types:<type id>:body:<major>` for the envelope's `type`.
+   * The ID of a task of the published manifest. Its level says what the answer is of.
+   */
+  task: LocalId;
+  /**
+   * The patient's pseudonym, exactly.
+   */
+  patient: string;
+  /**
+   * The study's description, exactly.
+   */
+  study?: string;
+  /**
+   * The study's timepoint ID.
+   */
+  timepoint?: LocalId;
+  /**
+   * The series' description, exactly (with `ygg upload --name-series`, the file's name without its extension).
+   */
+  series?: string;
+  /**
+   * The series' sequence ID (`upper`).
+   */
+  sequence?: LocalId;
+  /**
+   * The dataset the answer belongs to: a task holds one answer of a dataset on an item (any number of shapes).
+   */
+  dataset: string;
+  /**
+   * The answer, as the task's annotation type defines it (`types/<type>/body-v1.schema.json`).
    */
   body: {
     [k: string]: unknown | undefined;
   };
-  selector?: Selector;
   /**
-   * Since 1.41.0: the object a shape on a video frame follows (a `pixel` selector with `frame`). Shapes of one task on one target by one author that name the same track are one object's keyframes; a shape without `track` starts the track named by its own annotation ID. Between two consecutive keyframes of a track, clients show the object interpolated (specs/geometry/volume-v1.md §8); nothing is stored for the frames between.
+   * Where a shape lies (`selectors-v1`). Here only, a geometry may also be a `MultiPolygon`: each of its polygons becomes an annotation of its own, with the same body and origin.
    */
-  track?: Uuid;
-  /**
-   * Since 1.47.0: on a keyframe of a track (a shape on a video frame), the object is out of view from this frame until the track's next keyframe (specs/geometry/volume-v1.md §8). Its selector and body are where the object was last shown, so they validate as any shape's; clients do not draw such a keyframe and statistics do not count it as a shape.
-   */
-  outside?: true;
+  selector?: Selector | MultiPolygonSelector;
+  origin?: AnnotationOrigin;
 }
 /**
  * 2D pixel coordinates `[x, y]` of one frame of an asset: x is the column, y the row, and `[0, 0]` is the centre of the top-left pixel. Without geometry the selector designates the whole frame.
@@ -621,6 +645,298 @@ export interface VertexSet {
    * @maxItems 16777216
    */
   indices: [number, ...number[]];
+}
+export interface MultiPolygonSelector {
+  space: "pixel" | "voxel" | "slide";
+  frame?: number;
+  plane?: number;
+  frameOfReference?: "series";
+  geometry: MultiPolygon;
+}
+export interface MultiPolygon {
+  type: "MultiPolygon";
+  /**
+   * GeoJSON's: a list of polygons, each an outer ring and its holes, every ring closed.
+   *
+   * @minItems 1
+   */
+  coordinates: [
+    [
+      [
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        ...([number, number] | [number, number, number])[]
+      ],
+      ...[
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        ...([number, number] | [number, number, number])[]
+      ][]
+    ],
+    ...[
+      [
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        ...([number, number] | [number, number, number])[]
+      ],
+      ...[
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        [number, number] | [number, number, number],
+        ...([number, number] | [number, number, number])[]
+      ][]
+    ][]
+  ];
+}
+/**
+ * Since 1.79.0: where an imported annotation (envelope `dataset`) was made before it was brought in: who made it, when, in which system and as which record. It travels in the encrypted payload, so the importing member's signature covers it: a statement of the importer's, never the author's signature. Clients show it only on imported annotations, and always with who imported them; an annotation started from an imported one does not carry it.
+ */
+export interface AnnotationOrigin {
+  /**
+   * The system or dataset the annotation comes from, as shown to people (`Yggdrasil 3`).
+   */
+  system: string;
+  /**
+   * What made it: `person`; `algorithm` (a program or an AI model, never shown as a person); `import-script` (a script loaded it into the system, `author` being the account it ran under: who read the item is not known); `unknown`.
+   */
+  authorKind: "person" | "algorithm" | "import-script" | "unknown";
+  /**
+   * The author's name, as shown to people. Required for a `person` (checked by clients).
+   */
+  author?: string;
+  /**
+   * When it was made there.
+   */
+  created?: Timestamp;
+  /**
+   * When it was last changed there, if it was.
+   */
+  modified?: Timestamp;
+  /**
+   * Who else changed it there, by name, in order.
+   *
+   * @minItems 1
+   * @maxItems 20
+   *
+   * Items: A name.
+   */
+  editedBy?:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  /**
+   * The record in that system: `<table>:<id>`.
+   */
+  record?: string;
+  /**
+   * SHA-256 of the record as it was archived, so that whoever holds the archive can check the claim.
+   */
+  recordSha256?: Sha256;
+  /**
+   * What else a reader should know, in the importer's words (`Started from the algorithm's answer`).
+   */
+  note?: string;
+}
+/**
+ * The encrypted part of an annotation (spec §6): the body, validated by the body schema of the envelope's type, and the optional selector. Only clients and processors see it; the server stores it as ciphertext.
+ */
+export interface AnnotationPayload {
+  /**
+   * Validated against `urn:ygg:schema:types:<type id>:body:<major>` for the envelope's `type`.
+   */
+  body: {
+    [k: string]: unknown | undefined;
+  };
+  selector?: Selector;
+  /**
+   * Since 1.41.0: the object a shape on a video frame follows (a `pixel` selector with `frame`). Shapes of one task on one target by one author that name the same track are one object's keyframes; a shape without `track` starts the track named by its own annotation ID. Between two consecutive keyframes of a track, clients show the object interpolated (specs/geometry/volume-v1.md §8); nothing is stored for the frames between.
+   */
+  track?: Uuid;
+  /**
+   * Since 1.47.0: on a keyframe of a track (a shape on a video frame), the object is out of view from this frame until the track's next keyframe (specs/geometry/volume-v1.md §8). Its selector and body are where the object was last shown, so they validate as any shape's; clients do not draw such a keyframe and statistics do not count it as a shape.
+   */
+  outside?: true;
+  /**
+   * Since 1.79.0, on imported annotations only: where the annotation was made before it was brought in.
+   */
+  origin?: AnnotationOrigin;
 }
 /**
  * Manifest text encrypted by a member: a YGG1 small object under the key derived from the epoch secret and `id` (key mode `derived`). See specs/README.md.

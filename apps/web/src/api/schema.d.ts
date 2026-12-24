@@ -3140,8 +3140,9 @@ export interface paths {
         /**
          * List Annotations
          * @description The annotations the caller may see at their current revision, in `(updatedAt, id)`
-         *     order, optionally of one target, patient, series or task. An annotator sees the others'
-         *     annotations of an independent task on a target once they have submitted their own there.
+         *     order, optionally of one target, patient, series, task or imported dataset. An annotator sees
+         *     the others' annotations of an independent task on a target once they have submitted their own
+         *     there.
          *     With `archived`, the annotations manifest edits archived, which stay readable.
          *
          *     A visitor of a demo project gets what it publishes (spec §9: published annotations, those
@@ -3220,6 +3221,30 @@ export interface paths {
         get: operations["annotations_get_progress"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/annotations/remove-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Import
+         * @description Deletes every annotation a dataset's import brought in (`annotations.import`, `ygg
+         *     annotate --remove`), as deleting each does: tombstones the purge removes in time, the
+         *     region-level answers on their shapes with them; what readers started from them stays theirs.
+         *     At most 5000 a call. With the last ones, the processors' annotations the dataset had
+         *     superseded come back. Audited as deletions, once per call and site (`annotation.delete`).
+         */
+        post: operations["annotations_remove_import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11561,6 +11586,14 @@ export interface components {
         ProjectAdmin: {
             /** Email */
             email: string;
+            /**
+             * Familyname
+             * @description The admin's profile names, so that members see who imported an annotation; null until the
+             *     account gives its profile.
+             */
+            familyName: string | null;
+            /** Givenname */
+            givenName: string | null;
             keys: components["schemas"]["PublicKeys"];
         };
         /**
@@ -12634,6 +12667,42 @@ export interface components {
             record: components["schemas"]["SignedRecord"];
             /** @description The next epoch, signed after the removal; required when a member who held keys leaves. */
             rotation?: components["schemas"]["Rotation"] | null;
+        };
+        /** RemoveImportIn */
+        RemoveImportIn: {
+            /**
+             * Dataset
+             * @description The dataset whose annotations are deleted.
+             */
+            dataset: string;
+            /**
+             * Dryrun
+             * @description Count only.
+             * @default false
+             */
+            dryRun: boolean;
+        };
+        /** RemoveImportOut */
+        RemoveImportOut: {
+            /**
+             * Left
+             * @description How many are still there: call again until none is.
+             */
+            left: number;
+            /**
+             * Restored
+             * @description Processors' annotations the dataset had superseded, brought back by the last call (with
+             *     `dryRun`, how many it would bring back).
+             */
+            restored: number;
+            /**
+             * Tasks
+             * @description How many annotations of the dataset this call deleted (with `dryRun`, how many there are),
+             *     by task ID.
+             */
+            tasks: {
+                [key: string]: number;
+            };
         };
         /**
          * RemovedPlugin
@@ -21620,6 +21689,8 @@ export interface operations {
                 seriesId?: string | null;
                 /** @description A task ID. */
                 task?: string | null;
+                /** @description Imported annotations of this dataset only. */
+                dataset?: string | null;
                 /** @description List the archived annotations instead of live ones. */
                 archived?: boolean;
                 /** @description `next` of the previous page, to continue from it. */
@@ -21819,6 +21890,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    annotations_remove_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoveImportOut"];
                 };
             };
             /** @description Client error */

@@ -82,12 +82,55 @@ The **import plan** is the same JSON as the [SDK importer's](/docs/processor-sdk
 - **Masks.** A series-level mask is a NIfTI file on the series' geometry; a picture's or a video frame's is a PNG (grey values, palette indices or `#rrggbb` colours) or a NIfTI file of its pixels. `labels` maps the file's values to label IDs; `ignore` lists values left as background, and any other value fails the file. Masks are read and written again on your machine as the platform's own labelmaps, so nothing of the file's header goes up.
 - **Polygons and boxes** come from GeoJSON (QuPath's export among them) or LabelMe files, on pictures. `label` names the property holding each shape's class (`label` by default, `classification.name` for QuPath); `labels` maps classes to label IDs (`"*"` for every other class; `{"*": "*"}` keeps each class as the label of the same ID, which the task must have); `origin` says whether coordinates count from pixel corners (`corner`, the default) or centres (`center`), and `offset` ([x, y]) is added first.
 - **Attached files.** On an attachment task, `files` names the files to attach as they are, with the same placeholders: every file a series' pattern takes goes into one annotation of that series (or of its image, on an image task), so several runs of an agent on one series make one attachment with several files. `mediaType` is what they are stored as (by default from the extension: `.json`, `.gz`, `.pdf`, …, else `application/octet-stream`), which the task's **Accepted media types** must include; a series with more files than its **Files per reader and target** fails, and so does a file over 200 MB. Each file is encrypted on your machine, never read. A series that already has the dataset's attachment is left as it is: files added later are not added to it.
+- **Who made them.** `authorship` on an output says it for all its files: the same object as `origin` below.
 - **Who sees them.** Each task's settings say when annotators see imported annotations (**Imported ground truth**): always, after submitting their own answer, or never. By default, an independent task shows them after submitting, any other task always. They count as no reading: progress and "Next item" leave them out.
-- **Starting from them.** On a task that is not independent, the dataset's shapes and masks are the starting point: shapes show as answers, and your first change of one makes your own copy of it; your mask starts as a copy of the dataset's when you start painting. The dataset's annotation stays as it was. On an independent task they wait as proposals, with "Use".
+- **Starting from them.** On a task that is not independent, the dataset's shapes and masks are the starting point: shapes show as answers, and your first change of one makes your own copy of it; your mask starts as a copy of the dataset's when you start painting. The dataset's annotation stays as it was. Answers to a question (text, choices, numbers) show in the task's card, under **Imported**, with "Use".
 - **Replacing a processor's answers.** When the dataset's annotations were imported before through a processor, `--supersede <processor entry>` retires that processor's annotations on every image the import covers once its files are stored: they stay in the project and in exports (marked), but no longer show. `--dry-run` counts them; `--supersede <entry> --restore-superseded` brings them back.
 - **Interrupted imports.** Run the same command again: what was stored is not sent again. The import's state is kept, encrypted, in `~/.config/yggdrasil/imports/`; `--restart` forgets it.
 
-Classifications, numbers and text from a table are not imported by the command yet: the [SDK importer](/docs/processor-sdk/#importing-existing-annotations) still does them.
+Classifications, numbers and text from a table are not read from a plan: give them as ready answers, below, or use the [SDK importer](/docs/processor-sdk/#importing-existing-annotations).
+
+### Ready answers, with their authors
+
+Annotations made elsewhere (another platform, a spreadsheet) come in as a **JSON Lines** file, one answer a line, for any task but masks and attached files: text, choices, numbers, terms, shapes, and the marks of videos and recordings, on patients, studies, series and images.
+
+```sh
+ygg annotate --answers answers.jsonl --project my-study --dry-run   # check every line, send nothing
+ygg annotate --answers answers.jsonl --project my-study
+```
+
+```json
+{"task": "report", "patient": "P-0012", "dataset": "Old platform: F. Rizzo", "body": {"text": "Class I on both sides."}, "origin": {"system": "Old platform", "authorKind": "person", "author": "Federico Rizzo", "created": "2025-11-02T09:14:07Z"}}
+```
+
+- **The item.** `patient` is the pseudonym. `study` (its description) or `timepoint`, and `series` (its description) or `sequence`, are needed only when the patient has several: exactly one item must match.
+- **The answer.** `body` is what the task's type stores, and `selector` where a shape lies; a polygon of several parts becomes one shape for each part. The <a href={sourceFile("specs/annotation/imported-answer-v1.md")}>format's specification</a> has an example of each.
+- **The author.** `origin` says who made the answer (`person`, `algorithm`, `import-script` or `unknown`), when, in which system and as which record. Readers see "Federico Rizzo, 2 November 2025, from Old platform" and, beneath it, who imported it and that the author did not sign it here. You sign what you import, `origin` included; nobody signs for its author. Releases carry it too. `dataset` is stored as plain text on the server: a person's name in it can be read there.
+- **Checks.** Every line is checked before anything is sent; one wrong line stops the import, which then lists the problems by line number. `--dry-run` also counts the annotations by task and dataset.
+- **Running it again** sends only what the project does not hold yet, from any computer. An answer that differs from the one the dataset already gave there is reported and never overwritten.
+
+### Undoing an import
+
+```sh
+ygg annotate --remove "Old platform: F. Rizzo" --project my-study
+```
+
+It counts the dataset's annotations by task, asks you to type the dataset's name (`--yes` does not ask) and deletes them. Answers readers started from them stay theirs, and a processor's annotations the dataset had superseded come back. `--dry-run` only counts. It needs the same permission as importing, and the audit log records the deletion. To import the dataset again from a plan, add `--restart`; ready answers need nothing.
+
+## Check what is stored
+
+`ygg check` reads back what a project holds and compares it with what should be there. It changes nothing.
+
+```sh
+ygg upload ./dataset --project my-study --mapping mapping.csv --record stored.jsonl
+ygg check --files stored.jsonl --project my-study --record read-back.jsonl
+ygg check --answers answers.jsonl --project my-study
+```
+
+- **Files.** Each stored file of the listed patients is downloaded, decrypted and hashed on your machine, and its SHA-256 compared with the list: a JSON object a line, with `patient` (the pseudonym) and `sha256`, and `series` (the series' description), `sequence` and `file` where you know them. The platform stores **de-identified** files, so their hashes are not those of your originals: `ygg upload --record` writes them as it uploads. Files attached by an import are compared too when the list names them.
+- **Keeping the result.** `--record <file>` writes a line for each file read back. Run the check again with the same file and it goes on where it stopped. Without `--files` it reads every patient's.
+- **Answers.** `--answers` compares the file of [ready answers](#ready-answers-with-their-authors) with what its datasets hold in the project, both ways, and verifies the importer's signature on each.
+- It lists what is missing, different or not in the list, and exits with code 1 if there is anything.
 
 ## Interrupted uploads
 

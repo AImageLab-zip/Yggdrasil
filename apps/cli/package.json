@@ -8,6 +8,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@yggdrasil/annotation-classification": "workspace:*",
+    "@yggdrasil/annotation-geometry": "workspace:*",
+    "@yggdrasil/annotation-references": "workspace:*",
+    "@yggdrasil/annotation-temporal": "workspace:*",
+    "@yggdrasil/annotation-values": "workspace:*",
     "@yggdrasil/cornerstone": "workspace:*",
     "@yggdrasil/crypto": "workspace:*",
     "@yggdrasil/deid": "workspace:*",

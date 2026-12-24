@@ -44,6 +44,7 @@ jobs:
         working-directory: /srv/yggdrasil4-dev
         run: |
           [ -d .git ] || { git init -q && git remote add origin "$REPO_URL"; }
+          git remote set-url origin "$REPO_URL"  # the repository moved once (December 2026)
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git -c http.extraheader="$auth" fetch -q --depth=50 origin "$GITHUB_SHA"
           git checkout -q --detach "$GITHUB_SHA"
@@ -153,6 +154,7 @@ jobs:
         working-directory: /srv/yggdrasil4
         run: |
           [ -d .git ] || { git init -q && git remote add origin "$REPO_URL"; }
+          git remote set-url origin "$REPO_URL"  # the repository moved once (December 2026)
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git -c http.extraheader="$auth" fetch -q --depth=50 origin "$GITHUB_SHA"
           git checkout -q --detach "$GITHUB_SHA"

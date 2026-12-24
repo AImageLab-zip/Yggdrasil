@@ -44,7 +44,7 @@ const optional = (name: string): string | undefined =>
 
 export const siteUrl = url("YGG_SITE_URL", "http://localhost:4321");
 export const appUrl = url("YGG_APP_URL", "http://localhost:5173");
-export const sourceUrl = url("YGG_SOURCE_URL", "https://github.com/AImageLab-zip/yggdrasil4");
+export const sourceUrl = url("YGG_SOURCE_URL", "https://github.com/AImageLab-zip/Yggdrasil");
 export const statusUrl = optional("YGG_STATUS_URL");
 export const securityContact = url("YGG_SECURITY_CONTACT", `${sourceUrl}/security/advisories/new`);
 

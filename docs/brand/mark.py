@@ -2,12 +2,14 @@
 
 Writes into this folder logo.svg (the mark), favicon.svg (the same tree, drawn thicker so that it
 holds in a browser tab), logo.png (1000 px), apple-touch-icon.png and lockup.svg, and puts the path
-into `packages/ui/src/components/Logo.tsx`. Each drawing is one path on a 64 x 64 view box.
+into `packages/ui/src/components/Logo.tsx`. Each drawing is one path on a 64 x 64 view box. The
+README's lockup-light.svg and lockup-dark.svg are the lockup with its text outlined, since GitHub
+loads no font for a picture.
 
-    python3 docs/brand/mark.py
+    uv run --no-project --with "fonttools[woff]" python docs/brand/mark.py
 
-The pictures need Inkscape on the PATH. `apps/landing/scripts/og/draw.ts` redraws the link-preview
-picture from logo.svg.
+The pictures need Inkscape on the PATH, and the outlined text `pnpm install` (Host Grotesk).
+`apps/landing/scripts/og/draw.ts` redraws the link-preview picture from logo.svg.
 """
 
 import re
@@ -18,6 +20,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LOGO_TSX = HERE / "../../packages/ui/src/components/Logo.tsx"
+FACE = HERE / (
+    "../../apps/landing/node_modules/@fontsource-variable/host-grotesk/files/"
+    "host-grotesk-latin-wght-normal.woff2"
+)
 LIGHT, DARK = "#00775b", "#36c9a1"  # signal-600 in each theme (packages/ui/src/tokens.css)
 VIEW = 64
 
@@ -97,6 +103,37 @@ def lockup(d):
 """  # noqa: E501
 
 
+def outlined(text, x, y, weight, size, spacing=0.0):
+    """`text` in Host Grotesk as path data, its baseline starting at (x, y)."""
+    from fontTools.pens.svgPathPen import SVGPathPen
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib.instancer import instantiateVariableFont
+
+    font = instantiateVariableFont(TTFont(FACE), {"wght": weight})
+    glyphs, names, k = font.getGlyphSet(), font.getBestCmap(), size / font["head"].unitsPerEm
+    pen = SVGPathPen(glyphs, ntos=num)
+    for char in text:
+        glyph = glyphs[names[ord(char)]]
+        glyph.draw(TransformPen(pen, (k, 0, 0, -k, x, y)))
+        x += glyph.width * k + spacing
+    return pen.getCommands(), x
+
+
+def outlined_lockup(d, green, ink, muted):
+    """The lockup without live text, for places that load no font."""
+    name, end = outlined("Yggdrasil", 42, 27, 700, 26, -0.5)
+    by, end = outlined("by AImageLab", end + 8, 27, 400, 14)
+    size = f'viewBox="0 0 {num(end + 1)} 36" width="{num(end + 1)}" height="36"'
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" {size} role="img" aria-label="Yggdrasil by AImageLab">
+  <title>Yggdrasil by AImageLab</title>
+  <path transform="translate(0 1) scale({34 / VIEW})" fill="{green}" d="{d}"/>
+  <path fill="{ink}" d="{name}"/>
+  <path fill="{muted}" d="{by}"/>
+</svg>
+"""  # noqa: E501
+
+
 def png(body, view_box, width, out):
     program = shutil.which("inkscape")
     if program is None:
@@ -115,6 +152,9 @@ def write_mark():
     (HERE / "logo.svg").write_text(svg(d))
     (HERE / "favicon.svg").write_text(svg(drawing(MARGIN + THICKER / 2), THICKER))
     (HERE / "lockup.svg").write_text(lockup(d))
+    # fg and fg-muted in each theme (packages/ui/src/tokens.css).
+    (HERE / "lockup-light.svg").write_text(outlined_lockup(d, LIGHT, "#0c0e12", "#565c69"))
+    (HERE / "lockup-dark.svg").write_text(outlined_lockup(d, DARK, "#f2f3f6", "#8d93a0"))
     path = f'<path fill="{LIGHT}" d="{d}"/>'
     png(path, f"0 0 {VIEW} {VIEW}", 1000, HERE / "logo.png")
     # Phones put this one on the home screen, without transparency: the mark on a white square.
