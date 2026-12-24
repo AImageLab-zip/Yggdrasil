@@ -389,6 +389,12 @@ async def test_the_set_up_shows_what_authenticator_apps_read(admin: Admin) -> No
         "/v1/me/second-step/authenticator", json={"setup": options["setup"], "code": "123456"}
     )
     assert problem_type(wrong) == "second-step-invalid"
+    # A page opened before the upgrade also sends its keys' proof: it still reaches the code.
+    old_page = await http.post(
+        "/v1/me/second-step/authenticator",
+        json={"setup": options["setup"], "code": "123456", "keysProof": "AAAA"},
+    )
+    assert problem_type(old_page) == "second-step-invalid"
     assert (await http.get("/v1/me/second-step")).json()["on"] is False
 
 
@@ -577,6 +583,12 @@ def test_every_kind_of_email_has_its_texts() -> None:
     kinds = get_args(second_step_notices.Kind)
     for texts in second_step_notices.TEXTS.values():
         assert all(f"{kind}.{part}" in texts for kind in kinds for part in ("subject", "body"))
+
+
+async def test_an_email_the_release_before_queued_is_dropped() -> None:
+    await second_step_notices.send_second_step_email(
+        user_id=str(uuid.uuid4()), kind="passkey-added", at=datetime.now(UTC).isoformat(), names=[]
+    )
 
 
 async def test_the_emails_go_out(admin: Admin, sessionmaker: Sessions) -> None:

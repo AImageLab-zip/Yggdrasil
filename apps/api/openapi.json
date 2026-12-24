@@ -3297,6 +3297,19 @@
             "title": "Code",
             "type": "string"
           },
+          "keysProof": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ignored: a page opened before passkeys went still sends it. To be removed with their tables.",
+            "title": "Keysproof"
+          },
           "setup": {
             "maxLength": 1000,
             "title": "Setup",

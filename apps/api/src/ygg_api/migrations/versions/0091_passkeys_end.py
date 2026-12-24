@@ -54,6 +54,9 @@ def refuse_lost_keys(connection: sa.Connection) -> None:
 
 
 def upgrade() -> None:
+    # First, and whole: the constraint below needs it anyway, and a request that read `users` and
+    # then asks for a row changed here would otherwise make a deadlock with it.
+    op.execute("LOCK TABLE users IN ACCESS EXCLUSIVE MODE")
     refuse_lost_keys(op.get_bind())
     # The time tells a page that read the keys before to read them again.
     op.execute(

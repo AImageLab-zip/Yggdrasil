@@ -107,6 +107,9 @@ async def send_second_step_email(
     names: list[str] | None = None,
 ) -> None:
     """``names``: nothing sends it any more; an email the release before queued may carry it."""
+    if f"{kind}.body" not in TEXTS["en"]:
+        logger.info("Second-step email dropped: of a kind the release before sent")
+        return
     async with jobs.session() as db:
         found = (
             await db.execute(select(User.email, User.locale).where(User.id == uuid.UUID(user_id)))

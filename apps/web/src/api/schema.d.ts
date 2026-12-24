@@ -6604,6 +6604,11 @@ export interface components {
         AuthenticatorCode: {
             /** Code */
             code: string;
+            /**
+             * Keysproof
+             * @description Ignored: a page opened before passkeys went still sends it. To be removed with their tables.
+             */
+            keysProof?: string | null;
             /** Setup */
             setup: string;
         };
