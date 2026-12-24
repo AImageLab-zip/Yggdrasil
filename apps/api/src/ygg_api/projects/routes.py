@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
-from ygg_api.auth import assurance, ratelimit
+from ygg_api.auth import ratelimit
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth, Superadmin
 from ygg_api.auth.users import Email, get_or_create_user, projects_created
@@ -27,7 +27,6 @@ from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.projects import epochs, policy, server
 from ygg_api.projects.authz import (
-    HELD_BACK,
     VISITOR,
     VISITOR_STATUSES,
     Flag,
@@ -36,7 +35,6 @@ from ygg_api.projects.authz import (
     Role,
     allowed,
     flags_of,
-    held_back,
     permissions_of,
     visitor_membership,
 )
@@ -89,20 +87,15 @@ class MyMembership(ApiModel):
     flags: MemberFlags
     permissions: list[Permission]
     """What the role and flags allow, before the project's status gates them."""
-    held_back: bool = False
-    """An admin's powers wait: the caller's second sign-in step was turned on without their keys,
-    and their time is over. Until they prove it, or another admin or a superadmin confirms them,
-    `permissions` are those another role can have."""
 
     @classmethod
-    def of(cls, membership: Membership, held_back: bool = False) -> MyMembership:
+    def of(cls, membership: Membership) -> MyMembership:
         flags = flags_of(membership)
         return cls(
             role=membership.role,
             site_id=membership.site_id,
             flags=MemberFlags(**{flag.value: flag in flags for flag in Flag}),
-            permissions=sorted(HELD_BACK if held_back else permissions_of(membership.role, flags)),
-            held_back=held_back,
+            permissions=sorted(permissions_of(membership.role, flags)),
         )
 
 
@@ -199,11 +192,7 @@ class ProjectOut(ApiModel):
         project: Project,
         membership: Membership | None,
         join_requested_at: datetime | None = None,
-        *,
-        held_back: bool = False,
     ) -> ProjectOut:
-        """``held_back``: ``authz.held_back`` of the membership, which the caller reads the project
-        with."""
         visiting = membership is not None and membership.role == VISITOR
         return cls(
             id=project.id,
@@ -226,11 +215,9 @@ class ProjectOut(ApiModel):
             notes=None if visiting else _text(project.notes),
             created_at=project.created_at,
             updated_at=project.updated_at,
-            membership=MyMembership.of(membership, held_back) if membership else None,
+            membership=MyMembership.of(membership) if membership else None,
             brief=(
-                project.brief
-                if membership is not None and membership.role == Role.ADMIN and not held_back
-                else None
+                project.brief if membership is not None and membership.role == Role.ADMIN else None
             ),
             join_requested_at=join_requested_at,
         )
@@ -438,8 +425,6 @@ async def create_own_project(
     if user is None:  # pragma: no cover - the session's account exists
         raise ProblemError(401, "unauthenticated", "Sign in again.")
     superadmin = user.is_superadmin
-    if (superadmin or user.may_create_projects) and assurance.withheld(user):
-        raise assurance.proof_required()
     if not superadmin and (not user.may_create_projects or user.tier is AccountTier.DEMO):
         raise ProblemError(
             403,
@@ -508,7 +493,7 @@ async def list_projects(
     requested = await _join_requests(db, auth.user, [p.id for p, m in found if m.role == VISITOR])
     changes = await _status_changes(db, [p for p, m in found if m.role != VISITOR])
     return [
-        ProjectOut.of(p, m, requested.get(p.id), held_back=held_back(m, auth.user)).model_copy(
+        ProjectOut.of(p, m, requested.get(p.id)).model_copy(
             update={"status_change": changes.get(p.id)}
         )
         for p, m in found
@@ -558,12 +543,7 @@ async def get_project(
     db: Session,
 ) -> ProjectOut:
     requested = await _join_requests(db, auth.user, [access.project.id]) if access.visitor else {}
-    out = ProjectOut.of(
-        access.project,
-        access.membership,
-        requested.get(access.project.id),
-        held_back=access.held_back,
-    )
+    out = ProjectOut.of(access.project, access.membership, requested.get(access.project.id))
     if access.visitor:
         return out
     changes = await _status_changes(db, [access.project])

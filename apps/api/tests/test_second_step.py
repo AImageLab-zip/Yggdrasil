@@ -118,9 +118,6 @@ async def test_only_admins_are_asked_and_their_time_starts_when_they_become_one(
         "on": False,
         "due": None,
         "required": False,
-        "unproven": False,
-        "byKeys": False,
-        "withheld": False,
     }
 
     # The first admin of a new project was signed in before it existed: the clock starts at the
@@ -155,7 +152,6 @@ SETTING_UP = {
     "me_use_passkeys",
     "me_renew_recovery_codes",
     "me_confirm",
-    "me_prove_second_step",
     "me_turn_off_mine",
     "me_get_keys",
     "me_put_keys",
@@ -195,14 +191,12 @@ async def test_past_their_time_an_admin_can_only_set_it_up_and_does_so_on_the_sp
     me = (await http.get("/v1/me")).json()
     assert me["secondStep"]["required"] is True
 
-    # Nobody is locked out: the same session goes on once it is set up, but for what only an admin
-    # may do. This account has no keys to show, so a person makes sure of them first.
+    # Nobody is locked out: the same session goes on once it is set up.
     await set_up(http)
     state = (await http.get("/v1/me")).json()["secondStep"]
     assert (state["on"], state["required"]) == (True, False)
-    assert (state["unproven"], state["withheld"]) == (True, True)
     assert (await http.get("/v1/projects")).status_code == 200
-    assert problem(await http.get("/v1/admin/users")) == "second-step-unproven"
+    assert (await http.get("/v1/admin/users")).status_code == 200
 
 
 def problem(response: httpx2.Response) -> str:
@@ -566,15 +560,6 @@ async def test_a_superadmin_resets_another_persons_with_a_step_up_of_their_own(
         assert opened["user"]["secondStep"]["required"] is True
         assert problem(await fresh.get("/v1/admin/users")) == "second-step-setup"
         await set_up(fresh)
-        assert problem(await fresh.get("/v1/admin/users")) == "second-step-unproven"
-        # The superadmin says once more that it is them, now that it is on.
-        since = (await http.get(f"/v1/admin/users/{user_id}")).json()["secondStepUnproven"]
-        confirm = f"/v1/admin/users/{user_id}/second-step/confirm"
-        assert problem_type(await http.post(confirm, json={"since": since})) == (
-            "confirmation-required"
-        )
-        told = await http.post(confirm, json={"since": since, "code": totp(secret, steps=1)})
-        assert told.status_code == 200, told.text
         assert (await fresh.get("/v1/admin/users")).status_code == 200
     own = await http.post(
         f"/v1/admin/users/{(await http.get('/v1/me')).json()['id']}/second-step/reset", json={}
@@ -635,41 +620,34 @@ def unchanged(identity: Identity, user_id: str, keys: dict[str, Any]) -> str:
     return b64(identity.signing.sign(message).signature)
 
 
-async def test_a_mailbox_alone_can_turn_it_on_but_it_then_vouches_for_nothing(
+async def test_new_keys_are_only_as_good_as_the_session_that_makes_them(
     sign_in: SignIn, make_client: ClientFactory, sessionmaker: Sessions, queued_code: CodeReader
 ) -> None:
-    """Somebody who took an admin's mailbox signs in before the admin did it, turns the second step
-    on and starts over: their new keys must still wait for a person (``projects.policy``)."""
+    """With the step off, whoever took an admin's mailbox starts over with nothing else to show, and
+    turning it on afterwards says nothing about those keys: they wait for a person
+    (``projects.policy``)."""
     http, body = await sign_in(is_superadmin=True)
     user_id, email = body["user"]["id"], body["user"]["email"]
-    identity = Identity()
-    kept = await http.put("/v1/me/keys", json=identity_keys(identity))
+    kept = await http.put("/v1/me/keys", json=identity_keys(Identity()))
     assert kept.status_code == 200, kept.text
     async with make_client() as thief:
         assert (await emailed(thief, email, queued_code)).json()["purpose"] == "sign-in"
-        junk = b64(Identity().signing.sign(b"x").signature)
-        await set_up(thief, keysProof=junk)
-        assert (await account(sessionmaker, email)).second_step_proven is False
-        new = {**identity_keys(Identity()), "previous": kept.json()["updatedAt"]}
+        mine = Identity()
+        new = {**identity_keys(mine), "previous": kept.json()["updatedAt"]}
         started = await thief.post("/v1/me/keys/start-over", json=new)
         assert started.status_code == 200, started.text
-        user = await account(sessionmaker, email)
-        assert user.keys_vouched is False
-        # Nor do the new keys vouch for a second step moved after them.
-        proof = unchanged(Identity(), user_id, started.json())
-        await set_up(thief, keysProof=proof)
-        assert (await account(sessionmaker, email)).second_step_proven is False
+        assert (await account(sessionmaker, email)).keys_vouched is False
+        await set_up(thief, keysProof=unchanged(mine, user_id, started.json()))
+        assert (await account(sessionmaker, email)).keys_vouched is False
 
 
-async def test_with_the_keys_unlocked_it_vouches_for_a_later_start_over(
+async def test_passed_at_sign_in_it_vouches_for_a_later_start_over(
     sign_in: SignIn, make_client: ClientFactory, sessionmaker: Sessions, queued_code: CodeReader
 ) -> None:
     http, body = await sign_in(is_superadmin=True)
-    user_id, email = body["user"]["id"], body["user"]["email"]
-    identity = Identity()
-    kept = (await http.put("/v1/me/keys", json=identity_keys(identity))).json()
-    secret, _ = await set_up(http, keysProof=unchanged(identity, user_id, kept))
-    assert (await account(sessionmaker, email)).second_step_proven is True
+    email = body["user"]["email"]
+    kept = (await http.put("/v1/me/keys", json=identity_keys(Identity()))).json()
+    secret, _ = await set_up(http)
     async with make_client() as fresh:
         token = (await emailed(fresh, email, queued_code)).json()["token"]
         opened = await fresh.post(
@@ -679,14 +657,6 @@ async def test_with_the_keys_unlocked_it_vouches_for_a_later_start_over(
         new = {**identity_keys(Identity()), "previous": kept["updatedAt"]}
         assert (await fresh.post("/v1/me/keys/start-over", json=new)).status_code == 200
     assert (await account(sessionmaker, email)).keys_vouched is True
-
-
-async def test_an_account_without_keys_has_nothing_to_prove(
-    admin: Admin, sessionmaker: Sessions
-) -> None:
-    http, email = admin
-    await set_up(http)
-    assert (await account(sessionmaker, email)).second_step_proven is True
 
 
 def test_every_kind_of_email_has_its_texts() -> None:

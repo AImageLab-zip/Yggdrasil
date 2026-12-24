@@ -227,11 +227,8 @@ export function SecondStepSetup({
   );
 }
 
-/**
- * The step is on, or proven to be the person's own: the new recovery codes, and which passkeys are
- * gone with it.
- */
-export function TurnedOnCodes({
+/** The step is on: the recovery codes, and which passkeys are gone with it. */
+function TurnedOnCodes({
   turnedOn: { recoveryCodes, removedPasskeys },
   heading: Heading = "h3",
   onKept,

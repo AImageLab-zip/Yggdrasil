@@ -1,7 +1,7 @@
 /**
  * What the sign-in page still asks once the session is open, and only of those who need it: the data
  * password, on a browser that does not hold the keys, then the second step of an admin who has not
- * set it up. In that order, so that the unlocked keys can vouch for the second step
+ * set it up. In that order, so that the passkeys that open the keys stay when the step is turned on
  * (`secondStep.ts`). A reload here opens the app, which asks the same (`KeyGate`, `Layout`).
  */
 import { useQuery } from "@tanstack/react-query";

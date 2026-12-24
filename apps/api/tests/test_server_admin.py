@@ -289,24 +289,16 @@ async def test_the_only_admin_starts_over(
     assert (again.status_code, problem_type(again)) == (409, "nothing-to-confirm")
 
 
-@pytest.mark.parametrize("proven", [True, False])
 async def test_a_second_step_of_theirs_stands_in_for_the_confirmation(
-    new_project: NewProject, sessionmaker: async_sessionmaker[AsyncSession], proven: bool
+    new_project: NewProject, sessionmaker: async_sessionmaker[AsyncSession]
 ) -> None:
-    """An admin whose second sign-in step was on when they lost their keys is back in at once; one
-    turned on with nothing but the mailbox changes nothing (``auth.assurance``)."""
+    """An admin whose second sign-in step was on when they lost their keys is back in at once."""
     ring = await server_project(new_project)
     await join_server(ring)
     await set_up(ring.admin)
-    async with sessionmaker() as db:
-        await db.execute(
-            update(User).where(User.id == ring.setup.admin_id).values(second_step_proven=proven)
-        )
-        await db.commit()
     _, started = await start_over(ring.admin, ring.setup.admin_id, sessionmaker)
     assert started.status_code == 200, started.text
-    waiting = (await ring.admin.get("/v1/me/invitations")).json()
-    assert [w["needsConfirmation"] for w in waiting] == ([] if proven else [True])
+    assert (await ring.admin.get("/v1/me/invitations")).json() == []
 
 
 async def opened_log(ring: Keyring, sessionmaker: async_sessionmaker[AsyncSession]) -> LogState:

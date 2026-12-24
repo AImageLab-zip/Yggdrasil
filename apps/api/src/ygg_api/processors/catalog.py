@@ -44,7 +44,6 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
-from ygg_api.auth import assurance
 from ygg_api.auth.models import User
 from ygg_api.auth.sessions import CurrentAuth, Superadmin
 from ygg_api.db import Session
@@ -252,7 +251,7 @@ async def list_offered(
     processor."""
     scope: ColumnElement[bool] = CatalogEntry.project_id.is_(None)
     if project is not None and (
-        assurance.acts_as_superadmin(auth.user)
+        auth.user.is_superadmin
         or await db.scalar(
             select(Membership.user_id).where(
                 Membership.project_id == project,

@@ -431,9 +431,11 @@ async def _set_first_keys(
     db: AsyncSession, user: User, body: Keys, session: SessionRow
 ) -> StoredKeys:
     """Sets an identity on an account that has none (first setup, or after a reset)."""
-    user.keys_vouched = assurance.makes_vouched_keys(user, session)
+    # An account's first keys take nothing from anybody; new ones in place of others are as good
+    # as the session that makes them.
+    user.keys_vouched = user.key_generation == 0 or assurance.vouches(user, session)
     if user.key_generation == 0 and await assurance.is_admin(db, user):
-        # An emailed code is enough to make them, and they can show later whose a second step is.
+        # An emailed code is enough to make them.
         await second_step_notices.notify(db, user, "keys")
     user.key_generation += 1
     # Invitations now wait for an admin to wrap the project key to these keys; in an open
