@@ -32,6 +32,8 @@ import {
   inputStatuses,
   inputTasks,
   requiredInputs,
+  type SeriesRef,
+  seriesTaken,
 } from "./descriptor.ts";
 import { type JobTarget, MissingAnnotation } from "./inputs.ts";
 import { initialValues, parameterForm } from "./parameters.ts";
@@ -116,21 +118,23 @@ export function onUploadProcessors(
 
 /**
  * One target per new series, study or patient a processor of `descriptor` (the verified one)
- * reads, at its level and of its modalities.
+ * reads, at its level, among the series its step `takes` (`seriesTaken`).
  */
 export function uploadTargets(
   descriptor: ProcessorDescriptor,
   uploaded: readonly UploadedSeries[],
+  takes: (series: SeriesRef) => boolean,
 ): JobTarget[] {
   const { inputs } = descriptor;
-  const fitting = uploaded.filter((series) => inputs.modalities.includes(series.plugin));
-  const ids = fitting.map((series) =>
-    inputs.level === "series"
-      ? series.seriesId
-      : inputs.level === "study"
-        ? series.studyId
-        : series.patientId,
-  );
+  const ids = uploaded
+    .filter(takes)
+    .map((series) =>
+      inputs.level === "series"
+        ? series.seriesId
+        : inputs.level === "study"
+          ? series.studyId
+          : series.patientId,
+    );
   return [...new Set(ids)].map((id) => ({ kind: inputs.level, id }));
 }
 
@@ -165,11 +169,12 @@ export async function startUploadJobs(
     }
     const name = descriptor.name;
     if (!descriptor.triggers.includes("on-upload")) continue;
-    const targets = uploadTargets(descriptor, uploaded);
+    const entry = entries.get(processor.processor);
+    const targets = uploadTargets(descriptor, uploaded, seriesTaken(descriptor, entry, manifest));
     if (targets.length === 0) continue;
     if (requiredInputs(descriptor).length > 0) {
       // Stacked: new data has none of the annotations it reads yet; the ready pass starts it.
-      waiting.set(name, waitingFor(descriptor, entries.get(processor.processor)));
+      waiting.set(name, waitingFor(descriptor, entry));
       continue;
     }
     if (!allowed) {
@@ -281,7 +286,12 @@ export async function chainDerivedSeries(
     return { started, failed, notAllowed: [], error };
   }
   const entryOf = new Map(processors.map((p) => [p.id, p.processor]));
-  const fitting: { processor: Processor; descriptor: ProcessorDescriptor }[] = [];
+  const entries = new Map((manifest?.processors ?? []).map((entry) => [entry.id, entry]));
+  const fitting: {
+    processor: Processor;
+    descriptor: ProcessorDescriptor;
+    takes: (series: SeriesRef) => boolean;
+  }[] = [];
   for (const processor of onUploadProcessors(processors, manifest)) {
     try {
       const descriptor = await verifiedDescriptor(queryClient, project.id, processor);
@@ -292,7 +302,8 @@ export async function chainDerivedSeries(
         descriptor.inputs.level === "series" &&
         requiredInputs(descriptor).length === 0
       ) {
-        fitting.push({ processor, descriptor });
+        const takes = seriesTaken(descriptor, entries.get(processor.processor), manifest);
+        fitting.push({ processor, descriptor, takes });
       }
     } catch (error) {
       failed.set(processor.processor, error);
@@ -303,8 +314,8 @@ export async function chainDerivedSeries(
     if (!entry?.meta.derivedFrom) continue;
     const chain = chainEntries(index, seriesId, entryOf);
     let complete = failed.size === 0;
-    for (const { processor, descriptor } of fitting) {
-      if (!descriptor.inputs.modalities.includes(entry.plugin)) continue;
+    for (const { processor, descriptor, takes } of fitting) {
+      if (!takes(entry)) continue;
       if (chain.has(processor.processor)) continue;
       const parameters = initialValues(parameterForm(descriptor.parameters));
       try {

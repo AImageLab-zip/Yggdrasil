@@ -9,7 +9,8 @@ runs those passes itself, every minute, and nobody needs to keep a page open:
 
 - **New data.** For each active registration whose pipeline step runs on upload and whose
   descriptor requires no annotations, one job per new target at its level (series of its
-  modalities, or their study or patient), for series created after the registration whose
+  modalities, or their study or patient; of the modality entries of the tasks it writes, when
+  they name one: ``inputs.output_modalities``), for series created after the registration whose
   upload is over: every source asset the uploader announced is complete and none has changed
   for ``SETTLE``. A derived series counts once its job succeeded, unless a processor of its
   derivation chain is this one (no loops; ``CHAIN_DEPTH``); it is then recorded chained.
@@ -396,12 +397,13 @@ def _b64(data: bytes) -> str:
 
 
 async def _new_targets(
-    db: AsyncSession, project: Project, processor: Processor
+    db: AsyncSession, project: Project, processor: Processor, entry: dict[str, Any]
 ) -> list[tuple[JobTarget, Series]]:
-    """New data for an automatic processor that requires no annotations: series of its modalities
-    created after its registration and the project's ``automatic_since``, uploaded completely and
-    quiet for ``SETTLE`` (a derived series once its job succeeded and before it was chained), each
-    with its target at the processor's level that has no automatic job of the processor yet."""
+    """New data for an automatic processor that requires no annotations: series its step takes
+    (of its modalities and, when there are any, of ``inputs.output_modalities``) created after its
+    registration and the project's ``automatic_since``, uploaded completely and quiet for
+    ``SETTLE`` (a derived series once its job succeeded and before it was chained), each with its
+    target at the processor's level that has no automatic job of the processor yet."""
     descriptor = processor.descriptor
     level: str = descriptor["inputs"]["level"]
     settled = datetime.now(UTC) - SETTLE
@@ -423,6 +425,7 @@ async def _new_targets(
         Job.trigger == JobTrigger.ON_UPLOAD,
         Job.trigger_target_id == column,
     )
+    modalities = await inputs.output_modalities(db, project, entry)
     rows = await db.execute(
         select(Series, Study.patient_id)
         .join(Study, Study.id == Series.study_id)
@@ -431,6 +434,7 @@ async def _new_targets(
             Series.deleted_at.is_(None),
             Series.pending.is_(False),
             Series.plugin.in_(descriptor["inputs"]["modalities"]),
+            *([Series.modality.in_(modalities)] if modalities is not None else []),
             Series.created_at >= processor.created_at,
             inputs.arrived_since(project.automatic_since),
             ~incomplete,
@@ -523,7 +527,7 @@ async def run_project(db: AsyncSession, settings: Settings, project: Project) ->
                 db, access, processor, entry, None, MAX_TARGETS, since=project.automatic_since
             )
         else:
-            targets = [target for target, _ in await _new_targets(db, project, processor)]
+            targets = [target for target, _ in await _new_targets(db, project, processor, entry)]
         complete = complete and len(targets) < MAX_TARGETS
         for target in targets:
             if await start_job(db, project, state, keys, seed, processor, entry, target):

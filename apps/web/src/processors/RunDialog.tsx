@@ -43,6 +43,7 @@ import {
   runJob,
 } from "./api.ts";
 import { contactText } from "./Contact.tsx";
+import { outputModalities, seriesTaken } from "./descriptor.ts";
 import type { JobTarget } from "./inputs.ts";
 import { MissingAnnotation } from "./inputs.ts";
 import { ParametersForm } from "./ParametersForm.tsx";
@@ -165,17 +166,31 @@ function scopeSentence(
     : intl.formatMessage(scopeMessage, { parts: intl.formatList(parts, { type: "conjunction" }) });
 }
 
-/** The target a processor of `descriptor` (the verified one) takes for the open item, if any. */
-export function targetOf(descriptor: ProcessorDescriptor, located: Located): JobTarget | undefined {
-  const { inputs } = descriptor;
-  if (inputs.level === "series") {
-    const series = located.series;
-    return series && inputs.modalities.includes(series.plugin)
-      ? { kind: "series", id: series.id }
-      : undefined;
+/**
+ * The target a processor takes for the open item, if any: a series its step takes
+ * (`seriesTaken`), or the study or patient, which must hold one when the step's results belong to
+ * some modality entries.
+ */
+export function targetOf(
+  { processor, descriptor }: Runnable,
+  located: Located,
+  manifest: Manifest | undefined,
+  index: ProjectIndex | undefined,
+): JobTarget | undefined {
+  const { level } = descriptor.inputs;
+  const step = manifest?.processors?.find((entry) => entry.id === processor.processor);
+  const takes = seriesTaken(descriptor, step, manifest);
+  if (level === "series") {
+    const { series } = located;
+    return series && takes(series) ? { kind: "series", id: series.id } : undefined;
   }
-  const entry = inputs.level === "study" ? located.study : located.patient;
-  return entry ? { kind: inputs.level, id: entry.id } : undefined;
+  const item = level === "study" ? located.study : located.patient;
+  if (!item) return undefined;
+  if (outputModalities(step, manifest)) {
+    const studies = level === "study" ? [item] : (index?.studiesOf(item.id) ?? []);
+    if (!studies.some((study) => index?.seriesOf(study.id).some(takes))) return undefined;
+  }
+  return { kind: level, id: item.id };
 }
 
 /** A registered processor with the descriptor its signed record verifies. */
@@ -210,6 +225,7 @@ function RunDialog({
   project,
   manifest,
   located,
+  index,
   processors,
   initial,
   onClose,
@@ -217,6 +233,7 @@ function RunDialog({
   project: Project;
   manifest: Manifest | undefined;
   located: Located;
+  index: ProjectIndex | undefined;
   processors: readonly Runnable[];
   /** The first processor's parameters to start from (Run again: the failed job's). */
   initial?: Record<string, unknown> | undefined;
@@ -236,7 +253,7 @@ function RunDialog({
   const [jsonValid, setJsonValid] = useState(true);
   const [tried, setTried] = useState(false);
   const problems = parameterProblems(form, values);
-  const target = descriptor && targetOf(descriptor, located);
+  const target = runnable && targetOf(runnable, located, manifest, index);
   // The target as a path from its patient: "CT-0004 › Baseline › ct".
   const name = [
     located.patient?.meta.pseudonym,
@@ -464,7 +481,9 @@ function Rerun({
   const runnable =
     loaded && processors.data
       ? manualProcessors(processors.data, manifest.data as Manifest, verified).filter(
-          (p) => p.processor.id === processorId && targetOf(p.descriptor, located) !== undefined,
+          (p) =>
+            p.processor.id === processorId &&
+            targetOf(p, located, manifest.data as Manifest, index) !== undefined,
         )
       : [];
   if (loaded && runnable.length > 0) {
@@ -473,6 +492,7 @@ function Rerun({
         project={project}
         manifest={manifest.data as Manifest}
         located={located}
+        index={index}
         processors={runnable}
         initial={parameters.data ? parametersOf(parameters.data.text) : undefined}
         onClose={onClose}
@@ -550,11 +570,13 @@ export function RunProcessorButton({
   project,
   manifest,
   located,
+  index,
   iconOnly = false,
 }: {
   project: Project;
   manifest: Manifest | undefined;
   located: Located;
+  index: ProjectIndex | undefined;
   /** An icon, its name in a tooltip (the workspace's top bar). */
   iconOnly?: boolean;
 }) {
@@ -580,7 +602,7 @@ export function RunProcessorButton({
     void processors.refetch();
   };
   const runnable = manualProcessors(processors.data ?? [], manifest, verified).filter(
-    (p) => targetOf(p.descriptor, located) !== undefined,
+    (p) => targetOf(p, located, manifest, index) !== undefined,
   );
   if (!canRun || runnable.length === 0) return null;
   return (
@@ -609,6 +631,7 @@ export function RunProcessorButton({
           project={project}
           manifest={manifest}
           located={located}
+          index={index}
           processors={runnable}
           onClose={() => setOpen(false)}
         />

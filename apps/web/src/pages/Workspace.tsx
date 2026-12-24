@@ -935,7 +935,13 @@ function TopBar({
       {!isVisitor(project) && (
         <ItemJobs projectId={project.id} located={located} assetId={assetId} />
       )}
-      <RunProcessorButton project={project} manifest={manifest} located={located} iconOnly />
+      <RunProcessorButton
+        project={project}
+        manifest={manifest}
+        located={located}
+        index={index}
+        iconOnly
+      />
       <ModeSwitch />
       {viewOnly && (
         <span

@@ -120,6 +120,8 @@ export interface UploadedSeries {
   readonly studyId: string;
   readonly seriesId: string;
   readonly plugin: string;
+  /** Its manifest modality entry; absent in a run kept by an earlier version. */
+  readonly modality?: string;
 }
 
 /** A batch in flight: its asset indices, their keys (`<series key>#<identity>`) and sources. */
@@ -798,6 +800,7 @@ export async function runUpload(
       studyId,
       seriesId,
       plugin: series.plugin,
+      modality: series.modality,
     });
     deps.changed?.();
     report("done");

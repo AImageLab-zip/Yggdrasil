@@ -28,7 +28,7 @@ from test_data import Data, data, meta  # noqa: F401
 from test_derived_series import derive
 from test_manifests import publication
 from test_pipelines import open_data, publish_pipeline  # noqa: F401
-from test_processors import Bench, Proc, bench, superadmin_of  # noqa: F401
+from test_processors import THRESHOLD, Bench, Proc, bench, superadmin_of  # noqa: F401
 from test_stacked_processors import STACKED, optional
 from test_stacked_processors import manifest as stacked_manifest
 
@@ -169,6 +169,37 @@ async def test_a_study_or_patient_starts_once_it_gets_a_new_series(
     await open_bench.lab.asset(later["id"])
     target = tree.studies[0] if level == "study" else tree.patient
     assert await server_pass(open_bench, settings) == {(proc.id, target)}
+
+
+async def test_a_step_starts_only_on_the_modality_entry_of_the_task_it_writes(
+    open_bench: Bench, settings: Settings
+) -> None:
+    """`ct` and `mri` share a plugin; `threshold` writes the `ct` task `mask`."""
+    threshold = await open_bench.register()
+    scan = (await open_bench.lab.tree()).series[0]
+    other = (await open_bench.lab.tree(modality="mri")).series[0]
+    for series in (scan, other):
+        await open_bench.lab.asset(series)
+    assert await server_pass(open_bench, settings) == {(threshold.id, scan)}
+
+    # Bound to no task, it takes every series of the plugin.
+    [step, *rest] = copy.deepcopy(stacked_manifest()["processors"])
+    unbound = {k: v for k, v in step.items() if k != "outputs"} | {"trigger": "on-upload"}
+    published = await publish_pipeline(open_bench.ring, 1, [unbound, *rest])
+    assert published.status_code == 201, published.text
+    expected = {(threshold.id, scan), (threshold.id, other)}
+    assert await server_pass(open_bench, settings) == expected
+
+
+async def test_a_study_starts_with_a_series_of_the_tasks_modality_entry(
+    open_bench: Bench, settings: Settings
+) -> None:
+    descriptor = {**THRESHOLD, "inputs": {**THRESHOLD["inputs"], "level": "study"}}
+    threshold = await open_bench.register("threshold", descriptor)
+    scan, other = await open_bench.lab.tree(), await open_bench.lab.tree(modality="mri")
+    for tree in (scan, other):
+        await open_bench.lab.asset(tree.series[0])
+    assert await server_pass(open_bench, settings) == {(threshold.id, scan.studies[0])}
 
 
 async def test_a_processor_added_or_switched_to_automatic_later_starts_as_documented(

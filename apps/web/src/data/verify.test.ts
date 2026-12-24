@@ -50,6 +50,7 @@ vi.mock("@yggdrasil/cornerstone", () => ({ purgeViewers: () => undefined }));
 const { jobInputs } = await import("../processors/inputs.ts");
 const { descriptorCheckQuery, verifiedDescriptor } = await import("../processors/api.ts");
 const { uploadTargets } = await import("../processors/trigger.ts");
+const { seriesTaken } = await import("../processors/descriptor.ts");
 const { collectInputs } = await import("../export/inputs.ts");
 const { seriesAssetsQuery } = await import("./assets.ts");
 const { fetchAnnotation, fetchMine, openAnnotations } = await import("../annotate/api.ts");
@@ -445,7 +446,8 @@ describe("job targets come from the signed descriptor (R1-M4)", () => {
     });
     // The on-upload trigger targets what the verified descriptor takes.
     const uploaded = [{ patientId: "P", studyId: "S", seriesId: "X", plugin: "ygg.volume@1" }];
-    expect(uploadTargets(signed, uploaded as never)).toEqual([{ kind: "series", id: "X" }]);
+    const takes = seriesTaken(signed, undefined, undefined);
+    expect(uploadTargets(signed, uploaded, takes)).toEqual([{ kind: "series", id: "X" }]);
   });
 });
 
