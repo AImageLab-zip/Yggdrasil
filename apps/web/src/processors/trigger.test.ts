@@ -117,6 +117,27 @@ describe("stacked processors", () => {
     ]);
   });
 
+  it("start on new data when every annotation they read is optional", async () => {
+    const [input] = CLASSIFIER.inputs.annotations ?? [];
+    DESCRIPTORS.set("p2", {
+      ...CLASSIFIER,
+      inputs: { ...CLASSIFIER.inputs, annotations: [{ ...input, optional: true }] },
+    } as ProcessorDescriptor);
+    try {
+      const uploaded = [{ patientId: "a", studyId: "s", seriesId: "x1", plugin: "ygg.volume@1" }];
+      const report = await startUploadJobs(new QueryClient(), project, MANIFEST, uploaded);
+      expect(runs.map((run) => run.processor)).toEqual(["threshold", "burden"]);
+      expect(report.waiting?.size).toBe(0);
+      // The ready pass leaves it alone, whatever the server lists.
+      ready = [{ kind: "series", id: "x2" }];
+      runs.length = 0;
+      await startReadyJobs(new QueryClient(), project, MANIFEST);
+      expect(runs).toEqual([]);
+    } finally {
+      DESCRIPTORS.set("p2", CLASSIFIER);
+    }
+  });
+
   it("start once on each target the server lists as ready", async () => {
     ready = [
       { kind: "series", id: "x1" },

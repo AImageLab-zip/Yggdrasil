@@ -504,6 +504,7 @@ function StepDetails(
       {runningAll && descriptor && registration && (
         <RunAllDialog
           project={project}
+          manifest={manifest}
           processor={registration}
           descriptor={descriptor}
           onClose={() => setRunningAll(false)}
@@ -778,6 +779,7 @@ function ProcessorDetails(
       {runningAll && registration && descriptor && (
         <RunAllDialog
           project={project}
+          manifest={manifest}
           processor={registration}
           descriptor={descriptor}
           onClose={() => setRunningAll(false)}

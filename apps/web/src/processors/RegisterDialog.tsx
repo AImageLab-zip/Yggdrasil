@@ -45,7 +45,6 @@ import {
   parseDescriptor,
   parsePublicKeys,
   registrationProblems,
-  requiredInputs,
 } from "./descriptor.ts";
 import { invalidDescriptorText } from "./descriptorText.ts";
 import { installationProcessorFor, offersFor } from "./installation.ts";
@@ -65,7 +64,7 @@ import {
   PairingModeSwitch,
 } from "./pairing.tsx";
 import { inputText } from "./stacking.tsx";
-import { waitingFor } from "./trigger.ts";
+import { inputsRead } from "./trigger.ts";
 
 const messages = defineMessages({
   title: { id: "processors.register.title", defaultMessage: "Register a processor" },
@@ -225,6 +224,10 @@ const inputBindingMessage = defineMessage<{ input: string; task: string }>({
 const needsMessage = defineMessage<{ input: string; from: string }>({
   id: "processors.register.needs",
   defaultMessage: "Needs: {input}, {from}",
+});
+const optionalMessage = defineMessage<{ input: string; from: string }>({
+  id: "processors.register.optional",
+  defaultMessage: "Reads if present: {input}, {from}",
 });
 
 const entryMessage = defineMessage<{ id: string; trigger: string; access: string }>({
@@ -745,19 +748,16 @@ export function RegisterDialog({
                 </SelectItem>
               ))}
             </Select>
-            {descriptor && entry && requiredInputs(descriptor.descriptor).length > 0 && (
+            {descriptor && entry && inputsRead(descriptor.descriptor, entry).length > 0 && (
               <ul className="flex flex-col gap-1 text-sm" data-guide="register-inputs">
-                {waitingFor(descriptor.descriptor, entry).map((wait, i) => {
-                  const input = requiredInputs(descriptor.descriptor)[i];
-                  return (
-                    <li key={`${i}-${wait.type}`}>
-                      {intl.formatMessage(needsMessage, {
-                        input: input?.description ?? input?.id ?? wait.type,
-                        from: inputText(intl, manifest, wait),
-                      })}
-                    </li>
-                  );
-                })}
+                {inputsRead(descriptor.descriptor, entry).map((read, i) => (
+                  <li key={`${i}-${read.type}`}>
+                    {intl.formatMessage(read.input.optional ? optionalMessage : needsMessage, {
+                      input: read.input.description ?? read.input.id ?? read.type,
+                      from: inputText(intl, manifest, read),
+                    })}
+                  </li>
+                ))}
               </ul>
             )}
             {descriptor?.descriptor.interaction?.mode === "transcribe" && (

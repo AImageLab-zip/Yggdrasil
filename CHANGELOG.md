@@ -10,6 +10,14 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 - **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
 - **Large scans open.** Many cone-beam CTs stopped at "Volume failed to load": those of more than 134 million voxels, or 268 million, by how the file stores its values. Scans up to 801 × 801 × 801 voxels now open, in half the memory (up to 268 million voxels where the graphics card has no 16-bit textures). Values, windows and masks are the same. A scan that still cannot be shown says why, with its size and what to do.
 
+### For project admins
+
+- **Run on every item goes on past the ones it cannot run on.** It leaves them out and says at the end how many, and why. Before, it stopped at the first.
+
+### For model developers
+
+- **A processor can read annotations only if there are any.** Mark an input `"optional": true` in the descriptor and the processor also runs on items that have none; on upload it does not wait for them. Descriptors without the field work as before.
+
 ### For admins and operators
 
 - **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.

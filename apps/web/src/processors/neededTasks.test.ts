@@ -48,6 +48,27 @@ const SAM3 = descriptor({
 });
 
 describe("needOf", () => {
+  it("asks for no task for an optional input", () => {
+    const box = { id: "boxes", type: "ygg.geometry.box@1" as const };
+    const reads = (optional: boolean) =>
+      descriptor({
+        inputs: {
+          level: "series",
+          modalities: ["ygg.volume@1"],
+          annotations: [{ ...box, optional }],
+        },
+        outputs: [{ id: "note", type: "ygg.value.text@1" }],
+      });
+    const published = manifest({
+      modalities: [{ id: "ct", plugin: "ygg.volume@1" }],
+      tasks: [
+        { id: "note", name: "Note", type: "ygg.value.text@1", level: "series", modality: "ct" },
+      ] as Manifest["tasks"],
+    });
+    expect(needOf(reads(true), published, undefined)).toBeNull();
+    expect(needOf(reads(false), published, undefined)).not.toBeNull();
+  });
+
   it("is null when a published task takes every output", () => {
     const ct = manifest({
       modalities: [{ id: "ct", plugin: "ygg.volume@1" }],

@@ -15,7 +15,8 @@
  *
  * Stacked processors (contracts 1.34.0, architecture §12): an automatic processor whose
  * descriptor requires annotations, for example a classifier reading an accepted segmentation,
- * does not start on new data, which has none yet. It waits, and the ready pass
+ * does not start on new data, which has none yet (one whose every input is `optional`, contracts
+ * 1.81.0, does). It waits, and the ready pass
  * (`startReadyJobs`) starts it on each target the server lists as having its inputs, once.
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
@@ -25,7 +26,13 @@ import type { ProjectIndex } from "../data/projectIndex.ts";
 import { type Project, projectKeysQuery } from "../projects/data.ts";
 import type { UploadedSeries } from "../upload/run.ts";
 import { type Processor, processorsQuery, runJob, verifiedDescriptor } from "./api.ts";
-import { inputStatuses, inputTasks, requiredInputs } from "./descriptor.ts";
+import {
+  type AnnotationInput,
+  annotationInputs,
+  inputStatuses,
+  inputTasks,
+  requiredInputs,
+} from "./descriptor.ts";
 import { type JobTarget, MissingAnnotation } from "./inputs.ts";
 import { initialValues, parameterForm } from "./parameters.ts";
 
@@ -57,11 +64,22 @@ export function waitingFor(
   descriptor: ProcessorDescriptor,
   entry: Pick<ManifestProcessor, "inputs"> | undefined,
 ): Waiting[] {
+  return inputsRead(descriptor, entry)
+    .filter(({ input }) => !input.optional)
+    .map(({ type, task, statuses }) => ({ type, task, statuses }));
+}
+
+/** Every annotation input of `descriptor` under manifest `entry`, optional ones too. */
+export function inputsRead(
+  descriptor: ProcessorDescriptor,
+  entry: Pick<ManifestProcessor, "inputs"> | undefined,
+): (Waiting & { readonly input: AnnotationInput })[] {
   const tasks = inputTasks(descriptor, entry);
-  return requiredInputs(descriptor).map((input, i) => ({
+  return annotationInputs(descriptor).map((input, i) => ({
     type: input.type,
     task: tasks[i],
     statuses: inputStatuses(input),
+    input,
   }));
 }
 

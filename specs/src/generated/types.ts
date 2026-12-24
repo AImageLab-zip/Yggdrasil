@@ -3956,7 +3956,7 @@ export interface ProcessorInputs {
    */
   sequences?: [LocalId, ...LocalId[]];
   /**
-   * Annotations the inputs must already have, for example a submitted tumour mask. Input IDs (since 1.34.0) are unique within the descriptor.
+   * Annotations the job reads, which each target must already have unless they are `optional`, for example a submitted tumour mask. Input IDs (since 1.34.0) are unique within the descriptor.
    *
    * @minItems 1
    */
@@ -3972,6 +3972,10 @@ export interface ProcessorRequiredAnnotation {
   id?: LocalId;
   type: PluginRef;
   description?: string;
+  /**
+   * Since 1.81.0: with true, a target without such an annotation is processed all the same and the job reads those there are. Absent or false, every target must have one (`missing-annotation`).
+   */
+  optional?: boolean;
   /**
    * The statuses that count; only `accepted` when omitted. Since 1.36.0 annotations are corrected rather than reviewed: `accepted` counts `submitted` annotations and `rejected` none.
    *

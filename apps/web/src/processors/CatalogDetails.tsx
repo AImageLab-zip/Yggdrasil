@@ -60,6 +60,10 @@ const requiredMessage = defineMessage<{ types: string }>({
   id: "catalog.required",
   defaultMessage: "Needs annotations: {types}",
 });
+const optionalMessage = defineMessage<{ types: string }>({
+  id: "catalog.optional",
+  defaultMessage: "Reads annotations if present: {types}",
+});
 const outputMessage = defineMessage<{ id: string; type: string }>({
   id: "catalog.output",
   defaultMessage: "{id} ({type})",
@@ -150,14 +154,14 @@ export function DescriptorDetails({
             level: inputs.level,
             modalities: list(inputs.modalities),
           })}
-          {inputs.annotations && (
-            <>
-              {"; "}
-              {intl.formatMessage(requiredMessage, {
-                types: list(inputs.annotations.map((a) => a.type)),
-              })}
-            </>
-          )}
+          {[requiredMessage, optionalMessage].map((message) => {
+            const types = (inputs.annotations ?? [])
+              .filter((a) => !!a.optional === (message === optionalMessage))
+              .map((a) => a.type);
+            return types.length === 0
+              ? null
+              : `; ${intl.formatMessage(message, { types: list(types) })}`;
+          })}
         </Item>
         <Item term={<FormattedMessage {...messages.outputs} />}>
           <ul>

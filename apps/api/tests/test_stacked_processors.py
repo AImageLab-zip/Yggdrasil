@@ -41,7 +41,7 @@ STACKED: dict[str, Any] = {
     "triggers": ["manual", "on-upload"],
 }
 SECOND = {**next(t for t in TASKS if t["id"] == "finding"), "id": "second", "name": "Second"}
-ENTRY = {
+ENTRY: dict[str, Any] = {
     "id": "stacked",
     "trigger": "on-upload",
     "access": "per-job",
@@ -57,13 +57,17 @@ def manifest(entry: dict[str, Any] = ENTRY) -> dict[str, Any]:
     return document
 
 
-async def stacked(bench: Bench) -> Proc:  # noqa: F811
+async def stacked(
+    bench: Bench,  # noqa: F811
+    descriptor: dict[str, Any] = STACKED,
+    entry: dict[str, Any] = ENTRY,
+) -> Proc:
     published = await bench.admin.post(
         f"{bench.url}/manifests",
-        json=publication(bench.ring.setup, json.dumps(manifest())),
+        json=publication(bench.ring.setup, json.dumps(manifest(entry))),
     )
     assert published.status_code == 201, published.text
-    return await bench.register("stacked", STACKED)
+    return await bench.register("stacked", descriptor)
 
 
 async def submitted(lab: Lab, task: str, series: str) -> dict[str, Any]:  # noqa: F811
@@ -213,3 +217,48 @@ async def ids(bench: Bench, series: str) -> list[str]:  # noqa: F811
         for a in listed.json()["items"]
         if a["task"].split("@")[0] == "finding" and a["status"] == "submitted"
     ]
+
+
+def optional(*, also: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """``STACKED`` with its input marked optional (contracts 1.81.0), and ``also`` other inputs."""
+    [read] = STACKED["inputs"]["annotations"]
+    inputs = {**STACKED["inputs"], "annotations": [{**read, "optional": True}, *(also or [])]}
+    return {**STACKED, "inputs": inputs}
+
+
+async def test_an_optional_input_may_be_absent(bench: Bench) -> None:  # noqa: F811
+    proc = await stacked(bench, optional())
+    series, assets = await bench.series_with_assets(1)
+    other = await submitted(bench.lab, "second", series)
+    # Nothing of the bound task: the job runs, and its grant is the series and its images only.
+    widened = await bench.create(bench.job(proc, [series], [series, *assets, other["id"]]))
+    assert (widened.status_code, problem_type(widened)) == (422, "grant-unexpected")
+    job = await bench.queued(proc, [series], [series, *assets])
+    lease = await proc.claim()
+    assert lease is not None and lease["job"] == job
+    assert {obj["kind"] for obj in lease["objects"]} == {"series", "asset"}
+
+    # Where there is one it is an input like a required one: read, and its key granted.
+    marked, marked_assets = await bench.series_with_assets(1)
+    finding = await submitted(bench.lab, "finding", marked)
+    without = await bench.create(bench.job(proc, [marked], [marked, *marked_assets]))
+    assert (without.status_code, problem_type(without)) == (422, "grants-missing")
+    both = [series, *assets, marked, *marked_assets, finding["id"]]
+    await bench.queued(proc, [series, marked], both)
+    # It waits for nothing, so no target is ever "ready": it starts on new data.
+    assert await ready(bench, proc) == []
+
+
+async def test_only_the_required_inputs_are_waited_for(bench: Bench) -> None:  # noqa: F811
+    needed = {"id": "second", "type": "ygg.classification.single@1"}
+    entry = {**ENTRY, "inputs": [*ENTRY["inputs"], {"input": "second", "task": "second"}]}
+    proc = await stacked(bench, optional(also=[needed]), entry)
+    series, assets = await bench.series_with_assets(1)
+    await submitted(bench.lab, "finding", series)
+    assert await ready(bench, proc) == []
+    lacking = await bench.create(bench.job(proc, [series], [series, *assets]))
+    assert (lacking.status_code, problem_type(lacking)) == (422, "missing-annotation")
+    assert "of task 'second'" in lacking.json()["detail"]
+    alone, _ = await bench.series_with_assets(1)
+    await submitted(bench.lab, "second", alone)
+    assert await ready(bench, proc) == [alone]

@@ -257,7 +257,7 @@ export function entryProblems(
   // its type.
   const bound = new Set<string>();
   for (const binding of entry.inputs ?? []) {
-    const input = requiredInputs(descriptor).find((r) => r.id === binding.input);
+    const input = annotationInputs(descriptor).find((r) => r.id === binding.input);
     if (!input || bound.has(binding.input) || types.get(binding.task) !== input.type) {
       problems.push({ code: "invalid-input-binding", input: binding.input, task: binding.task });
     }
@@ -266,28 +266,37 @@ export function entryProblems(
   return problems;
 }
 
-/** A descriptor's required annotation (`inputs.annotations[]`). */
-export type RequiredInput = NonNullable<ProcessorDescriptor["inputs"]["annotations"]>[number];
+/** An annotation a descriptor reads (`inputs.annotations[]`). */
+export type AnnotationInput = NonNullable<ProcessorDescriptor["inputs"]["annotations"]>[number];
 
 /**
- * The statuses a required annotation counts (spec §10), as `ygg_api.processors.inputs.statuses`:
+ * The statuses an input annotation counts (spec §10), as `ygg_api.processors.inputs.statuses`:
  * the descriptor's (`accepted` when it names none), where `accepted` means `submitted` since
  * annotations are corrected rather than reviewed and `rejected` matches nothing.
  */
-export function inputStatuses(input: Pick<RequiredInput, "status">): string[] {
+export function inputStatuses(input: Pick<AnnotationInput, "status">): string[] {
   const named = new Set<string>(
     (input.status ?? ["accepted"]).map((status) => (status === "accepted" ? "submitted" : status)),
   );
   return ["draft", "submitted", "proposal"].filter((status) => named.has(status));
 }
 
-/** The descriptor's required annotations. */
-export function requiredInputs(descriptor: ProcessorDescriptor): readonly RequiredInput[] {
+/** The annotations the descriptor reads, required and optional. */
+export function annotationInputs(descriptor: ProcessorDescriptor): readonly AnnotationInput[] {
   return descriptor.inputs.annotations ?? [];
 }
 
 /**
- * The task each required annotation reads (contracts 1.34.0), in the descriptor's order: the
+ * Those each target must have before the processor can run on it: every one but the `optional`
+ * (contracts 1.81.0). An automatic processor without any starts on new data. As
+ * `ygg_api.processors.inputs.awaited`.
+ */
+export function requiredInputs(descriptor: ProcessorDescriptor): readonly AnnotationInput[] {
+  return annotationInputs(descriptor).filter((input) => !input.optional);
+}
+
+/**
+ * The task each input annotation reads (contracts 1.34.0), in the descriptor's order: the
  * one `entry` binds its input ID to, or undefined (every task of its type) when it is unbound or
  * has no ID. As `ygg_api.processors.inputs.input_tasks`.
  */
@@ -296,11 +305,13 @@ export function inputTasks(
   entry: Pick<ManifestProcessor, "inputs"> | undefined,
 ): (string | undefined)[] {
   const bound = new Map((entry?.inputs ?? []).map((b) => [b.input, b.task]));
-  return requiredInputs(descriptor).map((r) => (r.id === undefined ? undefined : bound.get(r.id)));
+  return annotationInputs(descriptor).map((r) =>
+    r.id === undefined ? undefined : bound.get(r.id),
+  );
 }
 
 /** Tasks an input may be bound to: those of its type. */
-export function inputBindable(input: RequiredInput, tasks: readonly TaskRef[]): TaskRef[] {
+export function inputBindable(input: AnnotationInput, tasks: readonly TaskRef[]): TaskRef[] {
   return tasks.filter((task) => task.type === input.type);
 }
 
@@ -342,7 +353,7 @@ export function newEntry(
       : "interactive";
   // Each input with an ID reads the only task of its type, when there is one (1.34.0).
   const inputs: ProcessorInputBinding[] = [];
-  for (const input of requiredInputs(descriptor)) {
+  for (const input of annotationInputs(descriptor)) {
     const [only, ...others] = inputBindable(input, tasks);
     if (input.id !== undefined && only && others.length === 0) {
       inputs.push({ input: input.id, task: only.id });
