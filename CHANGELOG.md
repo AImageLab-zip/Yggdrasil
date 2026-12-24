@@ -11,6 +11,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For admins and operators
 
+- **The terms of use and the privacy notice** of the landing site say that a project may hold personal data, which its members keep private and its admins check before it is shared with others. If you run your own server, read the changed sentences and tell your projects' admins beforehand.
 - **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.
 - **What is given up:** a passkey cannot be phished, a code can. Type yours only on your server's own address.
 - **Before you upgrade:** the upgrade stops, with nothing changed, while somebody in a project opens their data with a passkey and has no data password. It names those accounts: they sign in once and choose one.
