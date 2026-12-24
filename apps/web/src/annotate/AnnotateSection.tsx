@@ -394,6 +394,14 @@ export function AnnotateSection({
         state.value !== undefined,
     );
   const isShape = (task: Task) => shapes.tasks.has(task.id);
+  /** The task's shapes as its list shows them: the reader's, and the ground truth left as it is. */
+  const listedOf = (task: Task) => shapes.listed(task.id, section.target.id, shapesOf(task));
+  // Tasks built on any annotation (`derivesAny`): the ground truth the reader leaves as it is,
+  // they accept by submitting, as copies of theirs (`acceptGroundTruth`).
+  const acceptable = (task: Task) =>
+    canWrite && isShape(task) && derivesAny(task) && !assignedTo(task)
+      ? shapes.groundTruthLeft([task.id], section.target.id)
+      : [];
   /** Every slot of a task here: its answer, or its shapes. */
   const slotsOfTask = (task: Task): (readonly [string, SlotState])[] => {
     if (isShape(task)) return shapesOf(task);
@@ -434,12 +442,17 @@ export function AnnotateSection({
     const mask = labelmaps.tasks.get(task.id);
     return mask !== undefined && answersMask(mask, value);
   };
-  // A geometry task is answered once it has a shape: its first one stands for it.
+  // A geometry task is answered once it has a shape, or ground truth that submitting accepts: its
+  // first one stands for it.
   const values = Object.fromEntries(
     section.tasks.map((task) => [
       task.id,
       isShape(task)
-        ? (shapesOf(task)[0]?.[1].value as { body?: unknown } | undefined)?.body
+        ? (
+            (shapesOf(task)[0]?.[1].value ?? acceptable(task)[0]?.payload) as
+              | { body?: unknown }
+              | undefined
+          )?.body
         : isFramed(task)
           ? framesOf(task).find(([, state]) => answersOf(task, state.value))?.[1].value
           : slots.get(keyOf(section, task))?.value,
@@ -474,18 +487,7 @@ export function AnnotateSection({
   ]
     .filter(([, state]) => state.value !== undefined && withdrawable(state))
     .map(([key]) => key);
-  // Tasks built on any annotation (`derivesAny`): the ground truth the reader leaves as it is,
-  // they accept by submitting, as copies of theirs (`acceptGroundTruth`).
-  const accepting = canWrite
-    ? shapes.groundTruthLeft(
-        visible.flatMap(({ field }) =>
-          shapes.tasks.has(field.id) && derivesAny(field as Task) && !assignedTo(field as Task)
-            ? [field.id]
-            : [],
-        ),
-        section.target.id,
-      )
-    : [];
+  const accepting = visible.flatMap(({ field }) => acceptable(field as Task));
   const acceptNoticeRead = useAcceptNoticeRead();
   const recovered = states.some((state) => state.recovered);
   const done = (state: SlotState | undefined) => state?.server?.status === "submitted";
@@ -494,7 +496,7 @@ export function AnnotateSection({
   for (const task of section.tasks) {
     const entry = shapes.tasks.get(task.id);
     if (entry) {
-      for (const [key, name] of shapeNames(intl, entry, shapesOf(task), shown)) {
+      for (const [key, name] of shapeNames(intl, entry, listedOf(task), shown)) {
         parentNames.set(key, name);
       }
     } else if (isFramed(task)) {
@@ -972,7 +974,7 @@ export function AnnotateSection({
                   task={task}
                   target={section.target}
                   entry={entry}
-                  states={shapesOf(task)}
+                  listed={listedOf(task)}
                   shapes={shapes}
                   canWrite={mine}
                   missing={showMissing && problem?.code === "required"}

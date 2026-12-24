@@ -4,6 +4,8 @@
  * to select, relabel, cut a hole in (polygons) or delete them. The shapes
  * themselves are drawn in the viewer (Enter draws the armed one at the view's centre); a mesh
  * region task's brush is sized, and turned into an eraser, here.
+ * Ground truth none of the reader's shapes stands for yet is in the list and the counts too; its
+ * first change makes the reader's copy, in the same row.
  * The list is compact, one row per shape like the labels painted of a mask: a click selects the
  * shape and moves the viewer to its slice, image or frame; its pending mark says a region-level
  * task still needs an answer, and the selected row holds its edits and region tasks. On a volume
@@ -25,7 +27,16 @@ import {
   ToggleButton,
 } from "@yggdrasil/ui";
 import { framedSelector, measurementText, ToolAction } from "@yggdrasil/viewer-shell";
-import { ChevronRight, CircleAlert, Copy, Eraser, EyeOff, Scissors, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  CircleAlert,
+  Copy,
+  Eraser,
+  EyeOff,
+  Pencil,
+  Scissors,
+  Trash2,
+} from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { defineMessage, defineMessages, type IntlShape, useIntl } from "react-intl";
 import { ClearButton } from "./ClearButton.tsx";
@@ -38,6 +49,7 @@ import { editable } from "./session.ts";
 import { SHAPE_KIND_ICONS, toolMessages } from "./shapeKinds.ts";
 import { setShapeListOpen, useShapeListOpen } from "./shapeList.ts";
 import {
+  type ListedShape,
   labelOf,
   measurementsOf,
   outOfView,
@@ -72,12 +84,31 @@ const messages = defineMessages({
     id: "shapes.clearTaskText",
     defaultMessage: "Deletes every shape of this task on this item.",
   },
+  yours: { id: "shapes.yours", defaultMessage: "Yours" },
+  cannotDelete: {
+    id: "shapes.cannotDelete",
+    defaultMessage: "It came with the image and cannot be deleted. You can relabel or reshape it.",
+  },
+  comesBack: {
+    id: "shapes.comesBack",
+    defaultMessage: "The shape that came with the image comes back.",
+  },
+  clearOwn: { id: "shapes.clearOwn", defaultMessage: "Delete your shapes" },
+  clearOwnText: {
+    id: "shapes.clearOwnText",
+    defaultMessage:
+      "Deletes the shapes you drew or changed in this task on this item. Those that came with the image stay, as they were.",
+  },
   labels: { id: "shapes.labels", defaultMessage: "Labels" },
   shapes: { id: "shapes.list", defaultMessage: "Shapes" },
 });
 const clearTaskTitle = defineMessage<{ task: string }>({
   id: "shapes.clearTaskTitle",
   defaultMessage: "Delete every shape of {task}?",
+});
+const clearOwnTitle = defineMessage<{ task: string }>({
+  id: "shapes.clearOwnTitle",
+  defaultMessage: "Delete your shapes of {task}?",
 });
 const pendingCount = defineMessage<{ count: number }>({
   id: "shapes.pendingCount",
@@ -115,16 +146,16 @@ const deleteShape = defineMessage<{ name: string }>({
 export function shapeNames(
   intl: IntlShape,
   entry: ShapeTask,
-  states: readonly (readonly [string, SlotState])[],
+  listed: readonly ListedShape[],
   text: (name: Name) => string,
 ): Map<string, string> {
   const labels = new Map(entry.labels.map((label) => [label.id, label]));
-  const labelIds = states.map(([, state]) => labelOf(entry, state.value) ?? "");
+  const labelIds = listed.map(({ value }) => labelOf(entry, value) ?? "");
   const totals = new Map<string, number>();
   for (const id of labelIds) totals.set(id, (totals.get(id) ?? 0) + 1);
   const seen = new Map<string, number>();
   return new Map(
-    states.map(([key], i) => {
+    listed.map(({ key }, i) => {
       const id = labelIds[i] ?? "";
       const label = labels.get(id);
       const name = label ? text(label.name) : "?";
@@ -145,8 +176,8 @@ export interface ShapeTaskFieldProps {
   /** The section's target: on a series, the list can follow the slice shown. */
   target: Target;
   entry: ShapeTask;
-  /** The reader's shapes of the task on the section's target, by slot key. */
-  states: readonly (readonly [string, SlotState])[];
+  /** The task's shapes on the section's target: the reader's, and ground truth left as it is. */
+  listed: readonly ListedShape[];
   shapes: WorkspaceShapes;
   canWrite: boolean;
   /** Says why the task is not answered (no shapes), once the reader tried to submit. */
@@ -167,7 +198,7 @@ export function ShapeTaskField({
   task,
   target,
   entry,
-  states,
+  listed,
   shapes,
   canWrite,
   missing,
@@ -182,7 +213,7 @@ export function ShapeTaskField({
   const armed = tool && tool.hole === undefined ? tool.labelId : null;
   const selected = shapes.layer.selected;
   const labels = new Map(entry.labels.map((label) => [label.id, label]));
-  const names = shapeNames(intl, entry, states, text);
+  const names = shapeNames(intl, entry, listed, text);
   const kind = shapeKind(entry.type.shape);
   const brush = entry.type.shape.geometry === "VertexSet" ? shapes.layer.brush : undefined;
   const { media } = useAnnotationServices();
@@ -190,26 +221,32 @@ export function ShapeTaskField({
   // view, the selected one and any in conflict; All lists every shape.
   const { offered, scope, setScope, slice } = useSliceScope(target, shapes.layer.slices);
   const onSlice = slice ? new Set(slice.shapes) : null;
-  const listed = onSlice
-    ? states.filter(([key, state]) => onSlice.has(key) || key === selected || state.conflict)
-    : states;
+  const inScope = onSlice
+    ? listed.filter(({ key, state }) => onSlice.has(key) || key === selected || state?.conflict)
+    : listed;
   // Collapsed (the default): the selected shape and those in conflict only, so a shape picked on
   // the image still shows here with its edits and region tasks.
   const listOpen = useShapeListOpen();
   const rows = listOpen
-    ? listed
-    : listed.filter(([key, state]) => key === selected || state.conflict);
+    ? inScope
+    : inScope.filter(({ key, state }) => key === selected || state?.conflict);
   const listId = useId();
-  const toggle = <ShapeListToggle open={listOpen} count={states.length} controls={listId} />;
+  const toggle = <ShapeListToggle open={listOpen} count={listed.length} controls={listId} />;
+  // The reader's own; the others are ground truth they have not changed.
+  const own = listed.flatMap(({ key, state }): (readonly [string, SlotState])[] =>
+    state ? [[key, state]] : [],
+  );
+  const untouched = own.length < listed.length;
+  const hasTruth = untouched || listed.some(({ copy }) => copy);
   /** Selects shape `key` and brings it on screen: its slice, image or video frame. */
   const focus = (key: string) => {
     shapes.focus(key);
-    const state = states.find(([candidate]) => candidate === key)?.[1];
-    const framed = state && framedSelector(selectorOf(state.value));
+    const shape = listed.find((candidate) => candidate.key === key);
+    const framed = shape && framedSelector(selectorOf(shape.value));
     if (framed && media?.position()) media.seek(framed.frame);
   };
   const pendingKeys = canWrite
-    ? states.map(([key]) => key).filter((key) => shapes.pending.has(key))
+    ? own.map(([key]) => key).filter((key) => shapes.pending.has(key))
     : [];
   // On a video: the reader's shapes of the nearest earlier frame whose tracks have no keyframe
   // on the frame shown or after it and are not held here (those show interpolated or held), to
@@ -217,7 +254,7 @@ export function ShapeTaskField({
   const frame = canWrite ? shapes.frameOf(task.id) : undefined;
   const copyable = (() => {
     if (typeof frame !== "number") return null;
-    const onFrames = states.flatMap(([key, state]) => {
+    const onFrames = own.flatMap(([key, state]) => {
       const selector = framedSelector(selectorOf(state.value));
       return selector
         ? [
@@ -267,24 +304,27 @@ export function ShapeTaskField({
       </ToggleButton>
     </div>
   );
-  /** The reader's shapes, one row each: select, measure, delete; the selected one's edits under it. */
+  /** The task's shapes, one row each: select, measure, delete; the selected one's edits under it. */
   const shapeList = (
     <ul className="flex flex-col" data-guide="shape-list">
-      {rows.map(([key, state]) => {
-        const label = labels.get(labelOf(entry, state.value) ?? "");
+      {rows.map(({ key, row, id, value, state, copy }) => {
+        const label = labels.get(labelOf(entry, value) ?? "");
+        // Ground truth is the reader's to change: the first change makes their own copy of it.
+        const changeable = canWrite && (!state || editable(state));
         const name = names.get(key) ?? "";
         const isSelected = selected === key;
         const pending = canWrite && shapes.pending.has(key);
         // Lengths and angles, not a region's area and statistics (the viewer's to show).
         const measured = MEASURING.has(kind)
-          ? measurementText(intl, kind, measurementsOf(entry, state.value))
+          ? measurementText(intl, kind, measurementsOf(entry, value))
           : "";
         return (
           <li
-            key={key}
+            key={row}
             className={cn("flex flex-col", selectedRowClasses)}
             data-guide="shape-item"
-            data-annotation={state.id}
+            data-annotation={id}
+            data-untouched={!state || undefined}
             data-selected={isSelected || undefined}
             data-pending={pending || undefined}
           >
@@ -296,13 +336,13 @@ export function ShapeTaskField({
                   !isSelected && "hover:bg-subtle",
                 )}
                 aria-pressed={isSelected}
-                aria-keyshortcuts={canWrite && editable(state) ? "Delete" : undefined}
+                aria-keyshortcuts={changeable && state ? "Delete" : undefined}
                 onClick={() => (isSelected ? shapes.select(null) : focus(key))}
                 // Delete on a row deletes its shape, whatever the viewer shows or holds: the
                 // viewer's Delete only reaches a shape it has on screen.
                 onKeyDown={(event) => {
                   if (event.key !== "Delete" && event.key !== "Backspace") return;
-                  if (!canWrite || !editable(state)) return;
+                  if (!changeable || !state) return;
                   event.preventDefault();
                   shapes.remove(key);
                 }}
@@ -322,12 +362,21 @@ export function ShapeTaskField({
                     {measured}
                   </span>
                 )}
-                {outOfView(state.value) && (
+                {outOfView(value) && (
                   <EyeOff
                     role="img"
                     aria-label={intl.formatMessage(messages.outside)}
                     className="size-3.5 shrink-0 text-fg-muted"
                     data-guide="shape-outside"
+                  />
+                )}
+                {/* Only beside untouched ones: a list all the reader's needs no telling apart. */}
+                {state && untouched && (
+                  <Pencil
+                    role="img"
+                    aria-label={intl.formatMessage(messages.yours)}
+                    className="size-3.5 shrink-0 text-fg-muted"
+                    data-guide="shape-yours"
                   />
                 )}
                 {pending && (
@@ -339,26 +388,30 @@ export function ShapeTaskField({
                   />
                 )}
               </button>
-              {canWrite && (
+              {/* Ground truth cannot be deleted: its selected row says so, the others stay plain. */}
+              {canWrite && (state || isSelected) && (
                 <ToolAction
                   icon={Trash2}
                   label={intl.formatMessage(deleteShape, { name })}
                   placement="start"
                   className="size-6.5 [&_svg]:size-3.5"
                   onPress={() => shapes.remove(key)}
-                  isDisabled={!editable(state)}
+                  isDisabled={!state || !editable(state)}
+                  {...((!state || copy) && {
+                    note: intl.formatMessage(state ? messages.comesBack : messages.cannotDelete),
+                  })}
                   data-guide="shape-delete"
                 />
               )}
             </div>
-            {isSelected && canWrite && editable(state) && (
+            {isSelected && changeable && (
               <div className="flex flex-col gap-2 px-3 pb-2" data-guide="shape-edit">
                 <div className="flex flex-wrap items-end gap-2">
                   {entry.labels.length > 1 && (
                     <LabelPicker
                       label={intl.formatMessage(messages.label)}
                       count={entry.labels.length}
-                      selectedKey={labelOf(entry, state.value) ?? null}
+                      selectedKey={labelOf(entry, value) ?? null}
                       onSelect={(id) => shapes.relabel(key, id)}
                     >
                       {entry.labels.map((option) => (
@@ -389,7 +442,7 @@ export function ShapeTaskField({
                 </div>
               </div>
             )}
-            {state.conflict && (
+            {state?.conflict && (
               <div
                 className="mx-3 mb-1 flex flex-col gap-1 rounded-control border border-warn/40 bg-warn/10 p-2"
                 data-guide="annotation-conflict"
@@ -417,11 +470,11 @@ export function ShapeTaskField({
   );
 
   const counts = new Map<string, number>();
-  for (const [, state] of states) {
-    const id = labelOf(entry, state.value) ?? "";
+  for (const { value } of listed) {
+    const id = labelOf(entry, value) ?? "";
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  const editableAny = canWrite && states.some(([, state]) => editable(state));
+  const editableAny = canWrite && own.some(([, state]) => editable(state));
   // The label armed, else the one arming would use (the last used, else the first).
   const toolLabel = labels.get(tool?.labelId ?? lastLabel(task.id) ?? entry.labels[0]?.id ?? "");
   return (
@@ -438,12 +491,17 @@ export function ShapeTaskField({
             />
             {editableAny && (
               <ClearButton
-                title={intl.formatMessage(clearTaskTitle, { task: text(task.name) })}
-                label={intl.formatMessage(messages.clearTask)}
-                description={intl.formatMessage(messages.clearTaskText)}
+                // Ground truth stays, or comes back where the reader's copy stood for it.
+                title={intl.formatMessage(hasTruth ? clearOwnTitle : clearTaskTitle, {
+                  task: text(task.name),
+                })}
+                label={intl.formatMessage(hasTruth ? messages.clearOwn : messages.clearTask)}
+                description={intl.formatMessage(
+                  hasTruth ? messages.clearOwnText : messages.clearTaskText,
+                )}
                 // Each shape is its own undo step: it asks first.
                 onClear={() => {
-                  for (const [key] of states) shapes.remove(key);
+                  for (const [key] of own) shapes.remove(key);
                   return undefined;
                 }}
                 data-guide="shape-clear"
@@ -542,7 +600,7 @@ export function ShapeTaskField({
         </PanelSection>
       )}
       <PanelSection
-        title={states.length > 0 ? toggle : intl.formatMessage(messages.shapes)}
+        title={listed.length > 0 ? toggle : intl.formatMessage(messages.shapes)}
         actions={
           <>
             {pendingKeys.length > 0 && (
@@ -557,25 +615,25 @@ export function ShapeTaskField({
                 </Badge>
               </Button>
             )}
-            {offered && states.length > 0 && <SliceScope scope={scope} onChange={setScope} />}
-            {states.length > 0 && (
+            {offered && listed.length > 0 && <SliceScope scope={scope} onChange={setScope} />}
+            {listed.length > 0 && (
               <span
                 className="px-1 font-mono text-xs whitespace-nowrap text-fg-muted tabular-nums"
                 data-guide="shape-count"
               >
-                {intl.formatMessage(shapeCount, { count: states.length })}
+                {intl.formatMessage(shapeCount, { count: listed.length })}
               </span>
             )}
           </>
         }
         data-guide="shape-section"
       >
-        {states.length === 0 ? (
+        {listed.length === 0 ? (
           <p className="wrap-break-word px-3 py-1 text-xs text-fg-muted">
             {intl.formatMessage(messages.none)}
           </p>
         ) : (
-          <div id={listId}>{listed.length === 0 ? <NothingOnSlice /> : shapeList}</div>
+          <div id={listId}>{inScope.length === 0 ? <NothingOnSlice /> : shapeList}</div>
         )}
       </PanelSection>
     </div>

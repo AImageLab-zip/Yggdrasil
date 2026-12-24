@@ -3,12 +3,19 @@
  * processor's outputs as they are (`autoAccept`, as an importer run writes a dataset's outlines)
  * shows them as shapes made and accepted for everyone. The task panel has no "Ground truth and
  * proposals" section, for the admin and for an annotator alike: it appears only for something
- * that waits for a decision.
+ * that waits for a decision. The task's list has the shapes from the start: an annotator clicks one
+ * on the image and gives it another label in its row, which makes their own copy of it.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { type Place, unlockInPlace, watchErrors } from "./autosave.ts";
 import { Account, FreshProject } from "./fresh.ts";
-import { annotating, signInWithOtp, uniqueEmail, unlockWithDeviceKey } from "./helpers.ts";
+import {
+  annotating,
+  expectSynced,
+  signInWithOtp,
+  uniqueEmail,
+  unlockWithDeviceKey,
+} from "./helpers.ts";
 import { openSeries, uploadPhantom, volumeLoaded } from "./phantom.ts";
 import { enableViewerHooks, LOCAL_SERVICES_ARGS } from "./viewer.ts";
 
@@ -36,7 +43,12 @@ const MANIFEST = JSON.stringify({
       modality: "ct",
       independent: false,
       autoAccept: true,
-      config: { labels: [{ id: "lesion", name: "Lesion", color: "#E5484D" }] },
+      config: {
+        labels: [
+          { id: "lesion", name: "Lesion", color: "#E5484D" },
+          { id: "cyst", name: "Cyst", color: "#30A46C" },
+        ],
+      },
     },
   ],
   processors: [
@@ -90,6 +102,35 @@ async function seesGroundTruth(page: Page, account: Account, path: string) {
   await expect(task.locator('[data-guide="proposal-group"]')).toHaveCount(0);
   await expect(task.locator('[data-guide="proposals-adopt-all"]')).toHaveCount(0);
   await expect(task).not.toContainText("Ground truth");
+  // They are in the task's list and count from the start.
+  await expect(task.locator('[data-guide="shape-count"]')).toHaveText("2 shapes");
+  await expect(task).not.toContainText("No shapes yet");
+}
+
+/** Clicks a box on the axial view and gives it the label Cyst in its row, by keyboard. */
+async function relabelsOne(page: Page, project: FreshProject, outputs: readonly string[]) {
+  const task = page.locator('[data-guide="task-extent"]');
+  const box = page
+    .locator('[data-guide="shape-overlay"][data-view="axial"] [data-guide="shape"]')
+    .first();
+  await box.locator("path").first().click();
+  const row = task.locator('[data-guide="shape-item"][data-selected]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAttribute("data-untouched", "true");
+  await row.locator('[data-guide="shape-relabel"] button').click();
+  await page.getByRole("option", { name: "Cyst" }).click();
+  // The reader's copy, still selected; the other shape stays as it came.
+  await expect(row).toContainText("Cyst");
+  await expect(row).not.toHaveAttribute("data-untouched", "true");
+  await expect(task.locator('[data-guide="shape-count"]')).toHaveText("2 shapes");
+  await expectSynced(page);
+  const mine = (await project.annotationsOf({ task: "extent" })).filter(
+    ({ row: { deletedAt, provenance } }) => deletedAt === null && provenance.actor.kind === "user",
+  );
+  expect(mine).toHaveLength(1);
+  const [source, ...others] = mine[0]?.row.provenance.derivedFrom ?? [];
+  expect(outputs).toContain(source);
+  expect(others).toEqual([]);
 }
 
 test("auto-accepted outlines read as ground truth for the admin and an annotator", async ({
@@ -133,6 +174,11 @@ test("auto-accepted outlines read as ground truth for the admin and an annotator
   await signInWithOtp(annotatorPage, annotator.email);
   await unlockWithDeviceKey(annotatorPage, annotator.device);
   await seesGroundTruth(annotatorPage, annotator, path);
+  await relabelsOne(
+    annotatorPage,
+    project,
+    outputs.map(({ row }) => row.id),
+  );
   await other.close();
   expect(errors).toEqual([]);
 });

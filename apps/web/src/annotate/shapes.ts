@@ -196,6 +196,63 @@ export function groundTruthLeft(
   );
 }
 
+/** One shape of the task panel's list: the reader's own, or ground truth still as it came. */
+export interface ListedShape {
+  /** Its key in the viewer's layer: a slot key, or `saved|<annotation ID>` for ground truth. */
+  readonly key: string;
+  /** Its annotation ID. */
+  readonly id: string;
+  /** Its payload. */
+  readonly value: unknown;
+  /** The reader's slot; absent on ground truth none of their shapes stands for. */
+  readonly state?: SlotState;
+  /**
+   * What identifies its row: a copy takes over the row of the ground truth it was made from, so
+   * the row's controls keep the focus when a relabel by keyboard makes the copy.
+   */
+  readonly row: string;
+  /** The reader's shape stands for ground truth, which comes back when they delete it. */
+  readonly copy?: boolean;
+}
+
+/** The key in the viewer's layer of a saved annotation that is no slot of the reader's. */
+const savedKey = (id: string) => `saved|${id}`;
+
+/**
+ * A task's shapes on one target as one list: the reader's (`own`, in slot order) and the ground
+ * truth (`truth`) none of them stands for (`taken`). A copy the reader made keeps the place of the
+ * shape it was made from, so changing one never moves its row; what they drew comes after.
+ */
+export function listShapes(
+  own: readonly (readonly [string, SlotState])[],
+  truth: readonly OpenedAnnotation[],
+  taken: ReadonlySet<string>,
+): ListedShape[] {
+  const mine = own.map(([key, state]) => {
+    return { key, id: state.id, value: state.value, state, row: key };
+  });
+  if (truth.length === 0) return mine;
+  const places = new Map(truth.map(({ row }, index) => [row.id, index]));
+  const placeOf = (state: SlotState) =>
+    Math.min(truth.length, ...(state.derivedFrom ?? []).map((id) => places.get(id) ?? Infinity));
+  const left = truth.flatMap(({ row, payload }, at) =>
+    taken.has(row.id) || !selectorOf(payload)
+      ? []
+      : [{ at, shape: { key: savedKey(row.id), id: row.id, value: payload, row: row.id } }],
+  );
+  // Two of the reader's shapes may name one ground truth: the first has its row.
+  const rows = new Set<string>();
+  const copies = mine.map((shape) => {
+    const at = placeOf(shape.state);
+    const original = truth[at]?.row.id;
+    if (original === undefined) return { at, shape };
+    const row = rows.has(original) ? shape.row : original;
+    rows.add(original);
+    return { at, shape: { ...shape, row, copy: true } };
+  });
+  return [...left, ...copies].sort((a, b) => a.at - b.at).map(({ shape }) => shape);
+}
+
 /** What a shape slot's value measured, for types that measure. */
 export function measurementsOf(entry: ShapeTask, value: unknown): Measurements | undefined {
   const body = (value as AnnotationPayload | undefined)?.body;
@@ -215,9 +272,15 @@ export interface WorkspaceShapes {
   /** Deletes a shape of the reader's, on the undo stack. */
   remove(key: string): void;
   select(key: string | null): void;
-  /** Gives a shape of the reader's another label of its task, on the undo stack. */
+  /**
+   * Gives a shape of the reader's another label of its task, on the undo stack; of ground truth,
+   * makes their own copy with that label.
+   */
   relabel(key: string, labelId: string): void;
-  /** Arms the hole tool on one of the reader's polygons (pressed again: puts it down). */
+  /**
+   * Arms the hole tool on one of the reader's polygons, or on a ground-truth one, whose copy the
+   * hole then goes in (pressed again: puts it down).
+   */
   cutHole(key: string): void;
   /**
    * Settles a shape's conflict (`session.resolve`); taking the saved version also drops a hole
@@ -229,7 +292,7 @@ export interface WorkspaceShapes {
    * image of the open series, else its slice in every view that can move there.
    */
   reveal(annotation: OpenedAnnotation): void;
-  /** Selects shape `key` (a slot key) and brings it on screen, as `reveal` does. */
+  /** Selects shape `key` (its key in the layer) and brings it on screen, as `reveal` does. */
   focus(key: string): void;
   /** Places the armed shape at the centre of a view (the keyboard's way to draw). */
   place(): boolean;
@@ -256,6 +319,15 @@ export interface WorkspaceShapes {
    * what they accept as it is when they submit (`acceptGroundTruth`).
    */
   groundTruthLeft(taskIds: readonly string[], targetId: string): OpenedAnnotation[];
+  /**
+   * The shapes of task `taskId` on target `targetId` as the task panel lists them: the reader's
+   * (`own`) and the ground truth none of them stands for (`listShapes`).
+   */
+  listed(
+    taskId: string,
+    targetId: string,
+    own: readonly (readonly [string, SlotState])[],
+  ): ListedShape[];
   /**
    * Makes each of `shapes` (ground truth the reader left as it is) a shape of the reader's, its
    * copy naming it in `derivedFrom`, so their submitted reading is whole: what they did not
@@ -572,7 +644,7 @@ export function useWorkspaceShapes({
       const shape: Shape = {
         kind: shapeKind(entry.type.shape),
         ...(measurements && { measurements }),
-        key: `saved|${row.id}`,
+        key: savedKey(row.id),
         taskId: entry.task.id,
         target: row.target as Target,
         selector,
@@ -633,6 +705,19 @@ export function useWorkspaceShapes({
     [tweens],
   );
 
+  /** The ground truth shape `key` shows (`saved|<id>`), while no shape of the reader's stands for it. */
+  const groundTruthAt = (key: string): OpenedAnnotation | undefined => {
+    if (!key.startsWith(savedKey(""))) return undefined;
+    const id = key.slice(savedKey("").length);
+    if (taken.has(id)) return undefined;
+    const found = annotations?.find(({ row }) => row.id === id);
+    const entry = found && tasks.get(found.row.task.split("@")[0] ?? "");
+    return found && isGroundTruth(found.row) && entry && found.payload ? found : undefined;
+  };
+  /** The same, when the reader may make it theirs. */
+  const referenceAt = (key: string): OpenedAnnotation | undefined =>
+    drawing ? groundTruthAt(key) : undefined;
+
   // Shapes in progress, of tasks still in the manifest: shown wherever their target is, and
   // continued once their task's tool is armed again.
   const sketches = useMemo((): ShapeSketch[] => {
@@ -641,7 +726,9 @@ export function useWorkspaceShapes({
       const entry = tasks.get(sketch.taskId);
       if (!entry || !drawing) continue;
       // A hole in progress shows with its polygon only.
-      if (sketch.hole !== undefined && !slots.has(sketch.hole)) continue;
+      if (sketch.hole !== undefined && !slots.has(sketch.hole) && !referenceAt(sketch.hole)) {
+        continue;
+      }
       const label = labelInfo(entry, sketch.labelId);
       list.push({
         key: sketch.id,
@@ -656,7 +743,7 @@ export function useWorkspaceShapes({
       });
     }
     return list;
-  }, [kept, tasks, drawing, slots]);
+  }, [kept, tasks, drawing, slots, annotations, taken]);
   /** The shape in progress of a task (one per task), or of a hole into one shape. */
   const sketchOf = (taskId: string, hole?: string) =>
     [...kept.values()].find((sketch) => sketch.taskId === taskId && sketch.hole === hole);
@@ -695,17 +782,6 @@ export function useWorkspaceShapes({
     handle.key = key;
     handles.set(key, handle);
   };
-  /**
-   * The ground-truth annotation shape `key` shows (`saved|<id>`, drawn as the task's starting
-   * point: `isGroundTruth`), when the reader may make it theirs.
-   */
-  const referenceAt = (key: string): OpenedAnnotation | undefined => {
-    if (!key.startsWith("saved|") || !drawing) return undefined;
-    const id = key.slice("saved|".length);
-    const found = annotations?.find(({ row }) => row.id === id);
-    const entry = found && tasks.get(found.row.task.split("@")[0] ?? "");
-    return found && isGroundTruth(found.row) && entry && found.payload ? found : undefined;
-  };
 
   /**
    * Copy-on-edit: the reader's first change of a dataset's shape makes a shape of theirs, the
@@ -724,18 +800,29 @@ export function useWorkspaceShapes({
     const derivedFrom = [reference.row.id];
     const key = session.add(shapeInfo(manifest, entry.task, target, uuidv7()), value, derivedFrom);
     const handle = handleOf(key);
+    const original = savedKey(reference.row.id);
+    // A hole in progress into it goes on in the copy.
+    for (const sketch of session.getSketches().values()) {
+      if (sketch.hole === original) session.sketch({ ...sketch, hole: key });
+    }
+    if (tool?.hole === original) setTool({ ...tool, hole: key });
     setSelected(key);
     let regions: ReturnType<AnnotationSession["regionsOf"]> = [];
     undo.push({
       label,
+      // The selection stays on the shape, whichever of the two is on screen.
       undo: () => {
         const now = stateOf(handle);
         if (!now) return;
         regions = session.regionsOf(now.id);
-        session.change(handle.key, undefined);
+        const copy = handle.key;
+        session.change(copy, undefined);
+        setSelected((current) => (current === copy ? original : current));
       },
-      redo: () =>
-        redraw(handle, shapeInfo(manifest, entry.task, target, key), value, regions, derivedFrom),
+      redo: () => {
+        redraw(handle, shapeInfo(manifest, entry.task, target, key), value, regions, derivedFrom);
+        setSelected((current) => (current === original ? handle.key : current));
+      },
     });
   };
 
@@ -766,12 +853,19 @@ export function useWorkspaceShapes({
     });
   };
 
-  /** The reader's shape behind the hole tool, while it can still take one. */
-  const holeState = tool?.hole !== undefined ? slots.get(tool.hole) : undefined;
-  const holeOk =
-    holeState !== undefined &&
-    editable(holeState) &&
-    selectorOf(holeState.value)?.geometry?.type === "Polygon";
+  /** The payload and task of shape `key` when it is a polygon a hole can go in. */
+  const holeable = (key: string) => {
+    const reference = referenceAt(key);
+    const state = reference ? undefined : slots.get(key);
+    if (!reference && (!state || !editable(state))) return undefined;
+    const value = reference ? reference.payload : state?.value;
+    const taskId = reference ? (reference.row.task.split("@")[0] ?? "") : state?.info.taskId;
+    const entry = tasks.get(taskId ?? "");
+    if (!entry || selectorOf(value)?.geometry?.type !== "Polygon") return undefined;
+    return { entry, value };
+  };
+  /** The shape behind the hole tool can still take one. */
+  const holeOk = tool?.hole !== undefined && holeable(tool.hole) !== undefined;
   const armedTool = useMemo((): DrawingTool | null => {
     const entry = tool && tasks.get(tool.taskId);
     if (!tool || !entry || !drawing) return null;
@@ -1107,6 +1201,22 @@ export function useWorkspaceShapes({
       );
     },
     cut: (key, selector) => {
+      const reference = referenceAt(key);
+      if (reference) {
+        // The hole is part of the copy: its sketch and the tool go first, not over to the copy.
+        for (const sketch of kept.values()) if (sketch.hole === key) session.dropSketch(sketch.id);
+        const adopted = adoptedValue(reference);
+        const label = adopted && labelOf(adopted.entry, adopted.value);
+        copyOnEdit(
+          reference,
+          (before) => ({ ...before, selector }),
+          intl.formatMessage(holeMessage, {
+            label: adopted ? labelInfo(adopted.entry, label).name : "",
+          }),
+        );
+        setTool(null);
+        return;
+      }
       edit(
         key,
         (before) => ({ ...before, selector }),
@@ -1179,16 +1289,15 @@ export function useWorkspaceShapes({
       );
     },
     cutHole: (key) => {
-      const state = session.get(key);
-      const entry = state && tasks.get(state.info.taskId);
-      if (!state || !entry || !drawing || !editable(state)) return;
-      if (selectorOf(state.value)?.geometry?.type !== "Polygon") return;
+      const shape = drawing ? holeable(key) : undefined;
+      if (!shape) return;
+      const { entry, value } = shape;
       if (tool?.hole === key) {
         setTool(null);
         return;
       }
       setSelected(key);
-      setTool({ taskId: entry.task.id, labelId: labelOf(entry, state.value) ?? "", hole: key });
+      setTool({ taskId: entry.task.id, labelId: labelOf(entry, value) ?? "", hole: key });
     },
     resolve: (key, choice) => {
       const state = session.get(key);
@@ -1203,7 +1312,12 @@ export function useWorkspaceShapes({
     focus: (key) => {
       choose(key);
       const state = session.get(key);
-      if (state) show(state.info.target, selectorOf(state.value));
+      if (state) {
+        show(state.info.target, selectorOf(state.value));
+        return;
+      }
+      const truth = groundTruthAt(key);
+      if (truth) show(truth.row.target, selectorOf(truth.payload));
     },
     addShape: (taskId, labelId, target, selector) => {
       const entry = tasks.get(taskId);
@@ -1286,6 +1400,8 @@ export function useWorkspaceShapes({
     taken,
     groundTruthLeft: (taskIds, targetId) =>
       groundTruthLeft(annotations ?? [], taskIds, targetId, taken),
+    listed: (taskId, targetId, own) =>
+      listShapes(own, groundTruthLeft(annotations ?? [], [taskId], targetId, new Set()), taken),
     acceptGroundTruth: (shapes) => {
       if (!manifest || !drawing) return [];
       return shapes.flatMap((shape) => {

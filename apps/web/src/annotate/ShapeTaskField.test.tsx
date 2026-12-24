@@ -659,3 +659,225 @@ describe("labels on shapes", () => {
     expect(localStorage.getItem("ygg-labels-on-shapes")).toBe("off");
   });
 });
+
+describe("imported shapes", () => {
+  const target = { kind: "series" as const, id: seriesId };
+  const boxAt = (x: number): Selector => ({
+    space: "voxel",
+    frameOfReference: "series",
+    geometry: { type: "Box", min: [x, 0, 4], max: [x + 5, 5, 6] },
+  });
+  const outlineAt = (x: number): Selector => ({
+    space: "voxel",
+    frameOfReference: "series",
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [x, 0, 4],
+          [x + 9, 0, 4],
+          [x + 9, 9, 4],
+          [x, 9, 4],
+          [x, 0, 4],
+        ],
+      ],
+    },
+  });
+  const labels = [
+    { id: "cover", name: "Cover", color: "#E5484D" },
+    { id: "keep", name: "Keep", color: "#30A46C" },
+  ];
+  const taskOf = (type: string): Task =>
+    ({
+      id: "marks",
+      name: "Marks",
+      type: `${type}@1`,
+      level: "series",
+      modality: "ct",
+      required: true,
+      independent: false,
+      derive: "any",
+      importedVisibility: "always",
+      config: { labels },
+    }) as Task;
+  const imported = (selector: Selector, label = "cover"): OpenedAnnotation =>
+    ({
+      row: {
+        id: uuidv7(),
+        task: "marks@1",
+        target,
+        status: "submitted",
+        dataset: "Plates",
+        deletedAt: null,
+        created: "2026-12-01T10:00:00Z",
+        provenance: { actor: { kind: "user", id: uuidv7() }, method: "manual" },
+      },
+      body: { label },
+      payload: { body: { label }, selector },
+    }) as never;
+  const rowsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('[data-guide="shape-item"]')].map((row) => [
+      row.querySelector('[data-guide="shape-select"]')?.textContent,
+      row.dataset.untouched === "true",
+    ]);
+  const relabel = async (container: HTMLElement, name: string) => {
+    const user = userEvent.setup();
+    const edit = container.querySelector('[data-guide="shape-edit"]') as HTMLElement;
+    await user.click(within(edit).getByRole("button", { name: /Label/ }));
+    await user.click(await screen.findByRole("option", { name }));
+  };
+  const setUp = (type = "ygg.geometry.box", annotations = [boxAt(0), boxAt(10), boxAt(20)]) => {
+    const session = new AnnotationSession(backend());
+    const undo = new UndoStack();
+    const truth = annotations.map((selector) => imported(selector));
+    const view = renderShapes(session, undo, { annotations: truth, items: [taskOf(type)] });
+    return { ...view, session, undo, truth };
+  };
+
+  it("are in the list and the counts from the start, collapsed like the reader's own", async () => {
+    const { container, session } = setUp();
+    expect(screen.queryByText("No shapes yet.")).toBeNull();
+    expect(container.querySelector('[data-guide="shape-count"]')?.textContent).toBe("3 shapes");
+    expect(rowsOf(container)).toEqual([]);
+    act(() => setShapeListOpen(true));
+    expect(rowsOf(container)).toEqual([
+      ["Cover 1", true],
+      ["Cover 2", true],
+      ["Cover 3", true],
+    ]);
+    // Nothing of the reader's: nothing to clear, and nothing to tell apart.
+    expect(container.querySelector('[data-guide="shape-clear"]')).toBeNull();
+    expect(container.querySelector('[data-guide="shape-yours"]')).toBeNull();
+    await expectNoAxeViolations();
+    session.dispose();
+  });
+
+  it.each([
+    ["ygg.geometry.box", boxAt(0), boxAt(10)],
+    ["ygg.geometry.polygon", outlineAt(0), outlineAt(20)],
+    ["ygg.geometry.point", point(1), point(2)],
+  ])(
+    "%s: a click on one shows its row, whose label makes the reader's copy",
+    async (type, a, b) => {
+      const { container, layer, session, undo, truth } = setUp(type, [a, b]);
+      const [, second] = truth;
+      act(() => layer.current?.select(`saved|${second?.row.id}`));
+      expect(rowsOf(container)).toEqual([["Cover 2", true]]);
+      await relabel(container, "Keep");
+      // The copy stands for it, selected, in its place; the other stays untouched.
+      const [copy] = [...session.getSnapshot().values()];
+      expect(copy?.derivedFrom).toEqual([second?.row.id]);
+      expect(copy?.value).toEqual({ body: { label: "keep" }, selector: b });
+      expect(layer.current?.shapes).toHaveLength(2);
+      expect(layer.current?.shapes.find(({ key }) => key === layer.current?.selected)?.label).toBe(
+        "Keep",
+      );
+      act(() => setShapeListOpen(true));
+      expect(rowsOf(container)).toEqual([
+        ["Cover", true],
+        ["Keep", false],
+      ]);
+      // One step back, still selected; and forward again.
+      act(() => void undo.undo());
+      expect(session.getSnapshot().size).toBe(0);
+      expect(layer.current?.selected).toBe(`saved|${second?.row.id}`);
+      expect(undo.undo()).toBeUndefined();
+      act(() => void undo.redo());
+      expect(rowsOf(container)).toEqual([
+        ["Cover", true],
+        ["Keep", false],
+      ]);
+      expect(layer.current?.selected).toBe([...session.getSnapshot().keys()][0]);
+      session.dispose();
+    },
+    20_000,
+  );
+
+  it("relabel by keyboard: a letter on the row's label, which keeps the focus", async () => {
+    const { container, layer, session } = setUp();
+    const user = userEvent.setup();
+    act(() => setShapeListOpen(true));
+    container.querySelectorAll<HTMLElement>('[data-guide="shape-select"]')[1]?.focus();
+    await user.keyboard("{Enter}");
+    const label = container.querySelector<HTMLElement>('[data-guide="shape-relabel"] button');
+    act(() => label?.focus());
+    await user.keyboard("k");
+    expect(rowsOf(container)[1]).toEqual(["Keep", false]);
+    expect(layer.current?.selected).toBe([...session.getSnapshot().keys()][0]);
+    expect(document.activeElement).toBe(label);
+    session.dispose();
+  });
+
+  it("keep a row in its place when the reader moves the shape", () => {
+    const { container, layer, session, truth } = setUp();
+    act(() => setShapeListOpen(true));
+    act(() => layer.current?.change(`saved|${truth[0]?.row.id}`, boxAt(40)));
+    expect(rowsOf(container).map(([, untouched]) => untouched)).toEqual([false, true, true]);
+    session.dispose();
+  });
+
+  it("take a hole into the reader's copy", async () => {
+    const { layer, session, truth } = setUp("ygg.geometry.polygon", [outlineAt(0)]);
+    const key = `saved|${truth[0]?.row.id}`;
+    act(() => layer.current?.select(key));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Cut a hole" }));
+    expect(layer.current?.tool?.hole).toBe(key);
+    act(() => layer.current?.sketch(target, "Polygon", [[1, 1, 4]]));
+    expect(layer.current?.sketches).toHaveLength(1);
+    const cut = outlineAt(1);
+    act(() => layer.current?.cut(key, cut));
+    const [copy] = [...session.getSnapshot().values()];
+    expect(copy?.value).toEqual({ body: { label: "cover" }, selector: cut });
+    expect(session.getSketches().size).toBe(0);
+    expect(layer.current?.tool).toBeNull();
+    session.dispose();
+  });
+
+  it("cannot be deleted: the row says why, and the key does nothing", async () => {
+    const { container, layer, session, truth } = setUp();
+    const user = userEvent.setup();
+    act(() => layer.current?.select(`saved|${truth[1]?.row.id}`));
+    expect(
+      screen.getByRole("button", { name: "Delete Cover 2" }).getAttribute("aria-disabled"),
+    ).toBe("true");
+    container.querySelector<HTMLElement>('[data-guide="shape-select"]')?.focus();
+    await user.keyboard("{Delete}");
+    act(() => layer.current?.remove(`saved|${truth[1]?.row.id}`));
+    expect(layer.current?.shapes).toHaveLength(3);
+    session.dispose();
+  });
+
+  it("stay when the reader clears their own", async () => {
+    const { layer, session, truth } = setUp();
+    const user = userEvent.setup();
+    act(() => layer.current?.change(`saved|${truth[0]?.row.id}`, boxAt(40)));
+    await user.click(screen.getByRole("button", { name: "Delete your shapes" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Those that came with the image stay",
+    );
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(session.getSnapshot().size).toBe(0);
+    expect(layer.current?.shapes).toHaveLength(3);
+    session.dispose();
+  });
+
+  it("are accepted as they are on submit, with the reader's changes, on a required task", async () => {
+    const { layer, leave, session, truth } = setUp();
+    act(() => layer.current?.change(`saved|${truth[0]?.row.id}`, boxAt(40)));
+    await act(async () => leave.run());
+    await waitFor(() => {
+      const states = [...session.getSnapshot().values()];
+      expect(states).toHaveLength(3);
+      expect(states.every((state) => state.server?.status === "submitted")).toBe(true);
+    });
+    expect(layer.current?.shapes).toHaveLength(3);
+    session.dispose();
+  });
+
+  it("answer a required task by themselves", async () => {
+    const { leave, session } = setUp();
+    await act(async () => leave.run());
+    await waitFor(() => expect(session.getSnapshot().size).toBe(3));
+    session.dispose();
+  });
+});

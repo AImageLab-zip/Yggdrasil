@@ -202,6 +202,7 @@ const noShapes: WorkspaceShapes = {
   adopt: () => {},
   adoptAll: () => {},
   groundTruthLeft: () => [],
+  listed: () => [],
   acceptGroundTruth: () => [],
   addShape: () => false,
   frameOf: () => undefined,
