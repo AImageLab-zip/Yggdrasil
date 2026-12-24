@@ -15,13 +15,6 @@ export const NARROW_QUERY = "(max-width: 63.99rem)";
  */
 export const CROWDED_QUERY = "(max-width: 89.99rem)";
 
-/** Whether a media query matches now (false where `matchMedia` does not exist). */
-export function matchesNow(query: string): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia(query).matches
-    : false;
-}
-
 /** Whether a media query matches, kept current. False where `matchMedia` does not exist. */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(

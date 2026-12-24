@@ -284,13 +284,19 @@ describe("generated tours", () => {
     const viewing = readable(workspaceTour({ ...options, manifest: brain }));
     expect(viewing.find((line) => line.startsWith("annotate-mode"))).toContain("Shift+A");
     expect(viewing.some((line) => line.startsWith("view-mode"))).toBe(false);
+    // View mode has no task panel: the reader's answers are the side bar's.
+    expect(viewing.some((line) => line.startsWith("workspace-task-panel"))).toBe(false);
+    expect(viewing.find((line) => line.startsWith("rail-answers"))).toContain("read-only");
     const annotating = readable(workspaceTour({ ...options, manifest: brain, annotating: true }));
     expect(annotating.find((line) => line.startsWith("view-mode"))).toContain("already saved");
+    expect(annotating.some((line) => line.startsWith("workspace-task-panel"))).toBe(true);
+    expect(annotating.some((line) => line.startsWith("rail-answers"))).toBe(false);
     const explicit = { ...brain, settings: { submission: "explicit" as const } };
     const submits = readable(workspaceTour({ ...options, manifest: explicit, annotating: true }));
     expect(submits.find((line) => line.startsWith("view-mode"))).toContain("submits");
     const viewer = readable(workspaceTour({ ...options, manifest: brain, canWrite: false }));
     expect(viewer.some((line) => line.startsWith("annotate-mode"))).toBe(false);
+    expect(viewer.some((line) => line.startsWith("rail-answers"))).toBe(false);
   });
 
   it("survive configs a type cannot read, as drafts have", () => {

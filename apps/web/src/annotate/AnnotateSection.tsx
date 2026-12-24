@@ -265,6 +265,8 @@ export interface AnnotateSectionProps {
    * what the reader answered (spec §6).
    */
   leave?: LeaveHooks;
+  /** The submission on leaving did not go through, and the reader is in view mode: show why. */
+  onRefused?: () => void;
   /** Tasks whose new answers of the reader's are known answers (an admin's, `knownAnswers`). */
   knownAnswers?: ReadonlySet<string>;
   /**
@@ -328,6 +330,7 @@ export function AnnotateSection({
   submission = "auto",
   viewing = false,
   leave,
+  onRefused,
   knownAnswers,
   shows,
   onTasks,
@@ -672,6 +675,10 @@ export function AnnotateSection({
     if (auto || !leave) return;
     return leave.add(() => leaving.current());
   }, [auto, leave]);
+  const refused = viewing === true && submitError !== null;
+  useEffect(() => {
+    if (refused) onRefused?.();
+  }, [refused]);
 
   useEffect(() => {
     if (!queued) return;

@@ -5,12 +5,13 @@
  *   queue, in annotation mode; with nothing left there, the worklist shows instead.
  * - The workspace's tour starts by itself the first time an account opens it, can be left at any
  *   step, and stays in the More menu's Guide.
- * - The open item's tasks keep one column in view and annotation mode; the worklist is a drawer
- *   that closes on a pick unless pinned; the tools are one row of icons above the image, each
- *   named by its tooltip, whose Image entry holds what the image looks like; the top bar's More
- *   menu holds the rest.
+ * - View mode keeps the worklist while items are picked, until the reader hides it, and has no task
+ *   panel; annotation mode puts the tasks in its place, and the worklist is a drawer that closes on
+ *   a pick unless pinned; the tools are one row of icons above the image, each named by its
+ *   tooltip, whose Image entry holds what the image looks like; the top bar's More menu holds the
+ *   rest.
  */
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { synthPng } from "../../../scripts/seed/synthetic.ts";
 import { expectNoViolations } from "./axe.ts";
 import { FreshProject } from "./fresh.ts";
@@ -18,6 +19,7 @@ import {
   annotate,
   expectSynced,
   more,
+  openPanel,
   operatorSql,
   showWorklist,
   signInWithOtp,
@@ -90,36 +92,43 @@ async function signIn(page: Page): Promise<void> {
   await unlockWithDeviceKey(page, project.admin.device);
 }
 
-test("the layout: one work column, a worklist drawer, a toolbar, a short top bar", async ({
-  page,
-}) => {
+test("the layout: the worklist or the tasks, a toolbar, a short top bar", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
   await page.goto(`/projects/${project.id}/workspace?item=${series}`);
   await unlockHere(page);
   await ready(page);
 
-  await test.step("the tasks keep their column in view and annotation mode", async () => {
-    const column = page.locator('[data-guide="task-panel-place"]');
-    await expect(column.locator('[data-guide="task-overview"]')).toContainText("0 / 1");
-    await expect(column.locator('[data-guide="task-note"]')).toBeVisible();
-    const place = await column.boundingBox();
+  const place = page.locator('[data-guide="worklist-place"]');
+  const column = page.locator('[data-guide="task-panel-place"]');
+
+  await test.step("View | Annotate swaps the worklist for the tasks; the image stays", async () => {
+    await expect(column).toBeHidden();
+    const list = await place.boundingBox();
     const viewer = await page.locator('[data-guide="workspace-viewer"]').boundingBox();
     await annotate(page);
-    expect(await column.boundingBox()).toEqual(place);
+    await expect(place).toBeHidden();
+    await expect(column.locator('[data-guide="task-note"]')).toBeVisible();
+    expect(await column.boundingBox()).toEqual(list);
     expect(await page.locator('[data-guide="workspace-viewer"]').boundingBox()).toEqual(viewer);
     // One cell per task, the current one ringed; the count is its name.
     await expect(page.getByRole("img", { name: "0 of 1 task done" })).toBeVisible();
     await page.locator('[data-guide="view-mode"]').click();
     await expect(shell(page)).not.toHaveAttribute("data-annotating", "true");
-    expect(await column.boundingBox()).toEqual(place);
-    // The side bar no longer has an item for one's own answers.
-    await expect(page.locator('[data-guide="rail-answers"]')).toHaveCount(0);
+    await expect(column).toBeHidden();
+    expect(await place.boundingBox()).toEqual(list);
+    // One's own answers are the side bar's, closed until asked for.
+    await expect(page.locator('[data-guide="task-note"]')).toHaveCount(0);
+    const answers = await openPanel(page, "answers");
+    await expect(answers.locator('[data-guide="task-overview"]')).toContainText("0 / 1");
+    await expect(answers.locator('[data-guide="task-note"]')).toContainText("No answer");
     await expectNoViolations(page);
+    await page.locator('[data-guide="rail-answers"]').click();
+    await expect(answers).toHaveCount(0);
   });
 
-  await test.step("the worklist is a drawer that closes on a pick, unless pinned", async () => {
-    const place = page.locator('[data-guide="worklist-place"]');
+  await test.step("annotating, the worklist is a drawer that closes on a pick, unless pinned", async () => {
+    await annotate(page);
     await expect(place).toBeHidden();
     const worklist = await showWorklist(page);
     await expect(place).not.toHaveAttribute("data-pinned", "true");
@@ -163,7 +172,7 @@ test("the layout: one work column, a worklist drawer, a toolbar, a short top bar
     const toolbar = page.locator('[data-guide="viewer-toolbar"]');
     const box = await toolbar.boundingBox();
     const viewer = await page.locator('[data-guide="workspace-viewer"]').boundingBox();
-    const column = await page.locator('[data-guide="task-panel-place"]').boundingBox();
+    const start = await column.boundingBox();
     // What follows the image: the side bar's open panel, else the side bar.
     const rail = await page
       .locator('[data-guide="rail-panel-place"]')
@@ -175,7 +184,7 @@ test("the layout: one work column, a worklist drawer, a toolbar, a short top bar
     expect(box?.y).toBe(viewer?.y);
     expect(box?.x).toBe(viewer?.x);
     expect(box?.width).toBe(viewer?.width);
-    expect(viewer?.x).toBe((column?.x ?? 0) + (column?.width ?? 0));
+    expect(viewer?.x).toBe((start?.x ?? 0) + (start?.width ?? 0));
     expect((viewer?.x ?? 0) + (viewer?.width ?? 0)).toBe(rail?.x);
     // One short row (36 px tool buttons, `ToolButton.tsx`) at a 1280 px window.
     expect(box?.height).toBeLessThanOrEqual(41);
@@ -249,6 +258,72 @@ test("the layout: one work column, a worklist drawer, a toolbar, a short top bar
     await page.keyboard.press("f");
     await expect(page.locator('[data-guide="workspace-top-bar"]')).toBeVisible();
   });
+});
+
+test("view mode: going through the patients with the worklist open", async ({ page }) => {
+  test.setTimeout(120_000);
+  const created = await FreshProject.createActive("workspace-browse", MANIFEST, ["Modena"]);
+  const site = created.sites.get("Modena") ?? "";
+  for (const patient of ["BROWSE-001", "BROWSE-002", "BROWSE-003"]) {
+    const { series: photo } = await created.project.createSeries(
+      site,
+      patient,
+      "photo",
+      "ygg.image2d@1",
+    );
+    await created.project.uploadAsset(photo, picture(), {
+      kind: "asset",
+      format: "png",
+      mediaType: "image/png",
+      image: { width: WIDTH, height: HEIGHT },
+    });
+  }
+  await signInWithOtp(page, created.project.admin.email);
+  await unlockWithDeviceKey(page, created.project.admin.device);
+  await page.goto(`/projects/${created.project.id}/workspace`);
+  await unlockHere(page);
+  const place = page.locator('[data-guide="worklist-place"]');
+  const search = place.getByRole("searchbox");
+  await search.fill("BROWSE");
+  for (const kind of ["patient", "study", "group"]) {
+    const collapsed = place.locator(`[data-guide="worklist-${kind}"][aria-expanded="false"]`);
+    while ((await collapsed.count()) > 0) await collapsed.first().getByRole("button").click();
+  }
+  const rows = place.getByRole("row");
+  const items = place.locator('[data-guide="worklist-series"]');
+  await expect(items).toHaveCount(3);
+  const shown = await rows.count();
+  /** The list is where it was: on screen, filtered, unfolded, its picked row with the focus. */
+  const stays = async (row: Locator) => {
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await ready(page);
+    await expect(place).toBeVisible();
+    await expect(row).toBeFocused();
+    await expect(rows).toHaveCount(shown);
+    await expect(search).toHaveValue("BROWSE");
+  };
+  for (const n of [0, 1, 2]) {
+    await items.nth(n).click();
+    await stays(items.nth(n));
+  }
+  // By keyboard: up to another patient's image, and Enter opens it.
+  while (!(await items.nth(1).evaluate((row) => row === document.activeElement))) {
+    await page.keyboard.press("ArrowUp");
+  }
+  await page.keyboard.press("Enter");
+  await stays(items.nth(1));
+  await expectNoViolations(page);
+  // A press on the image leaves the list; its key hides it, and a reload keeps it hidden.
+  await page.locator('[data-guide="stack-viewer"]').click();
+  await expect(place).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(place).toBeHidden();
+  await page.reload();
+  await unlockHere(page);
+  await ready(page);
+  await expect(place).toBeHidden();
+  await page.locator('[data-guide="toggle-worklist"]').click();
+  await expect(place).toBeVisible();
 });
 
 test("the tour starts by itself the first time, and only then", async ({ page }) => {

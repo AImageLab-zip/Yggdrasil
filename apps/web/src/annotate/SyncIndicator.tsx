@@ -29,7 +29,7 @@ const messages = defineMessages({
   problem: { id: "syncState.problem", defaultMessage: "Some changes not synced." },
   conflicts: {
     id: "syncState.conflicts",
-    defaultMessage: "Conflict: pick a version in the task panel.",
+    defaultMessage: "Conflict: pick a version in your answers.",
   },
 });
 

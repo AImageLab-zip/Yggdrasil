@@ -282,9 +282,10 @@ test("Submit names a required region task left unanswered; deleting the box dele
     page.locator(`[data-guide="shape"][data-key$="${id}"][data-pending]`).first(),
   ).toBeAttached();
 
-  // Leaving annotation mode submits (explicit submission): refused, and the section says why.
+  // Leaving annotation mode submits (explicit submission): refused, so the side bar's Answers opens
+  // by itself and the section says why.
   await page.locator('[data-guide="view-mode"]').click();
-  await openPanel(page, "answers");
+  await expect(page.locator('[data-guide="rail-panel"][data-panel="answers"]')).toBeVisible();
   await expect(series(page).locator('[data-guide="submit-error"]')).toHaveText(
     /^Answer Kind for Lesion \d+ first\.$/,
   );

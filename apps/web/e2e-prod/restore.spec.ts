@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { photoPng } from "@yggdrasil/scripts/synthetic";
 import { FreshProject } from "../e2e/fresh.ts";
-import { type DeviceKey, signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
+import { type DeviceKey, openPanel, signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
 import { enableViewerHooks, viewerHook } from "../e2e/viewer.ts";
 import { recordCspViolations } from "./stack.ts";
 
@@ -78,9 +78,10 @@ async function openRestored(page: Page, state: DrillState): Promise<void> {
   };
   near((await photo.sampleImage([128, 96])).rgb, [92, 58, 44]);
   near((await photo.sampleImage([5, 5])).rgb, [222, 180, 150]);
-  // The annotation, decrypted in the task panel.
-  const note = page.locator('[data-guide="task-note"]').getByRole("textbox", { name: "Note" });
-  await expect(note).toHaveValue(NOTE, { timeout: 30_000 });
+  // The annotation, decrypted, in the side bar's Answers.
+  const answers = await openPanel(page, "answers");
+  const note = answers.locator('[data-guide="task-note"] [data-guide="field-answer"]');
+  await expect(note).toHaveText(NOTE, { timeout: 30_000 });
 }
 
 test.skip(!phase || !stateFile, "run by deploy/restore-drill.sh");

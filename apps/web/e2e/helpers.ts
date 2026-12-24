@@ -621,8 +621,8 @@ export async function pickLayout(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Shows the worklist (spec §12) and returns it. With an item's tasks on screen it is a drawer
- * that closes after each pick: opened here again from the top bar when it is closed.
+ * Shows the worklist (spec §12) and returns it. In view mode it is docked, unless hidden; beside
+ * annotation mode's tasks it is a drawer that closes after each pick, opened here again.
  */
 export async function showWorklist(page: Page): Promise<Locator> {
   const worklist = page.locator('[data-guide="workspace-worklist"]');
@@ -694,12 +694,16 @@ export async function showTask(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Opens the workspace side bar's panel `id` (spec §12): `info`, `opinions`, `guidelines` or
- * `history`. Returns the panel. `answers` is the work column, at the start in view and annotation
- * mode alike: nothing to open, and it is what is returned.
+ * Opens the workspace side bar's panel `id` (spec §12): `info`, `answers`, `opinions`,
+ * `guidelines` or `history`. Returns the panel. In annotation mode the answers are the work
+ * column's: nothing to open, and it is what is returned.
  */
 export async function openPanel(page: Page, id: string): Promise<Locator> {
-  if (id === "answers") {
+  await expect(page.locator('[data-guide="workspace"]')).toBeVisible({ timeout: 30_000 });
+  if (
+    id === "answers" &&
+    (await page.locator('[data-guide="workspace"][data-annotating]').count())
+  ) {
     const column = page.locator('[data-guide="workspace-task-panel"]');
     await expect(column).toBeVisible({ timeout: 30_000 });
     return column;
@@ -712,8 +716,8 @@ export async function openPanel(page: Page, id: string): Promise<Locator> {
 }
 
 /**
- * Where the open item's tasks show: the work column, in view and annotation mode alike (spec
- * §12).
+ * Where the open item's tasks show: the work column in annotation mode, the side bar's Answers in
+ * view mode (spec §12).
  */
 export async function showAnswers(page: Page): Promise<void> {
   await openPanel(page, "answers");

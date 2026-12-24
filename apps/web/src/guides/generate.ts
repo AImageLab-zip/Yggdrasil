@@ -313,7 +313,7 @@ export function regionSteps(task: Task, options: GenerateOptions): TourStep[] {
 }
 
 /**
- * The workspace tour: the project's introduction, the zones (the worklist drawer, the viewer, its
+ * The workspace tour: the project's introduction, the zones (the worklist, the viewer, its
  * toolbar, the work column, the side bar), the tasks on screen in the panel's order (with their
  * keys and guidelines, and the region tasks of their shapes), then submitting, the queue and the
  * More menu.
@@ -364,7 +364,7 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     ...step("workspace-top-bar", plain(text, manifest.guides?.intro), {
       title: message("workspace.introTitle"),
     }),
-    // The worklist is a drawer: its way in is the top bar's first button.
+    // The worklist's toggle is the top bar's first button.
     ...step("toggle-worklist", [message("workspace.worklist", { key: WORKLIST_KEY })]),
     ...step("workspace-viewer", [message("workspace.viewer")]),
     // The toolbar, above the image.
@@ -383,12 +383,13 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     ...step("signal-canvas", [message("workspace.signal")]),
     // Shown only on a slide of several planes, a confocal stack.
     ...step("slide-planes", [message("workspace.slidePlanes")]),
-    // The work column holds the item's tasks in view and annotation mode alike; a member who
-    // may not annotate has none, and is told so on the bar's View only.
-    ...(canWrite
-      ? step("workspace-task-panel", [message("workspace.tasks")])
-      : step("view-only", [message("workspace.readOnly")])),
+    // Annotation mode's work column holds the item's tasks; a member who may not annotate has
+    // none, and is told so on the bar's View only.
+    ...(annotating ? step("workspace-task-panel", [message("workspace.tasks")]) : []),
+    ...(canWrite ? [] : step("view-only", [message("workspace.readOnly")])),
     ...step("rail", [message("workspace.rail")]),
+    // The reader's own answers, in view mode.
+    ...(canWrite && !annotating ? step("rail-answers", [message("workspace.answers")]) : []),
     // Annotation mode shows one task at a time.
     ...(annotating ? step("task-switcher", [message("workspace.switcher")]) : []),
     // Answers change in annotation mode only.
