@@ -37,6 +37,8 @@ Files are recognised by their first bytes where the format has a signature, so t
 
 Files larger than the browser can de-identify in memory are refused as too large.
 
+Chrome and the browsers built on it show a volume of at most 1 GB of voxels, uncompressed: 536 million voxels of 16 bits (801 × 801 × 801 is 514 million), or 268 million fractional ones. A graphics card without 16-bit textures shows at most 268 million of either. Whole numbers stay 16-bit when the slope and intercept are whole.
+
 ## Modalities
 
 A modality is a plugin: it says which formats it takes and, for DICOM, which Modality (0008,0060) values. A DICOM file of a Modality no modality of the project takes is left out and named. CBCT is stored as CT.

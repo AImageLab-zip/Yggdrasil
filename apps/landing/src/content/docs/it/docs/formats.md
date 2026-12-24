@@ -37,6 +37,8 @@ I file sono riconosciuti dai primi byte quando il formato ha una firma, quindi l
 
 I file più grandi di quanto il browser possa de-identificare in memoria sono rifiutati come troppo grandi.
 
+Chrome e i browser derivati mostrano un volume di al massimo 1 GB di voxel non compressi: 536 milioni di voxel a 16 bit (801 × 801 × 801 sono 514 milioni) o 268 milioni di voxel frazionari. Una scheda grafica senza texture a 16 bit ne mostra al massimo 268 milioni in entrambi i casi. I numeri interi restano a 16 bit quando pendenza e intercetta sono intere.
+
 ## Modalità
 
 Una modalità è un plugin: dice quali formati accetta e, per DICOM, quali valori di Modality (0008,0060). Un file DICOM di una Modality che nessuna modalità del progetto accetta è escluso e nominato. La CBCT è conservata come TC.

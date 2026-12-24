@@ -272,6 +272,49 @@ describe("job inputs", () => {
       type: "ygg.classification.single@1",
       task: "empty",
       statuses: ["submitted"],
+      targets: target,
+    });
+  });
+
+  it("reads an optional input where there is one, and grants no more where there is none", async () => {
+    const { keys, projectId, row, annotation } = await project();
+    const patient = row("patient", null);
+    const study = row("study", patient.id, { patientId: patient.id });
+    const plain = row("series", study.id, { studyId: study.id, plugin: "ygg.volume@1" });
+    const marked = row("series", study.id, { studyId: study.id, plugin: "ygg.volume@1" });
+    const finding = await annotation(marked, { patientId: patient.id, seriesId: marked.id });
+    const page = (items: unknown[]) => ({ items, next: null });
+    routes.clear();
+    for (const [one, items] of [
+      [plain, []],
+      [marked, [finding]],
+    ] as const) {
+      routes.set(`${P}/series/{series_id} ${one.id}`, one);
+      routes.set(`${P}/assets seriesId=${one.id}`, page([]));
+      routes.set(`${P}/annotations seriesId=${one.id}`, page([...items]));
+    }
+    const reads = (optional: boolean) =>
+      jobInputs(
+        projectId,
+        {
+          ...DESCRIPTOR,
+          inputs: {
+            level: "series",
+            modalities: ["ygg.volume@1"],
+            annotations: [{ id: "seeds", type: "ygg.classification.single@1", optional }],
+          },
+        } as unknown as ProcessorDescriptor,
+        [plain, marked].map(({ id }) => ({ kind: "series" as const, id })),
+        { types: new Map([["finding", "ygg.classification.single@1"]]), worker: keys },
+      );
+    const scope = await reads(true);
+    expect(scope.inputs.map((ref) => ref.id).sort()).toEqual(
+      [plain.id, marked.id, finding.id].sort(),
+    );
+    expect(scope.leftOut).toEqual([]);
+    // Required: the refusal names the target that lacks it, and only that one.
+    await expect(reads(false)).rejects.toMatchObject({
+      targets: [{ kind: "series", id: plain.id }],
     });
   });
 

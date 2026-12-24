@@ -15,7 +15,7 @@
  */
 import type { Manifest, ManifestProcessor, ProcessorDescriptor } from "@yggdrasil/specs";
 import type { Processor } from "./api.ts";
-import { inputStatuses, inputTasks, isSeriesOutput, requiredInputs } from "./descriptor.ts";
+import { annotationInputs, inputStatuses, inputTasks, isSeriesOutput } from "./descriptor.ts";
 
 /** Where a processor entry stands, worst first in `PROCESSOR_STATES` order. */
 export type ProcessorState =
@@ -72,7 +72,8 @@ export type PipelineNodeKind = PipelineNode["kind"];
 
 /**
  * `trigger`: what starts a processor; `ready`: the annotations an automatic processor waits
- * for (it starts once they exist); `reads`: annotations a processor started otherwise reads;
+ * for (it starts once they exist); `reads`: annotations a processor reads but does not wait for
+ * (it is started otherwise, or they are optional);
  * `writes`: a processor's results in a task or a derived series; `tool`: an interactive
  * processor's results, drawn as a reader works.
  */
@@ -167,12 +168,19 @@ export function processorState(
   return "ready";
 }
 
+interface TaskRead {
+  readonly task: string;
+  readonly statuses: readonly string[];
+  /** Read where there is one: nothing waits for it. */
+  readonly optional: boolean;
+}
+
 interface EntryShape {
   readonly entry: ManifestProcessor;
   readonly registration: Processor | undefined;
   readonly descriptor: ProcessorDescriptor | undefined;
   /** Tasks each read reaches, with its statuses (unknown without a descriptor). */
-  readonly reads: readonly { readonly task: string; readonly statuses: readonly string[] }[];
+  readonly reads: readonly TaskRead[];
   /** Tasks and modality entries it writes. */
   readonly writes: readonly { readonly task?: string; readonly modality?: string }[];
 }
@@ -184,10 +192,10 @@ function shapeOf(
 ): EntryShape {
   const registration = registrationOf(entry.id, input.processors);
   const descriptor = registration && input.verified.get(registration.id);
-  const reads: { task: string; statuses: readonly string[] }[] = [];
+  const reads: TaskRead[] = [];
   if (descriptor) {
     const bound = inputTasks(descriptor, entry);
-    requiredInputs(descriptor).forEach((required, i) => {
+    annotationInputs(descriptor).forEach((required, i) => {
       const task = bound[i];
       const statuses = inputStatuses(required);
       // An unbound input reads every task of its type.
@@ -196,13 +204,18 @@ function shapeOf(
           ? [task]
           : tasks.filter((t) => t.type === required.type).map((t) => t.id);
       for (const id of reached) {
-        if (!reads.some((r) => r.task === id)) reads.push({ task: id, statuses });
+        const at = reads.findIndex((r) => r.task === id);
+        if (at < 0) reads.push({ task: id, statuses, optional: !!required.optional });
+        // Read by a required input too: it is waited for.
+        else if (reads[at]?.optional && !required.optional) {
+          reads[at] = { task: id, statuses, optional: false };
+        }
       }
     });
   } else {
     for (const binding of entry.inputs ?? []) {
       if (!reads.some((r) => r.task === binding.task)) {
-        reads.push({ task: binding.task, statuses: [] });
+        reads.push({ task: binding.task, statuses: [], optional: false });
       }
     }
   }
@@ -297,7 +310,7 @@ export function buildPipeline(input: PipelineInput): Pipeline {
     );
 
     // What starts it.
-    const waits = entry.trigger === "on-upload" && shape.reads.length > 0;
+    const waits = entry.trigger === "on-upload" && shape.reads.some((read) => !read.optional);
     if (entry.trigger === "on-upload" && !waits) {
       const read = descriptor
         ? modalities.filter((m) => descriptor.inputs.modalities.includes(m.plugin))
@@ -321,7 +334,7 @@ export function buildPipeline(input: PipelineInput): Pipeline {
       addEdge({
         from: nodeId.task(read.task),
         to: id,
-        kind: waits ? "ready" : "reads",
+        kind: waits && !read.optional ? "ready" : "reads",
         statuses: read.statuses,
       });
     }

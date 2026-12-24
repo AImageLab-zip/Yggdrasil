@@ -1,0 +1,13 @@
+{
+  "id": "org.example.uncovered",
+  "version": "1.0.0",
+  "name": "Private data no box covers",
+  "inputs": {
+    "level": "series",
+    "modalities": ["ygg.image2d@1"],
+    "annotations": [{ "id": "boxes", "type": "ygg.geometry.box@1", "optional": true }]
+  },
+  "outputs": [{ "id": "uncovered", "type": "ygg.geometry.box@1" }],
+  "triggers": ["manual", "on-upload"],
+  "access": "per-job"
+}

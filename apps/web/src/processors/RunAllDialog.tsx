@@ -2,12 +2,13 @@
  * "Run on every patient" (or study, or series): a processor on every item of its input level that
  * holds a series of its modalities, as jobs of at most `BULK_JOB_TARGETS` targets in one site
  * each (`bulkJobs`). Each job is created as a manual run's is (`runJob`: the inputs' keys granted,
- * the parameters sealed, the statement signed), one after the other; the dialog counts them and
- * stops at the first failure, which names the jobs left. Running again queues every job again:
- * a processor's new results replace its earlier proposals on the same task and target.
+ * the parameters sealed, the statement signed), one after the other (`runBulk`): items the
+ * processor cannot run on are left out and counted with the reason, and any other failure stops,
+ * naming the jobs left. Running again queues every job again: a processor's new results replace
+ * its earlier proposals on the same task and target.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProcessorDescriptor } from "@yggdrasil/specs";
+import type { Manifest, ProcessorDescriptor } from "@yggdrasil/specs";
 import { Button, Dialog, Modal } from "@yggdrasil/ui";
 import { Play } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -16,9 +17,11 @@ import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
 import type { Project } from "../projects/data.ts";
 import { type Processor, runJob } from "./api.ts";
-import { bulkJobs } from "./bulk.ts";
+import { bulkJobs, runBulk, type Skipped } from "./bulk.ts";
+import { MissingAnnotation } from "./inputs.ts";
 import { ParametersForm } from "./ParametersForm.tsx";
 import { initialValues, parameterForm, parameterProblems } from "./parameters.ts";
+import { inputText } from "./stacking.tsx";
 
 const messages = defineMessages({
   counting: { id: "processors.runAll.counting", defaultMessage: "Counting the items…" },
@@ -52,9 +55,9 @@ const planMessage = defineMessage<{ targets: number; jobs: number; level: Level 
   defaultMessage:
     "{targets, plural, one {# {level, select, patient {patient} study {study} other {series}}} other {# {level, select, patient {patients} study {studies} other {series}}}} with a series this processor reads, in {jobs, plural, one {# job} other {# jobs}}.",
 });
-const progressMessage = defineMessage<{ done: number; jobs: number }>({
+const progressMessage = defineMessage<{ at: number; jobs: number }>({
   id: "processors.runAll.progress",
-  defaultMessage: "{done} of {jobs, plural, one {# job} other {# jobs}} queued.",
+  defaultMessage: "Queuing job {at} of {jobs}…",
 });
 const doneMessage = defineMessage<{ jobs: number }>({
   id: "processors.runAll.done",
@@ -64,12 +67,46 @@ const failedMessage = defineMessage<{ at: number; jobs: number; error: string }>
   id: "processors.runAll.failed",
   defaultMessage: "Job {at} of {jobs} failed: {error}. Run again to queue the rest.",
 });
+const skippedMessage = defineMessage<{ count: number; level: Level; reason: string }>({
+  id: "processors.runAll.skipped",
+  defaultMessage:
+    "{count, plural, one {# {level, select, patient {patient} study {study} other {series}}} other {# {level, select, patient {patients} study {studies} other {series}}}} skipped: {reason}",
+});
+const lackingMessage = defineMessage<{ inputs: string }>({
+  id: "processors.runAll.lacking",
+  defaultMessage: "no {inputs}.",
+});
 
 type State =
   | { readonly kind: "idle" }
-  | { readonly kind: "running"; readonly done: number }
-  | { readonly kind: "done"; readonly done: number }
-  | { readonly kind: "failed"; readonly at: number; readonly error: unknown };
+  | { readonly kind: "running"; readonly at: number }
+  | { readonly kind: "done"; readonly queued: number; readonly skipped: readonly Skipped[] }
+  | {
+      readonly kind: "failed";
+      readonly at: number;
+      readonly error: unknown;
+      readonly skipped: readonly Skipped[];
+    };
+
+/** The skipped items counted by reason, as text. */
+function skippedText(
+  intl: ReturnType<typeof useIntl>,
+  manifest: Manifest | undefined,
+  skipped: readonly Skipped[],
+  level: Level,
+): string[] {
+  const counts = new Map<string, number>();
+  for (const { count, reason } of skipped) {
+    const text =
+      reason instanceof MissingAnnotation
+        ? intl.formatMessage(lackingMessage, { inputs: inputText(intl, manifest, reason) })
+        : errorMessage(intl, reason);
+    counts.set(text, (counts.get(text) ?? 0) + count);
+  }
+  return [...counts].map(([reason, count]) =>
+    intl.formatMessage(skippedMessage, { count, level, reason }),
+  );
+}
 
 export function runAllLabel(
   intl: ReturnType<typeof useIntl>,
@@ -80,11 +117,13 @@ export function runAllLabel(
 
 export function RunAllDialog({
   project,
+  manifest,
   processor,
   descriptor,
   onClose,
 }: {
   project: Project;
+  manifest: Manifest | undefined;
   processor: Processor;
   descriptor: ProcessorDescriptor;
   onClose: () => void;
@@ -110,20 +149,16 @@ export function RunAllDialog({
     setTried(true);
     if (problems.size > 0 || !jsonValid || jobs.length === 0) return;
     stopped.current = false;
-    let done = 0;
-    setState({ kind: "running", done });
-    for (const job of jobs) {
-      if (stopped.current) break;
-      try {
-        await runJob(queryClient, project.id, processor, job, values);
-      } catch (error) {
-        setState({ kind: "failed", at: done + 1, error });
-        return;
-      }
-      done += 1;
-      setState({ kind: "running", done });
+    const { queued, skipped, failed } = await runBulk(
+      jobs,
+      (job) => runJob(queryClient, project.id, processor, job, values),
+      { onJob: (at) => setState({ kind: "running", at }), stopped: () => stopped.current },
+    );
+    if (failed) {
+      setState({ kind: "failed", ...failed, skipped });
+      return;
     }
-    setState({ kind: "done", done });
+    setState({ kind: "done", queued, skipped });
     await queryClient.invalidateQueries({ queryKey: ["projects", project.id, "jobs"] });
   };
 
@@ -179,17 +214,24 @@ export function RunAllDialog({
           )}
           {running && (
             <p role="status" className="text-sm" data-guide="run-all-progress">
-              <FormattedMessage
-                {...progressMessage}
-                values={{ done: state.done, jobs: jobs.length }}
-              />
+              <FormattedMessage {...progressMessage} values={{ at: state.at, jobs: jobs.length }} />
             </p>
           )}
           {state.kind === "done" && (
-            <p role="status" className="text-sm text-ok-fg" data-guide="run-all-done">
-              <FormattedMessage {...doneMessage} values={{ jobs: state.done }} />
+            <p
+              role="status"
+              className={`text-sm ${state.queued > 0 ? "text-ok-fg" : ""}`}
+              data-guide="run-all-done"
+            >
+              <FormattedMessage {...doneMessage} values={{ jobs: state.queued }} />
             </p>
           )}
+          {(state.kind === "done" || state.kind === "failed") &&
+            skippedText(intl, manifest, state.skipped, level).map((text) => (
+              <p key={text} role="status" className="text-sm" data-guide="run-all-skipped">
+                {text}
+              </p>
+            ))}
           {state.kind === "failed" && (
             <p role="alert" className="text-sm text-error-fg" data-guide="run-all-failed">
               {intl.formatMessage(failedMessage, {

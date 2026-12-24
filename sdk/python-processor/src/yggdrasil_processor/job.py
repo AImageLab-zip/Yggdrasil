@@ -416,7 +416,8 @@ class Job:
     def inputs(self, input: str, target: Targetable | None = None) -> list[Annotation]:
         """The annotations of input ``input`` (an ``id`` of the descriptor's
         ``inputs.annotations``): of its type and statuses, of the task the manifest binds it to
-        (every task of its type when unbound), on ``target`` when given. This is how a stacked
+        (every task of its type when unbound), on ``target`` when given. Empty when an
+        ``optional`` input (contracts 1.81.0) has none there. This is how a stacked
         processor reads, say, the submitted segmentation of another processor's task."""
         required = self.descriptor.get("inputs", {}).get("annotations", [])
         requirement = next((r for r in required if r.get("id") == input), None)

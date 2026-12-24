@@ -127,8 +127,15 @@ import {
   zoomPercent,
 } from "./stack.ts";
 import { exposeRenderingSurfaces, exposeVolume } from "./testHooks.ts";
+import { textureFailure } from "./volumeMemory.ts";
 import { showGrey, useRenderingSurfaces } from "./volumeRendering.ts";
-import { loadVolume, type Volume, type VolumeErrorCode, VolumeLoadError } from "./volumes.ts";
+import {
+  loadVolume,
+  type Volume,
+  type VolumeErrorCode,
+  VolumeLoadError,
+  type VolumeSize,
+} from "./volumes.ts";
 import {
   appliedPreset,
   DetailsButton,
@@ -180,6 +187,20 @@ const messages = defineMessages({
   sheared: {
     id: "volumeViewer.sheared",
     defaultMessage: "Non-orthogonal axes: can't display.",
+  },
+  tooLarge: {
+    id: "volumeViewer.tooLarge",
+    defaultMessage: "This scan is too large for a browser. Upload a copy with fewer voxels.",
+  },
+  graphics: {
+    id: "volumeViewer.graphics",
+    defaultMessage:
+      "This scan is too large for this computer's graphics card. Open it on another computer, or upload a copy with fewer voxels.",
+  },
+  memory: {
+    id: "volumeViewer.memory",
+    defaultMessage:
+      "There is not enough memory to show this scan. Close the other views and browser tabs, then reload the page. If it still does not open, use a computer with more memory, or upload a copy with fewer voxels.",
   },
   asStack: {
     id: "volumeViewer.asStack",
@@ -309,12 +330,16 @@ interface Overlay {
   readonly zoom?: number;
 }
 
+type ErrorMessage = "failed" | "unsupported" | "sheared" | "tooLarge" | "graphics" | "memory";
+
 type Status =
   | { kind: "loading" }
   | { kind: "ready"; modality?: string; hounsfield: boolean }
   | {
       kind: "error";
-      message: "failed" | "unsupported" | "sheared";
+      message: ErrorMessage;
+      /** The scan's size, when it is what kept it from showing. */
+      size?: VolumeSize | undefined;
       /** Why a failed load failed, when the error says (`failureCause`). */
       cause?: FailureCause | undefined;
     };
@@ -538,10 +563,29 @@ function VolumeControls({
   );
 }
 
-function errorOf(code: VolumeErrorCode | undefined): "failed" | "unsupported" | "sheared" {
+function errorOf(code: VolumeErrorCode | undefined): ErrorMessage {
+  if (code === "too-large") return "tooLarge";
+  if (code === "graphics" || code === "memory") return code;
   if (code === "unsupported") return "unsupported";
   if (code === "geometry") return "sheared";
   return "failed";
+}
+
+const scanSizeMessage = defineMessage<{
+  columns: number;
+  rows: number;
+  slices: number;
+  size: string;
+}>({
+  id: "volumeViewer.scanSize",
+  defaultMessage: "It has {columns} × {rows} × {slices} voxels ({size} GB).",
+});
+
+/** "It has 551 × 551 × 650 voxels (0.4 GB)." */
+function sizeText(intl: IntlShape, { dimensions, bytes }: VolumeSize): string {
+  const [columns = 0, rows = 0, slices = 0] = dimensions;
+  const size = intl.formatNumber(bytes / 2 ** 30, { maximumFractionDigits: 1 });
+  return intl.formatMessage(scanSizeMessage, { columns, rows, slices, size });
 }
 
 /** Moves a viewport along its normal so that its plane contains `point`. */
@@ -728,11 +772,62 @@ function VolumeViews({
     let volume: Volume | undefined;
     let leave = () => {};
     const unfollow: (() => void)[] = [];
+    const left = new AbortController();
+
+    /** Takes the views down, once, then gives the volume back. */
+    let shut = false;
+    const shutViews = (giveBack: () => void) => {
+      if (shut) return;
+      shut = true;
+      setShapeViews(new Map());
+      setSampler(null);
+      setRenderingView(null);
+      for (const [on, type, listener] of listeners) on.removeEventListener(type, listener);
+      leave();
+      for (const stop of unfollow) stop();
+      exposeVolume(target.id, null);
+      session.current = null;
+      void startCornerstone().then(() => {
+        SynchronizerManager.destroySynchronizer(syncId);
+        // Crosshairs listen on the viewport elements, which the next volume of the series reuses:
+        // disabled, they drop those listeners and their annotations before the group goes.
+        const crosshairs = ToolGroupManager.getToolGroup(toolGroupId);
+        if (mpr && crosshairs?.hasTool(CrosshairsTool.toolName)) {
+          crosshairs.setToolDisabled(CrosshairsTool.toolName);
+        }
+        for (const group of [toolGroupId, renderingToolsId]) {
+          if (ToolGroupManager.getToolGroup(group)) ToolGroupManager.destroyToolGroup(group);
+        }
+        const engine = renderingEngine();
+        for (const viewportId of [...viewportIds.values(), renderingId]) {
+          if (engine.getViewport(viewportId)) engine.disableElement(viewportId);
+        }
+        giveBack();
+      });
+    };
+    const fail = (error: unknown) => {
+      if (closed || shut) return;
+      console.error(error);
+      // The views failed on a loaded volume: the next attempt (another layout, Try again) loads
+      // it afresh rather than taking this one.
+      const failed = volume;
+      shutViews(() => failed?.discard());
+      labelmapLayer.current?.geometry(target.id, null);
+      const cause = failureCause(error);
+      const code = error instanceof VolumeLoadError ? error.code : undefined;
+      setStatus({
+        kind: "error",
+        // The browser refused a buffer before the scan's size was known.
+        message: code === undefined && cause === "tooLarge" ? "memory" : errorOf(code),
+        cause,
+        size: error instanceof VolumeLoadError ? error.size : undefined,
+      });
+    };
 
     (async () => {
       await startCornerstone();
       if (closed) return;
-      volume = await loadVolume(assets, read, volumeIndex);
+      volume = await loadVolume(assets, read, volumeIndex, left.signal);
       if (closed) {
         volume.release();
         return;
@@ -965,24 +1060,28 @@ function VolumeViews({
             ? sliceThickness(data.direction, data.spacing, camera.viewPlaneNormal)
             : undefined;
         const zoom = zoomPercent(spacing, mmPerPixel);
+        // Read now, not when React applies the update: the views may be gone by then.
+        const overlay = {
+          index: viewport.getSliceIndex(),
+          count: viewport.getNumberOfSlices(),
+          voi: window && {
+            width: Math.round(window.windowWidth),
+            center: Math.round(window.windowCenter),
+          },
+          scale: scaleBar(mmPerPixel, (element?.clientWidth ?? 0) / 4),
+          camera: shownCamera(viewport),
+          ...(thickness !== undefined && { thickness }),
+          ...(zoom !== undefined && { zoom }),
+          edges:
+            camera.viewUp && camera.viewPlaneNormal
+              ? edgeLabels(camera.viewUp as Vec3, camera.viewPlaneNormal as Vec3)
+              : undefined,
+        };
         setOverlays((previous) => ({
           ...previous,
           [key]: {
             plane: key === "plane" ? (previous[key]?.plane ?? "axial") : (key as Plane),
-            index: viewport.getSliceIndex(),
-            count: viewport.getNumberOfSlices(),
-            voi: window && {
-              width: Math.round(window.windowWidth),
-              center: Math.round(window.windowCenter),
-            },
-            scale: scaleBar(mmPerPixel, (element?.clientWidth ?? 0) / 4),
-            camera: shownCamera(viewport),
-            ...(thickness !== undefined && { thickness }),
-            ...(zoom !== undefined && { zoom }),
-            edges:
-              camera.viewUp && camera.viewPlaneNormal
-                ? edgeLabels(camera.viewUp as Vec3, camera.viewPlaneNormal as Vec3)
-                : undefined,
+            ...overlay,
           },
         }));
       };
@@ -1040,6 +1139,22 @@ function VolumeViews({
       }
       // The address' zoom and pan, on the first plane.
       if (main && opening) applyCamera(main, opening);
+      // The first drawing puts the voxels on the graphics card: without room for them there, the
+      // views would stay black and say nothing. A context lost later leaves them black as well.
+      const { volumeId: drawnId, size } = volume;
+      const checkTexture = () => {
+        const why = closed || shut ? undefined : textureFailure(drawnId);
+        if (why) fail(new VolumeLoadError(why, size));
+      };
+      for (const viewport of [...viewports.values(), ...(rendering ? [rendering] : [])]) {
+        const { element } = viewport;
+        const drawn = () => {
+          element.removeEventListener(Enums.Events.IMAGE_RENDERED, drawn);
+          checkTexture();
+        };
+        listen(element, Enums.Events.IMAGE_RENDERED, drawn);
+      }
+      listen(eventTarget, Enums.Events.WEBGL_CONTEXT_LOST, checkTexture);
       for (const viewport of viewports.values()) viewport.render();
       rendering?.render();
       for (const key of viewports.keys()) update(key);
@@ -1106,22 +1221,11 @@ function VolumeViews({
         setComplete(true);
         if (missing) for (const viewport of viewports.values()) viewport.render();
       });
-    })().catch((error: unknown) => {
-      if (closed) return;
-      console.error(error);
-      // The views failed on a loaded volume: the next attempt (another layout, Try again) loads
-      // it afresh rather than taking this one.
-      volume?.discard();
-      labelmapLayer.current?.geometry(target.id, null);
-      setStatus({
-        kind: "error",
-        message: errorOf(error instanceof VolumeLoadError ? error.code : undefined),
-        cause: failureCause(error),
-      });
-    });
+    })().catch(fail);
 
     return () => {
       closed = true;
+      left.abort();
       const open = session.current;
       if (open) {
         carried.current = {
@@ -1132,31 +1236,7 @@ function VolumeViews({
           renderingCamera: open.rendering?.getCamera(),
         };
       }
-      setShapeViews(new Map());
-      setSampler(null);
-      setRenderingView(null);
-      for (const [on, type, listener] of listeners) on.removeEventListener(type, listener);
-      leave();
-      for (const stop of unfollow) stop();
-      exposeVolume(target.id, null);
-      session.current = null;
-      void startCornerstone().then(() => {
-        SynchronizerManager.destroySynchronizer(syncId);
-        // Crosshairs listen on the viewport elements, which the next volume of the series reuses:
-        // disabled, they drop those listeners and their annotations before the group goes.
-        const crosshairs = ToolGroupManager.getToolGroup(toolGroupId);
-        if (mpr && crosshairs?.hasTool(CrosshairsTool.toolName)) {
-          crosshairs.setToolDisabled(CrosshairsTool.toolName);
-        }
-        for (const group of [toolGroupId, renderingToolsId]) {
-          if (ToolGroupManager.getToolGroup(group)) ToolGroupManager.destroyToolGroup(group);
-        }
-        const engine = renderingEngine();
-        for (const viewportId of [...viewportIds.values(), renderingId]) {
-          if (engine.getViewport(viewportId)) engine.disableElement(viewportId);
-        }
-        volume?.release();
-      });
+      shutViews(() => volume?.release());
     };
   }, [target.id, assets, read, layout, link, order, volumeIndex, canonical]);
 
@@ -1791,12 +1871,13 @@ function VolumeViews({
       {status.kind === "error" && (
         <Note
           alert
-          {...(status.message === "failed" && {
+          {...((status.message === "failed" || status.message === "memory") && {
             action: <Button onPress={onRetry}>{intl.formatMessage(messages.retry)}</Button>,
           })}
         >
           {[
             intl.formatMessage(messages[status.message]),
+            status.size && sizeText(intl, status.size),
             status.message === "failed" && status.cause
               ? intl.formatMessage(causeMessages[status.cause])
               : "",

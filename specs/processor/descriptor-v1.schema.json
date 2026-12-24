@@ -136,7 +136,7 @@
           "items": { "$ref": "urn:ygg:schema:common:1#/$defs/localId" }
         },
         "annotations": {
-          "description": "Annotations the inputs must already have, for example a submitted tumour mask. Input IDs (since 1.34.0) are unique within the descriptor.",
+          "description": "Annotations the job reads, which each target must already have unless they are `optional`, for example a submitted tumour mask. Input IDs (since 1.34.0) are unique within the descriptor.",
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/requiredAnnotation" }
@@ -156,6 +156,11 @@
         },
         "type": { "$ref": "urn:ygg:schema:common:1#/$defs/pluginRef" },
         "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "optional": {
+          "description": "Since 1.81.0: with true, a target without such an annotation is processed all the same and the job reads those there are. Absent or false, every target must have one (`missing-annotation`).",
+          "type": "boolean",
+          "default": false
+        },
         "status": {
           "description": "The statuses that count; only `accepted` when omitted. Since 1.36.0 annotations are corrected rather than reviewed: `accepted` counts `submitted` annotations and `rejected` none.",
           "type": "array",
