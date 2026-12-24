@@ -933,6 +933,8 @@ function join(parts: readonly Uint8Array[], length: number): Uint8Array {
 const AIR_HU: readonly [number, number] = [-1100, -900];
 /** The lowest value a CT file holds: its padding outside the field of view (-1024 to -3024). */
 const LOWEST_HU = -3100;
+/** The highest value the opening window of a CT shows: a 12-bit scanner's. Metal reaches far more. */
+const BRIGHTEST_HU = 3095;
 
 /**
  * The value range of a volume's voxels, and whether they read as Hounsfield units: CT and
@@ -944,8 +946,9 @@ const LOWEST_HU = -3100;
 export function voxelRange(scalars: ArrayLike<number>): {
   readonly range: [number, number];
   /**
-   * The 1st to 99th percentile of the values, from a sample of them: the opening window of a
-   * file that is not CT (its range would be set by a few bright or dark voxels).
+   * The opening window: a CT's range, but no brighter than `BRIGHTEST_HU` (a crown or an implant
+   * would leave everything else dark); else the 1st to 99th percentile of the values, from a sample
+   * of them (the range would be set by a few bright or dark voxels).
    */
   readonly window: [number, number];
   readonly hounsfield: boolean;
@@ -961,7 +964,10 @@ export function voxelRange(scalars: ArrayLike<number>): {
   }
   const hounsfield =
     scalars.length > 0 && min >= LOWEST_HU && min <= airHigh && air * 1000 >= scalars.length;
-  return { range: [min, max], window: percentiles(scalars, min, max), hounsfield };
+  const window: [number, number] = hounsfield
+    ? [min, Math.min(max, BRIGHTEST_HU)]
+    : percentiles(scalars, min, max);
+  return { range: [min, max], window, hounsfield };
 }
 
 /** How many values `percentiles` sorts at most. */

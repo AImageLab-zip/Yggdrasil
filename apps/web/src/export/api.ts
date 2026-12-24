@@ -13,7 +13,7 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { statementHash, uuidv7 } from "@yggdrasil/crypto";
 import { type ExportWorkerDescriptor, validate } from "@yggdrasil/specs";
-import { api, type Schemas, unwrap } from "../api/client.ts";
+import { api, authFetch, type Schemas, unwrap } from "../api/client.ts";
 import { fromBase64, KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
 import type { OpenedLogEntry } from "../crypto/service.ts";
 import { canonicalJson, type PublicKeys, sha256 } from "../processors/descriptor.ts";
@@ -581,6 +581,21 @@ export const linkQuery = (projectId: string, row: ExportRow) =>
   });
 
 /**
+ * What an export link answers as JSON, at `path` (`/x/…`): with its code when it has one, and with
+ * the session, which only an internal release's link reads (and answers 401 without).
+ */
+export function linkFetch(path: string, code: string | null): Promise<Response> {
+  return authFetch(
+    new Request(new URL(`${path}?format=json`, window.location.origin), {
+      headers: { Accept: "application/json", ...(code && { [CODE_HEADER]: code }) },
+      credentials: "same-origin",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    }),
+  );
+}
+
+/**
  * Where an admin's own Download of a ready release goes, through its link (so it counts as a
  * download of the link): a one-part archive's fresh storage URL, asked for with the link's code
  * when it has one; for several parts, the link's page, which lists them.
@@ -592,12 +607,7 @@ export async function releaseDownload(
   const { url, code } = await openLink(projectId, row);
   const token = url.slice(url.lastIndexOf("/") + 1);
   if (row.parts.length > 1) return { url: `/download#${token}`, page: true };
-  const response = await fetch(`/x/${token}/1?format=json`, {
-    headers: { Accept: "application/json", ...(code && { [CODE_HEADER]: code }) },
-    credentials: "omit",
-    cache: "no-store",
-    referrerPolicy: "no-referrer",
-  });
+  const response = await linkFetch(`/x/${token}/1`, code);
   if (!response.ok) throw new Error(`the release's link answered ${response.status}`);
   return { url: ((await response.json()) as { url: string }).url, page: false };
 }

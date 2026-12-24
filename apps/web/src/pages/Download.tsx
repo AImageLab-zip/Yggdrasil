@@ -1,5 +1,6 @@
 /**
- * An export link's page (spec §14, architecture §18), signed out: a browser following
+ * An export link's page (spec §14, architecture §18), signed out unless the release is internal
+ * (below): a browser following
  * `/x/<token>` is sent here with the token in the fragment (`/download#<token>`), which browsers
  * never send to a server. The page reads the link's JSON index from the API and shows the size,
  * the parts with their SHA-256s, the expiry and the curl command to copy; an expired, revoked or
@@ -10,8 +11,15 @@
  * for it and sends it in the `X-Ygg-Link-Code` header, never in a URL. It keeps the code in
  * memory only; a part's download then asks the API for the part's download URL as JSON (with the
  * header) and navigates to it, since a plain link cannot carry a header.
+ *
+ * An internal release answers only a signed-in member of its project who may read all it holds:
+ * without a session the page goes to sign-in and comes back (the address of sign-in then holds the
+ * token, which opens nothing by itself). Its parts are downloaded as a protected link's are, the
+ * session refreshed when it has to be; for curl, which has no session, the page gives a command
+ * with the part's short-lived storage URL.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
 import { Button, Lockup, TextField } from "@yggdrasil/ui";
 import { Download } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
@@ -20,8 +28,8 @@ import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-
 import { formatBytes } from "../admin/format.ts";
 import type { Schemas } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
-import { CODE_HEADER } from "../export/api.ts";
-import { LinkFields } from "../export/LinkFields.tsx";
+import { linkFetch } from "../export/api.ts";
+import { CommandField, LinkFields, partCommand } from "../export/LinkFields.tsx";
 import { GuideButton, usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
@@ -98,6 +106,21 @@ const messages = defineMessages({
   sha256: { id: "download.sha256", defaultMessage: "SHA-256" },
   verify: { id: "download.verify", defaultMessage: "Verify the file" },
   download: { id: "download.download", defaultMessage: "Download" },
+  membersOnly: {
+    id: "download.membersOnly",
+    defaultMessage: "Only members of its project can open this release.",
+  },
+  beyondAccess: {
+    id: "download.beyondAccess",
+    defaultMessage: "This release holds data you cannot see in the project. Ask a project admin.",
+  },
+  curl: { id: "download.curl", defaultMessage: "Download with curl" },
+  curlGet: { id: "download.curlGet", defaultMessage: "Get the command" },
+  curlHelp: {
+    id: "download.curlHelp",
+    defaultMessage:
+      "For you only. Start it within a few minutes; to resume, run a new one in the same folder.",
+  },
   askAgain: {
     id: "download.askAgain",
     defaultMessage: "Ask the person who sent it for a new link.",
@@ -134,21 +157,19 @@ type Outcome =
         | "tooMany"
         | "code"
         | "codeWrong"
+        | "signIn"
+        | "secondStep"
+        | "membersOnly"
+        | "beyondAccess"
         | "failed";
     };
 
-function linkRequest(code: string | null): RequestInit {
-  return {
-    headers: { Accept: "application/json", ...(code && { [CODE_HEADER]: code }) },
-    credentials: "omit",
-    cache: "no-store",
-    referrerPolicy: "no-referrer",
-  };
-}
+/** Where an internal release's link sends somebody who cannot follow it yet. */
+const DETOURS = { signIn: "/sign-in", secondStep: "/" } as const;
 
 async function readLink(token: string, code: string | null): Promise<Outcome> {
   if (!TOKEN.test(token)) return { kind: "unknown" };
-  const response = await fetch(`/x/${token}?format=json`, linkRequest(code));
+  const response = await linkFetch(`/x/${token}`, code);
   if (response.ok) return { kind: "index", index: (await response.json()) as LinkIndex };
   let slug = "";
   try {
@@ -159,6 +180,10 @@ async function readLink(token: string, code: string | null): Promise<Outcome> {
   }
   if (response.status === 404) return { kind: "unknown" };
   if (response.status === 429) return { kind: "tooMany" };
+  if (response.status === 401) return { kind: "signIn" };
+  if (slug === "second-step-setup") return { kind: "secondStep" };
+  if (slug === "link-members-only") return { kind: "membersOnly" };
+  if (slug === "link-beyond-access") return { kind: "beyondAccess" };
   if (slug === "link-code-required") return { kind: "code" };
   if (slug === "link-code-invalid") return { kind: "codeWrong" };
   if (slug === "link-revoked") return { kind: "revoked" };
@@ -206,18 +231,36 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-/** A part of a protected link: its download URL asked for with the code, then followed. */
-async function partUrl(url: string, code: string): Promise<string> {
-  const response = await fetch(`${url}?format=json`, linkRequest(code));
+/** A part's download URL, asked for with the link's code or the member's session. */
+async function partUrl(url: string, code: string | null): Promise<string> {
+  const response = await linkFetch(url, code);
   if (!response.ok) throw new Error(`the part's link answered ${response.status}`);
   return ((await response.json()) as { url: string }).url;
 }
 
-function PartDownload({ url, code }: { url: string; code: string | null }) {
+/** An internal release's part refused: the page reads the link again and says why. */
+function useReadAgain(internal: boolean): () => void {
+  const queryClient = useQueryClient();
+  return () => {
+    if (internal) void queryClient.invalidateQueries({ queryKey: ["download"] });
+  };
+}
+
+function PartDownload({
+  url,
+  code,
+  internal,
+}: {
+  url: string;
+  code: string | null;
+  internal: boolean;
+}) {
   const intl = useIntl();
+  const readAgain = useReadAgain(internal);
   const start = useMutation({
-    mutationFn: () => partUrl(url, code ?? ""),
+    mutationFn: () => partUrl(url, code),
     onSuccess: (target) => window.location.assign(target),
+    onError: readAgain,
   });
   const label = (
     <>
@@ -225,7 +268,7 @@ function PartDownload({ url, code }: { url: string; code: string | null }) {
       <FormattedMessage {...messages.download} />
     </>
   );
-  if (!code) {
+  if (!code && !internal) {
     return (
       <a
         href={url}
@@ -253,6 +296,42 @@ function PartDownload({ url, code }: { url: string; code: string | null }) {
         {label}
       </Button>
     </span>
+  );
+}
+
+/** A part of an internal release for curl, on a server say: its fresh storage URL in a command. */
+function PartCommand({ url, code, file }: { url: string; code: string | null; file: string }) {
+  const intl = useIntl();
+  const readAgain = useReadAgain(true);
+  const ask = useMutation({ mutationFn: () => partUrl(url, code), onError: readAgain });
+  return (
+    <details className="basis-full text-xs text-fg-muted" data-guide="download-curl">
+      <summary className="rounded-control outline-none hover:text-fg focus-visible:focus-ring">
+        <FormattedMessage {...messages.curl} />
+      </summary>
+      <div className="mt-2 flex flex-col items-start gap-2">
+        <Button
+          onPress={() => ask.mutate()}
+          isPending={ask.isPending}
+          data-guide="download-part-command"
+        >
+          <FormattedMessage {...messages.curlGet} />
+        </Button>
+        {ask.isError && (
+          <p role="alert" className="text-sm text-error-fg">
+            <FormattedMessage {...messages.downloadFailed} />
+          </p>
+        )}
+        {ask.data && (
+          <div className="flex w-full flex-col gap-2">
+            <CommandField
+              command={partCommand(ask.data, file)}
+              help={intl.formatMessage(messages.curlHelp)}
+            />
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -289,7 +368,7 @@ function Index({ token, index, code }: { token: string; index: LinkIndex; code: 
                 {intl.formatMessage(partName, { number: part.number })}
               </span>
               <span className="text-fg-muted">{formatBytes(intl, part.size)}</span>
-              <PartDownload url={part.url} code={code} />
+              <PartDownload url={part.url} code={code} internal={index.internal} />
               <details className="basis-full text-xs text-fg-muted" data-guide="download-verify">
                 <summary className="rounded-control outline-none hover:text-fg focus-visible:focus-ring">
                   <FormattedMessage {...messages.verify} />
@@ -301,13 +380,22 @@ function Index({ token, index, code }: { token: string; index: LinkIndex; code: 
                   <FormattedMessage {...messages.checksums} />
                 </p>
               </details>
+              {index.internal && (
+                <PartCommand
+                  url={part.url}
+                  code={code}
+                  file={`export-${index.export}-part-${String(part.number).padStart(4, "0")}.zip`}
+                />
+              )}
             </li>
           ))}
         </ul>
       </section>
-      <section className="flex flex-col gap-2" data-guide="download-curl">
-        <LinkFields link={link} parts={index.parts.length} code={code} />
-      </section>
+      {!index.internal && (
+        <section className="flex flex-col gap-2" data-guide="download-curl">
+          <LinkFields link={link} parts={index.parts.length} code={code} />
+        </section>
+      )}
     </>
   );
 }
@@ -379,6 +467,15 @@ export function DownloadPage() {
     result?.kind === "code" ||
     result?.kind === "codeWrong" ||
     (result?.kind === "tooMany" && code !== null);
+  if (result?.kind === "signIn" || result?.kind === "secondStep") {
+    return (
+      <Navigate
+        to={DETOURS[result.kind]}
+        search={result.kind === "signIn" ? { redirect: `/download#${token}` } : {}}
+        replace
+      />
+    );
+  }
   return (
     <Shell>
       <section

@@ -52,7 +52,7 @@ Everything you type is kept on this device as you type it; nothing needs saving.
 
 ## 4. Read who can read it, then start
 
-**Who can read this export** says in plain words who decrypts this release and where the archive is stored until when. The panel asks first what the release is for. **To share with others**: check the data itself and tick the statement above the button: "I have checked the data in this release: no names, dates, labels or faces that identify a person, in images, reports or files." It cannot be made without it; the project's audit log records it, and the release shows who checked it and when. **For our own work**, for example to cover names with another program: no statement. It may contain personal data, so keep it inside the project's team. It is marked "Internal, not checked: may contain personal data" in the list, on its download page and in `manifest.json`; to share it later, make it anew. An institution's export worker from before 24 December 2026 has to be updated for it. The button names what is released ("Export 12 patients, 14 studies, …"). Your browser then grants the worker the keys of exactly those objects and seals the options; the server checks the list but never decrypts.
+**Who can read this export** says in plain words who decrypts this release and where the archive is stored until when. The panel asks first what the release is for. **To share with others**: check the data itself and tick the statement above the button: "I have checked the data in this release: no names, dates, labels or faces that identify a person, in images, reports or files." It cannot be made without it; the project's audit log records it, and the release shows who checked it and when. **For our own work**, for example to cover names with another program: no statement. It may contain personal data, so keep it inside the project's team: its link opens only for members of the project. It is marked "Internal, not checked: may contain personal data" in the list, on its download page and in `manifest.json`; to share it later, make it anew. An institution's export worker from before 24 December 2026 has to be updated for it. The button names what is released ("Export 12 patients, 14 studies, …"). Your browser then grants the worker the keys of exactly those objects and seals the options; the server checks the list but never decrypts.
 
 Once the release has started you may close the page or sign out: it goes on without the browser. The **Releases** list beside the form shows its progress, and you get an email when it is ready.
 
@@ -84,6 +84,8 @@ The **dataset card** states the counts per level, modality and site; the de-iden
 
 **Copy link** on a release's row in the **Releases** list opens the **Export link** dialog, with **Copy the link**, the code of a protected link and the curl command (any admin can, at any time). Anyone with the link downloads without signing in; with a protected link, they also need the code. Treat the link as you would the data: whoever holds it can read the archive until it expires.
 
+The link of a release **for our own work** opens only for members of the project, signed in, who may see everything in it: not for a member limited to one site, nor, if it holds other readers' drafts, hidden readings or the process log, for members who cannot see those in the project. Somebody removed from the project can no longer open it. The audit log records which member downloaded it.
+
 - **Replace link** makes a new link (and, with **Require a code**, a new code); the old one stops at once.
 - **Revoke** stops the link and deletes the archive. It cannot be undone.
 - At the expiry date the link stops and the archive is deleted.
@@ -106,6 +108,8 @@ curl -L --remote-name-all $(curl -fsS 'https://<app>/x/<token>?format=txt')
 # A protected link: send the code with every request
 curl -H 'X-Ygg-Link-Code: <code>' -L -C - -o export.zip 'https://<app>/x/<token>'
 ```
+
+These commands do not work for a release **for our own work**, since curl is not signed in. Open the link in a browser and, under **Download with curl** on a part, press **Get the command**: start it within a few minutes, on any machine. If the download stops, get a new command and run it in the same folder: it continues from there. During those minutes the command works for whoever has it, so do not share it.
 
 ## 8. Check what you downloaded
 

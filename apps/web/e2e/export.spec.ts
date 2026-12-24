@@ -17,6 +17,8 @@
  * - Revoke: the link page then says the link was revoked and the parts are gone from storage
  *   (listed under `exports/{project}/{export}/` only: the bucket is shared); an expired export
  *   (its expiry moved into the past in the database) says it expired;
+ * - an internal release: its link sends to sign-in and back, serves a member (Download, and curl
+ *   with the command shown), and refuses its files without a session and to somebody else;
  * - the readers' process log, off by default, ticked: part 1 holds `annotation_log.jsonl` with the
  *   events of the exported patient and of none (another patient's left out), and its schema;
  * - an annotator and a viewer see no Export entry, the Export page is not found for them, and
@@ -32,6 +34,8 @@ import { Account, FreshProject } from "./fresh.ts";
 import {
   accountMenu,
   chooseExportSelection,
+  enterEmailCode,
+  holdDeviceKey,
   signInWithOtp,
   stateDataChecked,
   uniqueEmail,
@@ -245,7 +249,7 @@ async function choosePatients(page: Page, pseudonyms: readonly string[]): Promis
 }
 
 /** Opens the Copy link dialog of `exportId` and returns the link it shows. */
-async function copyLink(page: Page, exportId: string): Promise<string> {
+async function copyLink(page: Page, exportId: string, { internal = false } = {}): Promise<string> {
   const row = page.locator(`[data-guide="export-row"][data-export="${exportId}"]`);
   await expect(row).toHaveAttribute("data-status", "ready", { timeout: 30_000 });
   await row.locator('[data-guide="export-copy-link"]').click();
@@ -254,9 +258,14 @@ async function copyLink(page: Page, exportId: string): Promise<string> {
   const field = dialog.locator('[data-guide="export-link-value"] input');
   await expect(field).toHaveValue(/\/x\/ygx_[A-Za-z0-9_-]{43}$/);
   const link = await field.inputValue();
-  await expect(dialog.locator('[data-guide="export-link-curl"] input')).toHaveValue(
-    `curl -L -C - -o export.zip '${link}'`,
-  );
+  const command = dialog.locator('[data-guide="export-link-curl"] input');
+  if (internal) {
+    await expect(dialog).toContainText("Only members of this project can open it.");
+    await expect(dialog).not.toContainText("Anyone with the link");
+    await expect(command).toHaveCount(0);
+  } else {
+    await expect(command).toHaveValue(`curl -L -C - -o export.zip '${link}'`);
+  }
   await page.locator('[data-guide="export-link-close"]').click();
   return link;
 }
@@ -596,7 +605,7 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect.poll(() => storedParts(project.id, first), { timeout: 60_000 }).toEqual([]);
   });
 
-  await test.step("an expired export says so", async () => {
+  await test.step("an internal release: members only; an expired export says so", async () => {
     await openOptions(admin);
     await admin.locator('[data-guide="export-worker-select"]').click();
     await admin
@@ -618,30 +627,72 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(admin.locator('[data-guide="export-internal-text"]')).toHaveText(
       "It may contain personal data. Keep it inside the project's team.",
     );
+    await expect(admin.locator('[data-guide="export-disclosure-stored"]')).toContainText(
+      "members of this project and the operator can read it.",
+    );
     await expectNoViolations(admin);
     await confirm.click();
     await expect(admin.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
     const third = await newestExport(project);
     await waitForStatus(project, third, "ready");
-    const expiring = await copyLink(admin, third);
+    const expiring = (await copyLink(admin, third, { internal: true })).replace(
+      /^https?:\/\/[^/]+/,
+      WEB_URL,
+    );
+    const thirdToken = expiring.split("/x/")[1] ?? "";
     // It is marked in the list, on its download page and in the archive.
     const mark = "Internal, not checked: may contain personal data";
     const internal = admin.locator(`[data-guide="export-row"][data-export="${third}"]`);
     await expect(internal.locator('[data-guide="export-internal"]')).toHaveText(mark);
     await expect(internal.locator('[data-guide="export-checked"]')).toHaveCount(0);
-    await anyone.goto(expiring.replace(/^https?:\/\/[^/]+/, WEB_URL));
-    await expect(anyone.locator('[data-guide="export-internal"]')).toHaveText(mark);
-    const packed = await fetch(`${WEB_URL}/x/${expiring.split("/x/")[1]}/1`);
-    const path = testInfo.outputPath("export-internal.zip");
-    writeFileSync(path, new Uint8Array(await packed.arrayBuffer()));
-    expect(readZip(path).manifest).toMatchObject({ internal: mark });
+
+    // Signed out: its files are refused, and its page sends to sign-in, then comes back.
+    expect((await fetch(`${WEB_URL}/x/${thirdToken}/1`)).status).toBe(401);
+    const viewer = await Account.create(uniqueEmail("export-internal-viewer"));
+    await project.admit(viewer, "viewer");
+    const member = await (await browser.newContext()).newPage();
+    await member.goto(expiring);
+    await expect(member).toHaveURL(/\/sign-in\?/);
+    await holdDeviceKey(member, viewer.device);
+    await enterEmailCode(member, viewer.email);
+    await expect(member).toHaveURL(new RegExp(`/download#${thirdToken}$`));
+    await expect(member.locator('[data-guide="export-internal"]')).toHaveText(mark);
+    const download = member.waitForEvent("download");
+    await member.locator('[data-guide="download-part-link"]').click();
+    const saved = await (await download).path();
+    expect(readZip(saved).manifest).toMatchObject({ internal: mark });
+    // The member's command for curl, which has no session: a part's short-lived address.
+    await member.locator('[data-guide="download-curl"] summary').click();
+    await member.locator('[data-guide="download-part-command"]').click();
+    const shown = member.locator('[data-guide="export-link-curl"] input');
+    await expect(shown).toHaveValue(/^curl -f -C - -o export-[0-9a-f-]+-part-0001\.zip 'http/);
+    await expectNoViolations(member);
+    const dir = testInfo.outputPath("curl-internal");
+    mkdirSync(dir, { recursive: true });
+    const command = await shown.inputValue();
+    const fetched = spawnSync("sh", ["-c", command], { cwd: dir, encoding: "utf8" });
+    expect(fetched.status, fetched.stderr).toBe(0);
+    expect(readFileSync(`${dir}/export-${third}-part-0001.zip`).equals(readFileSync(saved))).toBe(
+      true,
+    );
+    // Somebody else's account: told nothing of the project.
+    const outsider = await (await browser.newContext()).newPage();
+    await signInWithOtp(outsider, (await Account.create(uniqueEmail("export-outsider"))).email);
+    await outsider.goto(expiring);
+    await expect(outsider.locator('[data-guide="download-state"]')).toHaveText(
+      "Only members of its project can open this release.",
+    );
+    await expect(outsider.locator('[data-guide="download-page"]')).not.toContainText(project.title);
+    await outsider.context().close();
+
     operatorSql("UPDATE exports SET expires_at = now() - interval '1 minute' WHERE id = %s", [
       third,
     ]);
-    await anyone.goto(expiring.replace(/^https?:\/\/[^/]+/, WEB_URL));
-    await expect(anyone.locator('[data-guide="download-state"]')).toHaveText(
+    await member.reload();
+    await expect(member.locator('[data-guide="download-state"]')).toHaveText(
       "Link expired; files deleted.",
     );
+    await member.context().close();
     await anyone.goto(`${WEB_URL}/x/ygx_${"A".repeat(43)}`);
     await expect(anyone.locator('[data-guide="download-state"]')).toHaveText(
       "Unknown link. Check it was copied whole.",

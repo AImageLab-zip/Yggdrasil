@@ -9,6 +9,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 - **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
 - **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
 - **Large scans open.** Many cone-beam CTs stopped at "Volume failed to load": those of more than 134 million voxels, or 268 million, by how the file stores its values. Scans up to 801 × 801 × 801 voxels now open, in half the memory (up to 268 million voxels where the graphics card has no 16-bit textures). Values, windows and masks are the same. A scan that still cannot be shown says why, with its size and what to do.
+- **A CT with metal in it opens at a readable brightness.** The brightness followed the brightest voxel, and a crown left everything else dark.
 
 ### For project admins
 
@@ -24,6 +25,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 - **The data is checked when it is shared.** Setting a project up no longer asks to declare that its data is anonymized: a server-encrypted project has nothing to declare, and one that waited for it can be published. Whoever creates a release to share, or shows data to the visitors of a public demo, ticks one statement that they checked it for names, dates, labels and faces. The release shows who checked it and when, and the audit log keeps it. Releases made before are unchanged.
 - **A release says first what it is for:** to share with others, with that statement, or for your own work, without it. An internal one is marked "Internal, not checked: may contain personal data" in the list, on its download page and in the archive's `manifest.json`. To share it later, make it anew. An export worker your institution runs has to be updated before it packages internal releases.
+- **An internal release opens only for members of its project,** signed in, who may see everything in it. Its link shows anyone else nothing, links made before included. A member limited to one site cannot open one. The audit log names who downloaded it. For curl, the download page gives a command for each part. Links of releases to share work as before.
 - An app page left open during the upgrade has to be reloaded before it makes a release.
 - **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.
 - **What is given up:** a passkey cannot be phished, a code can. Type yours only on your server's own address.

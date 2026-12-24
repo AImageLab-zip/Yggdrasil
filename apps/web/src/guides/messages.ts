@@ -257,7 +257,7 @@ const pageTours = defineMessages({
   "guide.download.page": {
     id: "guide.download.page",
     defaultMessage:
-      "A release shared with you: anyone with this link, and its code if it has one, can download it until it expires.",
+      "A release shared with you: anyone with this link, and its code if it has one, can download it until it expires. An internal release opens only for members of its project.",
   },
   "guide.download.parts": {
     id: "guide.download.parts",

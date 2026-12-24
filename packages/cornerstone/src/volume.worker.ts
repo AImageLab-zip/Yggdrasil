@@ -22,7 +22,7 @@ export type VolumeReply =
       readonly ok: true;
       readonly volume: VolumeData;
       readonly range: [number, number];
-      /** The 1st to 99th percentile of the values (`voxelRange`). */
+      /** The opening window (`voxelRange`). */
       readonly window: [number, number];
       /** The voxels read as Hounsfield units (`voxelRange`). */
       readonly hounsfield: boolean;

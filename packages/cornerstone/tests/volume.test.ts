@@ -276,6 +276,17 @@ describe("voxelRange", () => {
     // A flat image keeps its range.
     expect(voxelRange(Float32Array.from([5, 5, 5])).window).toEqual([5, 5]);
   });
+
+  it("opens a CT on its range, which metal does not stretch", () => {
+    expect(voxelRange(Int16Array.from([-1000, -50, 1200, 2400]))).toMatchObject({
+      window: [-1000, 2400],
+      hounsfield: true,
+    });
+    expect(voxelRange(Int16Array.from([-1000, -50, 1200, 25_704]))).toMatchObject({
+      range: [-1000, 25_704],
+      window: [-1000, 3095],
+    });
+  });
 });
 
 describe("readVolumeFile: NRRD (volume-v1 §5)", () => {
