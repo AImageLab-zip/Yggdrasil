@@ -7,6 +7,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 ### For everybody
 
 - **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
+- **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
 
 ### For admins and operators
 

@@ -258,7 +258,7 @@ export async function enterEmailCode(
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  const code = page.getByLabel("Code from the email");
+  const code = page.getByLabel("8-digit code");
   await expect(code).toBeVisible();
   if (!remember) await page.locator('[data-guide="remember-browser"]').click();
   await code.fill(await readOtp(email, requested));
