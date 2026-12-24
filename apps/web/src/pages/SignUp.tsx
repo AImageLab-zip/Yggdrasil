@@ -10,14 +10,14 @@ import { Button, TextField } from "@yggdrasil/ui";
 import { type FormEvent, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { ApiError, api, unwrap } from "../api/client.ts";
+import { ApiError, api, type Me, unwrap } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
 import { AfterSignIn } from "../auth/AfterSignIn.tsx";
 import { EmailCode } from "../auth/EmailCode.tsx";
 import { solveProof } from "../auth/proofOfWork.ts";
 import { SecondStep } from "../auth/SecondStep.tsx";
 import type { SecondStepNeeded } from "../auth/secondStep.ts";
-import { meQuery, type SignedIn } from "../auth/session.ts";
+import { meQuery } from "../auth/session.ts";
 import { emailFieldError } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -69,7 +69,7 @@ export function SignUpPage() {
   const [step, setStep] = useState<"email" | "code">("email");
   // The address may have an account already, which then signs in with all it needs.
   const [needed, setNeeded] = useState<{ step: SecondStepNeeded; remember: boolean }>();
-  const [signedIn, setSignedIn] = useState<SignedIn>();
+  const [signedIn, setSignedIn] = useState<{ me: Me; remember: boolean }>();
   const [email, setEmail] = useState("");
 
   const requestCode = useMutation({
@@ -80,9 +80,9 @@ export function SignUpPage() {
         }),
       ),
   });
-  const opened = (result: SignedIn) => {
-    queryClient.setQueryData(meQuery.queryKey, result.me);
-    setSignedIn(result);
+  const opened = (me: Me, remember: boolean) => {
+    queryClient.setQueryData(meQuery.queryKey, me);
+    setSignedIn({ me, remember });
   };
   const verifyCode = useMutation({
     mutationFn: async ({ code, remember }: { code: string; remember: boolean }) =>
@@ -92,7 +92,7 @@ export function SignUpPage() {
         }),
       ),
     onSuccess: (result, { remember }) => {
-      if (result.purpose === "sign-up") opened({ me: result.user, remember });
+      if (result.purpose === "sign-up") opened(result.user, remember);
       if (result.purpose === "second-step") setNeeded({ step: result, remember });
     },
   });
@@ -134,8 +134,7 @@ export function SignUpPage() {
         ) : needed ? (
           <SecondStep
             needed={needed.step}
-            onPassed={(me) => opened({ me, remember: needed.remember })}
-            onPasskey={opened}
+            onPassed={(me) => opened(me, needed.remember)}
             onExpired={() => {
               setNeeded(undefined);
               setStep("email");

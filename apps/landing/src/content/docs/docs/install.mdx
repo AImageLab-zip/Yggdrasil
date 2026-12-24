@@ -11,7 +11,7 @@ Yggdrasil runs on one machine with Docker Compose. Each installation belongs to 
 ## What an instance needs
 
 - **A machine** (x86-64 or 64-bit ARM: the images are built for `linux/amd64` and `linux/arm64`) with Docker Engine and the Compose plugin. Indicative minimum: 4 vCPU, 8 GB RAM, plus disk for the encrypted data.
-- **Two host names** pointing at it, three with the landing site: the web app (for example `ygg.example.org`), the storage endpoint browsers upload to, on a domain of its own (`ygg-data.example.net`), and optionally the landing site and docs. Passkeys need HTTPS on a real host name.
+- **Two host names** pointing at it, three with the landing site: the web app (for example `ygg.example.org`), the storage endpoint browsers upload to, on a domain of its own (`ygg-data.example.net`), and optionally the landing site and docs.
 - **Ports 80 and 443** reachable from the internet, so Caddy can obtain certificates from Let's Encrypt. If another reverse proxy on the machine already owns them, Yggdrasil can sit [behind it](#behind-an-existing-reverse-proxy).
 - **An SMTP server** that sends from your domain. Sign-in codes, invitations and replies to project requests go by email.
 
@@ -75,8 +75,7 @@ deploy/init-env.sh        # writes deploy/.env, and deploy/secrets/ with fresh r
 Then edit `deploy/.env` (its comments explain every line):
 
 - `YGG_APP_URL`: the web app, for example `https://ygg.example.org`. The API answers on the same host under `/v1`.
-- `YGG_WEBAUTHN_RP_ID`: the app's host name, or a parent domain of it. Passkeys are bound to it: changing it later invalidates every passkey.
-- `YGG_S3_URL`: the storage host browsers reach, for example `https://ygg-data.example.net`. Put it on a separate registrable domain, never on `YGG_WEBAUTHN_RP_ID` or a name under it: a page served from the storage host could otherwise ask for your users' passkeys and set cookies for the app. The API refuses to start with a storage host under the RP ID. Caddy serves every object on it as a download (an `application/octet-stream` attachment under a sandbox CSP).
+- `YGG_S3_URL`: the storage host browsers reach, for example `https://ygg-data.example.net`. Put it on a separate registrable domain, never on the app's host or a name under it: a page served from the storage host could otherwise set cookies for the app. The API refuses to start with a storage host there. Caddy serves every object on it as a download (an `application/octet-stream` attachment under a sandbox CSP).
 - `YGG_SITE_URL`: optional, the landing site and docs on their own host. With it set, the web app links the site's terms of use (`/terms/`) and privacy notice (`/privacy/`) from its footer, the sign-in page and the request form; without it, the app shows neither link. Both pages name the operator from the build-time settings below; without them they show placeholders.
 - `YGG_TERMS_URL`, `YGG_PRIVACY_URL`: optional (https), where your institution publishes its own terms of use or privacy notice, for example a notice its data protection officer keeps with the institution's other notices. Set, the app links there instead of the site's page. An installation whose privacy notice differs from the shipped one in more than the `YGG_PRIVACY_*` settings below publishes its own this way rather than editing `privacy.mdx`.
 - `YGG_OPERATOR`, `YGG_OPERATOR_ADDRESS`, `YGG_OPERATOR_EMAIL` and `YGG_OPERATOR_COURTS`: your institution, which runs this installation for its own projects: its name, postal address, contact email, and the courts with jurisdiction over the terms of use (for example `Modena, Italy`). The landing site's terms of use and privacy notice name it; the released images name no operator.
@@ -148,23 +147,17 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-project \
   --slug chest-ct --title "Chest CT" --admin-email admin@example.org
 ```
 
-The account signs in with an email code, on the web app and on the command line. Within 30 days it needs a **second sign-in step**, as every superadmin and project admin does: a passkey, preferably a hardware security key with a second one as a spare, or an authenticator app. Yggdrasil offers it at the first sign-in and shows recovery codes once: keep them. Making another account a superadmin, or resetting somebody's second step, asks for yours again. The console's **Status** page then checks the database, the object storage, email (SMTP), the job queue, the server-managed keys and the database migrations; its **Overview** sums them up.
+The account signs in with an email code, on the web app and on the command line. Within 30 days it needs a **second sign-in step**, as every superadmin and project admin does: a code from an authenticator app, after the emailed one. Yggdrasil offers it at the first sign-in and shows recovery codes once: keep them. Making another account a superadmin, or resetting somebody's second step, asks for yours again. The console's **Status** page then checks the database, the object storage, email (SMTP), the job queue, the server-managed keys and the database migrations; its **Overview** sums them up.
 
 ### When somebody loses their second step
 
-Someone who lost their authenticator app, passkeys and recovery codes asks you. Make sure it is them, by phone or in person, then open their account in **Console → Users** and choose **Reset second step**: it is in the audit log, and they are emailed. They sign in with the emailed code and set it up again at once. A superadmin who is locked out, with no other superadmin to ask, is reset from the server:
+Someone who lost their authenticator app and recovery codes asks you. Make sure it is them, by phone or in person, then open their account in **Console → Users** and choose **Reset second step**: it is in the audit log, and they are emailed. They sign in with the emailed code and set it up again at once. A superadmin who is locked out, with no other superadmin to ask, is reset from the server:
 
 ```bash
 docker compose -f deploy/compose.yml exec api ygg-admin reset-second-step you@example.org
 ```
 
-**When it says "to be confirmed".** Someone who sets the step up without opening their keys (they forgot their data password, or never had one) once their 30 days are over, or after a reset, has shown nothing but their email. They go on with everything except what only admins do, until they enter their data password, or somebody confirms it was them: another admin of the project, or you, with **Confirm second step** on their page in **Console → Users**. Ask them first, by phone or in person. For a superadmin with no other superadmin to ask:
-
-```bash
-docker compose -f deploy/compose.yml exec api ygg-admin confirm-second-step you@example.org
-```
-
-Authenticator apps' secrets are encrypted with a key derived from `deploy/secrets/auth_pepper`: keep that file with your backups. If it is ever lost or changed, authenticator codes stop working; passkeys and recovery codes still do.
+Authenticator apps' secrets are encrypted with a key derived from `deploy/secrets/auth_pepper`: keep that file with your backups. If it is ever lost or changed, authenticator codes stop working; recovery codes still do.
 
 ## Processor catalog
 
@@ -199,7 +192,7 @@ Create the bucket and a key for the instance on the service first: the key needs
 - `YGG_S3_REGION`: the region requests are signed for (`us-east-1` if the service has none).
 - `YGG_S3_URL` and `YGG_S3_UPSTREAM`, one of two ways:
   - **Through Caddy** (a service you run): `YGG_S3_URL` stays the storage host of your own (`https://ygg-data.example.net`), and `YGG_S3_UPSTREAM` is the service's address as Caddy reaches it (`s3.internal:8333`). Caddy passes the Host header through, so the service must answer requests for that host name on any path-style bucket, as self-hosted services do. Downloads keep Caddy's inert headers (an `application/octet-stream` attachment under a sandbox CSP).
-  - **Directly** (a provider's public endpoint): `YGG_S3_URL` is the endpoint browsers reach (`https://s3.eu-central-1.example.net`), still a domain apart from the RP ID, and `YGG_S3_UPSTREAM=none`, so Caddy serves no storage host. Presigned downloads still ask for `Content-Type: application/octet-stream` and `Content-Disposition: attachment`, but the sandbox CSP and the other headers of Caddy's storage host are only there if the provider adds them.
+  - **Directly** (a provider's public endpoint): `YGG_S3_URL` is the endpoint browsers reach (`https://s3.eu-central-1.example.net`), still a domain apart from the app's, and `YGG_S3_UPSTREAM=none`, so Caddy serves no storage host. Presigned downloads still ask for `Content-Type: application/octet-stream` and `Content-Disposition: attachment`, but the sandbox CSP and the other headers of Caddy's storage host are only there if the provider adds them.
 
 Then start with the override file, which leaves RustFS out and lets the services that talk to storage reach the service over the network with a route out (the export worker included, which on RustFS reaches the S3 port only):
 
@@ -310,7 +303,7 @@ The prefix `exports/` holds export archives: plain, unencrypted zips of what a p
 :::
 
 :::danger[Backups do not hold keys]
-Every file and record in a backup is encrypted with keys that only project members' devices hold, so a backup restores a project only while its members can still unlock their keys. If every admin of a project loses access to their keys, nobody can recover the data, the operator included. Each end-to-end encrypted project needs at least two admins, and each member should keep a second trusted device or a passkey. The only recovery at launch is re-share: a member who lost their keys starts over with new ones, and an admin shares the project key with them again after comparing a safety code.
+Every file and record in a backup is encrypted with keys that only project members' devices hold, so a backup restores a project only while its members can still unlock their keys. If every admin of a project loses access to their keys, nobody can recover the data, the operator included. Each end-to-end encrypted project needs at least two admins, and each member should keep their data password safe. The only recovery at launch is re-share: a member who lost their keys starts over with new ones, and an admin shares the project key with them again after comparing a safety code.
 :::
 
 ## Export worker

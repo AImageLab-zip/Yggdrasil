@@ -6,14 +6,12 @@ from contextlib import contextmanager
 from typing import Any
 
 import httpx2
-from conftest import WEB_ORIGIN, ClientFactory, CodeReader, NewProject, SignIn
+from conftest import ClientFactory, CodeReader, NewProject, SignIn
 from fastapi import FastAPI
 from sqlalchemy import delete, event, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from test_auth_passkeys import passkey_sign_in, register
 from test_projects import problem_type
 from test_requests_users import instance_actions, mail_to, run_mail_jobs, submit
-from webauthn_soft import SoftAuthenticator
 
 from ygg_api.annotations import tasks as manifest_tasks
 from ygg_api.auth.models import User
@@ -188,69 +186,6 @@ async def test_ending_sessions_keeps_the_account_active(
     assert (own.status_code, problem_type(own)) == (409, "own-account")
     missing = await superadmin.post(f"/v1/admin/users/{uuid.uuid7()}/sessions/revoke")
     assert (missing.status_code, problem_type(missing)) == (404, "not-found")
-
-
-async def test_a_removed_passkey_no_longer_signs_in(
-    superadmin: httpx2.AsyncClient, sign_in: SignIn, make_client: ClientFactory
-) -> None:
-    http, signed_in = await sign_in()
-    user_id = signed_in["user"]["id"]
-    lost, kept = SoftAuthenticator(WEB_ORIGIN), SoftAuthenticator(WEB_ORIGIN)
-    lost_id = (await register(http, lost)).json()["id"]
-    assert (await register(http, kept)).status_code == 201
-    async with make_client() as device, make_client() as other:
-        assert (await passkey_sign_in(device, lost)).status_code == 200
-        assert (await passkey_sign_in(other, kept)).status_code == 200
-        url = f"/v1/admin/users/{user_id}/passkeys/{lost_id}"
-
-        removed = await superadmin.delete(url)
-        assert removed.status_code == 200, removed.text
-        assert removed.json()["status"] == "active"
-        assert [p["id"] for p in removed.json()["passkeys"]] != [lost_id]
-        assert len(removed.json()["passkeys"]) == 1
-        # The session the lost passkey opened ended; the others did not.
-        assert (await device.get("/v1/me")).status_code == 401
-        assert (await other.get("/v1/me")).status_code == 200
-        assert (await http.get("/v1/me")).status_code == 200
-    async with make_client() as thief:
-        refused = await passkey_sign_in(thief, lost)
-        assert refused.status_code == 400
-        assert (await thief.get("/v1/me")).status_code == 401
-
-    again = await superadmin.delete(url)
-    assert (again.status_code, problem_type(again)) == (404, "not-found")
-    events = await instance_actions(superadmin)
-    assert events[-1] == ("user.passkey-remove", user_id)
-
-
-async def test_an_identity_reset_can_remove_every_passkey(
-    superadmin: httpx2.AsyncClient, sign_in: SignIn, make_client: ClientFactory
-) -> None:
-    http, signed_in = await sign_in()
-    user_id = signed_in["user"]["id"]
-    first, second = SoftAuthenticator(WEB_ORIGIN), SoftAuthenticator(WEB_ORIGIN)
-    await register(http, first)
-    await register(http, second)
-
-    reset = await superadmin.post(
-        f"/v1/admin/users/{user_id}/reset-identity", json={"removePasskeys": True}
-    )
-    assert reset.status_code == 200, reset.text
-    assert reset.json()["passkeys"] == [] and reset.json()["passkeyCount"] == 0
-    async with make_client() as fresh:
-        assert (await passkey_sign_in(fresh, first)).status_code == 400
-    events = [
-        action for action, object_id in await instance_actions(superadmin) if object_id == user_id
-    ]
-    assert events == ["user.identity-reset", "user.passkey-remove", "user.passkey-remove"]
-
-    # Without the option, the passkeys stay (the earlier behaviour).
-    other, other_in = await sign_in()
-    await register(other, first := SoftAuthenticator(WEB_ORIGIN))
-    kept = await superadmin.post(f"/v1/admin/users/{other_in['user']['id']}/reset-identity")
-    assert kept.json()["passkeyCount"] == 1
-    async with make_client() as fresh:
-        assert (await passkey_sign_in(fresh, first)).status_code == 200
 
 
 # --- Scale ------------------------------------------------------------------------------------

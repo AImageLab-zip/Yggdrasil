@@ -6,12 +6,9 @@ import uuid
 
 import httpx2
 import pytest
-from conftest import WEB_ORIGIN, ClientFactory, CodeReader, SignIn, create_user
+from conftest import ClientFactory, CodeReader, SignIn, create_user
 from sqlalchemy import event, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from test_auth_passkeys import passkey_sign_in
-from test_auth_passkeys import register as register_passkey
-from webauthn_soft import SoftAuthenticator
 
 from ygg_api import jobs
 from ygg_api.auth.models import OtpChallenge, UserStatus
@@ -314,17 +311,15 @@ async def test_another_networks_requests_neither_void_nor_block_the_victims_code
             assert (await request_code(attacker, email)).status_code == 429
 
 
-async def test_failed_verifications_across_codes_are_delayed_but_passkeys_still_work(
+async def test_failed_verifications_across_codes_are_delayed(
     sign_in: SignIn,
     make_client: ClientFactory,
     sessionmaker: async_sessionmaker[AsyncSession],
     queued_code: CodeReader,
 ) -> None:
     """M9: a daily budget of failed verifications per address, across codes."""
-    http, body = await sign_in()
+    _, body = await sign_in()
     email = body["user"]["email"]
-    authenticator = SoftAuthenticator(WEB_ORIGIN)
-    assert (await register_passkey(http, authenticator)).status_code == 201
 
     # The budget is spent over three codes, requested from three networks: 4 + 4 + 3 failures
     # (a code burns at 5), one more than the budget.
@@ -343,10 +338,6 @@ async def test_failed_verifications_across_codes_are_delayed_but_passkeys_still_
         assert delayed.json()["type"] == "urn:ygg:problem:rate-limited"
         first_wait = int(delayed.headers["retry-after"])
         assert 0 < first_wait <= 60
-
-        # Passkey sign-in is unaffected.
-        async with make_client(ip="192.0.2.98") as other:
-            assert (await passkey_sign_in(other, authenticator)).status_code == 200
 
         # Once the delay has passed, a code is checked again; each further failure waits longer.
         await lift_delay(sessionmaker)

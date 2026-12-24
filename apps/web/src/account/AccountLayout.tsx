@@ -1,14 +1,12 @@
 /**
  * The account, as one area: who is signed in, sign-out, and a tab per part (profile and
- * preferences, security, passkeys, devices), each its own address under `/account`. A superadmin
- * who must register a passkey first sees that tab alone.
+ * preferences, security, devices), each its own address under `/account`.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type LinkProps, Outlet } from "@tanstack/react-router";
 import { Button, PageHeader } from "@yggdrasil/ui";
 import {
   IdCard,
-  KeyRound,
   Lock,
   LogOut,
   type LucideIcon,
@@ -28,7 +26,6 @@ const messages = defineMessages({
   sections: { id: "account.sections", defaultMessage: "Account sections" },
   profile: { id: "account.tab.profile", defaultMessage: "Profile" },
   security: { id: "account.tab.security", defaultMessage: "Security" },
-  passkeys: { id: "account.tab.passkeys", defaultMessage: "Passkeys" },
   devices: { id: "account.tab.devices", defaultMessage: "Devices" },
   lock: { id: "account.lock", defaultMessage: "Lock" },
   signOut: { id: "account.signOut", defaultMessage: "Sign out" },
@@ -48,12 +45,6 @@ const TABS: readonly {
     guide: "account-tab-security",
   },
   {
-    to: "/account/passkeys",
-    icon: KeyRound,
-    label: messages.passkeys,
-    guide: "account-tab-passkeys",
-  },
-  {
     to: "/account/devices",
     icon: MonitorSmartphone,
     label: messages.devices,
@@ -66,7 +57,7 @@ export function AccountLayout() {
   const queryClient = useQueryClient();
   const { data: me } = useQuery(meQuery);
   const { data: keyStatus } = useQuery(keyStatusQuery);
-  // Profile, Passkeys and Devices sit outside the key gate: unlock with this browser's key here
+  // Profile and Devices sit outside the key gate: unlock with this browser's key here
   // too, so a reload on them does not leave a trusted browser locked.
   useAutoUnlock();
   const { signOut, dialog: signOutDialog } = useSignOut();

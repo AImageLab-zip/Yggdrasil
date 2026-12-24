@@ -80,7 +80,7 @@ export function KeyGate({ nested = false }: { nested?: boolean } = {}) {
       </p>
     );
   }
-  const wayOut = !!me?.isSuperadmin && !me.secondStep?.withheld && <ConsoleWayOut />;
+  const wayOut = !!me?.isSuperadmin && <ConsoleWayOut />;
   if (keys.data === null) {
     return (
       <>

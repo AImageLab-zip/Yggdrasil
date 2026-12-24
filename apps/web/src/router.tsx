@@ -4,7 +4,7 @@
  * entry chunk.
  */
 
-import { type QueryClient, useQuery } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -163,9 +163,6 @@ const appRoute = createRoute({
 });
 
 const KeyGateRoute = lazyRouteComponent(() => import("./keys/KeyGate.tsx"), "KeyGate");
-const NestedKeyGate = lazyRouteComponent(() =>
-  import("./keys/KeyGate.tsx").then(({ KeyGate }) => ({ default: () => <KeyGate nested /> })),
-);
 
 /** Pages that need the user's keys: setup or unlock first (`KeyGate`). */
 const keysRoute = createRoute({
@@ -407,7 +404,7 @@ const projectSetupRoute = createRoute({
 });
 
 /**
- * The account: profile and preferences, passkeys, signed-in devices and, with the keys unlocked,
+ * The account: profile and preferences, signed-in devices, the second sign-in step and, with the keys unlocked,
  * the ways to unlock them and the approval of a new device (spec §9).
  */
 const accountRoute = createRoute({
@@ -433,11 +430,13 @@ const profileRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/Profile.tsx"), "ProfilePage"),
 });
 
-const passkeysRoute = createRoute({
-  staticData: { title: "passkeys" },
+/** The former address of the second sign-in step. */
+const oldAccountPasskeysRoute = createRoute({
   getParentRoute: () => accountRoute,
   path: "passkeys",
-  component: lazyRouteComponent(() => import("./pages/Passkeys.tsx"), "PasskeysPage"),
+  beforeLoad: () => {
+    throw redirect({ to: "/account/security" });
+  },
 });
 
 const devicesRoute = createRoute({
@@ -451,8 +450,7 @@ const devicesRoute = createRoute({
 const accountKeysRoute = createRoute({
   getParentRoute: () => accountRoute,
   id: "account-keys",
-  // Inside the account's frame, whose h1 is "Account": the key screens' titles are h2 there.
-  component: NestedKeyGate,
+  component: lazyRouteComponent(() => import("./account/SecurityFrame.tsx"), "SecurityFrame"),
 });
 
 /** `approve`: the code of a device approval, from the new device's QR code (specs/ygg1 §11.6). */
@@ -482,7 +480,7 @@ const oldPasskeysRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "passkeys",
   beforeLoad: () => {
-    throw redirect({ to: "/account/passkeys" });
+    throw redirect({ to: "/account/security" });
   },
 });
 
@@ -520,13 +518,8 @@ const adminRoute = createRoute({
 
 const AdminLayout = lazyRouteComponent(() => import("./admin/AdminLayout.tsx"), "AdminLayout");
 
-const ConsoleWaits = lazyRouteComponent(() => import("./admin/ConsoleWaits.tsx"), "ConsoleWaits");
-
 function AdminGate() {
   const { superadmin } = adminRoute.useRouteContext();
-  // Opens by itself once their second sign-in step is theirs, or somebody confirmed it.
-  const withheld = !!useQuery(meQuery).data?.secondStep?.withheld;
-  if (superadmin && withheld) return <ConsoleWaits />;
   return superadmin ? <AdminLayout /> : <ConsoleRestricted />;
 }
 
@@ -730,7 +723,7 @@ const routeTree = rootRoute.addChildren([
     accountRoute.addChildren([
       accountIndexRoute,
       profileRoute,
-      passkeysRoute,
+      oldAccountPasskeysRoute,
       devicesRoute,
       accountKeysRoute.addChildren([securityRoute]),
     ]),

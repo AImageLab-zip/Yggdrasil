@@ -7,7 +7,7 @@ import { uuidToBytes } from "./uuid.ts";
 
 // Bundle updates (specs/ygg1 §11.5): the identity signs every change to its stored keys.
 
-/** A slot as the server stores it: a passkey slot also names its raw credential ID. */
+/** A slot as the server stores it: a `passkey-prf` slot (withdrawn) also has its credential ID. */
 export interface StoredSlot {
   readonly kind: SlotKind;
   readonly id: string;

@@ -58,6 +58,7 @@ import { fileCount, ImportState, runImport } from "./importRun.ts";
 import { BUILT_IN, IngestHost } from "./ingest.ts";
 import {
   approveThisDevice,
+  checkSecondStep,
   KeysError,
   signIn,
   unlockWithDevice,
@@ -204,6 +205,7 @@ async function login(values: Values, out: Terminal): Promise<void> {
     previous?.browser,
   );
   const me = await signIn(session, email, out);
+  checkSecondStep(session, me, out);
   const base = { server, email, userId: me.id, browser: session.browser };
   if (previous && previous.userId === me.id) {
     try {
@@ -254,10 +256,11 @@ async function signedIn(values: Values, out: Terminal): Promise<SignedIn> {
   if (me.response.status === 401) {
     out.info(`Your session on ${account.server} ended.`);
     const user = await signIn(session, account.email, out);
+    checkSecondStep(session, user);
     if (user.id !== account.userId) {
       throw new KeysError("no-device", "The account changed: run `ygg login` again.");
     }
-  } else unwrap(me);
+  } else checkSecondStep(session, unwrap(me));
   const identity = await unlockWithDevice(session, account);
   return { account, session, identity };
 }

@@ -37,6 +37,8 @@ class UserStatus(StrEnum):
 
 class SlotKind(StrEnum):
     PASSKEY_PRF = "passkey-prf"
+    """Nothing makes or opens these since 24 December 2026 (``Passkey``). An account in no project
+    that had no other way to its keys may still have one."""
     DEVICE = "device"
     PASSWORD = "password"  # noqa: S105 (a slot kind, not a secret)
 
@@ -59,6 +61,7 @@ class AccountTier(StrEnum):
 class SignInMethod(StrEnum):
     OTP = "otp"
     PASSKEY = "passkey"
+    """Past sessions only (``Passkey``)."""
 
 
 class CeremonyKind(StrEnum):
@@ -79,6 +82,9 @@ class User(IdMixin, TimestampMixin, Base):
             "affiliation IN ('research', 'company', 'student', 'clinical')", name="affiliation"
         ),
         CheckConstraint("project_limit >= 0", name="project_limit"),
+        CheckConstraint(
+            "second_step_at IS NULL OR totp_secret IS NOT NULL", name="second_step_has_app"
+        ),
         CheckConstraint("NOT (may_create_projects AND tier = 'demo')", name="demo_creates_none"),
         CheckConstraint(
             "(x25519_public IS NULL) = (ed25519_public IS NULL) "
@@ -123,7 +129,8 @@ class User(IdMixin, TimestampMixin, Base):
     second_step_due: Mapped[datetime | None] = _ts(nullable=True)
     """From when this admin cannot go on without one; null for everybody else."""
     second_step_proven: Mapped[bool] = mapped_column(server_default=false(), default=False)
-    """Whether more than the mailbox stands behind it (``auth.assurance``)."""
+    """Unused since 24 December 2026: a step that is on counts. The release before still reads it
+    while an upgrade runs (``deploy/upgrade.sh``), so a later migration drops it."""
     totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     """The authenticator app's secret, encrypted under a key derived from the server's pepper."""
     totp_counter: Mapped[int | None] = mapped_column(BigInteger)
@@ -203,7 +210,7 @@ class KeySlot(Base):
     kind: Mapped[SlotKind] = mapped_column(enum_column(SlotKind))
     wrapped: Mapped[bytes] = mapped_column(LargeBinary)
     credential_id: Mapped[bytes | None] = mapped_column(LargeBinary)
-    """Raw WebAuthn credential ID of a passkey-prf slot."""
+    """Raw WebAuthn credential ID of a passkey-prf slot, and of no other."""
     label: Mapped[str | None] = mapped_column(String(64))
     """Plaintext browser and system of a device slot ("Chrome · Linux"), display only: not
     part of the signed bundle (specs/ygg1 §11.5)."""
@@ -287,8 +294,8 @@ class OtpChallenge(IdMixin, Base):
 class OtpGuard(Base):
     """Failed code verifications of one address in one UTC day (review finding M9).
 
-    Past the daily budget each failure delays the next check of any code for the address;
-    passkey sign-in is unaffected. The address is keyed by HMAC, as the rate limits are.
+    Past the daily budget each failure delays the next check of any code for the address. The
+    address is keyed by HMAC, as the rate limits are.
     """
 
     __tablename__ = "otp_guards"
@@ -378,7 +385,7 @@ class Session(IdMixin, Base):
     passkey_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("passkeys.id", ondelete="SET NULL"), index=True
     )
-    """The passkey that opened the session; deleting it ends the session."""
+    """Unused (``Passkey``), and dropped with it."""
     refresh_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     previous_refresh_hash: Mapped[bytes | None] = mapped_column(LargeBinary, index=True)
     rotated_at: Mapped[datetime | None] = _ts(nullable=True)
@@ -436,7 +443,11 @@ class AccessToken(Base):
 
 
 class Passkey(IdMixin, Base):
-    """A WebAuthn credential (discoverable, user-verifying)."""
+    """A WebAuthn credential, from when accounts could sign in with one: empty and unused since
+    24 December 2026 (migration 0091). The release before reads and writes the table while an
+    upgrade runs (``deploy/upgrade.sh``), so a later migration drops it, with
+    ``webauthn_challenges``, ``sessions.passkey_id``, ``SignInMethod`` and the ``passkey-prf`` slot
+    kind."""
 
     __tablename__ = "passkeys"
 
@@ -456,12 +467,10 @@ class Passkey(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_used_at: Mapped[datetime | None] = _ts(nullable=True)
     session_id: Mapped[uuid.UUID | None]
-    """The session that registered it, which has shown it by that (``auth.passkeys.shown_in``).
-    Not a foreign key: the session may be long gone."""
 
 
 class WebAuthnChallenge(IdMixin, Base):
-    """A pending ceremony; consumed by its verification."""
+    """Unused, and dropped with ``Passkey``."""
 
     __tablename__ = "webauthn_challenges"
     __table_args__ = (one_of("kind", CeremonyKind),)
@@ -469,5 +478,4 @@ class WebAuthnChallenge(IdMixin, Base):
     kind: Mapped[CeremonyKind] = mapped_column(enum_column(CeremonyKind))
     challenge: Mapped[bytes] = mapped_column(LargeBinary)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    """The registering user; null for sign-in, where the credential names the user."""
     expires_at: Mapped[datetime] = _ts()

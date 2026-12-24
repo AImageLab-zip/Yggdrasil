@@ -217,8 +217,6 @@ async def confirm_member(
         raise ProblemError(409, "nothing-to-confirm", "This person does not wait for that.")
     await policy.policy_of(state).confirm(db, settings, project, state, user)
     # An operator made sure of the person, not of one project: their other ones take the keys too.
-    # Of the keys alone: a second step that is on, and that nobody vouches for, may be somebody
-    # else's who has the mailbox, and is confirmed by itself (`…/second-step/confirm`).
     user.keys_vouched = True
     await notices.notify_admins(
         db, project, "confirmed", person=notices.person_name(user), except_id=user.id
@@ -251,9 +249,9 @@ async def confirm_admin(
 ) -> AdminProject:
     """Let an admin of a server-encrypted project who started over back in, once the superadmin
     made sure it was them: an email code was all it took to start over, since their second sign-in
-    step was not on, or was turned on without their keys (``policy.needs_confirmation``). Never for
-    oneself (409 `own-account`: another superadmin, or `ygg-admin confirm-admin`), nor in an
-    end-to-end encrypted project (409 `project-not-open`)."""
+    step was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another
+    superadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409
+    `project-not-open`)."""
     if user_id == auth.user.id:
         raise ProblemError(409, "own-account", "Another superadmin has to let you back in.")
     project = await _locked(db, project_id)

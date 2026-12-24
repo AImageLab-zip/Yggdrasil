@@ -233,8 +233,8 @@ class AuditAction(StrEnum):
     USER_SECOND_STEP_ON = "user.second-step-on"
     """The account turned its second sign-in step on, or moved it to another authenticator app."""
     USER_SECOND_STEP_PROVEN = "user.second-step-proven"
-    """An unproven second step confirmed: with the account's keys by its owner, or by an operator
-    who made sure of the person."""
+    """Past entries only: until 24 December 2026 a second step could wait for its owner's keys, or
+    an operator who made sure of the person, to confirm it."""
     USER_SECOND_STEP_OFF = "user.second-step-off"
     USER_SECOND_STEP_RESET = "user.second-step-reset"
     """A superadmin, or `ygg-admin` (no actor), took an account's second sign-in step away."""
@@ -248,7 +248,8 @@ class AuditAction(StrEnum):
     USER_SESSIONS_REVOKE = "user.sessions-revoke"
     """A superadmin ended every session of an account without suspending it."""
     USER_PASSKEY_REMOVE = "user.passkey-remove"
-    """A superadmin removed one of an account's passkeys, alone or with an identity reset."""
+    """Past entries only: until 24 December 2026 accounts could have passkeys, which a superadmin
+    could remove."""
     USER_PROJECTS_GRANT = "user.projects-grant"
     """A superadmin let an account create its own projects (the note gives its limit)."""
     USER_PROJECTS_REVOKE = "user.projects-revoke"

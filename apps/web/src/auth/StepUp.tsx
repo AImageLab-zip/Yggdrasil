@@ -1,29 +1,23 @@
 /**
  * Asking for the second step again: before a change of how the account is protected, and before
  * the superadmin acts that need it. `guarded` runs a change and, if the server wants the second step
- * first, asks for it and runs the change again; `ask` returns the proof itself, for the acts that
- * take it with them. Render `dialog` beside what uses them.
+ * first, asks for it and runs the change again; `ask` hands the code itself to an act that takes it
+ * with it. Render `dialog` beside what uses them.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Dialog, Modal } from "@yggdrasil/ui";
 import { type ReactNode, useRef, useState } from "react";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
 import { SecondStepCode } from "./SecondStepCode.tsx";
-import {
-  confirmWithPasskey,
-  needsStepUp,
-  passAgain,
-  type StepUpProof,
-  secondStepQuery,
-} from "./secondStep.ts";
+import { needsStepUp, passAgain, secondStepQuery } from "./secondStep.ts";
 
 const messages = defineMessages({
   title: { id: "stepUp.title", defaultMessage: "Confirm it's you" },
   loading: { id: "stepUp.loading", defaultMessage: "Loading…" },
   none: {
     id: "stepUp.none",
-    defaultMessage: "Set up your second sign-in step first, under Account, Passkeys.",
+    defaultMessage: "Set up your second sign-in step first, under Account, Security.",
   },
 });
 
@@ -33,18 +27,17 @@ export class StepUpCancelled extends Error {
 }
 
 interface Asked {
-  /** What to do with the proof before the dialog closes; a refusal keeps it open. */
-  use: (proof: StepUpProof) => Promise<void>;
+  /** What to do with the code before the dialog closes; a refusal keeps it open. */
+  use: (code: string) => Promise<void>;
   settle: { resolve: () => void; reject: (error: unknown) => void };
   recovery: boolean;
 }
 
 export function useStepUp(): {
   guarded: <T>(change: () => Promise<T>) => Promise<T>;
-  ask: (act: (proof: StepUpProof) => Promise<void>) => Promise<void>;
+  ask: (act: (code: string) => Promise<void>) => Promise<void>;
   dialog: ReactNode;
 } {
-  const queryClient = useQueryClient();
   const [asked, setAsked] = useState<Asked>();
   // The dialog's own promise, so that closing it settles whoever waits exactly once.
   const open = (use: Asked["use"], recovery: boolean) =>
@@ -66,12 +59,7 @@ export function useStepUp(): {
         return change();
       }
     },
-    ask: async (act) => {
-      const step = await queryClient.fetchQuery({ ...secondStepQuery, staleTime: 0 });
-      // With passkeys only there is nothing to choose: the browser's own prompt is the dialog.
-      if (step.authenticator) await open(act, false);
-      else await act({ assertion: await confirmWithPasskey() });
-    },
+    ask: (act) => open(act, false),
     dialog: asked && (
       <StepUpDialog
         asked={asked}
@@ -99,14 +87,9 @@ function StepUpDialog({
     onPassed();
   };
   const code = useMutation({
-    mutationFn: (value: string) => asked.use({ code: value }),
+    mutationFn: asked.use,
     onSuccess: passed,
   });
-  const passkey = useMutation({
-    mutationFn: async () => asked.use({ assertion: await confirmWithPasskey() }),
-    onSuccess: passed,
-  });
-  const usable = step.data && (step.data.authenticator || step.data.passkeys > 0);
   return (
     <Modal
       isOpen
@@ -116,20 +99,13 @@ function StepUpDialog({
       }}
     >
       <Dialog title={intl.formatMessage(messages.title)} data-guide="step-up">
-        {usable ? (
+        {step.data?.on ? (
           <SecondStepCode
-            authenticator={step.data.authenticator}
-            passkey={step.data.passkeys > 0}
             recovery={asked.recovery}
             onCode={(value) => code.mutate(value)}
-            onPasskey={() => passkey.mutate()}
             isPending={code.isPending}
-            passkeyPending={passkey.isPending}
-            error={code.error ?? passkey.error}
-            onChange={() => {
-              code.reset();
-              passkey.reset();
-            }}
+            error={code.error}
+            onChange={code.reset}
           />
         ) : (
           <p role="status" className="text-sm">

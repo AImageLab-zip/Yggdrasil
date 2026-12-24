@@ -1,12 +1,11 @@
 /**
  * The storage host serves inert downloads only (review finding H1). A member can store any
  * bytes, a page included; what comes back from the S3 host is an octet-stream attachment under a
- * sandbox CSP, on a domain apart from the WebAuthn RP ID, so it can neither run as a page nor ask
- * for passkeys or set the app's cookies.
+ * sandbox CSP, on a domain apart from the app's, so it can neither run as a page nor set the app's
+ * cookies.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { FreshProject } from "../e2e/fresh.ts";
-import { addVirtualAuthenticator } from "../e2e/helpers.ts";
 import { smoke } from "./stack.ts";
 
 const MANIFEST = JSON.stringify({
@@ -81,60 +80,11 @@ test("a browser that opens it downloads it and runs nothing", async ({ page, con
   expect(await context.cookies()).toEqual([]);
 });
 
-/**
- * In the page: a WebAuthn assertion for `rpId` with the PRF input of YGG1's passkey slots
- * (§11.3), from credential `id`. What a stored page would try in order to harvest the slot secret.
- */
-async function prfAttempt(page: Page, rpId: string, id: string): Promise<string> {
-  return page.evaluate(
-    async ([rpId, id]) => {
-      try {
-        const credential = (await navigator.credentials.get({
-          publicKey: {
-            challenge: new Uint8Array(32),
-            rpId,
-            allowCredentials: [
-              { type: "public-key", id: Uint8Array.from(atob(id), (c) => c.charCodeAt(0)) },
-            ],
-            userVerification: "required",
-            extensions: { prf: { eval: { first: new TextEncoder().encode("YGG1 passkey-prf") } } },
-          },
-        })) as PublicKeyCredential;
-        const prf = credential.getClientExtensionResults().prf?.results?.first;
-        return prf ? "returned a PRF output" : "returned no PRF output";
-      } catch (error) {
-        return `refused: ${(error as Error).name}: ${(error as Error).message}`;
-      }
-    },
-    [rpId, id] as const,
-  );
-}
-
-test("without the attachment, the sandbox still gives the page no script, cookies or passkeys", async ({
+test("without the attachment, the sandbox still gives the page no script or cookies", async ({
   page,
   context,
 }) => {
   const url = await storedPage();
-  const rpId = new URL(smoke.appUrl).hostname;
-  await addVirtualAuthenticator(page);
-  // A passkey of the app's RP ID with PRF, registered on the app's own page.
-  await page.goto("/sign-in");
-  const id = await page.evaluate(async (rpId) => {
-    const credential = (await navigator.credentials.create({
-      publicKey: {
-        rp: { id: rpId, name: "Yggdrasil" },
-        user: { id: new Uint8Array(16), name: "probe", displayName: "probe" },
-        challenge: new Uint8Array(32),
-        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-        authenticatorSelection: { residentKey: "required", userVerification: "required" },
-        extensions: { prf: {} },
-      },
-    })) as PublicKeyCredential;
-    return btoa(String.fromCharCode(...new Uint8Array(credential.rawId)));
-  }, rpId);
-  // The control: on the app's origin the passkey yields the PRF output a slot is opened with.
-  expect(await prfAttempt(page, rpId, id)).toBe("returned a PRF output");
-
   // A proxy or cache in between that dropped the disposition and restored the type: the CSP
   // sandbox is what remains.
   await page.route(url, async (route) => {
@@ -159,11 +109,7 @@ test("without the attachment, the sandbox still gives the page no script, cookie
       return `refused: ${(error as Error).name}`;
     }
   });
-  const prf = await prfAttempt(page, rpId, id);
   expect(origin).toBe("null");
   expect(cookie).toBe("refused: SecurityError");
-  expect(prf).toMatch(/^refused: (SecurityError|NotAllowedError)/);
-  test
-    .info()
-    .annotations.push({ type: "probe", description: JSON.stringify({ origin, cookie, prf }) });
+  test.info().annotations.push({ type: "probe", description: JSON.stringify({ origin, cookie }) });
 });

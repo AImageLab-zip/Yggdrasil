@@ -2,6 +2,19 @@
 
 What changed in each release of Yggdrasil, for the people who use it and the people who run it. [The releases page](https://github.com/AImageLab-zip/Yggdrasil/releases) has their dates and images. Versions follow [Semantic Versioning](https://semver.org/); the public contracts (manifest, annotation, processor and `YGG1` formats) have versions of their own in [specs/README.md](specs/README.md).
 
+## Unreleased
+
+### For everybody
+
+- **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
+
+### For admins and operators
+
+- **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.
+- **What is given up:** a passkey cannot be phished, a code can. Type yours only on your server's own address.
+- **Before you upgrade:** the upgrade stops, with nothing changed, while somebody in a project opens their data with a passkey and has no data password. It names those accounts: they sign in once and choose one.
+- `YGG_WEBAUTHN_RP_ID` and `YGG_WEBAUTHN_RP_NAME` do nothing any more; you may leave them in `deploy/.env`. The storage host must not be the app's host or a name under it.
+
 ## 4.0.0
 
 Yggdrasil 4 is a new platform, written from scratch. It shares version 3's name and purpose, and none of its code or its database.

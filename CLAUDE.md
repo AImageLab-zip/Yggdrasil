@@ -46,7 +46,7 @@ make e2e        # Playwright suite (after dev-up; runs its own API :8180, worker
 make fmt        # Biome + ruff fixes
 make gen        # regenerate code, YGG1 and volume geometry test vectors, de-identification rules (downloads the pinned DICOM standard once), apps/web/src/api/schema.d.ts and the en catalog (commit the output; CI checks for drift)
 make dev-api    # API on 127.0.0.1:8000
-make dev-web    # web on :5173; open http://localhost:5173 (WebAuthn needs a hostname)
+make dev-web    # web on :5173; open http://localhost:5173
 pnpm --filter @yggdrasil/ui dev   # design-system gallery on :5174 (both themes)
 pnpm --filter @yggdrasil/landing dev    # landing page and docs on :4321 (build-time YGG_SITE_URL, YGG_APP_URL, … in apps/landing/src/config.ts)
 pnpm --filter @yggdrasil/landing test   # astro build + link checker; `… a11y` then runs axe on dist/ (both themes, phone width)
@@ -55,10 +55,10 @@ YGG_LANDING_WORKSPACE=<ToothFairy3 folder> pnpm --filter @yggdrasil/web exec pla
 make migrate    # ygg-admin migrate; new revision: uv run alembic revision --autogenerate --rev-id NNNN -m "…"
 make worker     # Procrastinate worker (ygg-worker)
 make seed       # encrypted demo project `seed-demo` with synthetic DICOM/NIfTI/PNG, plus the open demo project `seed-open-demo` (a published reference reading, a public task's landmark and the SDK's threshold processor's proposal, run with uv) and its visitor, the demo account visitor@seed.example.org (after dev-up; idempotent; replaces pre-YGG1-1.1 data; device keys in .seed/, which E2E helpers put into a browser's IndexedDB)
-uv run ygg-admin create-superadmin <email>   # bootstrap a superadmin (signs in by OTP; a passkey is optional)
+uv run ygg-admin create-superadmin <email>   # bootstrap a superadmin (signs in by OTP, then sets up an authenticator app)
 uv run ygg-admin create-user [--demo] <email>   # an ordinary account for development (invitations create them in normal use); --demo: a demo account, as the public sign-up makes
 uv run ygg-admin create-project --slug s --title t --admin-email <email>   # a project shell, as a superadmin creates one
-uv run ygg-admin reset-identity <email> [--remove-passkeys] [--force]   # clear an account's keys and end its sessions (and its passkeys: a lost authenticator); refused for a project's only admin unless --force; admins then re-share after comparing safety codes (people can also start over themselves on the unlock screen)
+uv run ygg-admin reset-identity <email> [--force]   # clear an account's keys and end its sessions; refused for a project's only admin unless --force; admins then re-share after comparing safety codes (people can also start over themselves on the unlock screen)
 uv run ygg-admin restore-keys <email>        # put back the bundle and slots the account's last change replaced (again: undo)
 YGG_PERF=1 uv run pytest apps/api/tests/test_perf.py -s   # opt-in index-scale benchmark (also e2e/perf.spec.ts: a large CT; test_export_worker.py: a 4 GiB export's peak RSS)
 YGG_REQUIRE_INTEROP=1 uv run pytest sdk/python-processor/tests/test_crypto_interop.py sdk/python-processor/tests/test_labelmap_interop.py   # the live TypeScript/Python check, failing without Node (as CI)

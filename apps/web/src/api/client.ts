@@ -1,23 +1,23 @@
 import createClient from "openapi-fetch";
-import { createAuthFetch } from "./authFetch.ts";
+import { createAuthFetch, type SessionEnd } from "./authFetch.ts";
 import type { components, paths } from "./schema.d.ts";
 
+export type { SessionEnd };
 export type Schemas = components["schemas"];
 export type Problem = Schemas["Problem"];
 export type Me = Schemas["Me"];
 
 /**
  * Fired when the session has ended under the app (revoked, expired, or reused refresh token): an
- * `ended` event, or `ended-by-operator` when an operator ended it; and `second-step-setup` when the
- * server wants an admin's second sign-in step set up before anything else.
+ * `ended` event whose `detail` is why (`SessionEnd`); and `second-step-setup` when the server wants an admin's second sign-in step set up before anything else.
  */
 export const sessionEvents = new EventTarget();
 
 export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin,
   fetch: createAuthFetch({
-    onSessionEnded: (byOperator) =>
-      sessionEvents.dispatchEvent(new Event(byOperator ? "ended-by-operator" : "ended")),
+    onSessionEnded: (why) =>
+      sessionEvents.dispatchEvent(new CustomEvent<SessionEnd>("ended", { detail: why })),
   }),
 });
 

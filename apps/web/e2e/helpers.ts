@@ -1,13 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import {
-  type BrowserContext,
-  type CDPSession,
-  expect,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
 import { ok, Session } from "../../../scripts/seed/client.ts";
 import { SEED_PASSWORD } from "../../../scripts/seed/project.ts";
 import { ADMIN_COMMAND, API_PORT, apiEnv, MAILPIT_API, SITE_URL, WEB_URL } from "./env.ts";
@@ -196,29 +190,40 @@ export async function readOtp(email: string, after = new Date(0)): Promise<strin
   return code as string;
 }
 
+/** The code an authenticator app shows (RFC 6238), `steps` half-minutes from now. */
+export function appCode(secret: string, steps = 0): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret.replace(/\s/g, "")]
+    .map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from(bits.match(/.{8}/g)?.map((byte) => Number.parseInt(byte, 2)) ?? []);
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + steps));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = (mac.at(-1) ?? 0) & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
 /**
- * A CDP virtual authenticator: a platform passkey provider with user verification and PRF (unless
- * `prf` is false), which answers WebAuthn prompts on its own.
+ * Sets the second step up with an authenticator app, wherever the page offers it. `shown` runs
+ * once the key, then once the recovery codes are on screen.
  */
-export async function addVirtualAuthenticator(
+export async function setUpSecondStep(
   page: Page,
-  { prf = true, roaming = false } = {},
-): Promise<CDPSession> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      // Built into the computer, or a security key carried from one to another.
-      transport: roaming ? "usb" : "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-      hasPrf: prf,
-    },
-  });
-  return cdp;
+  shown: (what: "key" | "recovery-codes") => Promise<void> = async () => {},
+): Promise<{ secret: string; codes: string[] }> {
+  const secret =
+    (await page.locator('[data-guide="authenticator-secret"]').textContent())?.trim() ?? "";
+  await shown("key");
+  // The step before, so the current code is still good at the next sign-in. Whole, it goes on by
+  // itself.
+  await page.locator('[data-guide="authenticator-code"] input').fill(appCode(secret, -1));
+  const kept = page.locator('[data-guide="recovery-codes"]');
+  await expect(kept.getByRole("listitem")).toHaveCount(8);
+  await shown("recovery-codes");
+  const codes = await kept.getByRole("listitem").allTextContents();
+  await page.locator('[data-guide="recovery-codes-kept"]').click();
+  return { secret, codes };
 }
 
 /** The sign-in page's step, or the app's screen, that asks for the data password. */
@@ -628,21 +633,10 @@ export async function showWorklist(page: Page): Promise<Locator> {
   return worklist;
 }
 
-/**
- * A new superadmin signed in with a passkey (which the console's step-ups, such as making
- * another superadmin, ask for), on the console's overview. Returns the email.
- */
+/** A new superadmin signed in, their second step put off, on the console's overview. */
 export async function signInAsSuperadmin(page: Page): Promise<string> {
-  await addVirtualAuthenticator(page);
   const email = createUser(uniqueEmail("root"), { superadmin: true });
   await signInWithOtp(page, email);
-  await expect(page).toHaveURL("/admin");
-  await page.goto("/account/passkeys");
-  await page.getByRole("button", { name: "Add passkey" }).click();
-  await expect(page.locator('[data-guide="passkey"]')).toHaveCount(1);
-  await accountMenu(page, email, "Sign out");
-  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await finishSignIn(page);
   await expect(page).toHaveURL("/admin");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   return email;

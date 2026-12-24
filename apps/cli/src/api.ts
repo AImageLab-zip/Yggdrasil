@@ -15,8 +15,16 @@ const REFRESH = "__Host-ygg_refresh";
 /** Says that the account knows this machine, so signing in on it again is no news to email. */
 const BROWSER = "__Host-ygg_browser";
 
-/** The command line's version, which its `User-Agent` carries. */
-export const VERSION = "0.1.0";
+/** The commit a compiled binary was built from: `scripts/stamp.ts` writes it into the bundle. */
+const COMMIT = "@commit@";
+
+/** `release`, and the commit a binary was built from: two builds of one release differ. */
+export function versionOf(release: string, commit: string): string {
+  return commit.startsWith("@") ? release : `${release}+${commit}`;
+}
+
+/** The command line's version, the platform's, which its `User-Agent` carries. */
+export const VERSION = versionOf("4.0.0", COMMIT);
 
 /** Systems as people know them (the account's devices and emails name them). */
 const SYSTEMS: Readonly<Record<string, string>> = {

@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Modal, ModalOverlay } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { needsProfile } from "../account/needs.ts";
-import { asksSecondStep, mustProveSecondStep } from "../auth/secondStep.ts";
+import { asksSecondStep } from "../auth/secondStep.ts";
 import { meQuery } from "../auth/session.ts";
 import { keyStatusQuery } from "../crypto/keys.ts";
 import { GuideOffer } from "../guides/GuideContext.tsx";
@@ -131,7 +131,7 @@ export function Layout() {
   const welcome = !!me && needsProfile(me);
   // An admin whose time to set the second step up is over does that before anything else (the server
   // answers nothing else either).
-  const secondStep = !!me?.secondStep?.required;
+  const secondStep = me?.secondStep?.required ? me.secondStep : undefined;
   if (immersive && keyStatus?.unlocked && !welcome && !secondStep) return <Outlet />;
 
   const toggle = () => {
@@ -172,13 +172,11 @@ export function Layout() {
         >
           <InLayout value={true}>
             {keysReplaced && <KeysReplacedNotice key={keysReplaced} at={keysReplaced} />}
-            {!secondStep && me && (asksSecondStep(me) || mustProveSecondStep(me)) && (
-              <SecondStepNotice me={me} />
-            )}
+            {!secondStep && me && asksSecondStep(me) && <SecondStepNotice me={me} />}
             {secondStep ? (
               <div className="mx-auto max-w-md py-6">
                 <Suspense fallback={null}>
-                  <SecondStepSetup heading="h1" onDone={() => {}} />
+                  <SecondStepSetup step={secondStep} heading="h1" onDone={() => {}} />
                 </Suspense>
               </div>
             ) : welcome ? (

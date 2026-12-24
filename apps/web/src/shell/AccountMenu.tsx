@@ -6,7 +6,6 @@ import {
   ChevronsUpDown,
   CircleUser,
   IdCard,
-  KeyRound,
   Languages,
   Lock,
   LogOut,
@@ -27,7 +26,6 @@ const messages = defineMessages({
   account: { id: "shell.account", defaultMessage: "Account" },
   profile: { id: "shell.profile", defaultMessage: "Profile" },
   devices: { id: "shell.devices", defaultMessage: "Devices" },
-  passkeys: { id: "shell.passkeys", defaultMessage: "Passkeys" },
   security: { id: "shell.security", defaultMessage: "Security" },
   lock: { id: "shell.lock", defaultMessage: "Lock" },
   signOut: { id: "shell.signOut", defaultMessage: "Sign out" },
@@ -68,7 +66,7 @@ export function initials(me: Named & Pick<Me, "email">): string {
 }
 
 /**
- * The account's entries (profile, devices, passkeys, security, lock, the language, sign-out and
+ * The account's entries (profile, devices, security, lock, the language, sign-out and
  * the theme) as menu items, each with its own action, for a menu that holds other entries too
  * (the workspace's More menu); `dialog` is the sign-out confirmation, rendered beside the menu.
  */
@@ -101,14 +99,6 @@ export function useAccountEntries(): { entries: ReactNode; dialog: ReactNode } |
       >
         <ShieldCheck aria-hidden />
         <FormattedMessage {...messages.security} />
-      </MenuItem>
-      <MenuItem
-        id="passkeys"
-        onAction={() => void navigate({ to: "/account/passkeys" })}
-        data-guide="menu-passkeys"
-      >
-        <KeyRound aria-hidden />
-        <FormattedMessage {...messages.passkeys} />
       </MenuItem>
       <MenuItem
         id="devices"

@@ -1,20 +1,18 @@
 /**
- * Turning the second sign-in step on (spec §9): a passkey, suggested first since it needs no code
- * at all, or an authenticator app; then the recovery codes, shown once. On the sign-in page, in
- * place of the app once an admin's time is over, and under Account.
+ * Turning the second sign-in step on (spec §9): the authenticator app takes the key and shows its
+ * first code, then the recovery codes are shown once. On the sign-in page, in place of the app once
+ * an admin's time is over, and under Account.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, TextField } from "@yggdrasil/ui";
-import { Copy, KeyRound, Smartphone } from "lucide-react";
+import { Copy, RotateCcw } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { ApiError } from "../api/client.ts";
-import { keyStatusQuery, keysQuery } from "../crypto/keys.ts";
+import { ApiError, type Me } from "../api/client.ts";
 import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import { QrCode } from "../keys/QrCode.tsx";
-import { Unlock } from "../keys/Unlock.tsx";
 import { toasts } from "../toasts.ts";
 import { APP_CODE_LENGTH, digits } from "./codes.ts";
 import { useStepUp } from "./StepUp.tsx";
@@ -23,59 +21,49 @@ import {
   settleSecondStep,
   startAuthenticator,
   type TurnedOn,
-  usePasskeyAsSecondStep,
 } from "./secondStep.ts";
-import { meQuery, passkeysQuery } from "./session.ts";
 
 const messages = defineMessages({
   title: { id: "secondStepSetup.title", defaultMessage: "Set up your second sign-in step" },
+  replacesPasskey: {
+    id: "secondStepSetup.replacesPasskey",
+    defaultMessage: "Your passkey no longer works.",
+  },
   why: {
     id: "secondStepSetup.why",
-    defaultMessage: "Admins sign in with more than an emailed code.",
-  },
-  passkey: { id: "secondStepSetup.passkey", defaultMessage: "Use a passkey" },
-  passkeyText: {
-    id: "secondStepSetup.passkeyText",
-    defaultMessage: "Your fingerprint, face or a security key. No codes when you sign in.",
-  },
-  othersGo: {
-    id: "secondStepSetup.othersGo",
-    defaultMessage: "Only the one you use now stays: add the others again after.",
-  },
-  app: { id: "secondStepSetup.app", defaultMessage: "Use an authenticator app" },
-  appText: {
-    id: "secondStepSetup.appText",
-    defaultMessage: "A 6-digit code from your phone, after the emailed one.",
+    defaultMessage: "Admins sign in with a code from an app, after the emailed one.",
   },
   later: { id: "secondStepSetup.later", defaultMessage: "Later" },
   scan: {
     id: "secondStepSetup.scan",
-    defaultMessage: "Scan this with your authenticator app, then type the code it shows.",
+    defaultMessage:
+      "Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, …) or your password manager.",
   },
   qrLabel: {
     id: "secondStepSetup.qrLabel",
     defaultMessage: "QR code for your authenticator app",
   },
   openApp: { id: "secondStepSetup.openApp", defaultMessage: "On this phone? Open the app" },
-  secret: { id: "secondStepSetup.secret", defaultMessage: "Or type this key" },
-  code: { id: "secondStepSetup.code", defaultMessage: "Code from the app" },
+  secret: { id: "secondStepSetup.secret", defaultMessage: "Or give it this key" },
+  copySecret: { id: "secondStepSetup.copySecret", defaultMessage: "Copy key" },
+  secretCopied: { id: "secondStepSetup.secretCopied", defaultMessage: "Key copied" },
+  code: { id: "secondStepSetup.code", defaultMessage: "6-digit code the app shows" },
   confirm: { id: "secondStepSetup.confirm", defaultMessage: "Turn on" },
   wrong: {
     id: "secondStepSetup.wrong",
     defaultMessage: "Wrong code. Check that the phone's clock is right, then type the next one.",
   },
   incomplete: { id: "secondStepSetup.incomplete", defaultMessage: "The code has 6 digits." },
-  back: { id: "secondStepSetup.back", defaultMessage: "Back" },
+  retry: { id: "secondStepSetup.retry", defaultMessage: "Try again" },
   codesTitle: { id: "secondStepSetup.codesTitle", defaultMessage: "Keep your recovery codes" },
   codesText: {
     id: "secondStepSetup.codesText",
     defaultMessage:
-      "If you lose your phone or passkey, one of these gets you in. Each works once. They are not shown again.",
+      "If you lose your phone, one of these gets you in. Each works once. They are not shown again.",
   },
   codesLabel: { id: "secondStepSetup.codesLabel", defaultMessage: "Recovery codes" },
   copy: { id: "secondStepSetup.copy", defaultMessage: "Copy" },
   copied: { id: "secondStepSetup.copied", defaultMessage: "Recovery codes copied" },
-  unnamed: { id: "secondStepSetup.unnamedPasskey", defaultMessage: "one without a name" },
   kept: { id: "secondStepSetup.kept", defaultMessage: "I saved them" },
 });
 
@@ -84,178 +72,69 @@ const dueMessage = defineMessage<{ date: string }>({
   defaultMessage: "You can wait until {date}.",
 });
 
-const removedMessage = defineMessage<{ names: string }>({
-  id: "secondStepSetup.removed",
-  defaultMessage:
-    "Passkeys removed, as you did not use them now: {names}. Yours? Open your data, then add them again.",
-});
-
 export function SecondStepSetup({
+  step,
   onDone,
   onLater,
-  due,
   heading: Heading = "h2",
 }: {
+  /** The account's second step as it is: off. */
+  step: NonNullable<Me["secondStep"]>;
   onDone: () => void;
   /** Absent once it is required. */
   onLater?: (() => void) | undefined;
-  due?: string | null | undefined;
   heading?: "h1" | "h2" | "h3";
 }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
-  const userId = useQuery(meQuery).data?.id ?? "";
-  const { guarded, dialog } = useStepUp();
-  const [way, setWay] = useState<"choose" | "app">("choose");
   const [turnedOn, setTurnedOn] = useState<TurnedOn>();
   const settle = async (result: TurnedOn) => {
     await settleSecondStep(queryClient, result);
     onDone();
   };
-  const done = (result: TurnedOn) =>
-    result.recoveryCodes ? setTurnedOn(result) : void settle(result);
-  const passkey = useMutation({
-    mutationFn: () => guarded(() => usePasskeyAsSecondStep(queryClient, userId)),
-    onSuccess: done,
-  });
-  const title = (text: ReactNode) => <StepTitle as={Heading}>{text}</StepTitle>;
-
-  const passkeys = useQuery(passkeysQuery).data?.length ?? 0;
-  // A passkey removed here still opens the keys: they are opened before it is made again.
-  const unlockFirst = passkey.error instanceof ApiError && passkey.error.slug === "unlock-first";
-  const keys = useQuery({ ...keysQuery(userId), enabled: unlockFirst });
-  const unlocked = !!useQuery(keyStatusQuery).data?.unlocked;
-  const { reset } = passkey;
-  useEffect(() => {
-    if (unlockFirst && unlocked) reset();
-  }, [unlockFirst, unlocked, reset]);
 
   if (turnedOn) {
     return (
-      <TurnedOnCodes turnedOn={turnedOn} heading={Heading} onKept={() => void settle(turnedOn)} />
-    );
-  }
-  if (way === "app") {
-    return (
       <div className="flex flex-col gap-3">
-        {title(<FormattedMessage {...messages.app} />)}
-        <AuthenticatorApp onDone={done} onBack={() => setWay("choose")} />
-      </div>
-    );
-  }
-  if (unlockFirst && keys.data) {
-    return (
-      <div className="flex flex-col gap-3" data-guide="second-step-setup">
-        {title(<FormattedMessage {...messages.passkey} />)}
-        <p className="text-sm">{errorMessage(intl, passkey.error)}</p>
-        <Unlock bundle={keys.data} nested />
-        <div>
-          <Button variant="ghost" onPress={reset} data-guide="second-step-setup-back">
-            <FormattedMessage {...messages.back} />
-          </Button>
-        </div>
+        <StepTitle as={Heading}>
+          <FormattedMessage {...messages.codesTitle} />
+        </StepTitle>
+        <RecoveryCodes codes={turnedOn.recoveryCodes ?? []} onKept={() => void settle(turnedOn)} />
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-3" data-guide="second-step-setup">
-      {title(<FormattedMessage {...messages.title} />)}
+      <StepTitle as={Heading}>
+        <FormattedMessage {...messages.title} />
+      </StepTitle>
       <p className="text-sm text-fg-muted">
+        {step.replacesPasskey && (
+          <>
+            <FormattedMessage {...messages.replacesPasskey} />{" "}
+          </>
+        )}
         <FormattedMessage {...messages.why} />
-        {due && new Date(due) > new Date() && (
+        {step.due && !step.required && (
           <>
             {" "}
             <FormattedMessage
               {...dueMessage}
-              values={{ date: formatDateTime(intl, due, "long") }}
+              values={{ date: formatDateTime(intl, step.due, "long") }}
             />
           </>
         )}
       </p>
-      <div className="flex flex-col gap-1">
-        <Button
-          variant="primary"
-          className="h-10"
-          onPress={() => passkey.mutate()}
-          isPending={passkey.isPending}
-          data-guide="second-step-setup-passkey"
-        >
-          <KeyRound aria-hidden />
-          <FormattedMessage {...messages.passkey} />
-        </Button>
-        <p className="text-xs text-fg-muted">
-          <FormattedMessage {...messages.passkeyText} />
-          {passkeys > 1 && (
-            <>
-              {" "}
-              <FormattedMessage {...messages.othersGo} />
-            </>
-          )}
-        </p>
-        <p role="alert" className="text-xs text-error-fg empty:hidden">
-          {passkey.isError ? errorMessage(intl, passkey.error) : null}
-        </p>
-      </div>
-      <div className="flex flex-col gap-1">
-        <Button
-          className="h-10"
-          onPress={() => setWay("app")}
-          isDisabled={passkey.isPending}
-          data-guide="second-step-setup-app"
-        >
-          <Smartphone aria-hidden />
-          <FormattedMessage {...messages.app} />
-        </Button>
-        <p className="text-xs text-fg-muted">
-          <FormattedMessage {...messages.appText} />
-        </p>
-      </div>
-      {onLater && (
-        <div>
-          <Button
-            variant="ghost"
-            onPress={onLater}
-            isDisabled={passkey.isPending}
-            data-guide="second-step-later"
-          >
-            <FormattedMessage {...messages.later} />
-          </Button>
-        </div>
-      )}
-      {dialog}
-    </div>
-  );
-}
-
-/**
- * The step is on, or proven to be the person's own: the new recovery codes, and which passkeys are
- * gone with it.
- */
-export function TurnedOnCodes({
-  turnedOn: { recoveryCodes, removedPasskeys },
-  heading: Heading = "h3",
-  onKept,
-}: {
-  turnedOn: TurnedOn;
-  heading?: "h1" | "h2" | "h3";
-  onKept: () => void;
-}) {
-  const intl = useIntl();
-  const names = removedPasskeys.map((name) => name || intl.formatMessage(messages.unnamed));
-  return (
-    <div className="flex flex-col gap-3">
-      <StepTitle as={Heading}>
-        <FormattedMessage {...messages.codesTitle} />
-      </StepTitle>
-      {names.length > 0 && (
-        <p className="text-sm" data-guide="removed-passkeys">
-          <FormattedMessage
-            {...removedMessage}
-            values={{ names: intl.formatList(names, { type: "conjunction" }) }}
-          />
-        </p>
-      )}
-      <RecoveryCodes codes={recoveryCodes ?? []} onKept={onKept} />
+      <AuthenticatorApp
+        onDone={(result) => (result.recoveryCodes ? setTurnedOn(result) : void settle(result))}
+        leave={
+          onLater && (
+            <Button variant="ghost" onPress={onLater} data-guide="second-step-later">
+              <FormattedMessage {...messages.later} />
+            </Button>
+          )
+        }
+      />
     </div>
   );
 }
@@ -274,14 +153,13 @@ function StepTitle({ as: Heading, children }: { as: "h1" | "h2" | "h3"; children
 /** The authenticator app's QR code and key, and the first code it shows. */
 export function AuthenticatorApp({
   onDone,
-  onBack,
+  leave,
 }: {
   onDone: (result: TurnedOn) => void;
-  onBack: () => void;
+  /** The way out without setting it up, where there is one. */
+  leave?: ReactNode;
 }) {
   const intl = useIntl();
-  const queryClient = useQueryClient();
-  const userId = useQuery(meQuery).data?.id ?? "";
   const { guarded, dialog } = useStepUp();
   const [code, setCode] = useState("");
   const [incomplete, setIncomplete] = useState(false);
@@ -293,15 +171,32 @@ export function AuthenticatorApp({
     start.mutate();
   });
   const confirm = useMutation({
-    mutationFn: (value: string) =>
-      guarded(() => setAuthenticator(queryClient, userId, start.data?.setup ?? "", value)),
+    mutationFn: (value: string) => guarded(() => setAuthenticator(start.data?.setup ?? "", value)),
     onSuccess: onDone,
+    onError: (error) => {
+      // The key was on screen for too long: a new one takes its place.
+      if (error instanceof ApiError && error.slug === "second-step-expired") start.mutate();
+    },
   });
+  const copySecret = async (secret: string) => {
+    await navigator.clipboard.writeText(secret);
+    toasts.add({ title: intl.formatMessage(messages.secretCopied), tone: "ok" }, { timeout: 5000 });
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (confirm.isPending) return;
     if (code.length === APP_CODE_LENGTH) confirm.mutate(code);
     else setIncomplete(true);
+  };
+  const typed = (value: string) => {
+    const next = digits(value, APP_CODE_LENGTH);
+    setCode(next);
+    setIncomplete(false);
+    confirm.reset();
+    // Six digits are the whole answer, typed or pasted, as at sign-in (`SecondStepCode.tsx`).
+    if (next.length === APP_CODE_LENGTH && next !== code && !confirm.isPending) {
+      confirm.mutate(next);
+    }
   };
   const failure = (() => {
     if (incomplete) return intl.formatMessage(messages.incomplete);
@@ -312,17 +207,17 @@ export function AuthenticatorApp({
     return errorMessage(intl, confirm.error);
   })();
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-fg-muted">
+    <div className="flex flex-col gap-4">
+      <p className="text-sm">
         <FormattedMessage {...messages.scan} />
       </p>
       {start.data && (
         <div className="flex flex-wrap items-center gap-4">
           <QrCode text={start.data.uri} label={intl.formatMessage(messages.qrLabel)} size={160} />
-          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-2">
+          <div className="flex min-w-0 flex-1 basis-40 flex-col items-start gap-2">
             <a
               href={start.data.uri}
-              className="self-start rounded-control text-sm underline underline-offset-2 outline-none focus-visible:focus-ring sm:hidden"
+              className="rounded-control text-sm underline underline-offset-2 outline-none focus-visible:focus-ring sm:hidden"
             >
               <FormattedMessage {...messages.openApp} />
             </a>
@@ -338,12 +233,27 @@ export function AuthenticatorApp({
                 {start.data.secret.match(/.{1,4}/g)?.join(" ")}
               </span>
             </div>
+            <Button
+              onPress={() => void copySecret(start.data.secret)}
+              data-guide="authenticator-copy"
+            >
+              <Copy aria-hidden />
+              <FormattedMessage {...messages.copySecret} />
+            </Button>
           </div>
         </div>
       )}
-      <p role="alert" className="text-xs text-error-fg empty:hidden">
-        {start.isError ? errorMessage(intl, start.error) : null}
-      </p>
+      {start.isError && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-xs text-error-fg">
+            {errorMessage(intl, start.error)}
+          </p>
+          <Button onPress={() => start.mutate()}>
+            <RotateCcw aria-hidden />
+            <FormattedMessage {...messages.retry} />
+          </Button>
+        </div>
+      )}
       <Form onSubmit={submit} className="flex flex-col gap-3">
         <TextField
           label={intl.formatMessage(messages.code)}
@@ -352,11 +262,7 @@ export function AuthenticatorApp({
           autoComplete="one-time-code"
           mono
           value={code}
-          onChange={(value) => {
-            setCode(digits(value, APP_CODE_LENGTH));
-            setIncomplete(false);
-            confirm.reset();
-          }}
+          onChange={typed}
           isInvalid={!!failure}
           errorMessage={failure}
           data-guide="authenticator-code"
@@ -371,9 +277,7 @@ export function AuthenticatorApp({
           >
             <FormattedMessage {...messages.confirm} />
           </Button>
-          <Button variant="ghost" onPress={onBack} isDisabled={confirm.isPending}>
-            <FormattedMessage {...messages.back} />
-          </Button>
+          {leave}
         </div>
       </Form>
       {dialog}

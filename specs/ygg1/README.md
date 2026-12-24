@@ -1,6 +1,6 @@
 # YGG1 encryption format
 
-Status: version 1.16 (the server as an admin of open projects), on version 1.15 (what former admins signed, and restored open projects), version 1.14 (pipelines and server-started jobs), version 1.13 (data passwords), version 1.12 (processor claims), version 1.11 (the server admits members of open projects), version 1.10 (open projects), version 1.9 (process log, contracts release 1.37.0), version 1.8 (derived series, contracts release 1.28.0), version 1.7 (contracts release 1.24.0), version 1.6 (contracts release 1.22.0), version 1.5 (contracts release 1.10.0), version 1.4 (contracts release 1.5.0), version 1.3 (G2 review round 1, contracts release 1.4.0), version 1.2 (G2 pre-review, contracts release 1.3.0), version 1.1 (`specs-v1.1.0`) and version 1 frozen at gate G1 (`specs-v1.0.0`); contracts release 1.2.0 added small-object types (labelmap and review drafts, §10.5 and §10.6; the export types of §4) without changing any layout. Part 1 (§1–§9) covers data encryption: object keys, the asset container, small objects and HPKE key sealing. Part 2 (§10–§16) covers key management: identity keys, key bundles, project epochs and the wrap chain, the signed project log and safety codes.
+Status: version 1.17 (no passkeys), on version 1.16 (the server as an admin of open projects), version 1.15 (what former admins signed, and restored open projects), version 1.14 (pipelines and server-started jobs), version 1.13 (data passwords), version 1.12 (processor claims), version 1.11 (the server admits members of open projects), version 1.10 (open projects), version 1.9 (process log, contracts release 1.37.0), version 1.8 (derived series, contracts release 1.28.0), version 1.7 (contracts release 1.24.0), version 1.6 (contracts release 1.22.0), version 1.5 (contracts release 1.10.0), version 1.4 (contracts release 1.5.0), version 1.3 (G2 review round 1, contracts release 1.4.0), version 1.2 (G2 pre-review, contracts release 1.3.0), version 1.1 (`specs-v1.1.0`) and version 1 frozen at gate G1 (`specs-v1.0.0`); contracts release 1.2.0 added small-object types (labelmap and review drafts, §10.5 and §10.6; the export types of §4) without changing any layout. Part 1 (§1–§9) covers data encryption: object keys, the asset container, small objects and HPKE key sealing. Part 2 (§10–§16) covers key management: identity keys, key bundles, project epochs and the wrap chain, the signed project log and safety codes.
 
 **Version 1.1** stops the operator from forging, moving or rolling back encrypted content, and binds a processor's keys and outputs to the real project (internal review findings M2 and H2). It adds, without changing any version 1 layout:
 
@@ -75,6 +75,8 @@ What was written before 1.4 stays readable, except bundles with recovery slots. 
 A reader of an earlier version refuses what these rules accept and accepts nothing they refuse.
 
 **Version 1.16** (owner decision of 23 December 2026: in a server-encrypted project nobody waits for another person) adds, without a new record type and without changing any layout, **the server as an admin of an open project's log** (§13.4): the member whose ID is the project's own, bound with the keys the log's `escrow` and `escrow-signer` records name. An admin's client makes it one with two ordinary records, or it founds the log itself. From then on it signs, as any admin does, what a member would otherwise wait for. Replay gains one check (§14.1): a log in which the project's ID is a member and which is not open, or names other keys, is refused. Implementations of 1.0 to 1.15 accept every log 1.16 accepts, so no client or processor has to be updated first; they lack only that check. An end-to-end encrypted log can never have the server as a member.
+
+**Version 1.17** (owner decision of 24 December 2026: no passkeys) withdraws the `passkey-prf` slot kind (§11.2): its slot key and the small-object type `key-slot-passkey-prf` are gone, and no client makes or opens one. Keys unlock with the data password (`password` slots), on trusted devices (`device` slots) and by another device's approval (§11.6). Nothing else changes: a slot stored before is still encoded and signed as part of the stored keys (§11.5), until a client or the server's upgrade removes it, which the reference server does only for accounts that have a data password.
 
 Reference implementations: `packages/crypto` (TypeScript) and `yggdrasil_processor.crypto` in `sdk/python-processor` (Python). The Python SDK implements what a processor needs: all of part 1 (version 1.1 included), and from part 2 the signed log (§13–§14) with its trust anchors, epoch secrets and the wrap chain (§12); it also verifies bundle updates (§11.5) for the server, and signs records (`sign_record`) for the server's `escrow-admission` (1.11); it signs processor claims and verifies them for the server (1.12). Test vectors: [`vectors/`](vectors), described in §9, §9.1 and §16.
 
@@ -232,7 +234,6 @@ A = "YGG1" ‖ u8(len(type)) ‖ type ‖ objectId ‖ u32be(revision)
 | `bound-export-parameters` | an export's parameters since 1.2, bound to the export and its destination (§4.3) | the `id` of its `GrantedPayload` |
 | `export-link` | an export's download link token (and, for a protected link, its code on a second line), sealed for the project's admins (`specs/export/api-v1.md` §2) | the export ID |
 | `key-bundle` | a user's identity private keys (§11.1) | the user ID |
-| `key-slot-passkey-prf` | a bundle key wrapped under a passkey PRF slot key (§11.2) | the slot ID |
 | `key-slot-device` | the AAD of a device slot, which uses AES-GCM rather than the AEAD (§11.2) | the slot ID |
 | `trust-store` | a client's local trust state, under the trust-store key (§10.1) | the project ID for a project's log state, the user ID for state across projects |
 | `draft-store` | a client's local draft, under the draft-store key (§10.2) | the ID of what the draft is for (a project's manifest draft: the project ID) |
@@ -695,7 +696,6 @@ A slot is `(kind, slotId, wrapped)`: `slotId` is a UUIDv7 chosen by the client, 
 
 | Kind | Slot key | `wrapped` |
 | --- | --- | --- |
-| `passkey-prf` | from a WebAuthn PRF output (§11.3) | `smallObject(key = slot key, plaintext = BK, type = "key-slot-passkey-prf", objectId = slotId)` |
 | `device` | a non-extractable AES-GCM-256 `CryptoKey` kept by the client | `u8(1) ‖ iv ‖ AES-GCM(deviceKey, iv, A, BK)` |
 | `password` (1.13) | from a password (§11.3) | `u8(1) ‖ salt ‖ smallObject(key = slot key, plaintext = BK, type = "key-slot-password", objectId = slotId)` |
 
@@ -703,9 +703,6 @@ For a password slot, `salt` is 16 random bytes drawn when the slot is made, so `
 
 ### 11.3 Slot keys
 
-- **Passkey PRF.** The client evaluates the WebAuthn PRF extension with the first input `"YGG1 passkey-prf"` (16 ASCII bytes) and gets a 32-byte output `P`. The slot key is
-  `HKDF(ikm = P, salt = credentialId, info = "YGG1 key-slot passkey-prf" ‖ slotId)`,
-  where `credentialId` is the raw credential ID (1 to 1023 bytes).
 - **Device.** The client creates the AES-GCM key with `extractable: false` and stores it in IndexedDB; it never leaves the device. No derivation is involved.
 - **Password (1.13).** The password is normalized to Unicode NFKC and encoded as UTF-8 (`pw`); it MUST NOT be empty. With the slot's `salt`:
   `S = Argon2id(password = pw, salt = salt, t = 3, m = 65536 KiB, p = 1, length = 32)` (RFC 9106, version 0x13), and the slot key is
@@ -714,7 +711,7 @@ For a password slot, `salt` is 16 random bytes drawn when the slot is made, so `
 
 ### 11.4 Storage
 
-The server stores, per user, the public identity, the bundle, and per slot its kind, ID, `wrapped` and, for a passkey slot, the credential ID. None of it reveals a key without a slot secret.
+The server stores, per user, the public identity, the bundle, and per slot its kind, ID, `wrapped` and, for a `passkey-prf` slot, the credential ID. None of it reveals a key without a slot secret.
 
 ### 11.5 Bundle updates
 
@@ -728,8 +725,8 @@ slot    = u8(len(kind)) ‖ kind ‖ slotId ‖ u16be(len(wrapped)) ‖ wrapped 
 D(k)    = H(keys(k))
 ```
 
-- `kind` is the slot kind of §11.2 in ASCII; `credentialId` is the raw credential ID of a `passkey-prf` slot and empty for the other kinds.
-- The slots are ordered by `slotId` bytes, ascending, whatever order they are sent or stored in. `n` is 1 to 16, `bundle` 1 to 4096 bytes, `wrapped` 1 to 1024 bytes and a credential ID 1 to 1023 bytes. An encoder MUST reject anything else, two slots with one ID, a credential ID on a slot that is not a passkey slot and a passkey slot without one (`invalid-argument`).
+- `kind` is the slot kind of §11.2 in ASCII, the withdrawn `passkey-prf` included; `credentialId` is the raw credential ID of a `passkey-prf` slot and empty for the other kinds.
+- The slots are ordered by `slotId` bytes, ascending, whatever order they are sent or stored in. `n` is 1 to 16, `bundle` 1 to 4096 bytes, `wrapped` 1 to 1024 bytes and a credential ID 1 to 1023 bytes. An encoder MUST reject anything else, two slots with one ID, a credential ID on a slot that is not a `passkey-prf` slot and a `passkey-prf` slot without one (`invalid-argument`).
 
 An update from the stored keys `p` to the keys `k` is signed with the Ed25519 key of the stored identity:
 
@@ -744,7 +741,7 @@ Restored keys (note, 1.2; review finding G2-I4): "once the keys have changed" ho
 
 ### 11.6 Device approval (1.4)
 
-A device that cannot unlock (a new browser, no passkey) gets the bundle key from a trusted device of the same account. The server relays four messages and sees only public values and one HPKE ciphertext. Let `N` be the new device, `T` the trusted one, `userId` the account and `requestId` a UUIDv7 that `N` draws.
+A device that cannot unlock (a new browser, the password forgotten) gets the bundle key from a trusted device of the same account. The server relays four messages and sees only public values and one HPKE ciphertext. Let `N` be the new device, `T` the trusted one, `userId` the account and `requestId` a UUIDv7 that `N` draws.
 
 1. `N` generates an ephemeral X25519 key pair `(skN, pkN)` and sends `requestId` with the **commitment**
    `C = H("YGG1-APPROVE" ‖ u8(1) ‖ userId ‖ requestId ‖ pkN)`.
@@ -971,7 +968,7 @@ code = as in §15, from d
 
 Like the part 1 vectors (§9), these are generated by `packages/crypto/scripts/gen-key-vectors.ts`. The TypeScript implementation checks all of them. The Python SDK checks `keys-epochs.json`, `keys-log.json`, `keys-log-escrow.json` and `keys-log-server.json`, which cover what a processor does, and `keys-bundle-updates.json`, which the server verifies with it; it implements neither the bundles themselves nor safety codes (processors compare none, §14.2).
 
-- **`keys-bundles.json`:** a user ID, the identity secret and public keys, the bundle key, nonce and `bundle`, and one slot of each kind with its secret (`prfOutput` and `credentialId`, the raw `deviceKey`, or, since 1.13, the `password` with its `salt` and Argon2id output `stretched`; the password contains a ligature that NFKC changes), the derived `slotKey` where there is one, the `nonce` or `iv`, and `wrapped`. `negative[]` unlocks slot `slot` with overrides (`prfOutput`, `credentialId`, `deviceKey`, `password`, `wrapped`, `slotId`, `bundle`, `userId`, `publicKeys`) and expects `error`. Since 1.4 it has no recovery slot. Since 1.13 the update of `keys-bundle-updates.json` also adds the password slot.
+- **`keys-bundles.json`:** a user ID, the identity secret and public keys, the bundle key, nonce and `bundle`, and one slot of each kind with its secret (the raw `deviceKey` or, since 1.13, the `password` with its `salt` and Argon2id output `stretched`; the password contains a ligature that NFKC changes), the derived `slotKey` where there is one, the `nonce` or `iv`, and `wrapped`. `negative[]` unlocks slot `slot` with overrides (`deviceKey`, `password`, `wrapped`, `slotId`, `bundle`, `userId`, `publicKeys`) and expects `error`. Since 1.4 it has no recovery slot, since 1.17 no passkey slot (`keys-bundle-updates.json` keeps a stored one). Since 1.13 the update of `keys-bundle-updates.json` also adds the password slot.
 - **`keys-device-approval.json` (1.4):** the approval of §11.6 for the bundle key of `keys-bundles.json`: `userId`, `requestId`, the new device's `privateKey` and `publicKey`, the `commitment`, the trusted device's `nonce`, the verification `code`, and `sealed` (fixed ephemeral key `ephemeralIkm`, as in `hpke.json`); `codes[]` the code another key or nonce gives; `negative[]` opens `sealed` with another request, recipient or bytes and expects `error`. Python checks the commitment and the HPKE part.
 - **`keys-epochs.json`:** a project ID, three epochs with their key pairs, `secret` and an object key derived from it, a recipient key pair, and the recipient's `wrap` of epoch 3 with its chain. HPKE ephemeral keys are fixed through `ephemeralIkm`, as in `hpke.json`. `negative[]` overrides `wrap`, `recipientPrivateKey`, `projectId` or `epochPublicKeys` (epoch → public key) and expects `error`.
 - **`keys-log.json`:** a project log of 19 records exercising every record type (since 1.14 a `pipeline` record last): `entries[]` with `record`, `signature`, `hash` and the decoded `fields` (bytes in hex, IDs as strings, an empty `id?` as `null`), and the `state` they replay to (the log state of §14.1; since 1.3 with `formerMembers` and the removed processor's `removedEpoch`, since 1.7 with `retiredKeys`, since 1.10 with `escrow`, since 1.11 with `escrowSigner`, since 1.14 with `pipeline`, since 1.15 with `formerAdmins`: alice's key and bob's old one, both until epoch 2 and manifest version 2). `negative[]` replays the first `prefix` entries and then `extra` (as a second batch when `incremental`, whose failure MUST leave the first state unchanged), optionally against a pinned `root`, and expects `error`; since 1.3 it includes an invitation, a member and a processor whose ID the log already used for another kind (R1-M2).

@@ -66,9 +66,10 @@ export class Terminal implements Output {
     this.reader?.close();
     this.reader = undefined;
     this.closed = false;
-    process.stderr.write(question);
+    // Raw before the question, so that nothing typed at once is echoed.
     stdin.setRawMode(true);
     stdin.resume();
+    process.stderr.write(question);
     try {
       return await new Promise<string>((resolve, reject) => {
         let value = "";

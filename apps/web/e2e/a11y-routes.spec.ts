@@ -262,11 +262,6 @@ for (const language of LANGUAGES) {
       );
       await visit(page, "/account/devices", page.getByText(t("devices.thisDevice")));
       await visit(page, "/account/profile", page.locator('[data-guide="terms-accepted"]'));
-      await visit(
-        page,
-        "/account/passkeys",
-        page.getByRole("heading", { name: t("passkeys.title"), exact: true }),
-      );
       await visit(page, "/account/security", page.locator('[data-guide="security-slots"]'));
     });
 

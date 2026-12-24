@@ -64,8 +64,7 @@ export function useProjectCreation(): ProjectCreation | null {
   // Read again on each visit: a superadmin may have granted or changed it since sign-in.
   const me = useQuery({ ...meQuery, refetchOnMount: "always" });
   const creation = me.data?.projectCreation;
-  // An admin whose second sign-in step nobody vouches for yet creates none until somebody does.
-  return creation?.allowed && !me.data?.secondStep?.withheld ? creation : null;
+  return creation?.allowed ? creation : null;
 }
 
 export function atLimit(creation: ProjectCreation): boolean {

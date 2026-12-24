@@ -18,14 +18,6 @@
       ]
     },
     {
-      "anchor": "unlock-passkey",
-      "body": [
-        {
-          "message": "guide.unlock.passkey"
-        }
-      ]
-    },
-    {
       "anchor": "unlock-other-device",
       "body": [
         {

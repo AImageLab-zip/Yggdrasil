@@ -7,10 +7,9 @@ import type { BundleSlot } from "../crypto/service.ts";
 
 type DeviceSession = Schemas["DeviceSession"];
 
-/** One line of the list: a browser (signed in, remembered, or both) or a passkey. */
+/** One line of the list: a browser, signed in, remembered, or both. */
 export interface DeviceRow {
   readonly id: string;
-  readonly kind: BundleSlot["kind"];
   readonly session?: DeviceSession;
   readonly slot?: BundleSlot;
   readonly current: boolean;
@@ -18,8 +17,7 @@ export interface DeviceRow {
 
 /**
  * The list's rows: each signed-in browser once, with the device slot it holds (this browser's
- * from its own key, others' as they told the server), then browsers remembered but signed out,
- * then the passkeys that open the data.
+ * from its own key, others' as they told the server), then browsers remembered but signed out.
  */
 export function deviceRows(
   sessions: readonly DeviceSession[],
@@ -35,7 +33,6 @@ export function deviceRows(
     if (held) linked.add(held.id);
     return {
       id: session.id,
-      kind: "device",
       session,
       current: session.current,
       ...(held && { slot: held }),
@@ -43,11 +40,7 @@ export function deviceRows(
   });
   for (const slot of slots) {
     if (slot.kind !== "device" || linked.has(slot.id)) continue;
-    rows.push({ id: slot.id, kind: "device", slot, current: false });
-  }
-  for (const slot of slots) {
-    if (slot.kind === "passkey-prf")
-      rows.push({ id: slot.id, kind: slot.kind, slot, current: false });
+    rows.push({ id: slot.id, slot, current: false });
   }
   return rows;
 }
