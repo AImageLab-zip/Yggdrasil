@@ -17,7 +17,7 @@ Before anything is uploaded, the browser removes identifying metadata from every
 
 It happens by itself at every upload. Patients get pseudonym codes assigned by their site, or generated from the project's pattern (the site's code and a number, such as `MODENA-0001`); the real identity, and the mapping from it to the pseudonym, never enter the platform.
 
-**What the images show is your responsibility.** Text burned into images, faces in head scans and name tags in photographs are not removed, and the upload does not look for them: check your images before you upload them; the project admin decides what may be uploaded. HEIC photos are uploaded as HEIC, with their metadata removed. Head CT and MRI can be defaced by a processor, when the installation offers one. The same holds for surface scans: a mesh's header, names and comments are removed, but a face scanned in 3D stays recognizable.
+**What the images show is your responsibility.** Text burned into images, faces in head scans and name tags in photographs are not removed, and the upload does not look for them. A project may therefore hold personal data: only the people invited see it, and by joining they agree to keep it private. Cover what identifies a person before the data is shared: whoever creates a release, or shows data to the visitors of a public demo, states that they checked it, and the project's audit log records it. HEIC photos are uploaded as HEIC, with their metadata removed. Head CT and MRI can be defaced by a processor, when the installation offers one. The same holds for surface scans: a mesh's header, names and comments are removed, but a face scanned in 3D stays recognizable.
 
 ## Encryption and keys
 

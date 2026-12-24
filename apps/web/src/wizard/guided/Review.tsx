@@ -49,9 +49,9 @@ const messages = defineMessages({
   },
   title_: { id: "guided.review.missing.title", defaultMessage: "Give the project a title." },
   sites: { id: "guided.review.missing.sites", defaultMessage: "Add at least one site." },
-  declarations: {
-    id: "guided.review.missing.declarations",
-    defaultMessage: "Record the declarations.",
+  declaration: {
+    id: "guided.review.missing.declaration",
+    defaultMessage: "Record the declaration.",
   },
   encryption: {
     id: "guided.review.missing.encryption",

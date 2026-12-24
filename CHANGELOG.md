@@ -9,8 +9,12 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 - **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
 - **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
 
+- **Upload asks nothing about anonymity.** Names in file metadata are removed as before. Text and faces in the pictures are not: the project's members see them and keep them private, as the invitation now says, and they are covered before a release.
+
 ### For admins and operators
 
+- **The data is checked when it is shared.** Setting a project up no longer asks to declare that its data is anonymized: a server-encrypted project has nothing to declare, and one that waited for it can be published. Whoever creates a release, or shows data to the visitors of a public demo, ticks one statement that they checked it for names, dates, labels and faces. The release shows who checked it and when, and the audit log keeps it. Releases made before are unchanged. An app page left open during the upgrade has to be reloaded before it makes a release.
+- **The terms of use and the privacy notice** of the landing site say the same: read the changed sentences if you run your own server.
 - **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.
 - **What is given up:** a passkey cannot be phished, a code can. Type yours only on your server's own address.
 - **Before you upgrade:** the upgrade stops, with nothing changed, while somebody in a project opens their data with a passkey and has no data password. It names those accounts: they sign in once and choose one.

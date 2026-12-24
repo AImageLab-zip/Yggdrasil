@@ -3377,7 +3377,8 @@ export interface paths {
         put?: never;
         /**
          * Declare
-         * @description Record the admin's declarations as a `project.declare` audit event.
+         * @description Record the admin's declaration as a `project.declare` audit event. Those from before 24
+         *     December 2026 also stated that only anonymized data is distributed.
          */
         post: operations["projects_declare"];
         delete?: never;
@@ -7113,15 +7114,14 @@ export interface components {
         };
         /**
          * Declarations
-         * @description What a project admin declares before the project holds data (spec §7, §8).
+         * @description What the admin of an end-to-end encrypted project declares before it has a key (spec §8).
          */
         Declarations: {
             /**
              * Anonymization
-             * @description Only properly anonymized data will be distributed through the project (spec §7).
-             * @constant
+             * @description Ignored: apps from before 24 December 2026 send it (spec §7).
              */
-            anonymization: true;
+            anonymization?: boolean | null;
             /**
              * Unrecoverabledata
              * @description The data cannot be recovered by anyone if every admin loses access (spec §8): required in
@@ -7140,6 +7140,12 @@ export interface components {
         };
         /** DemoChange */
         DemoChange: {
+            /**
+             * Datacheck
+             * @description Required to make it a demo project (422 `data-check-required`): the version of the text by
+             *     which the admin states that what visitors will see identifies nobody (spec §7).
+             */
+            dataCheck?: number | null;
             /** Demo */
             demo: boolean;
         };
@@ -7832,6 +7838,12 @@ export interface components {
         /** ExportCreateRequest */
         ExportCreateRequest: {
             /**
+             * Datacheck
+             * @description Required (422 `data-check-required`): the version of the text by which the admin states
+             *     that the data holds nothing that identifies a person (spec §7; currently 1).
+             */
+            dataCheck?: number | null;
+            /**
              * Days
              * @description How long the archive is kept once ready.
              * @default 7
@@ -7890,6 +7902,12 @@ export interface components {
              * Format: uuid
              */
             createdBy: string;
+            /**
+             * Datacheck
+             * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
+             *     null for exports from before it was asked.
+             */
+            dataCheck: number | null;
             /** Days */
             days: number;
             destination: components["schemas"]["Destination"];
@@ -8155,6 +8173,12 @@ export interface components {
              * Format: uuid
              */
             createdBy: string;
+            /**
+             * Datacheck
+             * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
+             *     null for exports from before it was asked.
+             */
+            dataCheck: number | null;
             /** Days */
             days: number;
             destination: components["schemas"]["Destination"];
@@ -11775,6 +11799,12 @@ export interface components {
         /** PublicTasks */
         PublicTasks: {
             /**
+             * Datacheck
+             * @description Required to add a task (422 `data-check-required`): the version of the text by which the
+             *     admin states that what visitors will see identifies nobody (spec §7).
+             */
+            dataCheck?: number | null;
+            /**
              * Tasks
              * @description Manifest task IDs; a task a later manifest drops simply has no annotations to show.
              */
@@ -11782,6 +11812,12 @@ export interface components {
         };
         /** Publication */
         Publication: {
+            /**
+             * Datacheck
+             * @description Required to publish (422 `data-check-required`): the version of the text by which the admin
+             *     states that what visitors will see identifies nobody (spec §7).
+             */
+            dataCheck?: number | null;
             /** Published */
             published: boolean;
         };

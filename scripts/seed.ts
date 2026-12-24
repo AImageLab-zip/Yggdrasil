@@ -922,7 +922,7 @@ async function seedOpenAnnotations(project: Project, bruno: Person, ct: string):
     ok(
       await api.PUT("/v1/projects/{project_id}/annotations/{annotation_id}/published", {
         params: { path: { project_id: project.id, annotation_id: finding } },
-        body: { published: true },
+        body: { published: true, dataCheck: DATA_CHECK },
       }),
       "publishing the reference reading",
     );
@@ -940,12 +940,15 @@ async function seedOpenAnnotations(project: Project, bruno: Person, ct: string):
     ok(
       await api.PUT("/v1/projects/{project_id}/public-tasks", {
         params,
-        body: { tasks: ["landmarks"] },
+        body: { tasks: ["landmarks"], dataCheck: DATA_CHECK },
       }),
       "making the landmarks public",
     );
   }
 }
+
+/** The statement shown on sharing (`apps/web/src/projects/dataCheck.tsx`): this data is synthetic. */
+const DATA_CHECK = 1;
 
 /** The SDK's threshold example processor (`sdk/python-processor/examples/threshold`). */
 const THRESHOLD_DIR = new URL("../sdk/python-processor/examples/threshold/", import.meta.url)
@@ -1124,7 +1127,7 @@ async function seedOpenDemo(apiUrl: string, ada: Person, bruno: Person): Promise
     ok(
       await ada.session.api.PUT("/v1/projects/{project_id}/demo", {
         params,
-        body: { demo: true },
+        body: { demo: true, dataCheck: DATA_CHECK },
       }),
       "making the project a demo",
     );

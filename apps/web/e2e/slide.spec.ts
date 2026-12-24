@@ -26,6 +26,7 @@ import {
   chooseExportSelection,
   expectSynced,
   signInWithOtp,
+  stateDataChecked,
   submitByLeaving,
   unlockHere,
   unlockWithDeviceKey,
@@ -320,6 +321,7 @@ test("the export holds the slide without its text, and the polygon as GeoJSON", 
   await expect(tasks.getByRole("checkbox", { name: "Tumour outline", exact: true })).toBeChecked();
   await page.locator('[data-guide="export-card"]').getByLabel("Title").fill("Slides");
   await page.locator('[data-guide="export-licence"]').getByRole("textbox").fill("CC BY 4.0");
+  await stateDataChecked(page);
   await page.getByRole("button", { name: /^Export 1 patient, .* and 1 annotation$/ }).click();
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
   const exports = ok(

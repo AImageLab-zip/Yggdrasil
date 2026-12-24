@@ -22,6 +22,7 @@ import { uuidv7 } from "@yggdrasil/crypto";
 import { type ExportParameters, validate } from "@yggdrasil/specs";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import { keyWorker, toBase64 } from "../crypto/keys.ts";
+import { DATA_CHECK } from "../projects/dataCheck.tsx";
 import { onLatestLog } from "../projects/members.ts";
 import { verifiedTaskTypes } from "../projects/published.ts";
 import {
@@ -269,6 +270,8 @@ export async function createExport(
         params: { path: { project_id: projectId } },
         body: {
           id: exportId,
+          // The page creates a release only once the admin ticked it.
+          dataCheck: DATA_CHECK,
           worker: options.worker,
           destination: options.destination,
           days: options.days,

@@ -60,7 +60,13 @@ const messages = defineMessages({
   openProject: { id: "upload.openProject", defaultMessage: "Open the project" },
   intro: {
     id: "upload.intro",
-    defaultMessage: "De-identified and encrypted on this device.",
+    defaultMessage:
+      "Names in file metadata are removed; text and faces in the pictures are not: cover them before a release.",
+  },
+  introDemo: {
+    id: "upload.introDemo",
+    defaultMessage:
+      "Names in file metadata are removed; text and faces in the pictures are not: cover them first, visitors of this demo see the pictures at once.",
   },
   noSites: {
     id: "upload.noSites",
@@ -155,7 +161,7 @@ function ProjectUpload({ project }: { project: Project }) {
   const header = (
     <PageHeader
       title={<FormattedMessage {...messages.title} />}
-      subtitle={<FormattedMessage {...messages.intro} />}
+      subtitle={<FormattedMessage {...(project.demo ? messages.introDemo : messages.intro)} />}
       // The project's data page (no longer in the rail): what was uploaded, patient by patient,
       // with each series' thumbnail, made here for series that have none yet.
       actions={

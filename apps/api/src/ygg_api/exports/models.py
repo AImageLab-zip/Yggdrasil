@@ -21,6 +21,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     LargeBinary,
+    SmallInteger,
     String,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -154,6 +155,10 @@ class Export(IdMixin, TimestampMixin, Base):
     title: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """The release's title as a `project-text` small object for the project's admins
     (`EncryptedText`); null when it has none."""
+    data_check: Mapped[int | None] = mapped_column(SmallInteger)
+    """The version of the statement that its data was checked for anything identifying a person
+    (`projects.sharing`), made by its creator as they created it; null for exports from before it
+    was asked."""
     downloads: Mapped[int] = mapped_column(default=0)
     """Requests through the link that were redirected to a part."""
     location: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

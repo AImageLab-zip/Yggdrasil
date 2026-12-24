@@ -33,7 +33,7 @@ const messages = defineMessages({
   },
   later: {
     id: "wizard.banner.later",
-    defaultMessage: "Needs encryption on (Declarations and encryption).",
+    defaultMessage: "Needs encryption on.",
   },
   choose: { id: "wizard.banner.choose", defaultMessage: "Choose a picture" },
   remove: { id: "wizard.banner.remove", defaultMessage: "Remove the banner" },

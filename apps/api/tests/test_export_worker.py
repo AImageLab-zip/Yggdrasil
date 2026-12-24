@@ -409,6 +409,7 @@ class Rig:
             "worker": self.worker_id,
             "destination": destination,
             "parameters": sealed_parameters,
+            "dataCheck": 1,
         }
         setup = self.lab.data.ring.setup
         body["statement"] = export_statement(setup.identity, setup.admin_id, root, body)

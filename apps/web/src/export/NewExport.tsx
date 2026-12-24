@@ -45,6 +45,7 @@ import {
   projectKeysQuery,
   sitesQuery,
 } from "../projects/data.ts";
+import { DataCheck } from "../projects/dataCheck.tsx";
 import { verifiedTaskTypes } from "../projects/published.ts";
 import {
   type CheckedSnapshot,
@@ -923,6 +924,8 @@ export function NewExport({
   const [loaded, setLoaded] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
+  /** The statement that the data was checked: ticked anew for each release, never kept. */
+  const [stated, setStated] = useState(false);
   useFormAutosave(project.id, form, loaded);
 
   // The device draft, once: restored as it was left.
@@ -1156,6 +1159,7 @@ export function NewExport({
     },
     onSuccess: (result) => {
       setCreated(result);
+      setStated(false);
       update({ pending: null });
     },
     onSettled: () => setProgress(null),
@@ -1290,10 +1294,16 @@ export function NewExport({
                 : errorMessage(intl, start.error ?? resume.error ?? discard.error)}
             </p>
           )}
+          <DataCheck
+            shared="release"
+            isSelected={stated}
+            onChange={setStated}
+            isDisabled={busy || pendingRow !== undefined}
+          />
           <Button
             variant="primary"
             className="h-auto min-h-control max-w-full shrink self-start py-1 text-start whitespace-normal"
-            isDisabled={!ready || busy || pendingRow !== undefined}
+            isDisabled={!ready || !stated || busy || pendingRow !== undefined}
             isPending={start.isPending}
             onPress={() => start.mutate()}
             data-guide="export-confirm"

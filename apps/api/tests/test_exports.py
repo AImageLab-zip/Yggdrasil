@@ -218,7 +218,8 @@ class Bench:
     def signed(self, body: dict[str, Any], root: bytes) -> dict[str, Any]:
         """``body`` with the admin's export statement (YGG1 1.3 §6.3)."""
         setup = self.ring.setup
-        return {**body, "statement": export_statement(setup.identity, setup.admin_id, root, body)}
+        statement = export_statement(setup.identity, setup.admin_id, root, body)
+        return {"dataCheck": 1, **body, "statement": statement}
 
     async def new_draft(self, worker: Proc, **kwargs: Any) -> str:
         response = await self.draft(worker, **kwargs)
@@ -630,6 +631,36 @@ async def test_drafts_parameters_and_limits(bench: Bench) -> None:
     assert (await bench.start(third)).status_code == 200
 
 
+async def test_a_release_needs_the_statement_that_its_data_was_checked(bench: Bench) -> None:
+    worker = await bench.register()
+    root = await bench.root()
+    body = bench.signed(
+        {
+            "id": str(uuid.uuid7()),
+            "worker": worker.id,
+            "destination": "host",
+            "parameters": bench.parameters(worker, root),
+        },
+        root,
+    )
+    unstated = {key: value for key, value in body.items() if key != "dataCheck"}
+    # None (an app from before it was asked), and a version of the text this server never had.
+    for refused_body in (unstated, unstated | {"dataCheck": 99}):
+        refused = await bench.admin.post(f"{bench.url}/exports", json=refused_body)
+        assert (refused.status_code, problem_type(refused)) == (422, "data-check-required")
+    created = await bench.admin.post(f"{bench.url}/exports", json=body)
+    assert created.status_code == 201 and created.json()["dataCheck"] == 1
+    events = (await bench.admin.get(f"{bench.url}/audit?action=export.create")).json()
+    assert [(e["actorId"], e["objectId"], e["note"]) for e in events] == [
+        (str(bench.ring.setup.admin_id), body["id"], "data-check 1")
+    ]
+    # One from before says nothing of a statement.
+    async with bench.sessionmaker() as db:
+        await db.execute(update(Export).where(Export.id == body["id"]).values(data_check=None))
+        await db.commit()
+    assert (await bench.detail(body["id"]))["dataCheck"] is None
+
+
 async def test_client_chosen_export_id(bench: Bench) -> None:
     """YGG1 1.2: the admin's client may choose the export's ID, which its parameters and grants
     bind."""
@@ -685,7 +716,7 @@ async def test_the_statement_must_name_the_export(bench: Bench) -> None:
         assert (response.status_code, problem_type(response)) == (422, "invalid-statement"), changed
     stranger = Identity()
     forged = {
-        **body,
+        **signed,
         "statement": export_statement(stranger, bench.ring.setup.admin_id, root, body),
     }
     response = await bench.admin.post(f"{bench.url}/exports", json=forged)

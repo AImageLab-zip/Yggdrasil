@@ -71,7 +71,7 @@ const messages = defineMessages({
   },
   privateLater: {
     id: "wizard.basics.privateLater",
-    defaultMessage: "Needs encryption on (Declarations and encryption).",
+    defaultMessage: "Needs encryption on.",
   },
   protocol: { id: "wizard.basics.protocol", defaultMessage: "Protocol" },
   notes: { id: "wizard.basics.notes", defaultMessage: "Notes" },

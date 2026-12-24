@@ -22,14 +22,14 @@ export interface PrivacyFacts {
   readonly titled: boolean;
   /** How many sites it has; undefined while loading. */
   readonly sites: number | undefined;
-  /** The admin's declarations are recorded. */
+  /** No declaration is awaited: an end-to-end encrypted project's admin makes one. */
   readonly declared: boolean;
   /** The project key exists (a server-encrypted project has it from its creation). */
   readonly keyed: boolean;
 }
 
 /** What Privacy still lacks, in the order the person meets it. */
-export type PrivacyPart = "title" | "sites" | "declarations" | "encryption";
+export type PrivacyPart = "title" | "sites" | "declaration" | "encryption";
 
 export interface DecisionStatus {
   readonly state: DecisionState;
@@ -64,7 +64,7 @@ export function privacyMissing(facts: PrivacyFacts): PrivacyPart[] {
   return [
     ...(facts.titled ? [] : (["title"] as const)),
     ...(facts.sites === 0 ? (["sites"] as const) : []),
-    ...(facts.declared ? [] : (["declarations"] as const)),
+    ...(facts.declared ? [] : (["declaration"] as const)),
     ...(facts.keyed ? [] : (["encryption"] as const)),
   ];
 }

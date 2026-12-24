@@ -33,6 +33,7 @@ import {
   accountMenu,
   chooseExportSelection,
   signInWithOtp,
+  stateDataChecked,
   uniqueEmail,
   unlockHere,
   unlockWithDeviceKey,
@@ -338,6 +339,7 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(page.locator('[data-guide="export-disclosure-stored"]')).toContainText(
       "link holders and the operator can read it.",
     );
+    await stateDataChecked(page);
     await page
       .getByRole("button", {
         name: "Export 2 patients, 2 studies, 2 series, 2 images and 2 annotations",
@@ -464,6 +466,7 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(admin.locator('[data-guide="export-disclosure-stored"]')).toHaveText(
       "Stored by the worker. No copy on this server.",
     );
+    await stateDataChecked(admin);
     await admin.locator('[data-guide="export-confirm"]').click();
     await expect(admin.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
     const second = await newestExport(project);
@@ -598,6 +601,7 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(
       admin.locator('[data-guide="export-task"]').getByRole("checkbox", { name: "Lesion" }),
     ).not.toBeChecked();
+    await stateDataChecked(admin);
     await admin.locator('[data-guide="export-confirm"]').click();
     await expect(admin.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
     const third = await newestExport(project);
@@ -698,6 +702,7 @@ test("export: the readers' process log, when the admin asks for it", async ({
   await expect(processLog).not.toBeChecked();
   await page.locator('[data-guide="export-process-log"]').click();
   await expect(processLog).toBeChecked();
+  await stateDataChecked(page);
   await page.locator('[data-guide="export-confirm"]').click();
   await expect(page.locator('[data-guide="export-started"]')).toContainText(
     "Runs on the server; you can close this page.",

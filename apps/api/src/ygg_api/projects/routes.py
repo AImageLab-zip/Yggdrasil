@@ -10,7 +10,7 @@ Memberships and keys are in ``members`` and ``epochs``.
 import unicodedata
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, Query, Response
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
@@ -597,10 +597,10 @@ async def update_project(
 
 
 class Declarations(ApiModel):
-    """What a project admin declares before the project holds data (spec §7, §8)."""
+    """What the admin of an end-to-end encrypted project declares before it has a key (spec §8)."""
 
-    anonymization: Literal[True]
-    """Only properly anonymized data will be distributed through the project (spec §7)."""
+    anonymization: bool | None = None
+    """Ignored: apps from before 24 December 2026 send it (spec §7)."""
     unrecoverable_data: bool = False
     """The data cannot be recovered by anyone if every admin loses access (spec §8): required in
     an end-to-end encrypted project (422 `declaration-required`), not true in another."""
@@ -613,7 +613,8 @@ async def declare(
     auth: CurrentAuth,
     db: Session,
 ) -> Response:
-    """Record the admin's declarations as a `project.declare` audit event."""
+    """Record the admin's declaration as a `project.declare` audit event. Those from before 24
+    December 2026 also stated that only anonymized data is distributed."""
     if policy.declares_loss(access.project) and not body.unrecoverable_data:
         raise ProblemError(
             422,

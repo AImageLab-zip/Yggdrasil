@@ -11,6 +11,7 @@ Yggdrasil is a research platform for medical images. Research use only: it is no
 - **Guidelines.** Each task, label, option and level can carry a guideline readers see while they work, and the project an introduction.
 - **Clinical form.** Facts every patient has, not read from the images (age, sex, history, lab values), go in the clinical form, answered once per patient.
 - **Exports.** Signed snapshots and releases in open formats (NIfTI, DICOM SEG, COCO, nnU-Net, tables) with a dataset card.
+- **Personal data.** A project may hold some: names in file metadata are removed at upload, text and faces in the pictures are not. Its members keep it private, and whoever makes a release first states that its data identifies nobody.
 
 ## What it does not do
 

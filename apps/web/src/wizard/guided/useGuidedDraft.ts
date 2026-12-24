@@ -1,7 +1,7 @@
 /**
  * The draft the guided conversation works on: the same setup draft the full editor edits
  * (`draft.ts`, device-encrypted, synced sealed to the project's admins once it has a key), as the
- * wizard's state, so the full editor's pieces (declarations, encryption, public details, sites)
+ * wizard's state, so the full editor's pieces (declaration, encryption, public details, sites)
  * take it. For a published project it is the next version's, which starts from the published text
  * and is stored with the first change.
  */
@@ -16,7 +16,7 @@ import { blocksPublishing, type DraftProblem } from "../check.ts";
 import { deleteDraft, draftQuery, onDraftReplaced, saveDraft } from "../draft.ts";
 import { checkManifest, emptyManifest } from "../manifest.ts";
 import type { WizardState } from "../parts.tsx";
-import { declarationsQuery } from "../setup.ts";
+import { useDeclaration } from "../setup.ts";
 import { type PublishedText, usePublishedText } from "../usePublished.ts";
 
 const messages = defineMessages({
@@ -57,7 +57,7 @@ export function useGuidedDraft(project: Project): GuidedDraft {
   // Once the key exists the draft is read again with the server's copy: the device's copy stays
   // on screen meanwhile instead of an empty draft.
   const draft = useQuery({ ...draftQuery(project.id, remote), placeholderData: keepPreviousData });
-  const declared = useQuery(declarationsQuery(project.id));
+  const declaration = useDeclaration(project);
   const sites = useQuery(sitesQuery(project.id));
   const published = usePublishedText(project);
   const { version, exact, base } = published;
@@ -127,13 +127,13 @@ export function useGuidedDraft(project: Project): GuidedDraft {
     startEditing: () => void (stored ?? save(text, encryptText)),
     discardEdits: () =>
       void deleteDraft(queryClient, project.id).catch(failed(messages.discardFailed)),
-    declared: !!declared.data,
+    declared: declaration.declared,
   };
   return {
     wizard,
-    loaded: draft.data !== undefined && !declared.isPending && published.loaded,
+    loaded: draft.data !== undefined && !declaration.isPending && published.loaded,
     settled: draft.data !== undefined && !draft.isPlaceholderData,
-    error: draft.error ?? declared.error ?? sites.error ?? published.error,
+    error: draft.error ?? declaration.error ?? sites.error ?? published.error,
     readOnly,
     problems: problems.filter(blocksPublishing),
     sites: sites.data?.length,

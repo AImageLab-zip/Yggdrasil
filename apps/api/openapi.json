@@ -4389,13 +4389,19 @@
       },
       "Declarations": {
         "additionalProperties": false,
-        "description": "What a project admin declares before the project holds data (spec \u00a77, \u00a78).",
+        "description": "What the admin of an end-to-end encrypted project declares before it has a key (spec \u00a78).",
         "properties": {
           "anonymization": {
-            "const": true,
-            "description": "Only properly anonymized data will be distributed through the project (spec \u00a77).",
-            "title": "Anonymization",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ignored: apps from before 24 December 2026 send it (spec \u00a77).",
+            "title": "Anonymization"
           },
           "unrecoverableData": {
             "default": false,
@@ -4404,9 +4410,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "anonymization"
-        ],
         "title": "Declarations",
         "type": "object"
       },
@@ -4434,6 +4437,19 @@
       "DemoChange": {
         "additionalProperties": false,
         "properties": {
+          "dataCheck": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required to make it a demo project (422 `data-check-required`): the version of the text by\nwhich the admin states that what visitors will see identifies nobody (spec \u00a77).",
+            "title": "Datacheck"
+          },
           "demo": {
             "title": "Demo",
             "type": "boolean"
@@ -5857,6 +5873,19 @@
       "ExportCreateRequest": {
         "additionalProperties": false,
         "properties": {
+          "dataCheck": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required (422 `data-check-required`): the version of the text by which the admin states\nthat the data holds nothing that identifies a person (spec \u00a77; currently 1).",
+            "title": "Datacheck"
+          },
           "days": {
             "default": 7,
             "description": "How long the archive is kept once ready.",
@@ -5936,6 +5965,18 @@
             "format": "uuid",
             "title": "Createdby",
             "type": "string"
+          },
+          "dataCheck": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for exports from before it was asked.",
+            "title": "Datacheck"
           },
           "days": {
             "title": "Days",
@@ -6180,6 +6221,7 @@
           "linkProtected",
           "title",
           "snapshot",
+          "dataCheck",
           "parameters",
           "error",
           "location",
@@ -6559,6 +6601,18 @@
             "title": "Createdby",
             "type": "string"
           },
+          "dataCheck": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for exports from before it was asked.",
+            "title": "Datacheck"
+          },
           "days": {
             "title": "Days",
             "type": "integer"
@@ -6744,7 +6798,8 @@
           "link",
           "linkProtected",
           "title",
-          "snapshot"
+          "snapshot",
+          "dataCheck"
         ],
         "title": "ExportOut",
         "type": "object"
@@ -13756,6 +13811,19 @@
       "PublicTasks": {
         "additionalProperties": false,
         "properties": {
+          "dataCheck": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required to add a task (422 `data-check-required`): the version of the text by which the\nadmin states that what visitors will see identifies nobody (spec \u00a77).",
+            "title": "Datacheck"
+          },
           "tasks": {
             "description": "Manifest task IDs; a task a later manifest drops simply has no annotations to show.",
             "items": {
@@ -13776,6 +13844,19 @@
       "Publication": {
         "additionalProperties": false,
         "properties": {
+          "dataCheck": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required to publish (422 `data-check-required`): the version of the text by which the admin\nstates that what visitors will see identifies nobody (spec \u00a77).",
+            "title": "Datacheck"
+          },
           "published": {
             "title": "Published",
             "type": "boolean"
@@ -30038,7 +30119,7 @@
     },
     "/v1/projects/{project_id}/declarations": {
       "post": {
-        "description": "Record the admin's declarations as a `project.declare` audit event.",
+        "description": "Record the admin's declaration as a `project.declare` audit event. Those from before 24\nDecember 2026 also stated that only anonymized data is distributed.",
         "operationId": "projects_declare",
         "parameters": [
           {

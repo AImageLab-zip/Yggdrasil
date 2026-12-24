@@ -3,7 +3,7 @@
  *
  * 1. a researcher requests a project on the public form; a superadmin approves it;
  * 2. the requester, now its first admin, sets it up in the wizard (an imported manifest, a site,
- *    the declarations and the project key), invites a second admin and publishes version 1;
+ *    the declaration and the project key), invites a second admin and publishes version 1;
  * 3. uploads a DICOM CT series through the real ingest (de-identified and encrypted in the
  *    browser);
  * 4. annotates it in the workspace: a classification of the patient, a box and a labelmap on the
@@ -269,12 +269,10 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     await requester.getByRole("button", { name: "Add site" }).click();
     await expect(requester.locator('[data-guide="wizard-site"]')).toHaveText("Modena");
 
-    await goToStep(requester, "keys", "Declarations and encryption");
-    for (const name of [/only properly anonymized data/, /nobody can recover the data/]) {
-      await requester.getByText(name).click();
-    }
-    await requester.getByRole("button", { name: "Record declarations" }).click();
-    // The browser makes the key by itself, now that both are declared.
+    await goToStep(requester, "keys", "Encryption");
+    await requester.getByText(/nobody can recover the data/).click();
+    await requester.getByRole("button", { name: "Record the declaration" }).click();
+    // The browser makes the key by itself, now that it is declared.
     await expect(requester.locator('[data-guide="project-status"]')).toHaveText("Setting up");
   });
 

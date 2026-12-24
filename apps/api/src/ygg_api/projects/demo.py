@@ -47,6 +47,7 @@ from ygg_api.projects.models import (
     Project,
 )
 from ygg_api.projects.routes import ProjectOut
+from ygg_api.projects.sharing import DataCheck, check_note, require_check
 from ygg_api.schema import ApiModel, Base64Bytes
 from ygg_api.settings import get_settings
 from yggdrasil_processor.crypto import open_key, seal_key
@@ -66,6 +67,9 @@ router = APIRouter(prefix="/projects/{project_id}", tags=["projects"])
 
 class DemoChange(ApiModel):
     demo: bool
+    data_check: DataCheck = None
+    """Required to make it a demo project (422 `data-check-required`): the version of the text by
+    which the admin states that what visitors will see identifies nobody (spec §7)."""
 
 
 @router.put("/demo")
@@ -83,6 +87,7 @@ async def set_demo(
             project, "Only an open project, with public data, can be a demo."
         )
     if project.demo != body.demo:
+        data_check = require_check(body.data_check) if body.demo else None
         project.demo = body.demo
         await audit.append(
             db,
@@ -90,6 +95,7 @@ async def set_demo(
             actor_id=auth.user.id,
             object_id=project.id,
             project_id=project.id,
+            note=check_note(data_check),
         )
         await db.commit()
         await db.refresh(project)
@@ -102,6 +108,9 @@ TaskId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0
 class PublicTasks(ApiModel):
     tasks: Annotated[list[TaskId], Field(max_length=500)]
     """Manifest task IDs; a task a later manifest drops simply has no annotations to show."""
+    data_check: DataCheck = None
+    """Required to add a task (422 `data-check-required`): the version of the text by which the
+    admin states that what visitors will see identifies nobody (spec §7)."""
 
 
 @router.put("/public-tasks")
@@ -118,6 +127,8 @@ async def set_public_tasks(
         policy.require_server_held(project, "Only an open project, with public data, publishes.")
     tasks = sorted(set(body.tasks))
     if sorted(project.public_tasks) != tasks:
+        added = set(tasks) - set(project.public_tasks)
+        data_check = require_check(body.data_check) if added else None
         project.public_tasks = tasks
         await audit.append(
             db,
@@ -125,6 +136,7 @@ async def set_public_tasks(
             actor_id=auth.user.id,
             object_id=project.id,
             project_id=project.id,
+            note=check_note(data_check),
         )
         await db.commit()
         await db.refresh(project)

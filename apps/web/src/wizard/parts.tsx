@@ -61,13 +61,13 @@ export interface WizardState {
   readonly startEditing: () => void;
   /** Forgets the next version's draft. */
   readonly discardEdits: () => void;
-  /** The admin's declarations are recorded. */
+  /** No declaration is awaited (`useDeclaration`). */
   readonly declared: boolean;
 }
 
 export const stepMessages = defineMessages({
   basics: { id: "wizard.step.basics", defaultMessage: "Basics" },
-  keys: { id: "wizard.step.keys", defaultMessage: "Declarations and encryption" },
+  keys: { id: "wizard.step.keys", defaultMessage: "Encryption" },
   structure: { id: "wizard.step.structure", defaultMessage: "Data structure" },
   modalities: { id: "wizard.step.modalities", defaultMessage: "Modalities" },
   tasks: { id: "wizard.step.tasks", defaultMessage: "Annotation tasks" },

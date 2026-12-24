@@ -34,7 +34,7 @@ import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import type { Project } from "../projects/data.ts";
-import { membersQuery } from "../projects/members.ts";
+import { membersQuery, readerNames } from "../projects/members.ts";
 import { notesQuery, type SnapshotRow, snapshotsQuery } from "../snapshots/api.ts";
 import {
   cancelExport,
@@ -166,6 +166,10 @@ const TONES: Record<ExportStatus, BadgeTone> = {
 const startedBy = defineMessage<{ when: string; who: string }>({
   id: "export.list.startedBy",
   defaultMessage: "{when}, by {who}",
+});
+const checkedBy = defineMessage<{ when: string; who: string }>({
+  id: "export.list.checkedBy",
+  defaultMessage: "Checked by {who}, {when}",
 });
 const progressMessage = defineMessage<{ done: number; total: number; bytes: string; of: string }>({
   id: "export.list.progress",
@@ -448,6 +452,7 @@ export function ExportsList({
   const [action, setAction] = useState<Action | null>(null);
   const [shown, setShown] = useState<{ row: ExportRow; link?: SharedLink } | null>(null);
   const emails = new Map(members.data?.map((m) => [m.userId, m.email]));
+  const people = readerNames(members.data ?? []);
   const names = new Map(workers.data?.map((w) => [w.id, workerDescriptorOf(w).name]));
   // Revoked, expired and cancelled releases stay in the API for the record; the list drops them.
   const rows = (exports.data?.items ?? []).filter((row) => !GONE.has(row.status));
@@ -521,6 +526,14 @@ export function ExportsList({
                       who: emails.get(row.createdBy) ?? row.createdBy.slice(0, 8),
                     })}
                   </span>
+                  {row.dataCheck !== null && (
+                    <span className="text-xs text-fg-muted" data-guide="export-checked">
+                      {intl.formatMessage(checkedBy, {
+                        when: when(row.created),
+                        who: people.get(row.createdBy) ?? row.createdBy.slice(0, 8),
+                      })}
+                    </span>
+                  )}
                   <span className="text-xs text-fg-muted">
                     {intl.formatMessage(workerMessage, { name })} ·{" "}
                     {intl.formatMessage(

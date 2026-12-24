@@ -11,6 +11,11 @@ const messages = defineMessages({
     id: "projects.safetyCodes",
     defaultMessage: "If an admin calls, these numbers must match:",
   },
+  private: {
+    id: "projects.invitationPrivate",
+    defaultMessage:
+      "The project may contain personal data. By joining, you agree to keep it private.",
+  },
   verifyByPhone: { id: "projects.verifyByPhone", defaultMessage: "An admin is calling you?" },
 });
 
@@ -62,6 +67,15 @@ export function InvitationEncryption({ invitation }: { invitation: Invitation })
   const { data: log } = useQuery(invitationLogQuery(invitation.projectId));
   if (!log || log.alert !== null || log.epoch === 0) return null;
   return <KindNote kind={log.open ? "server" : "e2e"} />;
+}
+
+/** What joining agrees to (spec §7), as the invitation's email says it: nothing to tick. */
+export function InvitationPrivacy() {
+  return (
+    <p className="text-sm" data-guide="invitation-private">
+      <FormattedMessage {...messages.private} />
+    </p>
+  );
 }
 
 /**

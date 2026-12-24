@@ -745,6 +745,14 @@ export async function submitByLeaving(page: Page, { stay = false } = {}): Promis
   if (!stay) await annotate(page);
 }
 
+/** Ticks the statement that a new release needs: its data was checked, and identifies nobody. */
+export async function stateDataChecked(page: Page): Promise<void> {
+  const name = /^I have checked the data in this release/;
+  // React Aria checkboxes: the label takes the click for the visually hidden input.
+  await page.getByText(name).click();
+  await expect(page.getByRole("checkbox", { name })).toBeChecked();
+}
+
 /**
  * New release defaults to "Everything": picks "A selection" in its What, so the rows to export
  * show (a choice the form keeps on this device).
