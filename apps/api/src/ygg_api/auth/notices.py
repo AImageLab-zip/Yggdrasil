@@ -33,8 +33,8 @@ TEXTS = catalog(
             "subject": "Your Yggdrasil account started over",
             "started-over": "someone signed in to your account chose to start over",
             "reset": "an operator made your account start over",
-            "replaced": "Your account started over on {when}: {how}. Your earlier devices and "
-            "passkeys no longer open your data.",
+            "replaced": "Your account started over on {when}: {how}. Your earlier "
+            "password and devices no longer open your data.",
             "you.open": "If this was you, your projects open as before.",
             "you.admin": "Where you are an admin of a server-encrypted project, another of its "
             "admins or this server's operator has to let you back in first.",
@@ -52,8 +52,8 @@ TEXTS = catalog(
             "started-over": "qualcuno che ha eseguito l'accesso al tuo account ha scelto di "
             "ricominciare",
             "reset": "un gestore ha fatto ricominciare il tuo account",
-            "replaced": "Il tuo account ha ricominciato il {when}: {how}. I dispositivi e le "
-            "passkey di prima non aprono più i tuoi dati.",
+            "replaced": "Il tuo account ha ricominciato il {when}: {how}. La password e "
+            "i dispositivi di prima non aprono più i tuoi dati.",
             "you.open": "Se sei stato tu, i tuoi progetti si aprono come prima.",
             "you.admin": "Dove sei amministratore di un progetto cifrato dal server, deve prima "
             "riammetterti un altro dei suoi amministratori o il gestore di questo server.",

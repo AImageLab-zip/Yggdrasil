@@ -592,63 +592,6 @@
         "title": "AdminMembership",
         "type": "object"
       },
-      "AdminPasskey": {
-        "additionalProperties": false,
-        "properties": {
-          "backedUp": {
-            "title": "Backedup",
-            "type": "boolean"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "lastUsedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lastusedat"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "prf": {
-            "description": "The passkey can unlock keys (WebAuthn PRF).",
-            "title": "Prf",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "prf",
-          "backedUp",
-          "createdAt",
-          "lastUsedAt"
-        ],
-        "title": "AdminPasskey",
-        "type": "object"
-      },
       "AdminPluginEntry": {
         "additionalProperties": false,
         "description": "A catalog entry as superadmins see it, disabled ones included.",
@@ -1292,9 +1235,6 @@
             "title": "Lastseenat",
             "type": "string"
           },
-          "method": {
-            "$ref": "#/components/schemas/SignInMethod"
-          },
           "revokedAt": {
             "anyOf": [
               {
@@ -1321,7 +1261,6 @@
         },
         "required": [
           "id",
-          "method",
           "userAgent",
           "ipPrefix",
           "createdAt",
@@ -1436,10 +1375,6 @@
             "title": "Maycreateprojects",
             "type": "boolean"
           },
-          "passkeyCount": {
-            "title": "Passkeycount",
-            "type": "integer"
-          },
           "profile": {
             "anyOf": [
               {
@@ -1530,7 +1465,6 @@
           "hasKeys",
           "keyGeneration",
           "keysUpdatedAt",
-          "passkeyCount",
           "projectCount"
         ],
         "title": "AdminUser",
@@ -1602,17 +1536,6 @@
               "$ref": "#/components/schemas/AdminMembership"
             },
             "title": "Memberships",
-            "type": "array"
-          },
-          "passkeyCount": {
-            "title": "Passkeycount",
-            "type": "integer"
-          },
-          "passkeys": {
-            "items": {
-              "$ref": "#/components/schemas/AdminPasskey"
-            },
-            "title": "Passkeys",
             "type": "array"
           },
           "profile": {
@@ -1721,11 +1644,9 @@
           "hasKeys",
           "keyGeneration",
           "keysUpdatedAt",
-          "passkeyCount",
           "projectCount",
           "termsAcceptances",
           "memberships",
-          "passkeys",
           "sessions"
         ],
         "title": "AdminUserDetail",
@@ -3379,14 +3300,14 @@
           "keysProof": {
             "anyOf": [
               {
-                "contentEncoding": "base64",
+                "maxLength": 1000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The account's identity's signature of an unchanged bundle (specs/ygg1 \u00a711.5, the stored keys\nas both the previous and the next), sent when they are unlocked: it shows that more than the\nmailbox stands behind this request.",
+            "description": "Ignored: a page opened before passkeys went still sends it. To be removed with their tables.",
             "title": "Keysproof"
           },
           "setup": {
@@ -3670,29 +3591,6 @@
           "descriptorBytes"
         ],
         "title": "CatalogEntryIn",
-        "type": "object"
-      },
-      "CeremonyOptions": {
-        "additionalProperties": false,
-        "properties": {
-          "challengeId": {
-            "description": "Pass it back with the credential.",
-            "format": "uuid",
-            "title": "Challengeid",
-            "type": "string"
-          },
-          "options": {
-            "additionalProperties": true,
-            "description": "WebAuthn options JSON (`PublicKeyCredentialCreationOptionsJSON` or\n`PublicKeyCredentialRequestOptionsJSON`).",
-            "title": "Options",
-            "type": "object"
-          }
-        },
-        "required": [
-          "challengeId",
-          "options"
-        ],
-        "title": "CeremonyOptions",
         "type": "object"
       },
       "ChainEntry": {
@@ -4878,9 +4776,6 @@
             "title": "Lastseenat",
             "type": "string"
           },
-          "method": {
-            "$ref": "#/components/schemas/SignInMethod"
-          },
           "userAgent": {
             "anyOf": [
               {
@@ -4895,7 +4790,6 @@
         },
         "required": [
           "id",
-          "method",
           "userAgent",
           "ipPrefix",
           "createdAt",
@@ -7804,19 +7698,6 @@
         "title": "HeartbeatResponse",
         "type": "object"
       },
-      "IdentityReset": {
-        "additionalProperties": false,
-        "properties": {
-          "removePasskeys": {
-            "default": false,
-            "description": "Also remove every passkey of the account (a lost device would otherwise still sign\nin). The person then signs in with an email code and registers a new passkey.",
-            "title": "Removepasskeys",
-            "type": "boolean"
-          }
-        },
-        "title": "IdentityReset",
-        "type": "object"
-      },
       "InProgress": {
         "additionalProperties": false,
         "description": "Work a restart would interrupt (clients retry, but people notice).",
@@ -9141,26 +9022,6 @@
           "slots"
         ],
         "title": "KeysIn",
-        "type": "object"
-      },
-      "KeysProof": {
-        "additionalProperties": false,
-        "properties": {
-          "keysProof": {
-            "anyOf": [
-              {
-                "contentEncoding": "base64",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The account's identity's signature of an unchanged bundle (specs/ygg1 \u00a711.5, the stored keys\nas both the previous and the next), sent when they are unlocked: it shows that more than the\nmailbox stands behind this request.",
-            "title": "Keysproof"
-          }
-        },
-        "title": "KeysProof",
         "type": "object"
       },
       "LeaseOut": {
@@ -10861,10 +10722,6 @@
       "MySecondStep": {
         "additionalProperties": false,
         "properties": {
-          "authenticator": {
-            "title": "Authenticator",
-            "type": "boolean"
-          },
           "due": {
             "anyOf": [
               {
@@ -10887,14 +10744,16 @@
             "title": "On",
             "type": "boolean"
           },
-          "passkeys": {
-            "title": "Passkeys",
-            "type": "integer"
-          },
           "recoveryCodes": {
             "description": "Recovery codes left.",
             "title": "Recoverycodes",
             "type": "integer"
+          },
+          "replacesPasskey": {
+            "default": false,
+            "description": "A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the\nset-up page says so.",
+            "title": "Replacespasskey",
+            "type": "boolean"
           },
           "required": {
             "default": false,
@@ -10918,8 +10777,6 @@
         "required": [
           "on",
           "since",
-          "authenticator",
-          "passkeys",
           "recoveryCodes",
           "mayTurnOff"
         ],
@@ -11772,158 +11629,6 @@
           "url"
         ],
         "title": "PartUrl",
-        "type": "object"
-      },
-      "PasskeyAssertion": {
-        "additionalProperties": false,
-        "properties": {
-          "challengeId": {
-            "format": "uuid",
-            "title": "Challengeid",
-            "type": "string"
-          },
-          "credential": {
-            "additionalProperties": true,
-            "description": "`AuthenticationResponseJSON` from the browser.",
-            "title": "Credential",
-            "type": "object"
-          }
-        },
-        "required": [
-          "challengeId",
-          "credential"
-        ],
-        "title": "PasskeyAssertion",
-        "type": "object"
-      },
-      "PasskeyCredential": {
-        "additionalProperties": false,
-        "properties": {
-          "aaguid": {
-            "description": "Authenticator model identifier (all zeros when the authenticator withholds it).",
-            "title": "Aaguid",
-            "type": "string"
-          },
-          "backedUp": {
-            "description": "The credential is synced (a multi-device passkey).",
-            "title": "Backedup",
-            "type": "boolean"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "credentialId": {
-            "contentEncoding": "base64",
-            "description": "Raw WebAuthn credential ID, matching `credentialId` of the account's `passkey-prf` slots.",
-            "title": "Credentialid",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "lastUsedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lastusedat"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "prf": {
-            "description": "The authenticator supports the PRF extension, so it can unlock keys.",
-            "title": "Prf",
-            "type": "boolean"
-          },
-          "removable": {
-            "description": "This session may delete it (`DELETE /v1/me/passkeys/{id}`; review finding G2-L5).",
-            "title": "Removable",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "credentialId",
-          "name",
-          "aaguid",
-          "prf",
-          "backedUp",
-          "createdAt",
-          "lastUsedAt",
-          "removable"
-        ],
-        "title": "PasskeyCredential",
-        "type": "object"
-      },
-      "PasskeyRegistration": {
-        "additionalProperties": false,
-        "properties": {
-          "challengeId": {
-            "format": "uuid",
-            "title": "Challengeid",
-            "type": "string"
-          },
-          "credential": {
-            "additionalProperties": true,
-            "description": "`RegistrationResponseJSON` from the browser.",
-            "title": "Credential",
-            "type": "object"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A label for the account's passkey list.",
-            "title": "Name"
-          }
-        },
-        "required": [
-          "challengeId",
-          "credential"
-        ],
-        "title": "PasskeyRegistration",
-        "type": "object"
-      },
-      "PasskeyRename": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "description": "The passkey's new label in the account's list.",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "PasskeyRename",
         "type": "object"
       },
       "PatientIn": {
@@ -15593,22 +15298,13 @@
             "description": "Shown this once: null when the ones the account has stay good.",
             "title": "Recoverycodes"
           },
-          "removedPasskeys": {
-            "description": "The names of the passkeys that went, not having been used for this; empty for one without a\nname.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Removedpasskeys",
-            "type": "array"
-          },
           "secondStep": {
             "$ref": "#/components/schemas/MySecondStep"
           }
         },
         "required": [
           "secondStep",
-          "recoveryCodes",
-          "removedPasskeys"
+          "recoveryCodes"
         ],
         "title": "SecondStepOn",
         "type": "object"
@@ -15616,17 +15312,6 @@
       "SecondStepReset": {
         "additionalProperties": false,
         "properties": {
-          "assertion": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PasskeyAssertion"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A fresh assertion by the caller's own passkey, over a challenge from\n`POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`)."
-          },
           "code": {
             "anyOf": [
               {
@@ -15638,7 +15323,7 @@
                 "type": "null"
               }
             ],
-            "description": "Instead, a code from the caller's authenticator app.",
+            "description": "A code from the caller's authenticator app (403 `confirmation-required` without it).",
             "title": "Code"
           }
         },
@@ -15649,7 +15334,9 @@
         "additionalProperties": false,
         "properties": {
           "authenticator": {
-            "description": "The account has an authenticator app; without one, a passkey or a recovery code goes on.",
+            "const": true,
+            "default": true,
+            "description": "For command lines of 4.0.0, which ask for a recovery code without it.",
             "title": "Authenticator",
             "type": "boolean"
           },
@@ -15657,11 +15344,6 @@
             "format": "date-time",
             "title": "Expiresat",
             "type": "string"
-          },
-          "passkey": {
-            "description": "The account has a passkey: signing in with it passes both steps.",
-            "title": "Passkey",
-            "type": "boolean"
           },
           "purpose": {
             "const": "second-step",
@@ -15677,8 +15359,6 @@
         "required": [
           "token",
           "expiresAt",
-          "authenticator",
-          "passkey",
           "purpose"
         ],
         "title": "SecondStepResult",
@@ -15703,6 +15383,12 @@
           },
           "on": {
             "title": "On",
+            "type": "boolean"
+          },
+          "replacesPasskey": {
+            "default": false,
+            "description": "A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the\nset-up page says so.",
+            "title": "Replacespasskey",
             "type": "boolean"
           },
           "required": {
@@ -16460,14 +16146,6 @@
         "title": "SettingChanged",
         "type": "object"
       },
-      "SignInMethod": {
-        "enum": [
-          "otp",
-          "passkey"
-        ],
-        "title": "SignInMethod",
-        "type": "string"
-      },
       "SignUpChallenge": {
         "additionalProperties": false,
         "description": "A proof-of-work challenge: find ``number`` \u2264 ``maxNumber`` with\nhex(SHA-256(salt \u2016 number)) = ``challenge``.",
@@ -16863,7 +16541,7 @@
                 "type": "null"
               }
             ],
-            "description": "Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots.",
+            "description": "Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots, which nothing\nopens any more (specs/ygg1 \u00a711.2).",
             "title": "Credentialid"
           },
           "id": {
@@ -17507,33 +17185,17 @@
       },
       "StepUp": {
         "additionalProperties": false,
-        "description": "Either of the two.",
         "properties": {
-          "assertion": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PasskeyAssertion"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An assertion by one of the caller's passkeys, over a challenge from\n`POST /v1/me/passkeys/confirm/options`."
-          },
           "code": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
           }
         },
+        "required": [
+          "code"
+        ],
         "title": "StepUp",
         "type": "object"
       },
@@ -17847,17 +17509,6 @@
       "SuperadminChange": {
         "additionalProperties": false,
         "properties": {
-          "assertion": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PasskeyAssertion"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Granting: a fresh assertion by the caller's own passkey, over a challenge from\n`POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`)."
-          },
           "code": {
             "anyOf": [
               {
@@ -17869,7 +17520,7 @@
                 "type": "null"
               }
             ],
-            "description": "Granting: instead, a code from the caller's authenticator app.",
+            "description": "Granting: a code from the caller's authenticator app (403 `confirmation-required` without\nit); a recovery code is for getting in, not for this.",
             "title": "Code"
           },
           "confirmEmail": {
@@ -18672,37 +18323,6 @@
         "title": "Usage",
         "type": "object"
       },
-      "UsePasskey": {
-        "additionalProperties": false,
-        "properties": {
-          "assertion": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PasskeyAssertion"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An assertion by one of the caller's passkeys, over a challenge from\n`POST /v1/me/passkeys/confirm/options`; not needed for one this session registered or signed\nin with."
-          },
-          "keysProof": {
-            "anyOf": [
-              {
-                "contentEncoding": "base64",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The account's identity's signature of an unchanged bundle (specs/ygg1 \u00a711.5, the stored keys\nas both the previous and the next), sent when they are unlocked: it shows that more than the\nmailbox stands behind this request.",
-            "title": "Keysproof"
-          }
-        },
-        "title": "UsePasskey",
-        "type": "object"
-      },
       "UserActor": {
         "additionalProperties": false,
         "properties": {
@@ -19125,7 +18745,7 @@
                 "type": "null"
               }
             ],
-            "description": "Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots.",
+            "description": "Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots, which nothing\nopens any more (specs/ygg1 \u00a711.2).",
             "title": "Credentialid"
           },
           "id": {
@@ -22560,7 +22180,7 @@
         ]
       },
       "get": {
-        "description": "An account with its memberships, passkeys and sign-in history.",
+        "description": "An account with its memberships and sign-in history.",
         "operationId": "admin_get_user",
         "parameters": [
           {
@@ -22607,70 +22227,6 @@
           }
         },
         "summary": "Get User",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/v1/admin/users/{user_id}/passkeys/{passkey_id}": {
-      "delete": {
-        "description": "Remove one of the account's passkeys (a lost device) and end the sessions it opened. The\naccount stays active; its other passkeys and email codes still sign it in.",
-        "operationId": "admin_remove_user_passkey",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "User Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "passkey_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Passkey Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminUserDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Remove User Passkey",
         "tags": [
           "admin"
         ]
@@ -22742,7 +22298,7 @@
     },
     "/v1/admin/users/{user_id}/reset-identity": {
       "post": {
-        "description": "Clear the account's identity keys after verifying the person out of band.\n\nTheir active memberships become `awaiting_key`: in a server-encrypted project until they sign\nin and set up a new identity, in an end-to-end encrypted one until one of its admins\nre-shares the key to it. Every session of the account ends; their passkeys still sign\nthem in unless `removePasskeys` removes them too.",
+        "description": "Clear the account's identity keys after verifying the person out of band.\n\nTheir active memberships become `awaiting_key`: in a server-encrypted project until they sign\nin and set up a new identity, in an end-to-end encrypted one until one of its admins\nre-shares the key to it. Every session of the account ends.",
         "operationId": "admin_reset_user_identity",
         "parameters": [
           {
@@ -22756,23 +22312,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/IdentityReset"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "content": {
@@ -22813,7 +22352,7 @@
     },
     "/v1/admin/users/{user_id}/second-step/reset": {
       "post": {
-        "description": "Take a person's second sign-in step away, once the superadmin made sure of them: they lost\ntheir authenticator app, passkeys and recovery codes. They then sign in with an emailed code,\nand an admin sets it up again before anything else. Needs the caller's own step-up; audited and\nemailed to the person. Never the caller's own (409 `own-account`): that is `ygg-admin\nreset-second-step` on the server.",
+        "description": "Take a person's second sign-in step away, once the superadmin made sure of them: they lost\ntheir authenticator app and recovery codes. They then sign in with an emailed code,\nand an admin sets it up again before anything else. Needs the caller's own step-up; audited and\nemailed to the person. Never the caller's own (409 `own-account`): that is `ygg-admin\nreset-second-step` on the server.",
         "operationId": "admin_reset_user_second_step",
         "parameters": [
           {
@@ -22877,7 +22416,7 @@
     },
     "/v1/admin/users/{user_id}/sessions/revoke": {
       "post": {
-        "description": "End every session of the account without suspending it (a lost or shared device): the\nperson signs in again, with a passkey or an email code. Audited in the instance chain.",
+        "description": "End every session of the account without suspending it (a lost or shared device): the\nperson signs in again. Audited in the instance chain.",
         "operationId": "admin_revoke_user_sign_ins",
         "parameters": [
           {
@@ -22995,7 +22534,7 @@
     },
     "/v1/admin/users/{user_id}/superadmin": {
       "post": {
-        "description": "Make an account a superadmin, or stop it being one. Never the caller's own account (the\ninstallation keeps at least one superadmin) and never a demo account. Setting the current\nrole changes nothing. Granting the role needs the account's email typed and a fresh\nconfirmation by the caller, a passkey or an authenticator code (a step-up: an unattended\nsession cannot mint an operator).",
+        "description": "Make an account a superadmin, or stop it being one. Never the caller's own account (the\ninstallation keeps at least one superadmin) and never a demo account. Setting the current\nrole changes nothing. Granting the role needs the account's email typed and a code\nfrom the caller's authenticator app (a step-up: an unattended session cannot mint an\noperator).",
         "operationId": "admin_change_superadmin",
         "parameters": [
           {
@@ -23252,100 +22791,6 @@
           }
         },
         "summary": "Verify Code",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/v1/auth/passkey/options": {
-      "post": {
-        "description": "Start signing in with a passkey (any discoverable credential of this site).",
-        "operationId": "auth_start_passkey_sign_in",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CeremonyOptions"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Start Passkey Sign In",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/v1/auth/passkey/verify": {
-      "post": {
-        "description": "Finish signing in with a passkey; opens a session.",
-        "operationId": "auth_finish_passkey_sign_in",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasskeyAssertion"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Me"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Finish Passkey Sign In",
         "tags": [
           "auth"
         ]
@@ -24716,7 +24161,7 @@
     },
     "/v1/me/keys/start-over": {
       "post": {
-        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock\n(no trusted device, no passkey, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. In end-to-end encrypted projects their memberships wait for an admin to\nconfirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones\nthe server binds the new keys at once, but for an admin's, which wait until another admin or a\nsuperadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay\nsigned in and show a notice, and its address gets one (specs/ygg1 \u00a710, \u00a714.4).",
+        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock\n(no data password, no trusted device, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. In end-to-end encrypted projects their memberships wait for an admin to\nconfirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones\nthe server binds the new keys at once, but for an admin's, which wait until another admin or a\nsuperadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay\nsigned in and show a notice, and its address gets one (specs/ygg1 \u00a710, \u00a714.4).",
         "operationId": "me_start_over",
         "requestBody": {
           "content": {
@@ -24904,312 +24349,6 @@
           }
         },
         "summary": "List Needs",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/passkeys": {
-      "get": {
-        "description": "The account's passkeys, oldest first.",
-        "operationId": "me_list_passkeys",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PasskeyCredential"
-                  },
-                  "title": "Response Me List Passkeys",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "List Passkeys",
-        "tags": [
-          "me"
-        ]
-      },
-      "post": {
-        "description": "Finish registering a passkey. The account is emailed: until its second step is on, an emailed\ncode is enough to come here.",
-        "operationId": "me_register_passkey",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasskeyRegistration"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasskeyCredential"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Register Passkey",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/passkeys/confirm/options": {
-      "post": {
-        "description": "Start confirming a sensitive action with one of the caller's own passkeys (a step-up:\nthe person at the keyboard proves it is them now). The assertion goes with the action's\nrequest, which checks it with `confirm_with_passkey`.",
-        "operationId": "me_start_passkey_confirmation",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CeremonyOptions"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Start Passkey Confirmation",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/passkeys/options": {
-      "post": {
-        "description": "Start registering a passkey. With the second sign-in step on, which a passkey passes, it\nneeds that step passed in the last minutes (403 `second-step-required`).\n\nAn authenticator keeps one passkey for the account: making it again replaces the one it had. So\nwhile a key slot names a passkey that was removed here, which still opens the keys, this needs\nthe keys open (`keysProof`, 409 `unlock-first`), or it could take the only way to them.",
-        "operationId": "me_start_passkey_registration",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/KeysProof"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CeremonyOptions"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Start Passkey Registration",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/passkeys/{passkey_id}": {
-      "delete": {
-        "description": "Remove a passkey from the account and end the sessions it opened (the current one\nincluded). Key-bundle slots are the client's to update (a signed change, specs/ygg1 \u00a711.5).\n\nNeeds a session opened with a passkey: the one being removed, or one that unlocks the keys\nwhile any passkey of the account does (review finding G2-L5); otherwise 403\n`passkey-session-required`.",
-        "operationId": "me_delete_passkey",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "passkey_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Passkey Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Delete Passkey",
-        "tags": [
-          "me"
-        ]
-      },
-      "patch": {
-        "description": "Rename one of the account's passkeys (its label only: nothing about keys changes).",
-        "operationId": "me_rename_passkey",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "passkey_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Passkey Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasskeyRename"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasskeyCredential"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Rename Passkey",
         "tags": [
           "me"
         ]
@@ -25476,58 +24615,6 @@
           }
         },
         "summary": "Confirm",
-        "tags": [
-          "me"
-        ]
-      }
-    },
-    "/v1/me/second-step/passkey": {
-      "post": {
-        "description": "Turn the second step on with a passkey the caller has here: one asserted now, or registered\nor signed in with in this session (409 `no-passkey` without one, 403 `confirmation-required`\nwhen the account has only others). Signing in with an emailed code then needs a passkey, or a\nrecovery code. The account's other passkeys go, but those that open its keys when `keysProof`\nshows them: they could be anybody's who had the mailbox, and the email names them.",
-        "operationId": "me_use_passkeys",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UsePasskey"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SecondStepOn"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Use Passkeys",
         "tags": [
           "me"
         ]

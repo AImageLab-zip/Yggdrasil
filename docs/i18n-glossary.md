@@ -1,6 +1,6 @@
 # Glossary
 
-The Italian UI (`apps/web/src/i18n/it.json`), the emails (`ygg_api.i18n.catalog`) and the landing site (`apps/landing/src/i18n.ts`, `src/content/docs/it/`) follow this list, so they all use the same words. Voice: short, literal, technical, as in English. The reader is addressed with the informal *tu* (imperative for buttons: *Accedi*, *Carica*, *Annulla*), as in current Italian software; sentences stay impersonal where English is impersonal. Product and format names stay as they are (Yggdrasil, DICOM, NIfTI, YGG1, PRF, WebAuthn, OpenTelemetry).
+The Italian UI (`apps/web/src/i18n/it.json`), the emails (`ygg_api.i18n.catalog`) and the landing site (`apps/landing/src/i18n.ts`, `src/content/docs/it/`) follow this list, so they all use the same words. Voice: short, literal, technical, as in English. The reader is addressed with the informal *tu* (imperative for buttons: *Accedi*, *Carica*, *Annulla*), as in current Italian software; sentences stay impersonal where English is impersonal. Product and format names stay as they are (Yggdrasil, DICOM, NIfTI, YGG1, OpenTelemetry).
 
 ## One word per thing (owner, 21 Nov 2026)
 
@@ -115,14 +115,13 @@ Members and project admins never need to learn what a key, slot, safety code, id
 
 | What happens | English | Italiano |
 | --- | --- | --- |
-| Unlock screen (keys locked) | Confirm it's you; Continue on this browser; Continue with a passkey | Conferma che sei tu; Continua su questo browser; Continua con una passkey |
+| Unlock screen (keys locked) | Confirm it's you; Continue on this browser; Data password | Conferma che sei tu; Continua su questo browser; Password dei dati |
 | First-time key setup | Getting ready; One moment… | Preparazione; Un momento… |
 | At the emailed code of each sign-in | Remember this browser | Ricorda questo browser |
 | Second sign-in step; authenticator app | Second sign-in step; authenticator app | Secondo passaggio di accesso; app di autenticazione |
-| Device slots and passkey slots | Your devices; way to sign in | I tuoi dispositivi; modo per accedere |
-| A single slot | Add a second way to sign in | Aggiungi un secondo modo per accedere |
+| Device slots | Your devices | I tuoi dispositivi |
 | Trust / remove a device | Remember this browser; Forget this browser | Ricorda questo browser; Dimentica questo browser |
-| A passkey slot | opens your data | apre i tuoi dati |
+| A slot | opens your data | apre i tuoi dati |
 | Identity reset (start over) | start over; This account started over | ricominciare; Questo account ha ricominciato |
 | Key change that needs a human confirmation | Confirm it's really {name}; compare the numbers | Conferma che è davvero {name}; confrontate i numeri |
 | Safety code | numbers to compare | numeri da confrontare |

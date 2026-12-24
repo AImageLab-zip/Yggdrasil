@@ -245,9 +245,6 @@ catalogs:
     '@playwright/test':
       specifier: 1.63.0
       version: 1.63.0
-    '@simplewebauthn/browser':
-      specifier: 14.0.0
-      version: 14.0.0
     '@tailwindcss/vite':
       specifier: 4.3.3
       version: 4.3.3
@@ -533,9 +530,6 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
-      '@simplewebauthn/browser':
-        specifier: 'catalog:'
-        version: 14.0.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.104.1(react@19.3.0)
@@ -3049,9 +3043,6 @@ packages:
 
   '@shikijs/vscode-textmate@10.1.0':
     resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
-
-  '@simplewebauthn/browser@14.0.0':
-    resolution: {integrity: sha512-1odWVqeEBTl7lJ9zMKLEsmTlnyrDO5iRcTvfMKKk1WThUnp/i8JJdffdj2icP+tty159s4PgwE3BiMoEW9NFow==}
 
   '@swc/helpers@0.5.23':
     resolution: {integrity: sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==}
@@ -6851,8 +6842,6 @@ snapshots:
   '@shikijs/vscode-textmate@10.0.2': {}
 
   '@shikijs/vscode-textmate@10.1.0': {}
-
-  '@simplewebauthn/browser@14.0.0': {}
 
   '@swc/helpers@0.5.23':
     dependencies:

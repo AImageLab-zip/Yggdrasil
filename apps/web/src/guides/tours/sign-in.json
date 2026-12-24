@@ -10,14 +10,6 @@
       ]
     },
     {
-      "anchor": "sign-in-passkey",
-      "body": [
-        {
-          "message": "guide.signIn.passkey"
-        }
-      ]
-    },
-    {
       "anchor": "sign-in-code",
       "body": [
         {

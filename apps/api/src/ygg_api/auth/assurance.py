@@ -1,12 +1,11 @@
 """How much stands behind an account beyond its mailbox (spec §9).
 
-**The second sign-in step** is for admins: superadmins and the admins of projects. A passkey is
-the whole sign-in, second step included; anyone else who has it on gives a code from their
-authenticator app after the emailed one (``auth.second_step``). An admin who has not turned it on
-may put it off until ``users.second_step_due``: 30 days after the upgrade that brought it, or
-``second_step_grace_days`` after they first use Yggdrasil as an admin. From then on their session
-can do nothing but turn it on (``auth.sessions.CurrentAuth``), which they do on the spot, so
-nobody is locked out.
+**The second sign-in step** is for admins: superadmins and the admins of projects. Whoever has it
+on gives a code from their authenticator app after the emailed one (``auth.second_step``). An admin
+who has not turned it on may put it off until ``users.second_step_due``: 30 days after the upgrade
+that brought it, or ``second_step_grace_days`` after they first use Yggdrasil as an admin. From then
+on their session can do nothing but turn it on (``auth.sessions.CurrentAuth``), which they do on the
+spot, so nobody is locked out.
 
 **Once it is on, it counts**, whoever turned it on (owner decision of 24 December 2026): nobody
 proves that it is theirs, or waits for somebody else to say so. Turning it on takes no more than
@@ -14,8 +13,7 @@ being signed in, and an emailed code opens a session. So whoever takes an admin'
 the admin has turned it on can turn it on in their place; the address is told, and an operator
 resets it.
 
-Everything else an account signs in with starts from the moment the step is turned on
-(``second_step._begin``): what the mailbox alone could have made before is gone.
+Every other session ends the moment the step is turned on: the mailbox alone could have opened it.
 """
 
 import uuid
@@ -24,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ygg_api.auth.models import Session, User
+from ygg_api.auth.models import Session, SignInMethod, User
 from ygg_api.errors import ProblemError
 from ygg_api.projects.models import Membership, MembershipState
 from ygg_api.schema import ApiModel
@@ -44,11 +42,14 @@ class SecondStepState(ApiModel):
     """Off, and this admin has to turn it on by then; null for everybody else."""
     required: bool = False
     """That time has passed: every other request answers 403 `second-step-setup`."""
+    replaces_passkey: bool = False
+    """A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
+    set-up page says so."""
 
 
 async def lock(db: AsyncSession, user_id: Select[uuid.UUID]) -> User | None:
     """The account ``user_id`` finds, locked. **The account's row comes first**, before its
-    sessions, passkeys, challenges and codes: turning the second step on takes all of them, and
+    sessions, challenges and codes: turning the second step on takes all of them, and
     somebody refreshing or signing in elsewhere at the same moment would otherwise wait for it in a
     circle."""
     return await db.scalar(
@@ -86,7 +87,17 @@ async def settle(db: AsyncSession, settings: Settings, user: User) -> SecondStep
         return SecondStepState(on=False)
     if user.second_step_due is None:
         user.second_step_due = datetime.now(UTC) + timedelta(days=settings.second_step_grace_days)
-    return SecondStepState(on=False, due=user.second_step_due, required=_time_is_over(user))
+    # Ended sessions are kept a while (``auth.housekeeping``).
+    by_passkey = select(Session.id).where(
+        Session.user_id == user.id, Session.method == SignInMethod.PASSKEY
+    )
+    had_passkey = await db.scalar(by_passkey.limit(1))
+    return SecondStepState(
+        on=False,
+        due=user.second_step_due,
+        required=_time_is_over(user),
+        replaces_passkey=had_passkey is not None,
+    )
 
 
 def _time_is_over(user: User) -> bool:

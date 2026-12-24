@@ -22,7 +22,6 @@ export const titles = defineMessages({
   settings: { id: "title.settings", defaultMessage: "Settings" },
   account: { id: "title.account", defaultMessage: "Account" },
   profile: { id: "title.profile", defaultMessage: "Profile" },
-  passkeys: { id: "title.passkeys", defaultMessage: "Passkeys" },
   devices: { id: "title.devices", defaultMessage: "Devices" },
   security: { id: "title.security", defaultMessage: "Security" },
   console: { id: "title.console", defaultMessage: "Console" },

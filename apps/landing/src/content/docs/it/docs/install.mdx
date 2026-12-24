@@ -11,7 +11,7 @@ Yggdrasil gira su una macchina con Docker Compose. Ogni installazione appartiene
 ## Di cosa ha bisogno un'istanza
 
 - **Una macchina** (x86-64 o ARM a 64 bit: le immagini sono compilate per `linux/amd64` e `linux/arm64`) con Docker Engine e il plugin Compose. Minimo indicativo: 4 vCPU, 8 GB di RAM, più il disco per i dati cifrati.
-- **Due nomi host** che puntano a essa, tre con il sito di presentazione: l'app web (per esempio `ygg.example.org`), l'endpoint di storage verso cui caricano i browser, su un dominio a sé (`ygg-data.example.net`), e facoltativamente il sito di presentazione e la documentazione. Le passkey richiedono HTTPS su un nome host reale.
+- **Due nomi host** che puntano a essa, tre con il sito di presentazione: l'app web (per esempio `ygg.example.org`), l'endpoint di storage verso cui caricano i browser, su un dominio a sé (`ygg-data.example.net`), e facoltativamente il sito di presentazione e la documentazione.
 - **Le porte 80 e 443** raggiungibili da internet, così Caddy può ottenere i certificati da Let's Encrypt. Se sulla macchina un altro reverse proxy le occupa già, Yggdrasil può stare [dietro di esso](#dietro-un-reverse-proxy-esistente).
 - **Un server SMTP** che invii dal tuo dominio. I codici di accesso, gli inviti e le risposte alle richieste di progetto viaggiano per email.
 
@@ -75,8 +75,7 @@ deploy/init-env.sh        # writes deploy/.env, and deploy/secrets/ with fresh r
 Poi modifica `deploy/.env` (i suoi commenti spiegano ogni riga):
 
 - `YGG_APP_URL`: l'app web, per esempio `https://ygg.example.org`. L'API risponde sullo stesso host sotto `/v1`.
-- `YGG_WEBAUTHN_RP_ID`: il nome host dell'app, o un suo dominio padre. Le passkey sono legate a esso: cambiarlo in seguito invalida ogni passkey.
-- `YGG_S3_URL`: l'host di storage che i browser raggiungono, per esempio `https://ygg-data.example.net`. Mettilo su un dominio registrabile separato, mai su `YGG_WEBAUTHN_RP_ID` o su un nome sotto di esso: altrimenti una pagina servita dall'host di storage potrebbe chiedere le passkey dei tuoi utenti e impostare cookie per l'app. L'API si rifiuta di avviarsi con un host di storage sotto l'RP ID. Caddy serve ogni oggetto su di esso come download (un allegato `application/octet-stream` sotto una CSP sandbox).
+- `YGG_S3_URL`: l'host di storage che i browser raggiungono, per esempio `https://ygg-data.example.net`. Mettilo su un dominio registrabile separato, mai sull'host dell'app o su un nome sotto di esso: altrimenti una pagina servita dall'host di storage potrebbe impostare cookie per l'app. L'API si rifiuta di avviarsi con un host di storage lì. Caddy serve ogni oggetto su di esso come download (un allegato `application/octet-stream` sotto una CSP sandbox).
 - `YGG_SITE_URL`: facoltativo, il sito di presentazione e la documentazione sul loro host. Se è impostato, l'app web collega le condizioni d'uso del sito (`/terms/`) e l'informativa privacy (`/privacy/`) dal suo footer, dalla pagina di accesso e dal modulo di richiesta; senza, l'app non mostra nessuno dei due link. Entrambe le pagine nominano il gestore dalle impostazioni di build qui sotto; senza di esse mostrano segnaposto.
 - `YGG_TERMS_URL`, `YGG_PRIVACY_URL`: facoltativi (https), dove la tua istituzione pubblica le proprie condizioni d'uso o la propria informativa privacy, per esempio un'informativa che il suo responsabile della protezione dei dati tiene insieme alle altre informative dell'istituzione. Se sono impostati, l'app collega lì invece che alla pagina del sito. Un'installazione la cui informativa privacy differisce da quella fornita per più delle impostazioni `YGG_PRIVACY_*` qui sotto pubblica la propria in questo modo invece di modificare `privacy.mdx`.
 - `YGG_OPERATOR`, `YGG_OPERATOR_ADDRESS`, `YGG_OPERATOR_EMAIL` e `YGG_OPERATOR_COURTS`: la tua istituzione, che gestisce questa installazione per i propri progetti: il nome, l'indirizzo postale, l'email di contatto e il foro competente per le condizioni d'uso (per esempio `Modena, Italy`). Le condizioni d'uso e l'informativa privacy del sito di presentazione la nominano; le immagini rilasciate non nominano alcun gestore.
@@ -148,17 +147,17 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-project \
   --slug chest-ct --title "Chest CT" --admin-email admin@example.org
 ```
 
-L'account accede con un codice via email, dall'app web e dalla riga di comando. Entro 30 giorni gli serve un **secondo passaggio di accesso**, come a ogni superamministratore e amministratore di progetto: una passkey, preferibilmente una chiave di sicurezza hardware con una seconda di scorta, oppure un'app di autenticazione. Yggdrasil lo propone al primo accesso e mostra una volta i codici di recupero: conservali. Rendere superamministratore un altro account, o azzerare il secondo passaggio di qualcuno, richiede di nuovo il tuo. La pagina **Stato** della console controlla poi il database, lo storage degli oggetti, l'email (SMTP), la coda dei job, le chiavi gestite dal server e le migrazioni del database; la sua **Panoramica** li riassume.
+L'account accede con un codice via email, dall'app web e dalla riga di comando. Entro 30 giorni gli serve un **secondo passaggio di accesso**, come a ogni superamministratore e amministratore di progetto: il codice di un'app di autenticazione, dopo quello via email. Yggdrasil lo propone al primo accesso e mostra una volta i codici di recupero: conservali. Rendere superamministratore un altro account, o azzerare il secondo passaggio di qualcuno, richiede di nuovo il tuo. La pagina **Stato** della console controlla poi il database, lo storage degli oggetti, l'email (SMTP), la coda dei job, le chiavi gestite dal server e le migrazioni del database; la sua **Panoramica** li riassume.
 
 ### Quando qualcuno perde il secondo passaggio
 
-Chi ha perso l'app di autenticazione, le passkey e i codici di recupero si rivolge a te. Assicurati che sia davvero quella persona, per telefono o di persona, poi apri il suo account in **Console → Utenti** e scegli **Azzera il secondo passaggio**: resta nel registro di audit e la persona riceve un'email. Accede con il codice via email e ne configura subito uno nuovo. Un superamministratore rimasto fuori, senza un altro a cui chiedere, si azzera dal server:
+Chi ha perso l'app di autenticazione e i codici di recupero si rivolge a te. Assicurati che sia davvero quella persona, per telefono o di persona, poi apri il suo account in **Console → Utenti** e scegli **Azzera il secondo passaggio**: resta nel registro di audit e la persona riceve un'email. Accede con il codice via email e ne configura subito uno nuovo. Un superamministratore rimasto fuori, senza un altro a cui chiedere, si azzera dal server:
 
 ```bash
 docker compose -f deploy/compose.yml exec api ygg-admin reset-second-step tu@example.org
 ```
 
-I segreti delle app di autenticazione sono cifrati con una chiave derivata da `deploy/secrets/auth_pepper`: conserva quel file con i backup. Se va perso o cambia, i codici delle app non funzionano più; le passkey e i codici di recupero sì.
+I segreti delle app di autenticazione sono cifrati con una chiave derivata da `deploy/secrets/auth_pepper`: conserva quel file con i backup. Se va perso o cambia, i codici delle app non funzionano più; i codici di recupero sì.
 
 ## Catalogo dei processori
 
@@ -193,7 +192,7 @@ Prima crea sul servizio il bucket e una chiave per l'istanza: la chiave deve pot
 - `YGG_S3_REGION`: la regione per cui sono firmate le richieste (`us-east-1` se il servizio non ne ha).
 - `YGG_S3_URL` e `YGG_S3_UPSTREAM`, in uno di due modi:
   - **Attraverso Caddy** (un servizio che gestisci tu): `YGG_S3_URL` resta il tuo host di storage (`https://ygg-data.example.net`), e `YGG_S3_UPSTREAM` è l'indirizzo del servizio come lo raggiunge Caddy (`s3.internal:8333`). Caddy inoltra l'header Host così com'è, quindi il servizio deve rispondere alle richieste per quel nome host su qualsiasi bucket path-style, come fanno i servizi self-hosted. I download mantengono gli header inerti di Caddy (un allegato `application/octet-stream` sotto una CSP sandbox).
-  - **Direttamente** (l'endpoint pubblico di un fornitore): `YGG_S3_URL` è l'endpoint che raggiungono i browser (`https://s3.eu-central-1.example.net`), sempre su un dominio separato dall'RP ID, e `YGG_S3_UPSTREAM=none`, così Caddy non serve alcun host di storage. I download prefirmati chiedono comunque `Content-Type: application/octet-stream` e `Content-Disposition: attachment`, ma la CSP sandbox e gli altri header dell'host di storage di Caddy ci sono solo se li aggiunge il fornitore.
+  - **Direttamente** (l'endpoint pubblico di un fornitore): `YGG_S3_URL` è l'endpoint che raggiungono i browser (`https://s3.eu-central-1.example.net`), sempre su un dominio separato da quello dell'app, e `YGG_S3_UPSTREAM=none`, così Caddy non serve alcun host di storage. I download prefirmati chiedono comunque `Content-Type: application/octet-stream` e `Content-Disposition: attachment`, ma la CSP sandbox e gli altri header dell'host di storage di Caddy ci sono solo se li aggiunge il fornitore.
 
 Poi avvia con il file di override, che lascia fuori RustFS e permette ai servizi che parlano con lo storage di raggiungere il servizio su una rete con una via d'uscita (incluso il worker di esportazione, che su RustFS raggiunge solo la porta S3):
 
@@ -304,7 +303,7 @@ Il prefisso `exports/` contiene gli archivi di esportazione: zip in chiaro, non 
 :::
 
 :::danger[I backup non contengono chiavi]
-Ogni file e record in un backup è cifrato con chiavi che solo i dispositivi dei membri del progetto possiedono, quindi un backup ripristina un progetto solo finché i suoi membri possono ancora sbloccare le proprie chiavi. Se ogni amministratore di un progetto perde l'accesso alle proprie chiavi, nessuno può recuperare i dati, gestore incluso. Ogni progetto cifrato end-to-end ha bisogno di almeno due amministratori, e ogni membro dovrebbe tenere un secondo dispositivo attendibile o una passkey. L'unica modalità di recupero al lancio è la ricondivisione: un membro che ha perso le proprie chiavi ricomincia con chiavi nuove, e un amministratore condivide di nuovo con lui la chiave del progetto dopo aver confrontato un codice di sicurezza.
+Ogni file e record in un backup è cifrato con chiavi che solo i dispositivi dei membri del progetto possiedono, quindi un backup ripristina un progetto solo finché i suoi membri possono ancora sbloccare le proprie chiavi. Se ogni amministratore di un progetto perde l'accesso alle proprie chiavi, nessuno può recuperare i dati, gestore incluso. Ogni progetto cifrato end-to-end ha bisogno di almeno due amministratori, e ogni membro dovrebbe conservare al sicuro la sua password dei dati. L'unica modalità di recupero al lancio è la ricondivisione: un membro che ha perso le proprie chiavi ricomincia con chiavi nuove, e un amministratore condivide di nuovo con lui la chiave del progetto dopo aver confrontato un codice di sicurezza.
 :::
 
 ## Worker di esportazione

@@ -40,7 +40,7 @@ secrets_dir="$work/secrets"
 
 "$root/deploy/init-env.sh" "$env_file" "$secrets_dir" >/dev/null
 app_url="https://app.ygg.localhost:$https_port"
-# Storage on a domain of its own, as the install guide asks: not under the RP ID.
+# Storage on a domain of its own, as the install guide asks: not under the app's host.
 s3_url="https://ygg-data.localhost:$https_port"
 site_url="https://www.ygg.localhost:$https_port"
 # Replaces the example's values (the last definition would win anyway; this keeps one).
@@ -51,7 +51,6 @@ set_env() {
 set_env YGG_APP_URL "$app_url"
 set_env YGG_S3_URL "$s3_url"
 set_env YGG_SITE_URL "$site_url"
-set_env YGG_WEBAUTHN_RP_ID app.ygg.localhost
 set_env YGG_SMTP_HOST mailpit
 set_env YGG_SMTP_PORT 1025
 set_env YGG_SMTP_SECURITY none

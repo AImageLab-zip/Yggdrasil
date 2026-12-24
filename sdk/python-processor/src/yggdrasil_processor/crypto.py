@@ -1368,7 +1368,8 @@ _MAX_CREDENTIAL_ID = 1023
 
 @dataclass(frozen=True)
 class StoredSlot:
-    """A key-bundle slot as the server stores it (§11.2): a passkey slot names its credential."""
+    """A key-bundle slot as the server stores it (§11.2). ``credential_id``: of a ``passkey-prf``
+    slot alone, a kind 1.17 withdrew and nothing opens."""
 
     kind: str
     id: str | uuid.UUID
@@ -1400,7 +1401,7 @@ def _encode_slot(slot: StoredSlot, slot_id: bytes) -> bytes:
         raise _invalid(f"unknown slot kind {slot.kind!r}")
     wrapped = _sized(slot.wrapped, 1, _MAX_WRAPPED, "wrapped")
     if (slot.kind == "passkey-prf") != (slot.credential_id is not None):
-        raise _invalid("a credential ID belongs to passkey slots, and only to them")
+        raise _invalid("a credential ID belongs to passkey-prf slots, and only to them")
     credential = (
         b""
         if slot.credential_id is None

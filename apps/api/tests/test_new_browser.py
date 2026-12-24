@@ -11,10 +11,7 @@ from conftest import WEB_ORIGIN, ClientFactory, CodeReader, SignIn
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_auth_keys import problem_type
-from test_auth_passkeys import passkey_sign_in
-from test_auth_passkeys import register as register_passkey
 from test_second_step import emailed
-from webauthn_soft import SoftAuthenticator
 
 from ygg_api import jobs
 from ygg_api.auth import browsers
@@ -114,17 +111,6 @@ async def test_browsers_signed_in_before_become_known_at_their_next_refresh(
     await http.post("/v1/auth/logout")
     assert (await emailed(http, body["user"]["email"], queued_code)).status_code == 200
     assert await told(sessionmaker) == []
-
-
-async def test_a_passkey_on_a_new_browser_is_told_too(
-    sign_in: SignIn, make_client: ClientFactory, sessionmaker: Sessions
-) -> None:
-    http, _ = await sign_in()
-    authenticator = SoftAuthenticator(WEB_ORIGIN)
-    await register_passkey(http, authenticator)
-    async with make_client() as other:
-        assert (await passkey_sign_in(other, authenticator)).status_code == 200
-        assert await told(sessionmaker) == [await session_of(other)]
 
 
 async def test_one_browser_used_by_two_accounts_is_known_to_each(

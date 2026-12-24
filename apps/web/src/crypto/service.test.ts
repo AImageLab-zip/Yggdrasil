@@ -33,13 +33,6 @@ function worker(): Remote<KeyService> {
   return connect(createKeyService());
 }
 
-function prf(): { credentialId: Uint8Array; output: Uint8Array } {
-  return {
-    credentialId: crypto.getRandomValues(new Uint8Array(16)),
-    output: crypto.getRandomValues(new Uint8Array(32)),
-  };
-}
-
 async function rejection(promise: Promise<unknown>): Promise<RpcError> {
   const error = await promise.then(
     () => undefined,
@@ -101,17 +94,12 @@ describe("rpc", () => {
 });
 
 describe("key service", () => {
-  it("sets up an identity with a device slot and the handed-over passkey", async () => {
+  it("sets up an identity with a device slot for this browser", async () => {
     const keys = worker();
     const userId = uuidv7();
-    const passkey = prf();
-    await keys.stashPasskeyOutput(passkey.credentialId, passkey.output);
-    expect(await keys.stashedPasskey()).toEqual(passkey.credentialId);
     const bundle = await keys.setUp(userId);
 
-    expect(bundle.slots.map((s) => s.kind)).toEqual(["device", "passkey-prf"]);
-    expect(bundle.slots[1]?.credentialId).toEqual(passkey.credentialId);
-    expect(await keys.stashedPasskey()).toBeNull();
+    expect(bundle.slots.map((s) => s.kind)).toEqual(["device"]);
     const status = await keys.status();
     expect(status).toMatchObject({ unlocked: true, userId });
     expect(status.unlocked && status.x25519).toEqual(bundle.x25519);
@@ -120,11 +108,10 @@ describe("key service", () => {
     expect((await getDeviceKey(userId))?.key.extractable).toBe(false);
   });
 
-  it("sets up with this device alone, and starts over with a new identity", async () => {
+  it("starts over with a new identity", async () => {
     const keys = worker();
     const userId = uuidv7();
     const bundle = await keys.setUp(userId);
-    expect(bundle.slots.map((s) => s.kind)).toEqual(["device"]);
     const fresh = await keys.startOver(userId);
     expect(fresh.x25519).not.toEqual(bundle.x25519);
     expect(fresh.slots.map((s) => s.kind)).toEqual(["device"]);
@@ -199,14 +186,11 @@ describe("key service", () => {
 
   describe("with a bundle", () => {
     let userId: string;
-    let passkey: { credentialId: Uint8Array; output: Uint8Array };
     let bundle: StoredBundle;
 
     beforeAll(async () => {
       const keys = worker();
       userId = uuidv7();
-      passkey = prf();
-      await keys.stashPasskeyOutput(passkey.credentialId, passkey.output.slice());
       bundle = await keys.setUp(userId);
       await keys.lock();
     });
@@ -234,24 +218,6 @@ describe("key service", () => {
       );
       expect((await getDeviceKey(userId))?.slotId).toBe(record?.slotId);
       expect(await keys.unlock(bundle, { kind: "device" })).toMatchObject({ unlocked: true });
-    });
-
-    it("unlocks with a handed-over passkey output, once", async () => {
-      const keys = worker();
-      expect((await rejection(keys.unlock(bundle, { kind: "passkey" }))).code).toBe(
-        "no-passkey-output",
-      );
-      const output = passkey.output.slice();
-      await keys.stashPasskeyOutput(passkey.credentialId, transfer(output, [output.buffer]));
-      expect(output.byteLength).toBe(0);
-      expect(await keys.unlock(bundle, { kind: "passkey" })).toMatchObject({ unlocked: true });
-      expect(await keys.stashedPasskey()).toBeNull();
-
-      const stranger = prf();
-      await keys.stashPasskeyOutput(stranger.credentialId, stranger.output);
-      expect((await rejection(keys.unlock(bundle, { kind: "passkey" }))).code).toBe(
-        "no-matching-slot",
-      );
     });
 
     it("sets, opens with and changes a data password, keeping the identity (specs/ygg1 §11.3)", async () => {
@@ -308,15 +274,10 @@ describe("key service", () => {
       expect((await rejection(keys.trustDevice(other))).code).toBe("wrong-bundle");
     });
 
-    it("replaces the device key and a passkey slot", async () => {
+    it("replaces the device key", async () => {
       const keys = worker();
       await keys.unlock(bundle, { kind: "device" });
-      const again = prf();
-      await keys.stashPasskeyOutput(passkey.credentialId, again.output);
-      const repasskeyed = await keys.addPasskey(bundle);
-      expect(repasskeyed.slots.filter((s) => s.kind === "passkey-prf")).toHaveLength(1);
-
-      const trusted = await keys.trustDevice(repasskeyed);
+      const trusted = await keys.trustDevice(bundle);
       const devices = trusted.slots.filter((s) => s.kind === "device");
       expect(devices).toHaveLength(1);
       expect(await keys.deviceSlot(userId)).toBe(devices[0]?.id);

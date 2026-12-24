@@ -1,22 +1,14 @@
 /**
- * The second sign-in step (spec §9): what the account has, turning it on with a passkey or an
- * authenticator app, and passing it again before a change (`StepUp.tsx`).
+ * The second sign-in step (spec §9): what the account has, turning it on with an authenticator app, and
+ * passing it again before a change (`StepUp.tsx`).
  */
-import {
-  type PublicKeyCredentialRequestOptionsJSON,
-  startAuthentication,
-} from "@simplewebauthn/browser";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { ApiError, api, type Me, type Schemas, unwrap } from "../api/client.ts";
-import { keysProof } from "../crypto/keys.ts";
-import { addPasskey } from "../crypto/passkeys.ts";
-import { meQuery, passkeysQuery } from "./session.ts";
+import { meQuery } from "./session.ts";
 
 export type SecondStepNeeded = Schemas["SecondStepResult"];
 export type MySecondStep = Schemas["MySecondStep"];
 export type AuthenticatorSetup = Schemas["AuthenticatorSetup"];
-/** What passes the second step again: a code, or a passkey's assertion. */
-export type StepUpProof = Schemas["StepUp"];
 
 export const secondStepQuery = queryOptions({
   queryKey: ["me", "second-step"],
@@ -68,27 +60,10 @@ export async function settleSecondStep(
   { secondStep }: TurnedOn,
 ): Promise<void> {
   queryClient.setQueryData(secondStepQuery.queryKey, secondStep);
-  const { on, due, required } = secondStep;
+  const { on, due, required, replacesPasskey } = secondStep;
   queryClient.setQueryData(meQuery.queryKey, (me: Me | null | undefined) =>
-    me ? { ...me, secondStep: { on, due: due ?? null, required } } : me,
+    me ? { ...me, secondStep: { on, due: due ?? null, required, replacesPasskey } } : me,
   );
-  await queryClient.invalidateQueries({ queryKey: passkeysQuery.queryKey });
-}
-
-/**
- * Turns the second step on with a passkey: one the account has, which is asked for, or a new one
- * made here. The account's other passkeys go (the server says which). Follow it with
- * `settleSecondStep`.
- */
-export async function usePasskeyAsSecondStep(
-  queryClient: QueryClient,
-  userId: string,
-): Promise<TurnedOn> {
-  const passkeys = await queryClient.fetchQuery({ ...passkeysQuery, staleTime: 0 });
-  const assertion = passkeys.length > 0 ? await confirmWithPasskey() : null;
-  if (!assertion) await addPasskey(queryClient, userId);
-  const body = { assertion, keysProof: await keysProof(queryClient, userId) };
-  return unwrap(await api.POST("/v1/me/second-step/passkey", { body }));
 }
 
 export async function startAuthenticator(): Promise<AuthenticatorSetup> {
@@ -96,13 +71,8 @@ export async function startAuthenticator(): Promise<AuthenticatorSetup> {
 }
 
 /** Turns the second step on with an authenticator app, given the first code it shows. */
-export async function setAuthenticator(
-  queryClient: QueryClient,
-  userId: string,
-  setup: string,
-  code: string,
-): Promise<TurnedOn> {
-  const body = { setup, code, keysProof: await keysProof(queryClient, userId) };
+export async function setAuthenticator(setup: string, code: string): Promise<TurnedOn> {
+  const body = { setup, code };
   return unwrap(await api.POST("/v1/me/second-step/authenticator", { body }));
 }
 
@@ -118,21 +88,12 @@ export async function turnSecondStepOff(queryClient: QueryClient): Promise<void>
   await queryClient.invalidateQueries({ queryKey: secondStepQuery.queryKey });
 }
 
-/** An assertion by one of the account's own passkeys, for an action the server asks to confirm. */
-export async function confirmWithPasskey(): Promise<Schemas["PasskeyAssertion"]> {
-  const { challengeId, options } = unwrap(await api.POST("/v1/me/passkeys/confirm/options"));
-  const credential = await startAuthentication({
-    optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
-  });
-  return { challengeId, credential: credential as unknown as Record<string, unknown> };
-}
-
 /** The server wants the second step again before this change. */
 export function needsStepUp(error: unknown): boolean {
   return error instanceof ApiError && error.slug === "second-step-required";
 }
 
 /** Passes the second step again in this session, for a change of it. */
-export async function passAgain(proof: StepUpProof): Promise<void> {
-  unwrap(await api.POST("/v1/me/second-step/confirm", { body: proof }));
+export async function passAgain(code: string): Promise<void> {
+  unwrap(await api.POST("/v1/me/second-step/confirm", { body: { code } }));
 }

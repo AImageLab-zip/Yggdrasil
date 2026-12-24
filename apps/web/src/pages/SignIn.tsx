@@ -1,19 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Button, TextField } from "@yggdrasil/ui";
-import { FlaskConical, FolderPlus, KeyRound } from "lucide-react";
+import { FlaskConical, FolderPlus } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { api, unwrap } from "../api/client.ts";
+import { api, type Me, unwrap } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
 import { AfterSignIn } from "../auth/AfterSignIn.tsx";
 import { EmailCode } from "../auth/EmailCode.tsx";
 import { safeRedirect } from "../auth/redirect.ts";
 import { SecondStep } from "../auth/SecondStep.tsx";
 import type { SecondStepNeeded } from "../auth/secondStep.ts";
-import { meQuery, type SignedIn, signInWithPasskey, takeSessionEnded } from "../auth/session.ts";
-import { emailFieldError, errorMessage } from "../errors.ts";
+import { meQuery, takeSessionEnded } from "../auth/session.ts";
+import { emailFieldError } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { currentLocale } from "../i18n/index.ts";
@@ -24,8 +24,6 @@ const messages = defineMessages({
   title: { id: "signIn.title", defaultMessage: "Sign in" },
   emailLabel: { id: "signIn.emailLabel", defaultMessage: "Email" },
   continue: { id: "signIn.continue", defaultMessage: "Continue" },
-  or: { id: "signIn.or", defaultMessage: "or" },
-  passkey: { id: "signIn.passkey", defaultMessage: "Sign in with a passkey" },
   resent: { id: "signIn.resent", defaultMessage: "New code sent" },
   expired: { id: "signIn.expired", defaultMessage: "That took too long. Start again." },
   request: { id: "signIn.request", defaultMessage: "Request a project" },
@@ -42,6 +40,10 @@ const messages = defineMessages({
   endedByOperator: {
     id: "signIn.endedByOperator",
     defaultMessage: "An operator signed you out. Sign in to continue.",
+  },
+  endedPasskey: {
+    id: "signIn.endedPasskey",
+    defaultMessage: "Passkeys no longer work here. We email you a code instead.",
   },
   endedKept: { id: "signIn.endedKept", defaultMessage: "Your work is kept on this device." },
   invited: {
@@ -60,7 +62,13 @@ type Step =
   | { at: "email"; expired?: boolean }
   | { at: "code" }
   | { at: "second-step"; needed: SecondStepNeeded; remember: boolean }
-  | ({ at: "opened" } & SignedIn);
+  | { at: "opened"; me: Me; remember: boolean };
+
+const ENDED = {
+  ended: messages.ended,
+  operator: messages.endedByOperator,
+  passkey: messages.endedPasskey,
+};
 
 export function SignInPage() {
   usePageGuide(TOURS["sign-in"]);
@@ -78,9 +86,9 @@ export function SignInPage() {
   // Installations that take sign-ups offer them (YGG_PUBLIC_SIGN_UP).
   const signUp = instance?.publicSignUp ?? false;
 
-  const opened = (signedIn: SignedIn) => {
-    queryClient.setQueryData(meQuery.queryKey, signedIn.me);
-    setStep({ at: "opened", ...signedIn });
+  const opened = (me: Me, remember: boolean) => {
+    queryClient.setQueryData(meQuery.queryKey, me);
+    setStep({ at: "opened", me, remember });
   };
   const requestCode = useMutation({
     mutationFn: async () =>
@@ -98,17 +106,15 @@ export function SignInPage() {
         }),
       ),
     onSuccess: (result, { remember }) => {
-      if (result.purpose === "sign-in") opened({ me: result.user, remember });
+      if (result.purpose === "sign-in") opened(result.user, remember);
       if (result.purpose === "second-step") {
         setStep({ at: "second-step", needed: result, remember });
       }
     },
   });
-  const passkey = useMutation({ mutationFn: signInWithPasskey, onSuccess: opened });
 
   const onEmail = (event: FormEvent) => {
     event.preventDefault();
-    passkey.reset();
     requestCode.mutate(undefined, {
       onSuccess: () => {
         verifyCode.reset();
@@ -160,24 +166,6 @@ export function SignInPage() {
                 <FormattedMessage {...messages.continue} />
               </Button>
             </Form>
-            <div className="flex items-center gap-3 text-xs text-fg-muted">
-              <span className="h-px flex-1 bg-line" />
-              <FormattedMessage {...messages.or} />
-              <span className="h-px flex-1 bg-line" />
-            </div>
-            <Button
-              className="h-10"
-              onPress={() => passkey.mutate()}
-              isPending={passkey.isPending}
-              data-guide="sign-in-passkey"
-            >
-              <KeyRound aria-hidden />
-              <FormattedMessage {...messages.passkey} />
-            </Button>
-            {/* The line keeps its height, so the centred column does not jump when it fills. */}
-            <p role="alert" className="min-h-4 text-xs text-error-fg">
-              {passkey.isError ? errorMessage(intl, passkey.error) : null}
-            </p>
           </>
         );
       case "code":
@@ -199,8 +187,7 @@ export function SignInPage() {
         return (
           <SecondStep
             needed={step.needed}
-            onPassed={(me) => opened({ me, remember: step.remember })}
-            onPasskey={opened}
+            onPassed={(me) => opened(me, step.remember)}
             onExpired={() => setStep({ at: "email", expired: true })}
           />
         );
@@ -229,7 +216,7 @@ export function SignInPage() {
         </h1>
         {ended && !started && (
           <p role="status" className="text-sm text-fg-muted" data-guide="sign-in-ended">
-            <FormattedMessage {...(ended.byOperator ? messages.endedByOperator : messages.ended)} />
+            <FormattedMessage {...ENDED[ended.why]} />
             {ended.keptWork && (
               <>
                 {" "}

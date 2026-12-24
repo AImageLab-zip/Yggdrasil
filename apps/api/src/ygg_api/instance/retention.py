@@ -22,7 +22,7 @@ retention existed). The daily sweep (`retention_sweep`) applies those that are s
   up again), one with any membership in any state (an invitation included, so a demo account
   invited to a project is kept like its other members), a join request awaiting an answer, or a
   session still open. Anything else that refers to the account (a signed log record, a project
-  it created) makes the delete fail, and the account is kept. Its sessions, passkeys, key slots
+  it created) makes the delete fail, and the account is kept. Its sessions, key slots
   and earlier bundles, device approvals and terms acceptances go with it (foreign key cascade);
   each deletion is recorded in the instance chain (`user.purge`, no actor, the account's ID
   only).

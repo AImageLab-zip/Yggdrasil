@@ -3,7 +3,14 @@
 
 import { createHash } from "node:crypto";
 import { approvalCode, approvalCommitment, sealApproval } from "../src/approval.ts";
-import { type SlotSecret, sealBundle, slotKey, stretchPassword, wrapSlot } from "../src/bundle.ts";
+import {
+  type KeySlot,
+  type SlotSecret,
+  sealBundle,
+  slotKey,
+  stretchPassword,
+  wrapSlot,
+} from "../src/bundle.ts";
 import {
   bundleUpdateMessage,
   encodeKeys,
@@ -37,6 +44,7 @@ await ready();
 
 const sha256 = (text: string) => new Uint8Array(createHash("sha256").update(text).digest());
 const identity = (name: string): Identity => identityFromSecret(seeded(`identity ${name}`, 64));
+const hexBytes = (text: string) => new Uint8Array(Buffer.from(text, "hex"));
 const publicHex = (id: Identity) => ({
   x25519: toHex(id.x25519.publicKey),
   ed25519: toHex(id.ed25519.publicKey),
@@ -67,14 +75,11 @@ const bundleKey = seeded("bundle key", 32);
 const bundleNonce = seeded("bundle nonce", 24);
 const bundle = sealBundle(bundleKey, owner, userId, bundleNonce);
 
-const credentialId = seeded("credential id", 20);
-const prfOutput = seeded("prf output", 32);
 const deviceKeyRaw = seeded("device key", 32);
 const importDeviceKey = (raw: Uint8Array) =>
   crypto.subtle.importKey("raw", raw.slice(), "AES-GCM", false, ["encrypt", "decrypt"]);
 
 const slotIds = {
-  prf: "0190f8a5-0001-7000-8000-000000000002",
   device: "0190f8a5-0001-7000-8000-000000000003",
   password: "0190f8a5-0001-7000-8000-000000000005",
 };
@@ -86,10 +91,7 @@ const passwordSecret: SlotSecret = {
 };
 const passwordNonce = seeded("password slot nonce", 24);
 const passwordSlot = await wrapSlot(bundleKey, slotIds.password, passwordSecret, passwordNonce);
-const prfSecret: SlotSecret = { kind: "passkey-prf", prfOutput, credentialId };
-const prfNonce = seeded("prf slot nonce", 24);
 const deviceIv = seeded("device slot iv", 12);
-const prfSlot = await wrapSlot(bundleKey, slotIds.prf, prfSecret, prfNonce);
 const deviceSlot = await wrapSlot(
   bundleKey,
   slotIds.device,
@@ -107,15 +109,6 @@ write("keys-bundles.json", {
   bundleNonce: toHex(bundleNonce),
   bundle: toHex(bundle),
   slots: [
-    {
-      kind: "passkey-prf",
-      id: slotIds.prf,
-      prfOutput: toHex(prfOutput),
-      credentialId: toHex(credentialId),
-      slotKey: toHex(await slotKey(prfSecret, slotIds.prf)),
-      nonce: toHex(prfNonce),
-      wrapped: toHex(prfSlot.wrapped),
-    },
     {
       kind: "device",
       id: slotIds.device,
@@ -154,18 +147,6 @@ write("keys-bundles.json", {
       error: "malformed",
     },
     {
-      name: "prf-wrong-output",
-      slot: "passkey-prf",
-      prfOutput: toHex(seeded("other prf output", 32)),
-      error: "authentication-failed",
-    },
-    {
-      name: "prf-wrong-credential",
-      slot: "passkey-prf",
-      credentialId: toHex(seeded("other credential id", 20)),
-      error: "authentication-failed",
-    },
-    {
       name: "device-wrong-key",
       slot: "device",
       deviceKey: toHex(seeded("other device key", 32)),
@@ -185,19 +166,19 @@ write("keys-bundles.json", {
     },
     {
       name: "slot-wrong-id",
-      slot: "passkey-prf",
+      slot: "device",
       slotId: "0190f8a5-0001-7000-8000-000000000009",
       error: "authentication-failed",
     },
     {
       name: "slot-tampered",
-      slot: "passkey-prf",
-      wrapped: toHex(flip(prfSlot.wrapped, 30)),
+      slot: "device",
+      wrapped: toHex(flip(deviceSlot.wrapped, 30)),
       error: "authentication-failed",
     },
     {
       name: "bundle-tampered",
-      slot: "passkey-prf",
+      slot: "device",
       bundle: toHex(flip(bundle, 40)),
       error: "authentication-failed",
     },
@@ -1270,10 +1251,12 @@ write("keys-safety-codes.json", {
 
 // Bundle updates (§11.5).
 
-const storedSlot = (
-  slot: { kind: SlotSecret["kind"]; id: string; wrapped: Uint8Array },
-  credential: Uint8Array | null = null,
-) => ({ kind: slot.kind, id: slot.id, wrapped: slot.wrapped, credentialId: credential });
+const storedSlot = (slot: KeySlot, credential: Uint8Array | null = null) => ({
+  kind: slot.kind,
+  id: slot.id,
+  wrapped: slot.wrapped,
+  credentialId: credential,
+});
 // A second device approved by the first (§11.6) adds its own device slot.
 const newDeviceSlot = await wrapSlot(
   bundleKey,
@@ -1288,13 +1271,22 @@ const storedKeys = (slots: StoredKeys["slots"], bundleBytes = bundle): StoredKey
   bundle: bundleBytes,
   slots,
 });
+// A slot a client made before 1.17 withdrew them (§11.2): stored and signed like the others.
+const credentialId = hexBytes("b3edd2b775ff8ee1e9d3531aa67c4158e9d715e3");
+const passkeySlot: KeySlot = {
+  kind: "passkey-prf",
+  id: "0190f8a5-0001-7000-8000-000000000002",
+  wrapped: hexBytes(
+    "0119b1928a264be8a306232e4e912c2564527e201df45eb1839829274d539946a07af7a756bafda699d464a50b967aa53223cd7152db0e3936bad152774680fd752be5b377525b5f08",
+  ),
+};
 // Listed out of slot ID order: the encoding sorts them.
-const previousKeys = storedKeys([storedSlot(deviceSlot), storedSlot(prfSlot, credentialId)]);
+const previousKeys = storedKeys([storedSlot(deviceSlot), storedSlot(passkeySlot, credentialId)]);
 const nextKeys = storedKeys([
   storedSlot(newDeviceSlot),
   storedSlot(passwordSlot),
   storedSlot(deviceSlot),
-  storedSlot(prfSlot, credentialId),
+  storedSlot(passkeySlot, credentialId),
 ]);
 const keysJson = (keys: StoredKeys) => ({
   x25519: toHex(keys.x25519),
@@ -1392,7 +1384,7 @@ write("keys-bundle-updates.json", {
         slots: [{ ...keysJson(storedKeys([storedSlot(deviceSlot)])).slots[0], kind: "recovery" }],
       },
     },
-    { name: "passkey-without-credential", keys: keysJson(storedKeys([storedSlot(prfSlot)])) },
+    { name: "passkey-without-credential", keys: keysJson(storedKeys([storedSlot(passkeySlot)])) },
     { name: "empty-bundle", keys: keysJson(storedKeys(nextKeys.slots, new Uint8Array())) },
   ],
 });

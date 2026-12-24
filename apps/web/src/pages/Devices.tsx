@@ -18,16 +18,14 @@ import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-
 import { browserName } from "../account/browser.ts";
 import { type DeviceRow, deviceRows } from "../account/devices.ts";
 import { api, unwrap } from "../api/client.ts";
-import { meQuery, passkeysQuery, sessionsQuery } from "../auth/session.ts";
+import { meQuery, sessionsQuery } from "../auth/session.ts";
 import {
-  type BundleSlot,
   browserLinkQuery,
   keyStatusQuery,
   keysQuery,
   latestBundle,
   saveBundle,
   slotCreatedAt,
-  toBase64,
   withoutSlots,
 } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
@@ -40,14 +38,11 @@ const messages = defineMessages({
   title: { id: "devices.title", defaultMessage: "Your devices" },
   intro: {
     id: "devices.intro",
-    defaultMessage: "Browsers signed in or remembered, and passkeys that open your data.",
+    defaultMessage: "Browsers signed in or remembered.",
   },
   listLabel: { id: "devices.listLabel", defaultMessage: "Your devices" },
   thisDevice: { id: "devices.thisDevice", defaultMessage: "This device" },
-  methodOtp: { id: "devices.methodOtp", defaultMessage: "Email code" },
-  methodPasskey: { id: "devices.methodPasskey", defaultMessage: "Passkey" },
   signedOut: { id: "devices.signedOut", defaultMessage: "Signed out" },
-  passkey: { id: "devices.passkey", defaultMessage: "Passkey" },
   browser: { id: "devices.browser", defaultMessage: "Browser" },
   remove: { id: "devices.remove", defaultMessage: "Remove" },
   removed: { id: "devices.removed", defaultMessage: "Device removed" },
@@ -59,7 +54,6 @@ const messages = defineMessages({
   cancel: { id: "devices.cancel", defaultMessage: "Cancel" },
   loading: { id: "devices.loading", defaultMessage: "Loading devices…" },
   device: { id: "devices.device", defaultMessage: "Device" },
-  method: { id: "devices.method", defaultMessage: "Signed in with" },
   signedIn: { id: "devices.signedIn", defaultMessage: "Signed in" },
   lastActive: { id: "devices.lastActive", defaultMessage: "Last active" },
   actions: { id: "devices.actions", defaultMessage: "Actions" },
@@ -85,9 +79,8 @@ const addedMessage = defineMessage<{ date: string }>({
 
 /**
  * The account's devices (spec §9) in one list: the browsers signed in or remembered, each
- * once, and the passkeys that open its data. Remove signs a browser out and forgets its key
- * (a passkey: no longer opens the data); the last way to open the data is kept. This browser
- * signs out from the account's header, and is forgotten from Security.
+ * once. Remove signs a browser out and forgets its key; the last way to open the data is kept. This
+ * browser signs out from the account's header, and is forgotten from Security.
  */
 export function DevicesPage() {
   usePageGuide(TOURS.devices);
@@ -98,7 +91,6 @@ export function DevicesPage() {
   const sessions = useQuery(sessionsQuery);
   const bundle = useQuery({ ...keysQuery(userId), enabled: !!me });
   const { data: status } = useQuery(keyStatusQuery);
-  const passkeys = useQuery(passkeysQuery);
   const ownSlot = useQuery({ ...browserLinkQuery(userId), enabled: !!me && !!bundle.data });
 
   const slots = bundle.data?.slots ?? [];
@@ -144,27 +136,13 @@ export function DevicesPage() {
   });
 
   const when = (value: string) => formatDateTime(intl, value);
-  const passkeyName = (slot: BundleSlot) => {
-    const id = slot.credentialId && toBase64(slot.credentialId);
-    return passkeys.data?.find((passkey) => passkey.credentialId === id)?.name;
-  };
   const name = (row: DeviceRow) => {
-    if (row.kind === "passkey-prf" && row.slot) {
-      const named = passkeyName(row.slot);
-      return `${intl.formatMessage(messages.passkey)}${named ? ` · ${named}` : ""}`;
-    }
     if (!row.session) return row.slot?.label ?? intl.formatMessage(messages.browser);
     const { browser, system } = browserName(row.session.userAgent);
     return intl.formatMessage(deviceMessage, {
       browser: browser ?? "unknown",
       system: system ?? "unknown",
     });
-  };
-  const method = (row: DeviceRow) => {
-    if (!row.session) return row.kind === "device" ? intl.formatMessage(messages.signedOut) : "";
-    return intl.formatMessage(
-      row.session.method === "passkey" ? messages.methodPasskey : messages.methodOtp,
-    );
   };
   const lastActive = (row: DeviceRow) =>
     row.session
@@ -239,7 +217,6 @@ export function DevicesPage() {
           <Table aria-label={intl.formatMessage(messages.listLabel)}>
             <TableHeader className="sticky top-0 z-10 bg-surface">
               <Column isRowHeader>{intl.formatMessage(messages.device)}</Column>
-              <Column className="max-sm:hidden">{intl.formatMessage(messages.method)}</Column>
               <Column className="max-lg:hidden">{intl.formatMessage(messages.signedIn)}</Column>
               <Column className="max-sm:hidden">{intl.formatMessage(messages.lastActive)}</Column>
               <Column>
@@ -250,7 +227,6 @@ export function DevicesPage() {
               {(row) => (
                 <Row
                   data-guide="device"
-                  data-kind={row.kind}
                   data-current={row.current || undefined}
                   data-session={row.session ? "" : undefined}
                   data-slot={row.slot ? row.slot.kind : undefined}
@@ -265,14 +241,16 @@ export function DevicesPage() {
                           <FormattedMessage {...messages.thisDevice} />
                         </Badge>
                       )}
+                      {!row.session && (
+                        <Badge>
+                          <FormattedMessage {...messages.signedOut} />
+                        </Badge>
+                      )}
                     </span>
-                    {/* At phone width the method and last activity move under the name, so
-                        the row's action stays on screen. */}
-                    <span className="block text-xs text-fg-muted sm:hidden">
-                      {[method(row), lastActive(row)].filter(Boolean).join(" · ")}
-                    </span>
+                    {/* At phone width the last activity moves under the name, so the row's
+                        action stays on screen. */}
+                    <span className="block text-xs text-fg-muted sm:hidden">{lastActive(row)}</span>
                   </Cell>
-                  <Cell className="whitespace-nowrap max-sm:hidden">{method(row)}</Cell>
                   <Cell className="whitespace-nowrap max-lg:hidden">
                     {row.session ? when(row.session.createdAt) : ""}
                   </Cell>

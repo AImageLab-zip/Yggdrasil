@@ -56,7 +56,6 @@ export {
   PASSWORD_ARGON2,
   PASSWORD_SALT_BYTES,
   PASSWORD_SLOT_BYTES,
-  PRF_INPUT,
   passwordSalt,
   removeSlot,
   type SlotKind,

@@ -39,6 +39,7 @@ export class KeysError extends Error {
       | "no-keys"
       | "no-device"
       | "wrong-password"
+      | "second-step-setup"
       | "approval-ended"
       | "approval-timeout",
     message: string,
@@ -81,19 +82,17 @@ export async function signIn(
 
 /**
  * The second sign-in step of an admin's account: a code from the authenticator app, or a recovery
- * code. A passkey cannot be used from a terminal.
+ * code.
  */
 async function passSecondStep(
   session: Session,
   needed: Schemas["SecondStepResult"],
   output: Output,
 ): Promise<Schemas["Me"]> {
-  const question = needed.authenticator
-    ? "Code from your authenticator app (or a recovery code): "
-    : "Recovery code (the command line cannot use your passkey; an authenticator app, which you " +
-      "add in the web app under Account, Passkeys, works here too): ";
   for (;;) {
-    const code = (await output.prompt(question)).trim();
+    const code = (
+      await output.prompt("Code from your authenticator app (or a recovery code): ")
+    ).trim();
     if (!code) continue;
     try {
       return unwrap(
@@ -107,6 +106,26 @@ async function passSecondStep(
       throw error;
     }
   }
+}
+
+/**
+ * An admin turns their second sign-in step on in a browser: once they have to, nothing here works
+ * before (403 `second-step-setup`), so this stops and says where. Until then, with an `output`, it
+ * says by when.
+ */
+export function checkSecondStep(session: Session, me: Schemas["Me"], output?: Output): void {
+  const step = me.secondStep;
+  if (!step || step.on || !step.due) return;
+  const where = `sign in at ${session.origin} in a browser and follow the page (you need an authenticator app)`;
+  if (step.required) {
+    throw new KeysError(
+      "second-step-setup",
+      `Admins sign in with a second step, and yours is not set up. To set it up, ${where}. ` +
+        "Then run this command again.",
+    );
+  }
+  const due = new Date(step.due).toLocaleDateString("en-GB", { dateStyle: "long" });
+  output?.info(`From ${due} admins sign in with a second step. To set it up, ${where}.`);
 }
 
 /** The account's stored keys, or a `no-keys` error before the identity is set up. */

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RpcError } from "@yggdrasil/plugin-api/rpc";
 import { Button, TextField } from "@yggdrasil/ui";
-import { KeyRound, LockKeyhole, MonitorSmartphone, QrCode } from "lucide-react";
+import { LockKeyhole, MonitorSmartphone, QrCode } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { meQuery } from "../auth/session.ts";
@@ -15,7 +15,6 @@ import {
   setKeyStatus,
   trustThisDevice,
 } from "../crypto/keys.ts";
-import { evaluatePasskey } from "../crypto/passkeys.ts";
 import type { UnlockMethod } from "../crypto/service.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
@@ -51,7 +50,6 @@ const messages = defineMessages({
   },
   unlocking: { id: "unlock.unlocking", defaultMessage: "Opening…" },
   withDevice: { id: "unlock.withDevice", defaultMessage: "Continue on this browser" },
-  withPasskey: { id: "unlock.withPasskey", defaultMessage: "Continue with a passkey" },
   otherDeviceTitle: {
     id: "unlock.otherDeviceTitle",
     defaultMessage: "On a browser where you are already in",
@@ -64,13 +62,10 @@ const messages = defineMessages({
     id: "unlock.withOtherDevice",
     defaultMessage: "Approve from another device",
   },
-  passkeyCannotUnlock: {
-    id: "unlock.passkeyCannotUnlock",
-    defaultMessage: "This passkey can't open your data. Try another.",
-  },
   deviceFailed: {
     id: "unlock.deviceFailed",
-    defaultMessage: "This browser couldn't open your data. Use a passkey or another device.",
+    defaultMessage:
+      "This browser couldn't open your data. Use your data password or another device.",
   },
   deviceStale: {
     id: "unlock.deviceStale",
@@ -88,8 +83,8 @@ const messages = defineMessages({
 });
 
 /**
- * Unlocks the key bundle: this device's key, the data password, a passkey, or another device's
- * approval (specs/ygg1 §11.6); a person who has none of them starts over.
+ * Unlocks the key bundle: this device's key, the data password, or another device's approval
+ * (specs/ygg1 §11.6); a person who has none of them starts over.
  */
 export function Unlock({
   bundle,
@@ -124,15 +119,12 @@ export function Unlock({
   });
   const hasDevice =
     deviceSlot.data != null && bundle.slots.some((slot) => slot.id === deviceSlot.data);
-  const passkeySlots = bundle.slots.flatMap((slot) =>
-    slot.kind === "passkey-prf" && slot.credentialId ? [slot.credentialId] : [],
-  );
   const withPassword = hasPassword(bundle);
   const [password, setPassword] = useState("");
 
   const unlocked = (status: KeyStatus, method: UnlockMethod["kind"]) => {
-    // After a password or a passkey, remember this browser if they said so at sign-in, or offer it,
-    // unless they said it is shared.
+    // After a password, remember this browser if they said so at sign-in, or offer it, unless they
+    // said it is shared.
     const forgets = method === "device" || hasDevice || isSharedBrowser(userId);
     if (forgets || remember === false) setKeyStatus(queryClient, status);
     else if (remember) {
@@ -143,12 +135,7 @@ export function Unlock({
     } else setTrustOffer(status);
   };
   const unlock = useMutation({
-    mutationFn: async (method: UnlockMethod) => {
-      if (method.kind === "passkey" && !(await evaluatePasskey(passkeySlots))) {
-        throw new RpcError("no-matching-slot", "the passkey gave no PRF output");
-      }
-      return keyWorker().unlock(bundle, method);
-    },
+    mutationFn: (method: UnlockMethod) => keyWorker().unlock(bundle, method),
     onSuccess: (status, method) => {
       setPassword("");
       unlocked(status, method.kind);
@@ -177,17 +164,14 @@ export function Unlock({
     onSuccess: () => trustOffer && setKeyStatus(queryClient, trustOffer),
   });
 
-  // On arrival: this device's key, else a PRF output from a passkey sign-in, without asking.
+  // On arrival: this device's key, without asking.
   useEffect(() => {
     if (!auto || deviceSlot.isPending || autoStarted.current) return;
     autoStarted.current = true;
     void (async () => {
-      const result = await tryAutoUnlock(bundle);
-      if (result) {
-        unlocked(result.status, result.method);
-        return;
-      }
-      setAuto(false);
+      const status = await tryAutoUnlock(bundle);
+      if (status) unlocked(status, "device");
+      else setAuto(false);
     })();
   });
 
@@ -200,7 +184,6 @@ export function Unlock({
     const method = unlock.variables?.kind;
     if (error instanceof RpcError) {
       if (method === "password") return intl.formatMessage(messages.wrongPassword);
-      if (method === "passkey") return intl.formatMessage(messages.passkeyCannotUnlock);
       if (method === "device") return intl.formatMessage(messages.deviceFailed);
     }
     return errorMessage(intl, error);
@@ -251,9 +234,7 @@ export function Unlock({
     ? messages.intro
     : withPassword
       ? messages.introPassword
-      : passkeySlots.length > 0
-        ? messages.intro
-        : messages.introNew;
+      : messages.introNew;
   const wide = onSignIn ? "h-10 w-full" : "";
   const deviceButton = hasDevice && (
     <Button
@@ -265,18 +246,6 @@ export function Unlock({
     >
       <MonitorSmartphone aria-hidden />
       <FormattedMessage {...messages.withDevice} />
-    </Button>
-  );
-  const passkeyButton = passkeySlots.length > 0 && (
-    <Button
-      variant={hasDevice || withPassword ? "secondary" : "primary"}
-      className={wide}
-      onPress={() => unlock.mutate({ kind: "passkey" })}
-      isPending={pending("passkey")}
-      data-guide="unlock-passkey"
-    >
-      <KeyRound aria-hidden />
-      <FormattedMessage {...messages.withPasskey} />
     </Button>
   );
   const alert = (
@@ -345,7 +314,7 @@ export function Unlock({
             <FormattedMessage {...messages.otherDeviceText} />
           </p>
           <Button
-            variant={hasDevice || withPassword || passkeySlots.length > 0 ? "secondary" : "primary"}
+            variant={hasDevice || withPassword ? "secondary" : "primary"}
             onPress={() => setAsking(true)}
             data-guide="unlock-other-device"
           >
@@ -392,7 +361,7 @@ export function Unlock({
     ));
 
   if (onSignIn) {
-    const single = !withPassword && !hasDevice && passkeySlots.length === 0;
+    const single = !withPassword && !hasDevice;
     return (
       <div className="flex flex-col gap-4" data-guide="unlock">
         {!withPassword && (
@@ -402,7 +371,6 @@ export function Unlock({
         )}
         {deviceButton}
         {passwordForm}
-        {!withPassword && passkeyButton}
         {!wrongPassword && alert}
         {single ? (
           <>
@@ -416,7 +384,6 @@ export function Unlock({
               <FormattedMessage {...messages.otherWays} />
             </summary>
             <div className="flex flex-col gap-4 pt-4">
-              {withPassword && passkeyButton}
               {otherDevice}
               {forgetDevice}
               {startOver}
@@ -432,10 +399,7 @@ export function Unlock({
         <FormattedMessage {...intro} />
       </p>
       {passwordForm}
-      <div className="flex flex-wrap gap-2 empty:hidden">
-        {deviceButton}
-        {passkeyButton}
-      </div>
+      {deviceButton && <div>{deviceButton}</div>}
       {otherDevice}
       {alert}
       {forgetDevice}

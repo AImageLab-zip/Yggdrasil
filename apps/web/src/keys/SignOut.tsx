@@ -1,7 +1,7 @@
 /**
  * Signing out, with the one question a shared computer may need: when the person chose "Shared
  * computer" but this browser is still their only way in, forgetting it would lose their data, so
- * they add a passkey first or sign out leaving it remembered.
+ * they set a data password first or sign out leaving it remembered.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,12 +13,13 @@ import { meQuery, signOut } from "../auth/session.ts";
 import { isSharedBrowser, keysQuery, keyWorker, type StoredBundle } from "../crypto/keys.ts";
 
 const messages = defineMessages({
-  title: { id: "signOut.onlyWay.title", defaultMessage: "Add a passkey first?" },
+  title: { id: "signOut.onlyWay.title", defaultMessage: "Set a data password first?" },
   text: {
     id: "signOut.onlyWay.text",
-    defaultMessage: "This computer is still your only way to sign in, so it stays remembered.",
+    defaultMessage:
+      "This computer is still your only way to open your data, so it stays remembered.",
   },
-  addPasskey: { id: "signOut.onlyWay.addPasskey", defaultMessage: "Add a passkey" },
+  setPassword: { id: "signOut.onlyWay.setPassword", defaultMessage: "Set a data password" },
   anyway: { id: "signOut.onlyWay.anyway", defaultMessage: "Sign out anyway" },
 });
 
@@ -63,7 +64,7 @@ export function useSignOut(): { signOut: () => Promise<void>; dialog: ReactNode 
               void navigate({ to: "/account/security" });
             }}
           >
-            <FormattedMessage {...messages.addPasskey} />
+            <FormattedMessage {...messages.setPassword} />
           </Button>
         </div>
       </Dialog>

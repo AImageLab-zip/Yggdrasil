@@ -1,10 +1,9 @@
-import base64
 import uuid
 from datetime import timedelta
 
 import httpx2
 import pytest
-from conftest import WEB_ORIGIN, ClientFactory, SignIn
+from conftest import ClientFactory, SignIn
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_auth_keys import keys
@@ -206,7 +205,6 @@ async def test_devices_are_listed_and_revocable(sign_in: SignIn) -> None:
     assert [s["current"] for s in listed].count(True) == 1
     current = next(s for s in listed if s["current"])
     other = next(s for s in listed if not s["current"])
-    assert current["method"] == "otp"
     assert current["ipPrefix"] == "127.0.0.0/24"
     assert current["userAgent"].startswith("python-httpx")
 
@@ -227,15 +225,15 @@ async def test_a_session_records_the_device_slot_its_browser_holds(sign_in: Sign
     phone, _ = await sign_in(body["user"]["email"])
     stored = keys()
     assert (await laptop.put("/v1/me/keys", json=stored)).status_code == 200
-    device, _, passkey = (slot["id"] for slot in stored["slots"])
+    device, _, password = (slot["id"] for slot in stored["slots"])
     link = "/v1/me/sessions/current/device-slot"
 
     assert (await phone.put(link, json={"slotId": device})).status_code == 204
     listed = (await laptop.get("/v1/me/sessions")).json()
     assert {s["current"]: s["deviceSlotId"] for s in listed} == {False: device, True: None}
 
-    # Only the account's own device slots: not a passkey's, not an unknown one.
-    for slot in (passkey, str(uuid.uuid7())):
+    # Only the account's own device slots: not a password's, not an unknown one.
+    for slot in (password, str(uuid.uuid7())):
         refused = await phone.put(link, json={"slotId": slot})
         assert refused.status_code == 422 and problem_type(refused).endswith("slot-unknown")
     assert (await phone.put(link, json={"slotId": None})).status_code == 204
@@ -360,35 +358,6 @@ async def test_an_identity_reset_ends_every_session(
     assert (await again.get("/v1/me")).status_code == 401
 
 
-async def test_deleting_a_passkey_ends_the_sessions_it_opened(
-    sign_in: SignIn, make_client: ClientFactory
-) -> None:
-    from test_auth_passkeys import passkey_sign_in, register
-    from webauthn_soft import SoftAuthenticator
-
-    otp, _ = await sign_in()
-    lost = SoftAuthenticator(WEB_ORIGIN)
-    kept = SoftAuthenticator(WEB_ORIGIN)
-    assert (await register(otp, lost)).status_code == 201
-    assert (await register(otp, kept)).status_code == 201
-    async with make_client() as by_lost, make_client() as by_kept:
-        assert (await passkey_sign_in(by_lost, lost)).status_code == 200
-        assert (await passkey_sign_in(by_kept, kept)).status_code == 200
-        passkeys = (await otp.get("/v1/me/passkeys")).json()
-        lost_id = next(
-            p["id"]
-            for p in passkeys
-            if p["credentialId"] == base64.b64encode(lost.credential_id).decode()
-        )
-
-        assert (await by_kept.delete(f"/v1/me/passkeys/{lost_id}")).status_code == 204
-
-        assert (await by_lost.get("/v1/me")).status_code == 401
-        assert (await by_lost.post("/v1/auth/refresh")).status_code == 401
-        assert (await by_kept.get("/v1/me")).status_code == 200
-        assert (await otp.get("/v1/me")).status_code == 200
-
-
 async def test_sign_out_everywhere_else(sign_in: SignIn) -> None:
     laptop, body = await sign_in()
     phone, _ = await sign_in(body["user"]["email"])
@@ -404,19 +373,3 @@ async def test_sign_out_everywhere_else(sign_in: SignIn) -> None:
     listed = (await laptop.get("/v1/me/sessions")).json()
     assert [s["current"] for s in listed] == [True]
     assert (await stranger.get("/v1/me")).status_code == 200
-
-
-async def test_the_operators_reset_can_remove_passkeys(sign_in: SignIn, settings: Settings) -> None:
-    """`ygg-admin reset-identity --remove-passkeys`, for a lost authenticator, as the
-    console's reset offers."""
-    from test_auth_passkeys import register
-    from webauthn_soft import SoftAuthenticator
-
-    from ygg_api.admin import reset_account_identity
-
-    otp, body = await sign_in()
-    assert (await register(otp, SoftAuthenticator(WEB_ORIGIN))).status_code == 201
-    await reset_account_identity(settings, body["user"]["email"], remove_passkeys=True)
-    assert (await otp.get("/v1/me")).status_code == 401
-    again, _ = await sign_in(body["user"]["email"])
-    assert (await again.get("/v1/me/passkeys")).json() == []

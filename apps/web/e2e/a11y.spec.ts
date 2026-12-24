@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import {
   accountMenu,
-  addVirtualAuthenticator,
   createUser,
   setUpKeys,
   signInWithOtp,
@@ -105,10 +104,9 @@ test("key setup, unlock and security pages have no axe violations", async ({ pag
 
 // Audit ONB-20: axe reported unnamed role="img" elements while toasts or a failed key setup were
 // on screen.
-test("a failed key setup and toasts on the Passkeys page have no axe violations", async ({
+test("a failed key setup and toasts on the Security page have no axe violations", async ({
   page,
 }) => {
-  await addVirtualAuthenticator(page);
   const email = createUser(uniqueEmail());
   // The first save of the new keys fails: the setup page says so and offers Try again.
   let failed = false;
@@ -127,20 +125,14 @@ test("a failed key setup and toasts on the Passkeys page have no axe violations"
   await expectNoViolations(page);
   await setup.getByRole("button", { name: "Try again" }).click();
 
-  // The data password comes next; then adding and renaming a passkey add toasts.
+  // The data password comes next; then forgetting this browser adds a toast.
   await expect(page.locator('[data-guide="password-first"]')).toBeVisible();
   await expectNoViolations(page);
   await setUpKeys(page);
-  await accountMenu(page, email, "Passkeys");
-  await page.getByLabel("Name (optional)").fill("First");
-  await page.getByRole("button", { name: "Add passkey" }).click();
-  const passkey = page.locator('[data-guide="passkey"]');
-  await expect(passkey).toContainText("First");
-  await passkey.locator('[data-guide="passkey-rename"]').click();
-  const dialog = page.getByRole("dialog", { name: "Rename this passkey" });
-  await dialog.getByRole("textbox", { name: "Name" }).fill("Renamed");
-  await dialog.locator('[data-guide="passkey-rename-confirm"]').click();
-  await expect(passkey).toContainText("Renamed");
+  await accountMenu(page, email, "Security");
+  await page.locator('[data-guide="security-remove-device"]').click();
+  await page.locator('[data-guide="key-slot-remove-confirm"]').click();
+  await expect(page.locator('[data-guide="security-trust-device"]')).toBeVisible();
   expect(await page.locator('[role="alertdialog"]').count()).toBeGreaterThanOrEqual(1);
   await expectNoViolations(page);
 });

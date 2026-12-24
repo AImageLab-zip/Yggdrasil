@@ -1,6 +1,6 @@
 /**
  * The crypto worker's functions. Everything secret — the identity private keys, the bundle key,
- * PRF outputs, device keys, the ephemeral keys of device approvals — stays in this closure;
+ * device keys, the ephemeral keys of device approvals — stays in this closure;
  * callers get public keys, bundles (which are ciphertext), and the commitments, nonces and codes
  * of device approvals (specs/ygg1 §11.6).
  *
@@ -78,7 +78,6 @@ import {
   type SignedRecordBytes,
   type SignedStatement,
   type SlotKind,
-  type SlotSecret,
   type SnapshotEntry,
   type StatementTarget,
   type StoredKeys,
@@ -201,7 +200,7 @@ export interface BundleSlot {
   readonly kind: SlotKind;
   readonly id: string;
   readonly wrapped: Uint8Array;
-  /** Raw WebAuthn credential ID of a `passkey-prf` slot. */
+  /** Of a `passkey-prf` slot alone, which nothing opens any more (specs/ygg1 §11.2). */
   readonly credentialId?: Uint8Array;
   /** Plaintext browser and system a `device` slot was made on; display only, never signed. */
   readonly label?: string;
@@ -423,8 +422,6 @@ function bound(projectId: string, object: ProjectObject): BoundRef {
 
 export type UnlockMethod =
   | { readonly kind: "device" }
-  /** The PRF output handed over with `stashPasskeyOutput`. */
-  | { readonly kind: "passkey" }
   /** The data password the person typed (specs/ygg1 §11.3). */
   | { readonly kind: "password"; readonly password: string };
 
@@ -432,7 +429,6 @@ export type UnlockMethod =
 export type KeyErrorCode =
   | "locked"
   | "no-device-key"
-  | "no-passkey-output"
   | "no-matching-slot"
   /** A device approval this worker did not start, or a step out of order (specs/ygg1 §11.6). */
   | "no-approval"
@@ -525,11 +521,6 @@ interface Unlocked {
   readonly userId: string;
   readonly identity: Identity;
   readonly bundleKey: Uint8Array;
-}
-
-interface PasskeyOutput {
-  readonly credentialId: Uint8Array;
-  readonly output: Uint8Array;
 }
 
 /** A project as this worker knows it: its verified log and the epoch keys opened for it. */
@@ -978,7 +969,6 @@ interface ApprovalAnswered {
 
 export function createKeyService() {
   let unlocked: Unlocked | undefined;
-  let passkey: PasskeyOutput | undefined;
   const asked = new Map<string, ApprovalAsked>();
   const answered = new Map<string, ApprovalAnswered>();
   let trust: { readonly key: Uint8Array; readonly store: TrustStore } | undefined;
@@ -1476,17 +1466,6 @@ export function createKeyService() {
     return unlocked;
   }
 
-  function takePasskeyOutput(): PasskeyOutput {
-    if (!passkey) throw keyError("no-passkey-output", "no passkey output was handed over");
-    const taken = passkey;
-    passkey = undefined;
-    return taken;
-  }
-
-  function passkeySecret({ credentialId, output }: PasskeyOutput): SlotSecret {
-    return { kind: "passkey-prf", prfOutput: output, credentialId };
-  }
-
   /** A new device key for `userId`, stored at once; its slot goes into the returned bundle. */
   async function newDeviceSlot(bundleKey: Uint8Array, userId: string): Promise<KeySlot> {
     const key = await generateDeviceKey();
@@ -1508,66 +1487,43 @@ export function createKeyService() {
       const secret = { kind: "device", key: record.key } as const;
       return { userId, ...(await unlockBundle(keyBundle, record.slotId, secret)) };
     }
-    if (method.kind === "password") {
-      const slot = keyBundle.slots.find((s) => s.kind === "password");
-      if (!slot) throw keyError("no-matching-slot", "these keys have no data password");
-      const secret = await stretchPassword(method.password, passwordSalt(slot));
-      try {
-        return {
-          userId,
-          ...(await unlockBundle(keyBundle, slot.id, { kind: "password", ...secret })),
-        };
-      } finally {
-        secret.stretched.fill(0);
-      }
-    }
-    const output = takePasskeyOutput();
+    const slot = keyBundle.slots.find((s) => s.kind === "password");
+    if (!slot) throw keyError("no-matching-slot", "these keys have no data password");
+    const secret = await stretchPassword(method.password, passwordSalt(slot));
     try {
-      const slot = bundle.slots.find(
-        (s) => s.kind === "passkey-prf" && sameBytes(s.credentialId, output.credentialId),
-      );
-      if (!slot) throw keyError("no-matching-slot", "this passkey does not unlock the keys");
-      return { userId, ...(await unlockBundle(keyBundle, slot.id, passkeySecret(output))) };
+      return {
+        userId,
+        ...(await unlockBundle(keyBundle, slot.id, { kind: "password", ...secret })),
+      };
     } finally {
-      output.output.fill(0);
+      secret.stretched.fill(0);
     }
   }
 
   /**
-   * A new identity for `userId` with its bundle, unlocked: a device key for this browser and, if
-   * a passkey ceremony handed over a PRF output, a slot for that passkey. Any earlier device key
-   * of the account in this browser, and what it sealed, is forgotten.
+   * A new identity for `userId` with its bundle, unlocked, opened by a device key for this browser.
+   * Any earlier device key of the account in this browser, and what it sealed, is forgotten.
    */
   async function newIdentity(userId: string): Promise<StoredBundle> {
     await forgetDevice(userId);
     const identity = generateIdentity();
-    const output = passkey ? takePasskeyOutput() : undefined;
-    try {
-      const deviceKey = await generateDeviceKey();
-      const secrets: SlotSecret[] = [{ kind: "device", key: deviceKey }];
-      if (output) secrets.push(passkeySecret(output));
-      const { bundle, bundleKey } = await createKeyBundle(identity, userId, secrets);
-      const [deviceSlot] = bundle.slots;
-      if (!deviceSlot) throw keyError("no-device-key", "the bundle has no device slot");
-      await putDeviceKey({ userId, slotId: deviceSlot.id, key: deviceKey });
-      const slots: BundleSlot[] = bundle.slots.map((slot) =>
-        slot.kind === "passkey-prf" && output
-          ? { ...slot, credentialId: output.credentialId }
-          : slot,
-      );
-      if (unlocked) wipeIdentity(unlocked.identity);
-      forgetProjects();
-      unlocked = { userId, identity, bundleKey };
-      return {
-        userId,
-        x25519: identity.x25519.publicKey,
-        ed25519: identity.ed25519.publicKey,
-        sealed: bundle.sealed,
-        slots,
-      };
-    } finally {
-      output?.output.fill(0);
-    }
+    const deviceKey = await generateDeviceKey();
+    const { bundle, bundleKey } = await createKeyBundle(identity, userId, [
+      { kind: "device", key: deviceKey },
+    ]);
+    const [deviceSlot] = bundle.slots;
+    if (!deviceSlot) throw keyError("no-device-key", "the bundle has no device slot");
+    await putDeviceKey({ userId, slotId: deviceSlot.id, key: deviceKey });
+    if (unlocked) wipeIdentity(unlocked.identity);
+    forgetProjects();
+    unlocked = { userId, identity, bundleKey };
+    return {
+      userId,
+      x25519: identity.x25519.publicKey,
+      ed25519: identity.ed25519.publicKey,
+      sealed: bundle.sealed,
+      slots: bundle.slots,
+    };
   }
 
   /** Deletes this browser's device key for `userId` and the index it sealed. */
@@ -1638,22 +1594,8 @@ export function createKeyService() {
     },
 
     /**
-     * Hands over a PRF output from a passkey ceremony (transfer the buffer). The next setup,
-     * unlock or `addPasskey` consumes it; `lock` drops it.
-     */
-    stashPasskeyOutput(credentialId: Uint8Array, output: Uint8Array): void {
-      passkey?.output.fill(0);
-      passkey = { credentialId, output };
-    },
-
-    /** The credential ID of the handed-over passkey output, if any. */
-    stashedPasskey(): Uint8Array | null {
-      return passkey?.credentialId ?? null;
-    },
-
-    /**
-     * First-time setup: a new identity, unlocked, whose bundle a device key for this browser (and
-     * a handed-over passkey output, if any) opens. Store the returned bundle (`PUT /v1/me/keys`).
+     * First-time setup: a new identity, unlocked, whose bundle a device key for this browser
+     * opens. Store the returned bundle (`PUT /v1/me/keys`).
      */
     setUp(userId: string): Promise<StoredBundle> {
       return newIdentity(userId);
@@ -1796,21 +1738,6 @@ export function createKeyService() {
         return withSlots(bundle, [...bundle.slots.filter((s) => s.kind !== "password"), slot]);
       } finally {
         secret.stretched.fill(0);
-      }
-    },
-
-    /** Adds a slot for the handed-over passkey output, replacing that passkey's earlier slot. */
-    async addPasskey(bundle: StoredBundle): Promise<StoredBundle> {
-      const { bundleKey } = requireUnlocked(bundle);
-      const output = takePasskeyOutput();
-      try {
-        const slot = await addSlot(bundleKey, passkeySecret(output));
-        const slots = bundle.slots.filter(
-          (s) => !(s.kind === "passkey-prf" && sameBytes(s.credentialId, output.credentialId)),
-        );
-        return withSlots(bundle, [...slots, { ...slot, credentialId: output.credentialId }]);
-      } finally {
-        output.output.fill(0);
       }
     },
 
@@ -3173,9 +3100,7 @@ export function createKeyService() {
         wipeIdentity(unlocked.identity);
         unlocked.bundleKey.fill(0);
       }
-      passkey?.output.fill(0);
       unlocked = undefined;
-      passkey = undefined;
       // An approval cannot finish across a lock: its ephemeral keys go too.
       for (const requestId of [...asked.keys()]) wipeAsked(requestId);
       answered.clear();

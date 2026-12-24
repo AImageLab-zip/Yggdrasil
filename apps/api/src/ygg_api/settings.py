@@ -351,7 +351,7 @@ class Settings(BaseSettings):
         description="Server secret (at least 32 characters) keying the OTP code hashes and the "
         "encryption of codes waiting in the email queue and of authenticator apps' secrets. "
         "Changing it invalidates pending codes, and every authenticator app: their owners then "
-        "sign in with a passkey or a recovery code.",
+        "sign in with a recovery code.",
         min_length=32,
     )
     otp_ttl_seconds: int = Field(600, ge=60, description="Lifetime of an email code.")
@@ -363,7 +363,7 @@ class Settings(BaseSettings):
         ge=1,
         description="Failed code checks one address may have per UTC day, across all its codes, "
         "before each further failure delays the next check (1 minute, doubling up to "
-        "otp_failure_max_delay_seconds). Passkey sign-in is unaffected.",
+        "otp_failure_max_delay_seconds).",
     )
     otp_failure_max_delay_seconds: int = Field(
         3600,
@@ -387,8 +387,8 @@ class Settings(BaseSettings):
     auth_requests_per_ip: int = Field(
         30,
         ge=1,
-        description="Unauthenticated sign-in requests (codes requested, codes checked, passkey "
-        "challenges) one client may make per window, counted per kind. A client is its IPv4 "
+        description="Unauthenticated sign-in requests (codes requested, codes "
+        "checked) one client may make per window, counted per kind. A client is its IPv4 "
         "address or its IPv6 /64.",
     )
     site_url: str | None = Field(
@@ -429,7 +429,7 @@ class Settings(BaseSettings):
         pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
         description="Where people write to the operator of this installation (the landing "
         "site's terms name the same address). The web app names it wherever it says to ask the "
-        "operator (a lost passkey, the only admin who lost their keys, a full project); unset, "
+        "operator (a lost phone, the only admin who lost their keys, a full project); unset, "
         "it names no address.",
     )
     default_locale: Literal["en", "it"] = Field(
@@ -534,12 +534,6 @@ class Settings(BaseSettings):
         description="How long a just-rotated refresh token still works, for concurrent "
         "refreshes. Presenting it later revokes the session.",
     )
-    webauthn_rp_id: str = Field(
-        "localhost",
-        description="WebAuthn relying-party ID: the registrable domain of the web app. "
-        "Allowed origins are web_origins.",
-    )
-    webauthn_rp_name: str = Field("Yggdrasil", description="Relying-party name passkeys show.")
 
     # --- Email (SMTP) ---------------------------------------------------------------------
     smtp_host: str = Field("127.0.0.1", description="SMTP server.")
@@ -749,23 +743,28 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _storage_host_outside_the_rp_id(self) -> Self:
-        """Refuse an S3 host that is the WebAuthn RP ID or a subdomain of it (H1).
+    def _storage_host_outside_the_app_host(self) -> Self:
+        """Refuse an S3 host that is the web app's host or a name under it (H1).
 
-        Browsers open presigned URLs on that host. If it sat under the RP ID, any page served
-        from it (one stored-XSS bug in the storage stack) could ask for the users' passkeys with
-        the app's RP ID, PRF output included, and set cookies for the app's domain.
+        Browsers open presigned URLs on that host. If it were the app's, a page served from it (one
+        stored-XSS bug in the storage stack) would act as the app; under it, it could set cookies
+        for the app's domain.
         """
         host = _host(self.presign_endpoint_url)
-        rp_id = self.webauthn_rp_id.lower().rstrip(".")
-        if host == rp_id or host.endswith(f".{rp_id}"):
-            raise ValueError(
-                f"The S3 host browsers reach ({host}) must not be the WebAuthn RP ID ({rp_id}) "
-                "or a subdomain of it: serve storage from a separate domain, e.g. "
-                "https://ygg-data.example.net for an app at ygg.example.org "
-                "(YGG_S3_PUBLIC_ENDPOINT_URL, or YGG_S3_URL in deploy/.env)."
-            )
+        for app in map(_host, self.web_origins):
+            if host == app or host.endswith(f".{app}"):
+                raise ValueError(
+                    f"The S3 host browsers reach ({host}) must not be the app's host ({app}) "
+                    "or a subdomain of it: serve storage from a separate domain, e.g. "
+                    "https://ygg-data.example.net for an app at ygg.example.org "
+                    "(YGG_S3_PUBLIC_ENDPOINT_URL, or YGG_S3_URL in deploy/.env)."
+                )
         return self
+
+    @property
+    def app_host(self) -> str:
+        """The web app's host name."""
+        return _host(self.web_origins[0])
 
 
 def _host(url: str) -> str:

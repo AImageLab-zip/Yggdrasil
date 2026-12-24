@@ -2,11 +2,13 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { expectNoViolations } from "./axe.ts";
 import { Account, FreshProject } from "./fresh.ts";
 import {
+  appCode,
   expectLegalLinks,
   letters,
   readMail,
   readOtp,
   setUpKeys,
+  setUpSecondStep,
   signInAsSuperadmin,
   signInWithOtp,
   submitRequest,
@@ -193,7 +195,11 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   const project = await FreshProject.create("users");
   const { email, session } = project.admin;
   const superadmin = await signInAsSuperadmin(page);
+  await page.goto("/account/security");
+  await page.locator('[data-guide="second-step-set-up"]').click();
+  const { secret } = await setUpSecondStep(page);
 
+  await page.goto("/admin");
   await consoleNav(page, "Users").click();
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search by name or email" }).fill(email);
@@ -210,14 +216,9 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   await expect(status).toHaveText("Active");
   await expect(page.locator('[data-guide="console-user-project"]')).toContainText(project.title);
   await expectNoViolations(page);
-  for (const tab of ["Passkeys", "Sign-in history"]) {
-    await page.getByRole("tab", { name: tab }).click();
-    await expect(page.getByRole("tabpanel")).toBeVisible();
-    await expectNoViolations(page);
-  }
-  await expect(page.locator('[data-guide="console-user-session"]').first()).toContainText(
-    "Email code",
-  );
+  await page.getByRole("tab", { name: "Sign-in history" }).click();
+  await expect(page.locator('[data-guide="console-user-session"]').first()).toBeVisible();
+  await expectNoViolations(page);
 
   // Suspension ends the account's sessions; reinstating lets it sign in again.
   await page.getByRole("button", { name: "Suspend" }).click();
@@ -241,10 +242,11 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   await role.click();
   const grant = page.getByRole("alertdialog", { name: "Make superadmin?" });
   await expectNoViolations(page);
-  // The email typed, then the superadmin's own passkey (the virtual authenticator) confirms.
+  // The email typed, then a code from the superadmin's own authenticator app confirms.
   await expect(grant.getByRole("button", { name: "Make superadmin" })).toBeDisabled();
   await grant.getByRole("textbox", { name: "Type the account's email" }).fill(email);
   await grant.getByRole("button", { name: "Make superadmin" }).click();
+  await page.locator('[data-guide="step-up"] input').fill(appCode(secret));
   await expect(grant).toBeHidden();
   await expect(role).toHaveText("Remove superadmin");
   expect((await session.api.GET("/v1/me")).data?.isSuperadmin).toBe(true);

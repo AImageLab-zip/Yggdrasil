@@ -22,8 +22,7 @@ const messages = defineMessages({
 
 /**
  * First-time setup, without a prompt: a new identity in the crypto worker, unlocked by a device
- * key for this browser (and by the passkey a sign-in just used, if it gave a PRF output), stored
- * with `PUT /v1/me/keys`. KeyGate then asks for the data password (`SetPassword`), the way in on
+ * key for this browser, stored with `PUT /v1/me/keys`. KeyGate then asks for the data password (`SetPassword`), the way in on
  * every other browser.
  */
 export function KeySetup({ userId, nested = false }: { userId: string; nested?: boolean }) {

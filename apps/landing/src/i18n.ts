@@ -320,7 +320,7 @@ const en = {
     guaranteesTitle: "What the design guarantees",
     guarantees: [
       "Identifying metadata is removed on your device before anything is uploaded: DICOM follows the PS3.15 Annex E profile; other formats lose their header text, embedded metadata and original file names.",
-      "An end-to-end encrypted project has its own key. Only its people's devices hold it, unlocked by a known device or a passkey. Signing in with an email code never unlocks data.",
+      "An end-to-end encrypted project has its own key. Only its people's devices hold it, unlocked by a known device or a data password. Signing in with an email code never unlocks data.",
       "Processors receive keys only for the inputs of their jobs, unless a project admin grants more, which everyone in the project sees.",
       "The encryption format is published with test vectors and uses audited libraries only.",
     ],
@@ -673,7 +673,7 @@ const it: Dictionary = {
     guaranteesTitle: "Cosa garantisce l'architettura",
     guarantees: [
       "I metadati identificativi vengono rimossi sul tuo dispositivo prima di qualsiasi caricamento: per DICOM si segue il profilo PS3.15 Annex E; gli altri formati perdono il testo delle intestazioni, i metadati incorporati e i nomi originali dei file.",
-      "Un progetto con cifratura end-to-end ha la propria chiave. Solo i dispositivi delle sue persone la possiedono, sbloccata da un dispositivo noto o da una passkey. L'accesso con un codice via email non sblocca mai i dati.",
+      "Un progetto con cifratura end-to-end ha la propria chiave. Solo i dispositivi delle sue persone la possiedono, sbloccata da un dispositivo noto o da una password dei dati. L'accesso con un codice via email non sblocca mai i dati.",
       "I processori ricevono le chiavi solo per gli input delle proprie elaborazioni, a meno che un amministratore del progetto non conceda di più, e tutte le persone del progetto lo vedono.",
       "Il formato di cifratura è pubblicato con vettori di test e usa solo librerie sottoposte ad audit.",
     ],

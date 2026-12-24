@@ -33,31 +33,6 @@ const messages = defineMessages({
     defaultMessage: "Too many attempts. Try again later.",
   },
   accountSuspended: { id: "errors.accountSuspended", defaultMessage: "This account is suspended." },
-  passkeyInvalid: {
-    id: "errors.passkeyInvalid",
-    defaultMessage: "Passkey not accepted. Try again.",
-  },
-  passkeyExists: {
-    id: "errors.passkeyExists",
-    defaultMessage: "This passkey is already registered.",
-  },
-  unlockFirst: {
-    id: "errors.unlockFirst",
-    defaultMessage:
-      "Open your data first: adding your passkey again would replace the one that opens it.",
-  },
-  passkeySessionRequired: {
-    id: "errors.passkeySessionRequired",
-    defaultMessage: "Sign in with a passkey that opens your data to delete passkeys.",
-  },
-  passkeyUnavailable: {
-    id: "errors.passkeyUnavailable",
-    defaultMessage: "This browser cannot use a passkey here. Use the email code.",
-  },
-  passkeyCancelled: {
-    id: "errors.passkeyCancelled",
-    defaultMessage: "Passkey cancelled or timed out.",
-  },
   manifestMismatch: {
     id: "errors.manifestMismatch",
     defaultMessage: "Manifest version mismatch. Reload; tell an admin if it persists.",
@@ -69,10 +44,6 @@ const messages = defineMessages({
   keysLocked: {
     id: "errors.keysLocked",
     defaultMessage: "Locked. Unlock and try again.",
-  },
-  passkeyCannotUnlock: {
-    id: "errors.passkeyCannotUnlock",
-    defaultMessage: "This passkey can't open your data.",
   },
   logAlert: {
     id: "errors.logAlert",
@@ -149,8 +120,8 @@ const messages = defineMessages({
     id: "errors.emailMismatch",
     defaultMessage: "The email does not match the account.",
   },
-  passkeyConfirmationRequired: {
-    id: "errors.passkeyConfirmationRequired",
+  stepUpRequired: {
+    id: "errors.stepUpRequired",
     defaultMessage: "Confirm with your second sign-in step.",
   },
   secondStepRequired: {
@@ -172,15 +143,6 @@ const messages = defineMessages({
   secondStepNeeded: {
     id: "errors.secondStepNeeded",
     defaultMessage: "Admins sign in with a second step.",
-  },
-  lastSecondStep: {
-    id: "errors.lastSecondStep",
-    defaultMessage:
-      "This passkey is the second sign-in step. Set up another one, or reset it, first.",
-  },
-  noPasskey: {
-    id: "errors.noPasskey",
-    defaultMessage: "Set up your second sign-in step first, under Account, Passkeys.",
   },
   noReplyAddress: {
     id: "errors.noReplyAddress",
@@ -281,7 +243,7 @@ const unexpectedMessage = defineMessage<{ detail: string }>({
   defaultMessage: "Something went wrong ({detail}).",
 });
 
-/** A short, literal sentence for an error from an API call or a WebAuthn ceremony. */
+/** A short, literal sentence for an error from an API call or the crypto worker. */
 export function errorMessage(intl: IntlShape, error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.slug) {
@@ -295,14 +257,6 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
           : intl.formatMessage(messages.rateLimitedNoDelay);
       case "account-suspended":
         return intl.formatMessage(messages.accountSuspended);
-      case "passkey-invalid":
-        return intl.formatMessage(messages.passkeyInvalid);
-      case "passkey-exists":
-        return intl.formatMessage(messages.passkeyExists);
-      case "unlock-first":
-        return intl.formatMessage(messages.unlockFirst);
-      case "passkey-session-required":
-        return intl.formatMessage(messages.passkeySessionRequired);
       case "confirmation-mismatch":
         return intl.formatMessage(messages.confirmationMismatch);
       case "status-transition":
@@ -334,7 +288,7 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
       case "email-mismatch":
         return intl.formatMessage(messages.emailMismatch);
       case "confirmation-required":
-        return intl.formatMessage(messages.passkeyConfirmationRequired);
+        return intl.formatMessage(messages.stepUpRequired);
       case "second-step-required":
         return intl.formatMessage(messages.secondStepRequired);
       case "second-step-invalid":
@@ -345,10 +299,6 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.secondStepSetup);
       case "second-step-needed":
         return intl.formatMessage(messages.secondStepNeeded);
-      case "last-second-step":
-        return intl.formatMessage(messages.lastSecondStep);
-      case "no-passkey":
-        return intl.formatMessage(messages.noPasskey);
       case "no-reply-address":
         return intl.formatMessage(messages.noReplyAddress);
       case "start-in-past":
@@ -406,7 +356,6 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
   if (error instanceof RpcError) {
     if (error.code === "locked") return intl.formatMessage(messages.keysLocked);
     if (error.code === "worker-failed") return intl.formatMessage(messages.workerFailed);
-    if (error.code === "no-matching-slot") return intl.formatMessage(messages.passkeyCannotUnlock);
     if (error.code === "log-alert") return intl.formatMessage(messages.logAlert);
     if (error.code === "no-epoch-key") return intl.formatMessage(messages.noEpochKey);
     if (error.code === "not-the-founder") return intl.formatMessage(messages.notTheFounder);
@@ -423,17 +372,6 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
   if (error instanceof Error) {
     // They closed "Confirm it's you" (`auth/StepUp.tsx`): nothing went wrong.
     if (error.name === "StepUpCancelled") return "";
-    // WebAuthn: NotAllowedError when the user cancels or the prompt times out;
-    // InvalidStateError when the authenticator already holds a passkey for this account.
-    if (error.name === "NotAllowedError" || error.name === "AbortError") {
-      return intl.formatMessage(messages.passkeyCancelled);
-    }
-    if (error.name === "InvalidStateError") return intl.formatMessage(messages.passkeyExists);
-    // NotSupportedError: no authenticator or no discoverable credentials; SecurityError: the
-    // browser refuses passkeys for this address.
-    if (error.name === "NotSupportedError" || error.name === "SecurityError") {
-      return intl.formatMessage(messages.passkeyUnavailable);
-    }
     if (error instanceof TypeError) return intl.formatMessage(messages.network);
     return intl.formatMessage(unexpectedMessage, { detail: error.message });
   }

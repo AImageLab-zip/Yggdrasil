@@ -40,8 +40,10 @@ x-api-env: &api-env
   YGG_S3_ACCESS_KEY_ID: ${YGG_S3_ACCESS_KEY_ID:?set YGG_S3_ACCESS_KEY_ID in deploy/.env}
   YGG_S3_SECRET_ACCESS_KEY_FILE: /run/secrets/s3_secret_access_key
   YGG_WEB_ORIGINS: '["${YGG_APP_URL:?set YGG_APP_URL in deploy/.env}"]'
-  YGG_WEBAUTHN_RP_ID: ${YGG_WEBAUTHN_RP_ID:?set YGG_WEBAUTHN_RP_ID in deploy/.env}
-  YGG_WEBAUTHN_RP_NAME: ${YGG_WEBAUTHN_RP_NAME:-Yggdrasil}
+  # For `upgrade.sh --rollback` alone, whose images still have passkeys: this release ignores them,
+  # and the one that drops the passkeys' tables drops these lines.
+  YGG_WEBAUTHN_RP_ID: ${YGG_WEBAUTHN_RP_ID:-}
+  YGG_WEBAUTHN_RP_NAME: ${YGG_WEBAUTHN_RP_NAME:-}
   YGG_AUTH_PEPPER_FILE: /run/secrets/auth_pepper
   YGG_SMTP_HOST: ${YGG_SMTP_HOST:?set YGG_SMTP_HOST in deploy/.env}
   YGG_SMTP_PORT: ${YGG_SMTP_PORT:-587}

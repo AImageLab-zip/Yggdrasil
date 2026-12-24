@@ -3,7 +3,6 @@ import type { StoredBundle } from "../crypto/keys.ts";
 
 const worker = {
   deviceSlot: vi.fn(async () => "slot-1" as string | null),
-  stashedPasskey: vi.fn(async () => null as Uint8Array | null),
   unlock: vi.fn(async () => ({ unlocked: true })),
 };
 vi.mock("../crypto/keys.ts", () => ({ keyWorker: () => worker }));
@@ -19,16 +18,16 @@ describe("tryAutoUnlock", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("unlocks with this browser's device key", async () => {
-    expect(await tryAutoUnlock(bundle)).toEqual({ status: { unlocked: true }, method: "device" });
+    expect(await tryAutoUnlock(bundle)).toEqual({ unlocked: true });
     expect(worker.unlock).toHaveBeenCalledWith(bundle, { kind: "device" });
   });
 
   it("unlocks once when the unlock screen and an account page ask together", async () => {
-    await Promise.all([tryAutoUnlock(bundle), tryAutoUnlock(bundle, ["device"])]);
+    await Promise.all([tryAutoUnlock(bundle), tryAutoUnlock(bundle)]);
     expect(worker.unlock).toHaveBeenCalledTimes(1);
   });
 
-  it("answers null without a device key or a passkey sign-in", async () => {
+  it("answers null without a device key", async () => {
     worker.deviceSlot.mockResolvedValueOnce(null);
     expect(await tryAutoUnlock(bundle)).toBeNull();
     expect(worker.unlock).not.toHaveBeenCalled();

@@ -24,7 +24,6 @@ import exportTour from "./tours/export.json";
 import keySetup from "./tours/key-setup.json";
 import members from "./tours/members.json";
 import newBrowser from "./tours/new-browser.json";
-import passkeys from "./tours/passkeys.json";
 import processors from "./tours/processors.json";
 import profile from "./tours/profile.json";
 import project from "./tours/project.json";
@@ -79,7 +78,6 @@ export const TOURS = {
   export: exportTour as Tour,
   "key-setup": keySetup as Tour,
   members: members as Tour,
-  passkeys: passkeys as Tour,
   processors: processors as Tour,
   profile: profile as Tour,
   project: project as Tour,

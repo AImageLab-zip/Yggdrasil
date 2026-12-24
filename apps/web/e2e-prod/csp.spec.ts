@@ -143,9 +143,8 @@ test("the setup wizard of a new project", async ({ page }) => {
   expect(violations, "CSP violations").toEqual([]);
 });
 
-test("a superadmin's passkey and the console", async ({ page }) => {
+test("the console", async ({ page }) => {
   const violations = recordCspViolations(page);
-  // WebAuthn with the virtual authenticator, for the stack's RP ID (YGG_WEBAUTHN_RP_ID).
   await signInAsSuperadmin(page);
   const sections = page.getByRole("region", { name: "Console sections" });
   await sections.getByRole("link", { name: "All projects" }).click();

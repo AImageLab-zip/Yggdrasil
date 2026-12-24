@@ -20,7 +20,7 @@ const pageTours = defineMessages({
   "guide.app.account": {
     id: "guide.app.account",
     defaultMessage:
-      "Your account: profile, devices, passkeys, security, locking, the language, signing out and the theme (system, light or dark).",
+      "Your account: profile, devices, security, locking, the language, signing out and the theme (system, light or dark).",
   },
   "guide.app.about": {
     id: "guide.app.about",
@@ -423,7 +423,7 @@ const pageTours = defineMessages({
   "guide.account.tabs": {
     id: "guide.account.tabs",
     defaultMessage:
-      "Your account in one place: profile and preferences, your devices, passkeys and signed-in browsers.",
+      "Your account in one place: profile and preferences, security and signed-in browsers.",
   },
   "guide.profile.preferences": {
     id: "guide.profile.preferences",
@@ -435,20 +435,12 @@ const pageTours = defineMessages({
   },
   "guide.devices.list": {
     id: "guide.devices.list",
-    defaultMessage: "Your browsers, signed in or remembered, and the passkeys that open your data.",
+    defaultMessage: "Your browsers, signed in or remembered.",
   },
   "guide.devices.revoke": {
     id: "guide.devices.revoke",
     defaultMessage:
       "Remove a device you no longer use, or one you lost: it is signed out and forgotten.",
-  },
-  "guide.passkeys.add": {
-    id: "guide.passkeys.add",
-    defaultMessage: "Add a passkey to sign in without a code and to open your data.",
-  },
-  "guide.passkeys.list": {
-    id: "guide.passkeys.list",
-    defaultMessage: "Your passkeys. Keep one on a second device in case you lose the first.",
   },
   "guide.security.password": {
     id: "guide.security.password",
@@ -456,8 +448,7 @@ const pageTours = defineMessages({
   },
   "guide.security.slots": {
     id: "guide.security.slots",
-    defaultMessage:
-      "Remember this browser, or forget it. Add a passkey to open your data on any device that has it.",
+    defaultMessage: "Remember this browser, or forget it.",
   },
   "guide.security.approve": {
     id: "guide.security.approve",
@@ -467,10 +458,6 @@ const pageTours = defineMessages({
   "guide.signIn.email": {
     id: "guide.signIn.email",
     defaultMessage: "Your email address. A code is sent there; no password.",
-  },
-  "guide.signIn.passkey": {
-    id: "guide.signIn.passkey",
-    defaultMessage: "Or sign in with a passkey.",
   },
   "guide.signIn.code": {
     id: "guide.signIn.code",
@@ -483,23 +470,23 @@ const pageTours = defineMessages({
   },
   "guide.signIn.secondStep": {
     id: "guide.signIn.secondStep",
-    defaultMessage: "Your second step: a code from your authenticator app, or your passkey.",
+    defaultMessage: "Your second step: a code from your authenticator app, or a recovery code.",
   },
   "guide.signIn.secondStepSetup": {
     id: "guide.signIn.secondStepSetup",
     defaultMessage:
-      "Admins sign in with a second step. A passkey is the quickest: it replaces both codes.",
+      "Admins sign in with a second step. Scan the code with an authenticator app, or copy the key into it.",
   },
   "guide.signIn.otherWays": {
     id: "guide.signIn.otherWays",
-    defaultMessage: "A passkey, another browser of yours, or starting over with a new password.",
+    defaultMessage: "Another browser of yours, or starting over with a new password.",
   },
   "guide.newBrowser.signOut": {
     id: "guide.newBrowser.signOut",
     defaultMessage: "Signs out only the browser the email names.",
   },
-  "guide.passkeys.secondStep": {
-    id: "guide.passkeys.secondStep",
+  "guide.security.secondStep": {
+    id: "guide.security.secondStep",
     defaultMessage:
       "Your second sign-in step: move it to another authenticator app, or get new recovery codes.",
   },
@@ -558,10 +545,6 @@ const pageTours = defineMessages({
     id: "guide.unlock.password",
     defaultMessage: "Your data password opens your data on any browser.",
   },
-  "guide.unlock.passkey": {
-    id: "guide.unlock.passkey",
-    defaultMessage: "Continue with your passkey.",
-  },
   "guide.unlock.otherDevice": {
     id: "guide.unlock.otherDevice",
     defaultMessage:
@@ -570,7 +553,7 @@ const pageTours = defineMessages({
   "guide.unlock.startOver": {
     id: "guide.unlock.startOver",
     defaultMessage:
-      "Forgot your password, with no device or passkey left? Start over with a new one. Someone then has to let you back in to the projects you are an admin of, and to end-to-end encrypted ones.",
+      "Forgot your password, with no remembered browser left? Start over with a new one. Someone then has to let you back in to the projects you are an admin of, and to end-to-end encrypted ones.",
   },
   "guide.unlock.trust": {
     id: "guide.unlock.trust",
@@ -701,7 +684,7 @@ const pageTours = defineMessages({
   "guide.console.user.actions": {
     id: "guide.console.user.actions",
     defaultMessage:
-      "Suspend or reinstate the account, reset its identity, sign out all its sessions without suspending it, or make it a superadmin (or stop it being one). Reset an identity only for someone who lost every passkey and trusted device, after verifying who they are outside this app; nothing they could read is removed, and admins share each project key again.",
+      "Suspend or reinstate the account, reset its identity, sign out all its sessions without suspending it, or make it a superadmin (or stop it being one). Reset an identity only for someone who lost their password and every remembered browser, after verifying who they are outside this app; nothing they could read is removed, and admins share each project key again.",
   },
   "guide.console.settings.glance": {
     id: "guide.console.settings.glance",

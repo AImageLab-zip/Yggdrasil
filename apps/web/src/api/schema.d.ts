@@ -928,7 +928,7 @@ export interface paths {
         };
         /**
          * Get User
-         * @description An account with its memberships, passkeys and sign-in history.
+         * @description An account with its memberships and sign-in history.
          */
         get: operations["admin_get_user"];
         put?: never;
@@ -942,27 +942,6 @@ export interface paths {
          *     the invitation first) or `account-referenced`. Audit events keep its ID.
          */
         delete: operations["admin_delete_user"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/users/{user_id}/passkeys/{passkey_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove User Passkey
-         * @description Remove one of the account's passkeys (a lost device) and end the sessions it opened. The
-         *     account stays active; its other passkeys and email codes still sign it in.
-         */
-        delete: operations["admin_remove_user_passkey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1006,8 +985,7 @@ export interface paths {
          *
          *     Their active memberships become `awaiting_key`: in a server-encrypted project until they sign
          *     in and set up a new identity, in an end-to-end encrypted one until one of its admins
-         *     re-shares the key to it. Every session of the account ends; their passkeys still sign
-         *     them in unless `removePasskeys` removes them too.
+         *     re-shares the key to it. Every session of the account ends.
          */
         post: operations["admin_reset_user_identity"];
         delete?: never;
@@ -1028,7 +1006,7 @@ export interface paths {
         /**
          * Reset User Second Step
          * @description Take a person's second sign-in step away, once the superadmin made sure of them: they lost
-         *     their authenticator app, passkeys and recovery codes. They then sign in with an emailed code,
+         *     their authenticator app and recovery codes. They then sign in with an emailed code,
          *     and an admin sets it up again before anything else. Needs the caller's own step-up; audited and
          *     emailed to the person. Never the caller's own (409 `own-account`): that is `ygg-admin
          *     reset-second-step` on the server.
@@ -1052,7 +1030,7 @@ export interface paths {
         /**
          * Revoke User Sign Ins
          * @description End every session of the account without suspending it (a lost or shared device): the
-         *     person signs in again, with a passkey or an email code. Audited in the instance chain.
+         *     person signs in again. Audited in the instance chain.
          */
         post: operations["admin_revoke_user_sign_ins"];
         delete?: never;
@@ -1094,9 +1072,9 @@ export interface paths {
          * Change Superadmin
          * @description Make an account a superadmin, or stop it being one. Never the caller's own account (the
          *     installation keeps at least one superadmin) and never a demo account. Setting the current
-         *     role changes nothing. Granting the role needs the account's email typed and a fresh
-         *     confirmation by the caller, a passkey or an authenticator code (a step-up: an unattended
-         *     session cannot mint an operator).
+         *     role changes nothing. Granting the role needs the account's email typed and a code
+         *     from the caller's authenticator app (a step-up: an unattended session cannot mint an
+         *     operator).
          */
         post: operations["admin_change_superadmin"];
         delete?: never;
@@ -1181,46 +1159,6 @@ export interface paths {
          *     verify-email codes yield a token.
          */
         post: operations["auth_verify_code"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/passkey/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Passkey Sign In
-         * @description Start signing in with a passkey (any discoverable credential of this site).
-         */
-        post: operations["auth_start_passkey_sign_in"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/passkey/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Finish Passkey Sign In
-         * @description Finish signing in with a passkey; opens a session.
-         */
-        post: operations["auth_finish_passkey_sign_in"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1748,7 +1686,7 @@ export interface paths {
         /**
          * Start Over
          * @description Replace the account's identity with a new one, for a person who lost every way to unlock
-         *     (no trusted device, no passkey, no device to approve this one): the email code that opened
+         *     (no data password, no trusted device, no device to approve this one): the email code that opened
          *     this session is all it takes, so the server cannot tell the person from someone who took over
          *     their mailbox. In end-to-end encrypted projects their memberships wait for an admin to
          *     confirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones
@@ -1823,107 +1761,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/v1/me/passkeys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Passkeys
-         * @description The account's passkeys, oldest first.
-         */
-        get: operations["me_list_passkeys"];
-        put?: never;
-        /**
-         * Register Passkey
-         * @description Finish registering a passkey. The account is emailed: until its second step is on, an emailed
-         *     code is enough to come here.
-         */
-        post: operations["me_register_passkey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/passkeys/confirm/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Passkey Confirmation
-         * @description Start confirming a sensitive action with one of the caller's own passkeys (a step-up:
-         *     the person at the keyboard proves it is them now). The assertion goes with the action's
-         *     request, which checks it with `confirm_with_passkey`.
-         */
-        post: operations["me_start_passkey_confirmation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/passkeys/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Passkey Registration
-         * @description Start registering a passkey. With the second sign-in step on, which a passkey passes, it
-         *     needs that step passed in the last minutes (403 `second-step-required`).
-         *
-         *     An authenticator keeps one passkey for the account: making it again replaces the one it had. So
-         *     while a key slot names a passkey that was removed here, which still opens the keys, this needs
-         *     the keys open (`keysProof`, 409 `unlock-first`), or it could take the only way to them.
-         */
-        post: operations["me_start_passkey_registration"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/passkeys/{passkey_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete Passkey
-         * @description Remove a passkey from the account and end the sessions it opened (the current one
-         *     included). Key-bundle slots are the client's to update (a signed change, specs/ygg1 §11.5).
-         *
-         *     Needs a session opened with a passkey: the one being removed, or one that unlocks the keys
-         *     while any passkey of the account does (review finding G2-L5); otherwise 403
-         *     `passkey-session-required`.
-         */
-        delete: operations["me_delete_passkey"];
-        options?: never;
-        head?: never;
-        /**
-         * Rename Passkey
-         * @description Rename one of the account's passkeys (its label only: nothing about keys changes).
-         */
-        patch: operations["me_rename_passkey"];
         trace?: never;
     };
     "/v1/me/profile": {
@@ -2027,30 +1864,6 @@ export interface paths {
          * @description Pass the second step again in this session, before a change of it.
          */
         post: operations["me_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/second-step/passkey": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Use Passkeys
-         * @description Turn the second step on with a passkey the caller has here: one asserted now, or registered
-         *     or signed in with in this session (409 `no-passkey` without one, 403 `confirmation-required`
-         *     when the account has only others). Signing in with an emailed code then needs a passkey, or a
-         *     recovery code. The account's other passkeys go, but those that open its keys when `keysProof`
-         *     shows them: they could be anybody's who had the mailbox, and the email names them.
-         */
-        post: operations["me_use_passkeys"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5560,30 +5373,6 @@ export interface components {
             /** Title */
             title: string;
         };
-        /** AdminPasskey */
-        AdminPasskey: {
-            /** Backedup */
-            backedUp: boolean;
-            /**
-             * Createdat
-             * Format: date-time
-             */
-            createdAt: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Lastusedat */
-            lastUsedAt: string | null;
-            /** Name */
-            name: string | null;
-            /**
-             * Prf
-             * @description The passkey can unlock keys (WebAuthn PRF).
-             */
-            prf: boolean;
-        };
         /**
          * AdminPluginEntry
          * @description A catalog entry as superadmins see it, disabled ones included.
@@ -5908,7 +5697,6 @@ export interface components {
              * Format: date-time
              */
             lastSeenAt: string;
-            method: components["schemas"]["SignInMethod"];
             /** Revokedat */
             revokedAt: string | null;
             /** Useragent */
@@ -5976,8 +5764,6 @@ export interface components {
              * @default false
              */
             mayCreateProjects: boolean;
-            /** Passkeycount */
-            passkeyCount: number;
             /** @description Who the person said they are; null until given. */
             profile?: components["schemas"]["AccountProfile"] | null;
             /**
@@ -6057,10 +5843,6 @@ export interface components {
             mayCreateProjects: boolean;
             /** Memberships */
             memberships: components["schemas"]["AdminMembership"][];
-            /** Passkeycount */
-            passkeyCount: number;
-            /** Passkeys */
-            passkeys: components["schemas"]["AdminPasskey"][];
             /** @description Who the person said they are; null until given. */
             profile?: components["schemas"]["AccountProfile"] | null;
             /**
@@ -6824,9 +6606,7 @@ export interface components {
             code: string;
             /**
              * Keysproof
-             * @description The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
-             *     as both the previous and the next), sent when they are unlocked: it shows that more than the
-             *     mailbox stands behind this request.
+             * @description Ignored: a page opened before passkeys went still sends it. To be removed with their tables.
              */
             keysProof?: string | null;
             /** Setup */
@@ -6954,23 +6734,6 @@ export interface components {
              */
             project?: string | null;
             publicKeys?: components["schemas"]["ProcessorPublicKeys"] | null;
-        };
-        /** CeremonyOptions */
-        CeremonyOptions: {
-            /**
-             * Challengeid
-             * Format: uuid
-             * @description Pass it back with the credential.
-             */
-            challengeId: string;
-            /**
-             * Options
-             * @description WebAuthn options JSON (`PublicKeyCredentialCreationOptionsJSON` or
-             *     `PublicKeyCredentialRequestOptionsJSON`).
-             */
-            options: {
-                [key: string]: unknown;
-            };
         };
         /** ChainEntry */
         ChainEntry: {
@@ -7553,7 +7316,6 @@ export interface components {
              * @description Time of sign-in or of the last refresh (every few minutes while in use).
              */
             lastSeenAt: string;
-            method: components["schemas"]["SignInMethod"];
             /** Useragent */
             userAgent: string | null;
         };
@@ -8940,16 +8702,6 @@ export interface components {
             expires: string;
             status: components["schemas"]["JobStatus"];
         };
-        /** IdentityReset */
-        IdentityReset: {
-            /**
-             * Removepasskeys
-             * @description Also remove every passkey of the account (a lost device would otherwise still sign
-             *     in). The person then signs in with an email code and registers a new passkey.
-             * @default false
-             */
-            removePasskeys: boolean;
-        };
         /**
          * InProgress
          * @description Work a restart would interrupt (clients retry, but people notice).
@@ -9667,16 +9419,6 @@ export interface components {
             slots: components["schemas"]["Slot-Input"][];
             /** X25519 */
             x25519: string;
-        };
-        /** KeysProof */
-        KeysProof: {
-            /**
-             * Keysproof
-             * @description The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
-             *     as both the previous and the next), sent when they are unlocked: it shows that more than the
-             *     mailbox stands behind this request.
-             */
-            keysProof?: string | null;
         };
         /**
          * LeaseOut
@@ -10540,8 +10282,6 @@ export interface components {
         };
         /** MySecondStep */
         MySecondStep: {
-            /** Authenticator */
-            authenticator: boolean;
             /**
              * Due
              * @description Off, and this admin has to turn it on by then; null for everybody else.
@@ -10554,13 +10294,18 @@ export interface components {
             mayTurnOff: boolean;
             /** On */
             on: boolean;
-            /** Passkeys */
-            passkeys: number;
             /**
              * Recoverycodes
              * @description Recovery codes left.
              */
             recoveryCodes: number;
+            /**
+             * Replacespasskey
+             * @description A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
+             *     set-up page says so.
+             * @default false
+             */
+            replacesPasskey: boolean;
             /**
              * Required
              * @description That time has passed: every other request answers 403 `second-step-setup`.
@@ -10969,91 +10714,6 @@ export interface components {
             number: number;
             /** Url */
             url: string;
-        };
-        /** PasskeyAssertion */
-        PasskeyAssertion: {
-            /**
-             * Challengeid
-             * Format: uuid
-             */
-            challengeId: string;
-            /**
-             * Credential
-             * @description `AuthenticationResponseJSON` from the browser.
-             */
-            credential: {
-                [key: string]: unknown;
-            };
-        };
-        /** PasskeyCredential */
-        PasskeyCredential: {
-            /**
-             * Aaguid
-             * @description Authenticator model identifier (all zeros when the authenticator withholds it).
-             */
-            aaguid: string;
-            /**
-             * Backedup
-             * @description The credential is synced (a multi-device passkey).
-             */
-            backedUp: boolean;
-            /**
-             * Createdat
-             * Format: date-time
-             */
-            createdAt: string;
-            /**
-             * Credentialid
-             * @description Raw WebAuthn credential ID, matching `credentialId` of the account's `passkey-prf` slots.
-             */
-            credentialId: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Lastusedat */
-            lastUsedAt: string | null;
-            /** Name */
-            name: string | null;
-            /**
-             * Prf
-             * @description The authenticator supports the PRF extension, so it can unlock keys.
-             */
-            prf: boolean;
-            /**
-             * Removable
-             * @description This session may delete it (`DELETE /v1/me/passkeys/{id}`; review finding G2-L5).
-             */
-            removable: boolean;
-        };
-        /** PasskeyRegistration */
-        PasskeyRegistration: {
-            /**
-             * Challengeid
-             * Format: uuid
-             */
-            challengeId: string;
-            /**
-             * Credential
-             * @description `RegistrationResponseJSON` from the browser.
-             */
-            credential: {
-                [key: string]: unknown;
-            };
-            /**
-             * Name
-             * @description A label for the account's passkey list.
-             */
-            name?: string | null;
-        };
-        /** PasskeyRename */
-        PasskeyRename: {
-            /**
-             * Name
-             * @description The passkey's new label in the account's list.
-             */
-            name: string;
         };
         /** PatientIn */
         PatientIn: {
@@ -12909,24 +12569,13 @@ export interface components {
              * @description Shown this once: null when the ones the account has stay good.
              */
             recoveryCodes: string[] | null;
-            /**
-             * Removedpasskeys
-             * @description The names of the passkeys that went, not having been used for this; empty for one without a
-             *     name.
-             */
-            removedPasskeys: string[];
             secondStep: components["schemas"]["MySecondStep"];
         };
         /** SecondStepReset */
         SecondStepReset: {
             /**
-             * @description A fresh assertion by the caller's own passkey, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`).
-             */
-            assertion?: components["schemas"]["PasskeyAssertion"] | null;
-            /**
              * Code
-             * @description Instead, a code from the caller's authenticator app.
+             * @description A code from the caller's authenticator app (403 `confirmation-required` without it).
              */
             code?: string | null;
         };
@@ -12934,19 +12583,16 @@ export interface components {
         SecondStepResult: {
             /**
              * Authenticator
-             * @description The account has an authenticator app; without one, a passkey or a recovery code goes on.
+             * @description For command lines of 4.0.0, which ask for a recovery code without it.
+             * @default true
+             * @constant
              */
-            authenticator: boolean;
+            authenticator: true;
             /**
              * Expiresat
              * Format: date-time
              */
             expiresAt: string;
-            /**
-             * Passkey
-             * @description The account has a passkey: signing in with it passes both steps.
-             */
-            passkey: boolean;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -12970,6 +12616,13 @@ export interface components {
             due?: string | null;
             /** On */
             on: boolean;
+            /**
+             * Replacespasskey
+             * @description A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
+             *     set-up page says so.
+             * @default false
+             */
+            replacesPasskey: boolean;
             /**
              * Required
              * @description That time has passed: every other request answers 403 `second-step-setup`.
@@ -13347,11 +13000,6 @@ export interface components {
             by: components["schemas"]["SetBy"] | null;
         };
         /**
-         * SignInMethod
-         * @enum {string}
-         */
-        SignInMethod: "otp" | "passkey";
-        /**
          * SignUpChallenge
          * @description A proof-of-work challenge: find ``number`` ≤ ``maxNumber`` with
          *     hex(SHA-256(salt ‖ number)) = ``challenge``.
@@ -13549,7 +13197,8 @@ export interface components {
         "Slot-Input": {
             /**
              * Credentialid
-             * @description Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots.
+             * @description Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots, which nothing
+             *     opens any more (specs/ygg1 §11.2).
              */
             credentialId?: string | null;
             /**
@@ -13866,18 +13515,10 @@ export interface components {
              */
             status: "submitted";
         };
-        /**
-         * StepUp
-         * @description Either of the two.
-         */
+        /** StepUp */
         StepUp: {
-            /**
-             * @description An assertion by one of the caller's passkeys, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options`.
-             */
-            assertion?: components["schemas"]["PasskeyAssertion"] | null;
             /** Code */
-            code?: string | null;
+            code: string;
         };
         /**
          * StorageShare
@@ -14029,13 +13670,9 @@ export interface components {
         /** SuperadminChange */
         SuperadminChange: {
             /**
-             * @description Granting: a fresh assertion by the caller's own passkey, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`).
-             */
-            assertion?: components["schemas"]["PasskeyAssertion"] | null;
-            /**
              * Code
-             * @description Granting: instead, a code from the caller's authenticator app.
+             * @description Granting: a code from the caller's authenticator app (403 `confirmation-required` without
+             *     it); a recovery code is for getting in, not for this.
              */
             code?: string | null;
             /**
@@ -14450,22 +14087,6 @@ export interface components {
             /** Outputtokens */
             outputTokens: number;
         };
-        /** UsePasskey */
-        UsePasskey: {
-            /**
-             * @description An assertion by one of the caller's passkeys, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options`; not needed for one this session registered or signed
-             *     in with.
-             */
-            assertion?: components["schemas"]["PasskeyAssertion"] | null;
-            /**
-             * Keysproof
-             * @description The account's identity's signature of an unchanged bundle (specs/ygg1 §11.5, the stored keys
-             *     as both the previous and the next), sent when they are unlocked: it shows that more than the
-             *     mailbox stands behind this request.
-             */
-            keysProof?: string | null;
-        };
         /** UserActor */
         UserActor: {
             /**
@@ -14680,7 +14301,8 @@ export interface components {
         ygg_api__auth__keys__Slot: {
             /**
              * Credentialid
-             * @description Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots.
+             * @description Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots, which nothing
+             *     opens any more (specs/ygg1 §11.2).
              */
             credentialId?: string | null;
             /**
@@ -16910,47 +16532,6 @@ export interface operations {
             };
         };
     };
-    admin_remove_user_passkey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: string;
-                passkey_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminUserDetail"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     admin_change_project_creation: {
         parameters: {
             query?: never;
@@ -17004,11 +16585,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["IdentityReset"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -17347,86 +16924,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["SecondStepResult"] | components["schemas"]["EmailVerifiedResult"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    auth_start_passkey_sign_in: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CeremonyOptions"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    auth_finish_passkey_sign_in: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyAssertion"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
                 };
             };
             /** @description Client error */
@@ -18709,248 +18206,6 @@ export interface operations {
             };
         };
     };
-    me_list_passkeys: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyCredential"][];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_register_passkey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyRegistration"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyCredential"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_start_passkey_confirmation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CeremonyOptions"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_start_passkey_registration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["KeysProof"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CeremonyOptions"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_delete_passkey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                passkey_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_rename_passkey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                passkey_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyRename"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyCredential"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     me_set_profile: {
         parameters: {
             query?: never;
@@ -19166,48 +18421,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_use_passkeys: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UsePasskey"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SecondStepOn"];
-                };
             };
             /** @description Client error */
             "4XX": {
