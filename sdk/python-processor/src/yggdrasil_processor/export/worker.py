@@ -2070,6 +2070,7 @@ class _Export:
             "created": _iso(self.created),
             "generator": self.generator(),
             "project": self.project_info(),
+            **({"internal": native.INTERNAL} if params.internal else {}),
             "manifestVersions": sorted(plan.manifests),
             "selection": {
                 "names": params.names,

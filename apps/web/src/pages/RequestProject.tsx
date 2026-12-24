@@ -156,7 +156,7 @@ const messages = defineMessages({
   responsibility: {
     id: "request.responsibility",
     defaultMessage:
-      "Admins and uploaders are responsible for their data, including anonymization and legal basis.",
+      "Admins and uploaders are responsible for their data: its legal basis, its privacy in the project, and that a release identifies nobody.",
   },
   verify: { id: "request.verify", defaultMessage: "Verify email and send" },
   send: { id: "request.send", defaultMessage: "Send request" },

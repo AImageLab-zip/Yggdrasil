@@ -164,6 +164,8 @@ def process(job: Job) -> None:
 
 Entrambi girano al caricamento, e il classificatore aspetta: una nuova CBCT avvia il segmentatore, un membro corregge o conferma la sua segmentazione (o l'attività prende i suoi risultati così come sono), e allora il browser di un membro che può eseguire processori avvia il classificatore su quella serie, una volta. La pagina di caricamento e la finestra di esecuzione dicono cosa aspetta un processore automatico, e la vista **Pipeline** della pagina Processori disegna ogni catena: la CBCT avvia il segmentatore dei denti, che scrive la segmentazione dei denti, che il classificatore delle carie aspetta e legge. Una modifica successiva della segmentazione non riesegue il classificatore: eseguilo a mano. <a href={sourceFile("sdk/python-processor/examples/classify-from-segmentation/")}>examples/classify-from-segmentation</a> è questo classificatore.
 
+Aggiungi `"optional": true` a un input che il processore legge solo se c'è. Il processore gira allora su ogni elemento, `job.inputs(…)` è vuoto dove non c'è una tale annotazione, e al caricamento parte sui nuovi dati senza aspettare.
+
 ## Importare annotazioni esistenti
 
 Un dataset pubblico distribuisce le sue annotazioni accanto alle immagini: maschere di segmentazione, poligoni e riquadri, etichette per caso in una tabella, referti. Carica le immagini, poi lascia che l'**importatore** dell'SDK pubblichi le annotazioni: è un processore come gli altri (i suoi risultati sono cifrati, firmati e mostrati come sue proposte, o inviati quando il compito le accetta automaticamente), guidato da un **piano di importazione** invece che da un modello. Niente è specifico di un dataset:

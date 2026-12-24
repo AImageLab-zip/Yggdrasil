@@ -10,7 +10,7 @@ import { ArrowRight } from "lucide-react";
 import { defineMessage, defineMessages, type IntlShape, useIntl } from "react-intl";
 import { nameOf } from "../upload/StudyAssignment.tsx";
 import type { Processor } from "./api.ts";
-import { inputTasks, requiredInputs } from "./descriptor.ts";
+import { annotationInputs, inputTasks } from "./descriptor.ts";
 import { registeredName } from "./names.tsx";
 import type { Waiting } from "./trigger.ts";
 
@@ -123,7 +123,7 @@ export function ProcessorChain({
     .filter((m) => descriptor.inputs.modalities.includes(m.plugin))
     .map((m) => nameOf(m.name, m.id));
   const bound = inputTasks(descriptor, entry);
-  const inputs = requiredInputs(descriptor).map((input, i) => {
+  const inputs = annotationInputs(descriptor).map((input, i) => {
     const task = bound[i];
     return task === undefined
       ? intl.formatMessage(anyTaskMessage, { type: input.type })

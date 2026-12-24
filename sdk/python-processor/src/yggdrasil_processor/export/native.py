@@ -36,6 +36,8 @@ __all__ = [
 
 FORMAT = "yggdrasil-native-export"
 FORMAT_VERSION = 1
+INTERNAL = "Internal, not checked: may contain personal data"
+"""What the manifest of an internal release says (contracts 1.82.0)."""
 ATTRIBUTION = "Yggdrasil by AImageLab"
 NATIVE = "ygg-native"
 LABELMAPS = "nifti-labelmaps"
@@ -109,6 +111,9 @@ class Parameters:
     track_frames: bool = False
     """``trackFrames`` (since 1.47.0): shape tables also list tracked shapes on the frames
     between and after their keyframes (§7)."""
+    internal: bool = False
+    """``internal`` (since 1.82.0): for the project's own work; the manifest says that nobody
+    checked its data for what identifies a person."""
 
     def labels_of(self, task: str) -> set[str] | None:
         """The labels selected for ``task``; None when every label is."""
@@ -140,6 +145,7 @@ class Parameters:
             "texts",
             "snapshot",
             "trackFrames",
+            "internal",
         }
         if unknown := sorted(set(raw) - known):
             raise ParameterError(f"unknown parameters: {', '.join(unknown)}")
@@ -188,6 +194,8 @@ class Parameters:
         track_frames = raw.get("trackFrames", False)
         if not isinstance(track_frames, bool):
             raise ParameterError("trackFrames is a boolean")
+        if "internal" in raw and raw["internal"] is not True:
+            raise ParameterError("internal is true or absent")
         return cls(
             formats,
             names,
@@ -198,6 +206,7 @@ class Parameters:
             dict(texts),
             snapshot,
             track_frames,
+            "internal" in raw,
         )
 
 

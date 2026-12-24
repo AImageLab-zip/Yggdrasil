@@ -409,6 +409,11 @@ class Rig:
             "worker": self.worker_id,
             "destination": destination,
             "parameters": sealed_parameters,
+            **(
+                {"purpose": "internal"}
+                if parameters.get("internal")
+                else {"purpose": "sharing", "dataCheck": 1}
+            ),
         }
         setup = self.lab.data.ring.setup
         body["statement"] = export_statement(setup.identity, setup.admin_id, root, body)
@@ -682,6 +687,7 @@ async def test_selective_export(rig: Rig) -> None:
     assert detail["status"] == "ready", detail
     assert detail["progress"] == detail["totals"]
     archive = await rig.download(export_id)
+    assert "internal" not in archive.manifest
     assert len(archive.parts) == 1
 
     expected: dict[str, bytes | None] = {}
@@ -1058,9 +1064,9 @@ async def test_worker_destination_and_purge(rig: Rig) -> None:
     note of where; once the export expires the worker deletes its copy and confirms it."""
     item = await patient_with(rig, "L-1")
     root = await rig.root()
-    export_id = await rig.start(
-        entity_items(rig, root, item), {"formats": ["ygg-native"]}, destination="worker"
-    )
+    parameters = {"formats": ["ygg-native"], "internal": True}
+    schema_check("export:parameters:1", parameters)
+    export_id = await rig.start(entity_items(rig, root, item), parameters, destination="worker")
     output = rig.tmp / "archives"
     output.mkdir()
     worker = await rig.run(WorkerSettings(output_dir=output))
@@ -1071,6 +1077,10 @@ async def test_worker_destination_and_purge(rig: Rig) -> None:
     assert detail["parts"] == [{"number": 1, "size": len(data), "sha256": sha(data)}]
     files = check_zip(data, rig.tmp)
     assert {f"data/{item.patient}/patient.json", "manifest.json", "dataset-card.md"} <= set(files)
+    # An internal release says so in its archive.
+    manifest = json.loads(files["manifest.json"])
+    schema_check("export:manifest:1", manifest)
+    assert manifest["internal"] == "Internal, not checked: may contain personal data"
     note = rig.opened_note(export_id, detail["location"])
     assert note["message"].endswith(str((output / export_id).resolve()))
     assert not list(output.glob(f"{export_id}/*.partial"))

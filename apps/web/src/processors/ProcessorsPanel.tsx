@@ -661,6 +661,7 @@ export function ProcessorsPanel({
       {runningAll && (
         <RunAllDialog
           project={project}
+          manifest={manifest}
           processor={runningAll.processor}
           descriptor={runningAll.descriptor}
           onClose={() => setRunningAll(null)}

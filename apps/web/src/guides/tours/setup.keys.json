@@ -10,10 +10,10 @@
       ]
     },
     {
-      "anchor": "wizard-declarations",
+      "anchor": "wizard-declaration",
       "body": [
         {
-          "message": "guide.setup.keys.declarations"
+          "message": "guide.setup.keys.declaration"
         }
       ]
     },

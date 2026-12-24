@@ -39,8 +39,11 @@ TEXTS = catalog(
             "sign-in.open": "Sign in at {url} with this email address and it opens.",
             "first-visit": "On your first visit you give your name and affiliation and accept the "
             "research-use terms.",
+            "private": "The project may contain personal data. By joining, you agree to keep it "
+            "private.",
             "ignore": "If you did not expect this, ignore this email.",
-            "button": "Sign in",
+            "button": "Join the project",
+            "first.button": "Sign in",
             "role.admin": "admin",
             "role.annotator": "annotator",
             "role.viewer": "viewer",
@@ -69,8 +72,11 @@ TEXTS = catalog(
             "sign-in.open": "Accedi su {url} con questo indirizzo email e si apre.",
             "first-visit": "Alla prima visita indichi nome e affiliazione e accetti le condizioni "
             "d'uso per la ricerca.",
+            "private": "Il progetto può contenere dati personali. Partecipando, accetti di "
+            "mantenerli riservati.",
             "ignore": "Se non te lo aspettavi, ignora questa email.",
-            "button": "Accedi",
+            "button": "Partecipa al progetto",
+            "first.button": "Accedi",
             "role.admin": "amministratore",
             "role.annotator": "annotatore",
             "role.viewer": "osservatore",
@@ -138,7 +144,9 @@ async def send_invitation_email(
     when their request was approved, `created` when an operator created it; or an admin with
     no inviter) is told to set it up, not to wait for an admin who does not exist; `appointed`
     is an admin a superadmin added to an existing project. The link opens the project, through
-    sign-in: in a server-encrypted project at once, and the email says no more than that."""
+    sign-in: in a server-encrypted project at once, and the email says no more than that. It also
+    says that the project may contain personal data, which who joins keeps private: joining is the
+    agreement (spec §7)."""
     project = None
     if project_id is not None and user_id is not None:
         project = await _invited_to(project_id, user_id, invitation_id)
@@ -182,13 +190,14 @@ async def send_invitation_email(
         invited = f"{invited} {texts[f'first.encryption.{kind}']}"
     sign_in = texts[sign_key].format(url=url)
     lines = [sign_in, texts["first-visit"]] if first_visit else [sign_in]
-    text = "\n\n".join([invited, *lines, texts["ignore"]]) + "\n"
+    text = "\n\n".join([invited, texts["private"], *lines, texts["ignore"]]) + "\n"
     # The URL goes in as a link: the rest of the sentence is escaped around it.
     before, _, after = texts[sign_key].partition("{url}")
     link = f'<a href="{html.escape(url)}">{html.escape(url)}</a>'
     linked = f"{html.escape(before)}{link}{html.escape(after)}"
     page = (
-        f"<p>{html.escape(invited)}</p>{mail.button(url, texts['button'])}"
+        f"<p>{html.escape(invited)}</p><p>{html.escape(texts['private'])}</p>"
+        f"{mail.button(url, texts['first.button' if first else 'button'])}"
         f"<p>{linked}</p>"
         + (f"<p>{html.escape(texts['first-visit'])}</p>" if first_visit else "")
         + f"<p>{html.escape(texts['ignore'])}</p>"

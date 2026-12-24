@@ -45,6 +45,7 @@ import {
   type Invitation,
   InvitationCodes,
   InvitationEncryption,
+  InvitationPrivacy,
   WAITING_POLL_MS,
 } from "../projects/InvitationCodes.tsx";
 import { NeedItem } from "../projects/NeedItem.tsx";
@@ -192,7 +193,10 @@ function InvitationItem({ invitation, card = false }: { invitation: Invitation; 
         />
       </p>
       {awaiting && !invitation.needsConfirmation && (
-        <InvitationEncryption invitation={invitation} />
+        <>
+          <InvitationPrivacy />
+          <InvitationEncryption invitation={invitation} />
+        </>
       )}
       {awaiting && !invitation.open && invitation.admins.length > 0 && (
         <InvitationCodes invitation={invitation} />

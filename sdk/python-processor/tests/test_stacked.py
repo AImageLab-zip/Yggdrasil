@@ -121,6 +121,14 @@ def test_inputs_by_id_read_the_bound_task(tmp_path: Path) -> None:
         bound.inputs("nope")
 
 
+def test_an_optional_input_without_annotations_is_empty(tmp_path: Path) -> None:
+    current = job(tmp_path, {}, bound={"segmentation": "empty"})
+    [read] = DESCRIPTOR["inputs"]["annotations"]
+    inputs = {**DESCRIPTOR["inputs"], "annotations": [{**read, "optional": True}]}
+    current.descriptor = {**DESCRIPTOR, "inputs": inputs}
+    assert current.inputs("segmentation") == []
+
+
 @pytest.mark.parametrize(
     ("status", "found"),
     [

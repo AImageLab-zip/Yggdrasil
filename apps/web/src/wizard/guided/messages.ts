@@ -331,12 +331,12 @@ export const GUIDED_MESSAGES = defineMessages({
   },
   "q.privacy.help": {
     id: "guided.say.q.privacy.help",
-    defaultMessage: "A few short parts. The declarations are yours to make.",
+    defaultMessage: "A few short parts.",
   },
   "privacy.done": {
     id: "guided.say.privacy.done",
     defaultMessage:
-      "Privacy: {sites, plural, one {# site} other {# sites}}, declarations recorded, {mode, select, open {server encryption} other {end-to-end encryption}}.",
+      "Privacy: {sites, plural, one {# site} other {# sites}}, {mode, select, open {server encryption} other {end-to-end encryption}}.",
   },
   "q.done": {
     id: "guided.say.q.done",

@@ -29,7 +29,7 @@ from test_derived_series import derive
 from test_manifests import publication
 from test_pipelines import open_data, publish_pipeline  # noqa: F401
 from test_processors import Bench, Proc, bench, superadmin_of  # noqa: F401
-from test_stacked_processors import STACKED
+from test_stacked_processors import STACKED, optional
 from test_stacked_processors import manifest as stacked_manifest
 
 from ygg_api import migrations
@@ -131,6 +131,17 @@ async def test_nothing_uploaded_before_the_release_starts_by_itself(
     assert manual.status_code == 201, manual.text
     assert manual.json()["trigger"] == "manual"
     assert await server_pass(open_bench, settings) == expected
+
+
+async def test_a_processor_whose_inputs_are_optional_starts_on_new_data(
+    open_bench: Bench, settings: Settings
+) -> None:
+    reads = await open_bench.register("stacked", optional())
+    new, _ = await open_bench.series_with_assets(1)
+    assert await server_pass(open_bench, settings) == {(reads.id, new)}
+    # Once: an annotation that comes later does not start it again.
+    await finding(open_bench, new)
+    assert await server_pass(open_bench, settings) == {(reads.id, new)}
 
 
 @pytest.mark.parametrize("level", ["study", "patient"])

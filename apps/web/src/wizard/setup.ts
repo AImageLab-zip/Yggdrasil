@@ -1,5 +1,5 @@
 /**
- * What setting a project up changes on the server: the admin's declarations, the start of the
+ * What setting a project up changes on the server: the admin's declaration, the start of the
  * signed log and epoch 1 (specs/ygg1 §12.1, §13.3), and the first manifest version. Records are
  * signed by the crypto worker on the log it verified.
  */
@@ -29,21 +29,31 @@ import { sealManifestText } from "./text.ts";
 
 const path = (projectId: string) => ({ params: { path: { project_id: projectId } } });
 
-/** The audit action recording the declarations of spec §7 and §8. */
+/** The audit action recording the declaration of spec §8. */
 export const DECLARE = "project.declare" as const;
 
-/** The latest declarations made in the project, from its audit chain (newest first). */
-export const declarationsQuery = (projectId: string) => latestEventQuery(projectId, DECLARE);
-
 /**
- * Records the anonymization declaration and, in an end-to-end encrypted project, the
- * acknowledgement that its data is lost if every admin loses access.
+ * Whether the project's admin declared that its data is lost if every admin loses access, from its
+ * audit chain. Only an end-to-end encrypted project asks it (spec §8): nothing is awaited in a
+ * server-encrypted one.
  */
+export function useDeclaration(project: Pick<Project, "id" | "encryption">) {
+  const asked = project.encryption === "e2e";
+  const event = useQuery({ ...latestEventQuery(project.id, DECLARE), enabled: asked });
+  return {
+    declared: !asked || !!event.data,
+    event: event.data,
+    isPending: asked && event.isPending,
+    error: event.error,
+  };
+}
+
+/** Records it. */
 export async function declare(queryClient: QueryClient, project: Project): Promise<void> {
   unwrap(
     await api.POST("/v1/projects/{project_id}/declarations", {
       ...path(project.id),
-      body: { anonymization: true, unrecoverableData: project.encryption === "e2e" },
+      body: { unrecoverableData: true },
     }),
   );
   await queryClient.invalidateQueries({ queryKey: auditQuery(project.id).queryKey });
@@ -145,11 +155,11 @@ const projectKeyQuery = (project: Pick<Project, "id" | "encryption">) =>
 
 /**
  * Makes the project's key as soon as it may be: an end-to-end encrypted project's once its admin
- * recorded the declarations, a server-encrypted one's (from before the server made them) at once.
+ * recorded the declaration, a server-encrypted one's (from before the server made them) at once.
  * Returns how that stands, and `retry` after a failure.
  */
 export function useProjectKey(project: Project, declared: boolean) {
-  const due = project.epoch === 0 && (project.encryption === "server" || declared);
+  const due = project.epoch === 0 && declared;
   const made = useQuery({ ...projectKeyQuery(project), enabled: due });
   return {
     done: project.epoch > 0,

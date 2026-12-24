@@ -79,23 +79,22 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   await expect(page.locator('[data-guide="wizard-private"]')).toContainText("Needs encryption on");
   await expectNoViolations(page);
 
-  // The declarations; the key then makes itself, with nothing to choose or turn on.
-  await goToStep(page, "keys", "Declarations and encryption");
+  // The declaration; the key then makes itself, with nothing to choose or turn on.
+  await goToStep(page, "keys", "Encryption");
   await expect(page.locator('[data-guide="project-encryption-note"]')).toContainText(
     "The operator cannot, and cannot recover them.",
   );
   await expect(page.locator('[data-guide="project-key-state"]')).toContainText(
-    "as soon as the declarations are recorded",
+    "as soon as the declaration is recorded",
   );
   // React Aria checkboxes: the label takes the click for the visually hidden input.
-  for (const name of [/only properly anonymized data/, /nobody can recover the data/]) {
-    await page.getByText(name).click();
-    await expect(page.getByRole("checkbox", { name })).toBeChecked();
-  }
+  const lost = /nobody can recover the data/;
+  await page.getByText(lost).click();
+  await expect(page.getByRole("checkbox", { name: lost })).toBeChecked();
   await expectNoViolations(page);
-  await page.getByRole("button", { name: "Record declarations" }).click();
-  await expect(page.locator('[data-guide="declarations-recorded"]')).toContainText(
-    "Declarations recorded by you",
+  await page.getByRole("button", { name: "Record the declaration" }).click();
+  await expect(page.locator('[data-guide="declaration-recorded"]')).toContainText(
+    "Declaration recorded by you",
   );
   await expect(page.locator('[data-guide="project-status"]')).toHaveText("Setting up");
   await expect(page.locator('[data-guide="project-key-state"]')).toHaveCount(0);
@@ -184,7 +183,7 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   const published = await page.request.get(`/v1/projects/${project.id}/manifests/1`);
   expect(((await published.json()) as { manifest: string }).manifest).toBe(expected);
 
-  // The declarations are in the audit chain: the API's, never shown to the admin.
+  // The declaration is in the audit chain: the API's, never shown to the admin.
   const audit = (await (await page.request.get(`/v1/projects/${project.id}/audit`)).json()) as {
     action: string;
   }[];
@@ -192,22 +191,20 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   await expect(page.locator('[data-guide="project-key-changes"]')).toHaveCount(0);
 });
 
-test("a server-encrypted project is ready at once: one declaration, nothing to turn on", async ({
+test("a server-encrypted project is ready at once: nothing to declare or turn on", async ({
   browser,
 }) => {
   const project = await FreshProject.createShell("open", "server");
   const page = await openWizard(browser, project);
   await expect(page.locator('[data-guide="project-status"]')).toHaveText("Active");
-  await goToStep(page, "keys", "Declarations and encryption");
+  await goToStep(page, "keys", "Encryption");
   await expect(page.locator('[data-guide="project-encryption-note"]')).toContainText(
     "This server holds the key, so its operator can read them.",
   );
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByText(/nobody can recover the data/)).toHaveCount(0);
-  await page.getByText(/only properly anonymized data/).click();
+  await expect(page.locator('[data-guide="wizard-declaration"]')).toHaveCount(0);
   await expectNoViolations(page);
-  await page.getByRole("button", { name: "Record declarations" }).click();
-  await expect(page.locator('[data-guide="declarations-recorded"]')).toBeVisible();
   // The log is the server's, and names its key before the project has one.
   const log = (await (await page.request.get(`/v1/projects/${project.id}/log`)).json()) as {
     type: string;
@@ -232,10 +229,15 @@ test("a server-encrypted project is ready at once: one declaration, nothing to t
   await expect(checklist).not.toContainText(/encryption|admin/i);
   await expectNoViolations(page);
   await page.goBack();
-  // An open project may become a demo project (spec §9), applied as it is ticked.
+  // An open project may become a demo project (spec §9), once its admin checked what it shows.
   const demo = /Demo: anyone with a demo account/;
   await expect(page.getByRole("checkbox", { name: demo })).not.toBeChecked();
   await page.getByText(demo).click();
+  const show = page.locator('[data-guide="show-to-visitors-confirm"]');
+  await expect(show).toBeDisabled();
+  await page.getByText(/^I have checked what visitors will see/).click();
+  await expectNoViolations(page);
+  await show.click();
   await expect(page.getByRole("checkbox", { name: demo })).toBeChecked();
   await expect
     .poll(
@@ -255,11 +257,9 @@ test("the first version needs a site; ethics and tasks are warnings; upload expl
   await page.getByRole("menuitem", { name: "Clinical forms only" }).click();
   // Basics counts the missing site.
   await expect(page.locator('[data-guide="wizard-step-basics"]')).toContainText(/Basics1 /);
-  await goToStep(page, "keys", "Declarations and encryption");
-  for (const name of [/only properly anonymized data/, /nobody can recover the data/]) {
-    await page.getByText(name).click();
-  }
-  await page.getByRole("button", { name: "Record declarations" }).click();
+  await goToStep(page, "keys", "Encryption");
+  await page.getByText(/nobody can recover the data/).click();
+  await page.getByRole("button", { name: "Record the declaration" }).click();
   await expect(page.locator('[data-guide="project-key-state"]')).toHaveCount(0);
 
   await goToStep(page, "review", "Review and publish");

@@ -20,7 +20,7 @@ import { DECISIONS, type DecisionId, PLACES } from "./driver.ts";
 /**
  * Operations the assistant is never given: the project settings (retention, ethics reference,
  * pseudonyms, process log, submission) belong to the Privacy decision, which the person clicks
- * through themselves, as the encryption mode and the declarations (not operations at all). The
+ * through themselves, as the encryption mode and the declaration (not operations at all). The
  * server refuses a conversation in which one of them was carried out.
  */
 export const GUIDE_EXCLUDED: readonly OperationName[] = ["set_settings"];

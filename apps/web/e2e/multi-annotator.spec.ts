@@ -25,6 +25,7 @@ import {
   expectSynced,
   openPanel,
   signInWithOtp,
+  stateDataChecked,
   submitByLeaving,
   uniqueEmail,
   unlockHere,
@@ -220,6 +221,7 @@ test("the export holds both opinions and the consensus", async ({ browser }, tes
   await task.getByText("Grade", { exact: true }).click();
   await expect(task.getByRole("checkbox", { name: "Grade", exact: true })).toBeChecked();
   await expect(page.locator('[data-guide="export-counts"]')).toContainText("3 annotations");
+  await stateDataChecked(page);
   await page.getByRole("button", { name: /^Export 1 patient/ }).click();
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
 

@@ -161,13 +161,12 @@ test("five questions make a project, each answer a change with Undo, then versio
     await page.getByRole("textbox", { name: "New site" }).fill("Modena");
     await page.getByRole("button", { name: "Add site" }).click();
     await expect(page.locator('[data-guide="wizard-site"]')).toHaveText("Modena");
-    await page.locator('[data-guide="guided-privacy-declarations"]').click();
-    for (const name of [/only properly anonymized data/, /nobody can recover the data/]) {
-      await expect(page.getByRole("checkbox", { name })).not.toBeChecked();
-      await page.getByText(name).click();
-    }
-    await page.getByRole("button", { name: "Record declarations" }).click();
-    await expect(page.locator('[data-guide="declarations-recorded"]')).toBeVisible();
+    await page.locator('[data-guide="guided-privacy-declaration"]').click();
+    const name = /nobody can recover the data/;
+    await expect(page.getByRole("checkbox", { name })).not.toBeChecked();
+    await page.getByText(name).click();
+    await page.getByRole("button", { name: "Record the declaration" }).click();
+    await expect(page.locator('[data-guide="declaration-recorded"]')).toBeVisible();
     // The encryption was chosen when the project was created: the key makes itself.
     await expect(page.locator('[data-guide="guided-privacy"]').getByRole("radio")).toHaveCount(0);
     // Decided, the panel closes on its own.

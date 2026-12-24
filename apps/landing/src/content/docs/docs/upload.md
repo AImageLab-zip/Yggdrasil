@@ -91,7 +91,7 @@ Each image file is a series of its own. Put one patient's pictures in their fold
 - **Extract archives.** ZIP and other archives are not read: extract them and pick the folder.
 - **Convert what is not supported**: MetaImage (`.mha`, `.mhd`) to NIfTI or NRRD, AVI to MP4, NDPI and MIRAX slides to a pyramidal TIFF ([Not supported](/docs/formats/#not-supported)).
 - **Only the project's formats are read.** A project takes the formats its modalities list (**Settings** › **Modalities**); other files are left out, each with the reason.
-- **Check what the pictures show.** Names in the files' metadata are removed; text or faces in the images are not, and the page does not look for them. By uploading you state the data is anonymous.
+- **Know what the pictures show.** Names in the files' metadata are removed; text and faces in the images are not, and the page does not look for them. The project's members see them and keep them private; cover them before a [release](/docs/export/). In a public demo project, cover them before you upload: visitors see the images at once.
 - **Real patient IDs stay on your computer.** Each patient gets a pseudonym (from the project's pattern, or from a mapping file you load). At the end the page offers to save the mapping file, `real_id,pseudonym`: it is the only link from real IDs to pseudonyms, and the server never receives it.
 
 ## On the page

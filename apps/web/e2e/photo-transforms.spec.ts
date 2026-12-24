@@ -22,6 +22,7 @@ import {
   chooseExportSelection,
   expectSynced,
   signInWithOtp,
+  stateDataChecked,
   submitByLeaving,
   unlockHere,
   unlockWithDeviceKey,
@@ -286,6 +287,7 @@ test("the export holds the transform and the polygon in original pixels", async 
   await expect(tasks.getByRole("checkbox", { name: "Outline", exact: true })).toBeChecked();
   await page.locator('[data-guide="export-card"]').getByLabel("Title").fill("Photos");
   await page.locator('[data-guide="export-licence"]').getByRole("textbox").fill("CC BY 4.0");
+  await stateDataChecked(page);
   await page.getByRole("button", { name: /^Export 1 patient, .* and 1 annotation$/ }).click();
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
 

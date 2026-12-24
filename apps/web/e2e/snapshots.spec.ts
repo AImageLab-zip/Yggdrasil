@@ -12,7 +12,7 @@ import { ok } from "../../../scripts/seed/client.ts";
 import { expectNoViolations } from "./axe.ts";
 import { WEB_URL } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
-import { signInWithOtp, unlockWithDeviceKey } from "./helpers.ts";
+import { signInWithOtp, stateDataChecked, unlockWithDeviceKey } from "./helpers.ts";
 
 const SINGLE = "ygg.classification.single@1";
 const MANIFEST = JSON.stringify({
@@ -125,6 +125,7 @@ test("snapshot, revise, compare, export the snapshot: it holds the old revision"
       { timeout: 30_000 },
     );
     await expectNoViolations(page);
+    await stateDataChecked(page);
     await page
       .getByRole("button", {
         name: "Export 1 patient, 1 study, 1 series, 1 image and 1 annotation",

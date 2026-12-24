@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from ygg_api import jobs, mail
 from ygg_api.auth.models import User
-from ygg_api.exports.models import Export, ExportStatus
+from ygg_api.exports.models import Export, ExportPurpose, ExportStatus
 from ygg_api.i18n import catalog, format_datetime, pick
 from ygg_api.projects.models import Project
 from ygg_api.settings import get_settings
@@ -27,6 +27,7 @@ TEXTS = catalog(
         "en": {
             "subject": "Release ready in {title}",
             "ready": "The release you started in the Yggdrasil project “{title}” is ready.",
+            "internal": "Internal, not checked: may contain personal data.",
             "copy": "Copy its download link on the project's Releases page:",
             "deleted": "The archive is deleted on {expires}.",
             "button": "Open Releases",
@@ -34,6 +35,7 @@ TEXTS = catalog(
         "it": {
             "subject": "Rilascio pronto in {title}",
             "ready": "Il rilascio che hai avviato nel progetto Yggdrasil “{title}” è pronto.",
+            "internal": "Interno, non controllato: può contenere dati personali.",
             "copy": "Copia il suo collegamento di scaricamento nella pagina Rilasci del progetto:",
             "deleted": "L'archivio viene eliminato il {expires}.",
             "button": "Apri Rilasci",
@@ -66,6 +68,8 @@ async def send_ready_email(export_id: str) -> None:
     expires = format_datetime(export.expires_at, locale) if export.expires_at else ""
     title = " ".join(title.split())  # No line breaks in headers.
     ready = texts["ready"].format(title=title)
+    if export.purpose is ExportPurpose.INTERNAL:
+        ready = f"{ready} {texts['internal']}"
     deleted = texts["deleted"].format(expires=expires)
     text = f"{ready}\n\n{texts['copy']} {page}\n{deleted}\n"
     body = (

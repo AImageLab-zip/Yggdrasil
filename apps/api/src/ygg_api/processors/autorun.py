@@ -8,12 +8,12 @@ In an open project (spec §8) the server holds the project key through its escro
 runs those passes itself, every minute, and nobody needs to keep a page open:
 
 - **New data.** For each active registration whose pipeline step runs on upload and whose
-  descriptor reads no annotations, one job per new target at its level (series of its
+  descriptor requires no annotations, one job per new target at its level (series of its
   modalities, or their study or patient), for series created after the registration whose
   upload is over: every source asset the uploader announced is complete and none has changed
   for ``SETTLE``. A derived series counts once its job succeeded, unless a processor of its
   derivation chain is this one (no loops; ``CHAIN_DEPTH``); it is then recorded chained.
-- **Stacked processors.** For each such registration whose descriptor reads annotations, one
+- **Stacked processors.** For each such registration whose descriptor requires annotations, one
   job per target the server lists as ready (``inputs.ready_targets``).
 - **Never on older data.** Both passes take only data that arrived since
   ``projects.automatic_since`` (``inputs.arrived_since``): the project's creation or, for a
@@ -398,7 +398,7 @@ def _b64(data: bytes) -> str:
 async def _new_targets(
     db: AsyncSession, project: Project, processor: Processor
 ) -> list[tuple[JobTarget, Series]]:
-    """New data for an automatic processor that reads no annotations: series of its modalities
+    """New data for an automatic processor that requires no annotations: series of its modalities
     created after its registration and the project's ``automatic_since``, uploaded completely and
     quiet for ``SETTLE`` (a derived series once its job succeeded and before it was chained), each
     with its target at the processor's level that has no automatic job of the processor yet."""
@@ -518,7 +518,7 @@ async def run_project(db: AsyncSession, settings: Settings, project: Project) ->
             await db.get(KeyWrap, (project.id, processor.id, project.epoch)) is None
         ):
             continue
-        if descriptor["inputs"].get("annotations"):
+        if inputs.awaited(descriptor):
             targets = await inputs.ready_targets(
                 db, access, processor, entry, None, MAX_TARGETS, since=project.automatic_since
             )

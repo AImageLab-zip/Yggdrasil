@@ -11,7 +11,8 @@ For each target, at the descriptor's input level (patient, study or series):
   input to (contracts 1.34.0; any task of the type when unbound), at their current revision, and
   the complete, live derived assets those revisions reference.
 
-Each target must already have every annotation the descriptor requires. A processor of
+Each target must already have every annotation the descriptor requires; an `optional` one
+(contracts 1.81.0) is read where there is one. A processor of
 interaction mode `transcribe` reads nothing: its sessions only check their target. For
 per-job access the triggering client grants exactly these objects' keys, each for the epoch of
 the object's current key (the epoch its `object-key-grant` binds, specs/ygg1 §6.1). Everything
@@ -172,7 +173,7 @@ async def collect(
 
 
 def input_tasks(descriptor: dict[str, Any], entry: dict[str, Any] | None) -> list[str | None]:
-    """The task each of the descriptor's required annotations reads (contracts 1.34.0): the
+    """The task each of the descriptor's input annotations reads (contracts 1.34.0): the
     one the manifest entry binds its input ID to, or None (every task of its type) when it is
     unbound or has no ID."""
     bound = {b["input"]: b["task"] for b in (entry or {}).get("inputs", [])}
@@ -180,6 +181,12 @@ def input_tasks(descriptor: dict[str, Any], entry: dict[str, Any] | None) -> lis
         bound.get(requirement["id"]) if "id" in requirement else None
         for requirement in descriptor["inputs"].get("annotations", [])
     ]
+
+
+def awaited(descriptor: dict[str, Any]) -> bool:
+    """Whether each target must have annotations before the processor can run on it (stacked
+    processors): some entry of the descriptor's `annotations` is not `optional`."""
+    return any(not r.get("optional") for r in descriptor["inputs"].get("annotations", []))
 
 
 async def ready_targets(
@@ -193,14 +200,14 @@ async def ready_targets(
 ) -> list[JobTarget]:
     """Targets an automatic (on-upload) processor whose descriptor requires annotations can run
     on now (architecture §12, "Stacked processors"): live targets at its level (series of its
-    modalities) that have, for every requirement, an annotation of the bound task (or of the
-    type) in its statuses that the processor did not write itself, and no on-upload job of
-    this processor yet. With ``since``, only targets with a series that arrived since
-    (``arrived_since``). Plaintext columns only; ordered by ID, after ``after``."""
+    modalities) that have, for every requirement that is not optional, an annotation of the bound
+    task (or of the type) in its statuses that the processor did not write itself, and no
+    on-upload job of this processor yet. With ``since``, only targets with a series that arrived
+    since (``arrived_since``). Plaintext columns only; ordered by ID, after ``after``."""
     descriptor = processor.descriptor
-    required = descriptor["inputs"].get("annotations", [])
-    if not required or transcribes(descriptor):
+    if not awaited(descriptor) or transcribes(descriptor):
         return []
+    required = descriptor["inputs"]["annotations"]
     level: str = descriptor["inputs"]["level"]
     model = _MODELS[level]
     within = within_column(level)
@@ -208,6 +215,8 @@ async def ready_targets(
     if model is Series:
         query = query.where(Series.plugin.in_(descriptor["inputs"]["modalities"]))
     for requirement, task in zip(required, input_tasks(descriptor, entry), strict=True):
+        if requirement.get("optional"):
+            continue
         query = query.where(
             exists().where(
                 Annotation.project_id == access.project.id,
@@ -298,8 +307,8 @@ async def _annotations(
     level: str,
     target_ids: list[uuid.UUID],
 ) -> list[InputRef]:
-    """The annotations the descriptor requires, their revisions' derived assets, and a check
-    that every target has each required kind."""
+    """The annotations the descriptor asks for, their revisions' derived assets, and a check
+    that every target has each kind that is not optional."""
     if not required:
         return []
     within = within_column(level)
@@ -315,7 +324,7 @@ async def _annotations(
         )
         covered = {getattr(row, f"{level}_id") for row in rows}
         lacking = [i for i, target_id in enumerate(target_ids) if target_id not in covered]
-        if lacking:
+        if lacking and not requirement.get("optional"):
             of_task = f" of task {task!r}" if task is not None else ""
             raise _unknown(
                 lacking,

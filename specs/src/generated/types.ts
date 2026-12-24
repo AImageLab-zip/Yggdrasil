@@ -2754,6 +2754,10 @@ export interface ExportManifest {
    */
   manifestVersions: ManifestVersion[];
   /**
+   * Since 1.82.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.
+   */
+  internal?: "Internal, not checked: may contain personal data";
+  /**
    * The dataset snapshot the export packages, as the parameters state it; absent for an export of a selection.
    */
   snapshot?: ExportSnapshot;
@@ -2833,6 +2837,10 @@ export interface ExportParameters {
    * Since 1.47.0: shape tables (`tables-csv`, `tables-jsonl`, `tables-parquet`) also list tracked shapes on the video frames between and after their keyframes, as `specs/geometry/volume-v1.md` §8 places them, a row per frame with `interpolated` true (`specs/export/native-v1.md` §7). Absent or false: keyframes only. A worker that predates it refuses the parameter, so clients send it only when true.
    */
   trackFrames?: boolean;
+  /**
+   * Since 1.82.0: true for a release made for the project's own work, whose data nobody checked for what identifies a person: the export manifest says so (`internal`). Absent otherwise. A worker that predates it refuses the parameter, so clients send it only when true.
+   */
+  internal?: true;
   /**
    * The annotation statuses selected (all when empty or absent). `accepted` and `rejected` select nothing since 1.36.0, when review gave way to correction.
    */
@@ -3956,7 +3964,7 @@ export interface ProcessorInputs {
    */
   sequences?: [LocalId, ...LocalId[]];
   /**
-   * Annotations the inputs must already have, for example a submitted tumour mask. Input IDs (since 1.34.0) are unique within the descriptor.
+   * Annotations the job reads, which each target must already have unless they are `optional`, for example a submitted tumour mask. Input IDs (since 1.34.0) are unique within the descriptor.
    *
    * @minItems 1
    */
@@ -3972,6 +3980,10 @@ export interface ProcessorRequiredAnnotation {
   id?: LocalId;
   type: PluginRef;
   description?: string;
+  /**
+   * Since 1.81.0: with true, a target without such an annotation is processed all the same and the job reads those there are. Absent or false, every target must have one (`missing-annotation`).
+   */
+  optional?: boolean;
   /**
    * The statuses that count; only `accepted` when omitted. Since 1.36.0 annotations are corrected rather than reviewed: `accepted` counts `submitted` annotations and `rejected` none.
    *

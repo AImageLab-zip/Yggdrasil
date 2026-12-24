@@ -7,6 +7,7 @@
  *   writes `burden`. Both run on upload.
  * - The Processors page shows the chain in one line and what the classifier waits for.
  * - Uploading a CT starts the segmenter only; the upload page says the classifier waits.
+ * - "Run on every series" leaves out the series without a segmentation and says why.
  * - A member corrects the segmentation's proposal (starts from it, unchanged: a confirmation,
  *   submitted as theirs): the classifier's automatic job starts on that series (once), and its
  *   proposal, the answer for the volume of that segmentation, appears in the task panel.
@@ -217,6 +218,27 @@ test("stacked processors: a confirmed segmentation starts the classifier that re
       "Segmentation burden: waiting for submitted annotations of Teeth.",
     ]);
     await page.screenshot({ path: testInfo.outputPath("upload-waiting.png"), fullPage: true });
+    expect(await jobsOf(classifier.id)).toEqual([]);
+  });
+
+  await test.step("run on every series: the one without a segmentation is skipped", async () => {
+    await page.goto(`/projects/${project.id}/processors`);
+    await unlockHere(page);
+    await page.locator('[data-node="processor:burden"]').click();
+    await page
+      .locator('[data-guide="pipeline-inspector"]')
+      .getByRole("button", { name: "Run on every series" })
+      .click();
+    const dialog = page.locator('[data-guide="run-all-dialog"]');
+    await expect(dialog.locator('[data-guide="run-all-plan"]')).toContainText("1 series");
+    await dialog.locator('[data-guide="run-all-submit"]').click();
+    await expect(dialog.locator('[data-guide="run-all-skipped"]')).toHaveText(
+      "1 series skipped: no submitted annotations of Teeth.",
+    );
+    await expect(dialog.locator('[data-guide="run-all-done"]')).toHaveText("0 jobs queued.");
+    await expectNoViolations(page);
+    await page.screenshot({ path: testInfo.outputPath("run-all-skipped.png") });
+    await dialog.getByRole("button", { name: "Close" }).click();
     expect(await jobsOf(classifier.id)).toEqual([]);
   });
 

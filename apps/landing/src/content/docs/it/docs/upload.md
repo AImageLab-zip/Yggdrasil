@@ -91,7 +91,7 @@ Ogni file immagine è una serie a sé. Metti le foto di un paziente nella sua ca
 - **Estrai gli archivi.** ZIP e altri archivi non vengono letti: estraili e scegli la cartella.
 - **Converti ciò che non è supportato**: MetaImage (`.mha`, `.mhd`) in NIfTI o NRRD, AVI in MP4, vetrini NDPI e MIRAX in TIFF piramidale ([Non supportati](/it/docs/formats/#non-supportati)).
 - **Vengono letti solo i formati del progetto.** Un progetto accetta i formati elencati dalle sue modalità (**Impostazioni** › **Modalità**); gli altri file vengono esclusi, ciascuno con il motivo.
-- **Controlla che cosa mostrano le immagini.** I nomi nei metadati dei file vengono rimossi; il testo e i volti nelle immagini no, e la pagina non li cerca. Caricando dichiari che i dati sono anonimi.
+- **Sappi che cosa mostrano le immagini.** I nomi nei metadati dei file vengono rimossi; il testo e i volti nelle immagini no, e la pagina non li cerca. I membri del progetto li vedono e li mantengono riservati; coprili prima di un [rilascio](/it/docs/export/). In un progetto demo pubblico coprili prima di caricare: i visitatori vedono subito le immagini.
 - **Gli ID reali dei pazienti restano sul tuo computer.** Ogni paziente riceve uno pseudonimo (dal modello del progetto o da un file di corrispondenza che carichi). Alla fine la pagina propone di salvare il file di corrispondenza, `real_id,pseudonym`: è l'unico legame tra gli ID reali e gli pseudonimi, e il server non lo riceve mai.
 
 ## Nella pagina

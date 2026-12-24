@@ -45,7 +45,7 @@ async def demo_ring(
     response = await ring.admin.post(f"{ring.url}/epochs", json=await escrowed(ring, key))
     assert response.status_code == 201, response.text
     assert (await ring.project())["status"] == "active"
-    made = await ring.admin.put(f"{ring.url}/demo", json={"demo": True})
+    made = await ring.admin.put(f"{ring.url}/demo", json={"demo": True, "dataCheck": 1})
     assert made.status_code == 200, made.text
     assert made.json()["demo"] is True
     return ring
@@ -56,7 +56,7 @@ async def test_only_an_open_project_becomes_a_demo(
 ) -> None:
     ring = Keyring(await new_project())
     await ring.rotate()
-    refused = await ring.admin.put(f"{ring.url}/demo", json={"demo": True})
+    refused = await ring.admin.put(f"{ring.url}/demo", json={"demo": True, "dataCheck": 1})
     assert refused.status_code == 409 and problem_type(refused) == "project-not-open"
     assert (await ring.project())["demo"] is False
 
@@ -313,7 +313,9 @@ async def test_visitors_see_what_a_demo_project_publishes(
     # Annotators cannot publish; an admin publishes the reference reading, and its mask with it.
     denied = await lab.annotator.http.put(url, json={"published": True})
     assert denied.status_code == 403
-    done = await lab.admin.put(url, json={"published": True})
+    unstated = await lab.admin.put(url, json={"published": True})
+    assert unstated.status_code == 422 and problem_type(unstated) == "data-check-required"
+    done = await lab.admin.put(url, json={"published": True, "dataCheck": 1})
     assert done.status_code == 200 and done.json()["published"] is True
     assert "annotation.publish" in await audit_actions(lab.admin, lab.url)
     seen = await shown()
@@ -335,7 +337,10 @@ async def test_visitors_see_what_a_demo_project_publishes(
     assert hidden.status_code == 404
 
     # A public task: every annotation of it but drafts.
-    made = await lab.admin.put(f"{lab.url}/public-tasks", json={"tasks": ["finding", "finding"]})
+    tasks = {"tasks": ["finding", "finding"]}
+    unstated = await lab.admin.put(f"{lab.url}/public-tasks", json=tasks)
+    assert unstated.status_code == 422 and problem_type(unstated) == "data-check-required"
+    made = await lab.admin.put(f"{lab.url}/public-tasks", json=tasks | {"dataCheck": 1})
     assert made.status_code == 200 and made.json()["publicTasks"] == ["finding"]
     assert (await http.get(lab.url)).json()["publicTasks"] == ["finding"]
     seen = await shown()
@@ -348,8 +353,21 @@ async def test_visitors_see_what_a_demo_project_publishes(
     mine = (await lab.annotator.http.get(f"{lab.url}/annotations/{reference['id']}")).json()
     assert mine["provenance"]["actor"]["id"] == annotator_id and mine["published"] is True
 
-    # Withdrawn: gone again, with its mask.
-    await lab.admin.put(url, json={"published": False})
-    await lab.admin.put(f"{lab.url}/public-tasks", json={"tasks": []})
+    # Withdrawn, which needs no statement: gone again, with its mask.
+    withdrawn = await lab.admin.put(url, json={"published": False})
+    emptied = await lab.admin.put(f"{lab.url}/public-tasks", json={"tasks": []})
+    assert withdrawn.status_code == emptied.status_code == 200
+    events = (await lab.admin.get(f"{lab.url}/audit?limit=500")).json()
+    notes = [
+        (e["action"], e["note"])
+        for e in events
+        if e["action"] in ("annotation.publish", "project.public-tasks")
+    ]
+    assert notes == [
+        ("annotation.publish", "data-check 1"),
+        ("project.public-tasks", "data-check 1"),
+        ("annotation.publish", None),
+        ("project.public-tasks", None),
+    ]
     assert set(await shown()) == {proposal}
     assert (await http.get(f"{lab.url}/assets/{mask}")).status_code == 404

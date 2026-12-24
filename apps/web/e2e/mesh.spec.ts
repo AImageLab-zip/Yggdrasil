@@ -26,6 +26,7 @@ import {
   expectSynced,
   showTask,
   signInWithOtp,
+  stateDataChecked,
   unlockHere,
   unlockWithDeviceKey,
 } from "./helpers.ts";
@@ -378,6 +379,7 @@ test("the export holds the STL as stored and the shapes in the task tables", asy
   }
   await page.locator('[data-guide="export-card"]').getByLabel("Title").fill("Meshes");
   await page.locator('[data-guide="export-licence"]').getByRole("textbox").fill("CC BY 4.0");
+  await stateDataChecked(page);
   await page.getByRole("button", { name: /^Export 1 patient, .* and 3 annotations$/ }).click();
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
   const exports = ok(

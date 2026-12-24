@@ -162,7 +162,7 @@ These endpoints are called from a member's browser session, not with a processor
 - **Job creation.**
   - The client sends the targets, the parameters (a `GrantedPayload`, also for full-project access), and, for per-job access, one `KeyGrant` per input object: every patient, study, series, asset and annotation the job reads.
   - The server rejects grants for non-current epochs and requests whose grants do not cover the inputs.
-  - The inputs' annotations are those of the bound tasks (§2 rule 7b), and every target must have each required annotation (`missing-annotation`, 422, naming the task when the input is bound).
+  - The inputs' annotations are those of the bound tasks (§2 rule 7b), and every target must have each required annotation (`missing-annotation`, 422, naming the task when the input is bound). Since 1.81.0 a target may lack one the descriptor marks `optional`: the job then reads, and is granted, only what is there.
   - Triggers (`manual`, `on-upload`) run in clients, because only clients can re-seal keys. Since 1.28.0 the request names its `trigger`: an `on-upload` job has exactly one target and the server keeps one per processor and target (`job-exists`, 409, naming the existing job), so a client may start on-upload jobs again (a resumed upload, or the chaining of a derived series, spec §10) without running them twice.
 
 Job and log listings for members, and the audit entries for every job and key grant, belong to the project API. They are not part of this contract.

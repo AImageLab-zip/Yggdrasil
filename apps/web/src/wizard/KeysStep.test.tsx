@@ -74,7 +74,7 @@ afterEach(() => {
   Object.assign(server, { posted: [], keyed: [], refuse: false });
 });
 
-describe("the declarations and encryption step", () => {
+describe("the encryption step", () => {
   test("offers no choice and nothing to turn on, in either kind", async () => {
     for (const encryption of ["server", "e2e"] as const) {
       show({ encryption }, false);
@@ -84,20 +84,25 @@ describe("the declarations and encryption step", () => {
     }
   });
 
-  test("a server-encrypted project declares the anonymization alone", async () => {
-    show({ encryption: "server", epoch: 1 }, false);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    expect(document.body.textContent).not.toMatch(/recover the data/);
-    await userEvent.click(screen.getByRole("checkbox"));
-    await userEvent.click(screen.getByRole("button", { name: "Record declarations" }));
-    await waitFor(() => expect(server.posted).toHaveLength(1));
-    expect(server.posted[0]?.body).toEqual({ anonymization: true, unrecoverableData: false });
-    expect(server.keyed).toEqual([]);
+  test("a server-encrypted project declares nothing", async () => {
+    show({ encryption: "server", epoch: 1 }, true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/recover the data|declar/i);
   });
 
-  test("an end-to-end encrypted project's key is made by itself, after both declarations", async () => {
+  test("an end-to-end encrypted project declares that its data can be lost, and nothing else", async () => {
     show({ encryption: "e2e" }, false);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    const [box, ...others] = screen.getAllByRole("checkbox");
+    expect(others).toEqual([]);
+    if (box) await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Record the declaration" }));
+    await waitFor(() => expect(server.posted).toHaveLength(1));
+    expect(server.posted[0]?.body).toEqual({ unrecoverableData: true });
+  });
+
+  test("an end-to-end encrypted project's key is made by itself, after the declaration", async () => {
+    show({ encryption: "e2e" }, false);
     expect(document.body.textContent).toMatch(/The operator cannot, and cannot recover them/);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(server.keyed).toEqual([]);
