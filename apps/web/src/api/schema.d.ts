@@ -6606,7 +6606,7 @@ export interface components {
             code: string;
             /**
              * Keysproof
-             * @description Ignored: a page opened before passkeys went still sends it. To be removed with their tables.
+             * @description Ignored: a page opened before passkeys went still sends it. It goes with their tables.
              */
             keysProof?: string | null;
             /** Setup */
