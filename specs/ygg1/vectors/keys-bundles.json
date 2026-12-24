@@ -11,15 +11,6 @@
   "bundle": "014b8dcea6fbaaa82d5239c7612d77304b8ca9c206985f10b97f5ded7b2b4a9c45a3393b38984c01dbfea60ee7e97db11af93e826fedb432d1c34dad170fcff62e20d842f352b4dca73066b069d74c568b029478ae53b5e555c3b3ea0d49357f2e0d57731558811d72",
   "slots": [
     {
-      "kind": "passkey-prf",
-      "id": "0190f8a5-0001-7000-8000-000000000002",
-      "prfOutput": "7da14f0ef6b9a46dcdb8a1143f3376e7a19950d377de2ce2526a8b2e31c37fd7",
-      "credentialId": "b3edd2b775ff8ee1e9d3531aa67c4158e9d715e3",
-      "slotKey": "e43423e805ab5704e0e7defda821e96fde1faa97ce4e21efde73a5249484f2d7",
-      "nonce": "19b1928a264be8a306232e4e912c2564527e201df45eb183",
-      "wrapped": "0119b1928a264be8a306232e4e912c2564527e201df45eb1839829274d539946a07af7a756bafda699d464a50b967aa53223cd7152db0e3936bad152774680fd752be5b377525b5f08"
-    },
-    {
       "kind": "device",
       "id": "0190f8a5-0001-7000-8000-000000000003",
       "deviceKey": "cf3653a4649b9b8675e75c1a611c4ac5d67b6c059e5c0386bef76ae2e537e197",
@@ -57,18 +48,6 @@
       "error": "malformed"
     },
     {
-      "name": "prf-wrong-output",
-      "slot": "passkey-prf",
-      "prfOutput": "b2f7b851e0fc7c742fd630098682817d9a888adba740864043bd5763524953bc",
-      "error": "authentication-failed"
-    },
-    {
-      "name": "prf-wrong-credential",
-      "slot": "passkey-prf",
-      "credentialId": "8f6c1ca5878dd2f6be8fe5d6a8f320b436456067",
-      "error": "authentication-failed"
-    },
-    {
       "name": "device-wrong-key",
       "slot": "device",
       "deviceKey": "f06d07557de153db534916631cafdb9abcae57d4ccf3bea7018cc2cf8c94004f",
@@ -88,19 +67,19 @@
     },
     {
       "name": "slot-wrong-id",
-      "slot": "passkey-prf",
+      "slot": "device",
       "slotId": "0190f8a5-0001-7000-8000-000000000009",
       "error": "authentication-failed"
     },
     {
       "name": "slot-tampered",
-      "slot": "passkey-prf",
-      "wrapped": "0119b1928a264be8a306232e4e912c2564527e201df45eb1839829274d539846a07af7a756bafda699d464a50b967aa53223cd7152db0e3936bad152774680fd752be5b377525b5f08",
+      "slot": "device",
+      "wrapped": "01c553c9143723d796297cfa31a95e239d1007591e91f7126f06d60e92da523a9bd3dade4f677e7fba272d7bdd099bacb95a50637bd178bcd7db071000",
       "error": "authentication-failed"
     },
     {
       "name": "bundle-tampered",
-      "slot": "passkey-prf",
+      "slot": "device",
       "bundle": "014b8dcea6fbaaa82d5239c7612d77304b8ca9c206985f10b97f5ded7b2b4a9c45a3393b38984c01dafea60ee7e97db11af93e826fedb432d1c34dad170fcff62e20d842f352b4dca73066b069d74c568b029478ae53b5e555c3b3ea0d49357f2e0d57731558811d72",
       "error": "authentication-failed"
     },

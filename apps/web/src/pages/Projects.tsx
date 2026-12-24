@@ -24,8 +24,6 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { PasskeySuggestion } from "../account/PasskeySuggestion.tsx";
-import { meQuery } from "../auth/session.ts";
 import { keyWorker } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
@@ -329,7 +327,6 @@ export function ProjectsPage() {
         replace: true,
       }),
   };
-  const { data: me } = useQuery(meQuery);
   const projects = useQuery(projectsQuery);
   const invitations = useInvitations();
   // An account a superadmin let create projects gets the page's one primary action.
@@ -409,7 +406,6 @@ export function ProjectsPage() {
           className="min-w-0 max-lg:order-first lg:max-h-full lg:self-start"
         />
       </div>
-      {me && <PasskeySuggestion me={me} />}
     </div>
   );
 }

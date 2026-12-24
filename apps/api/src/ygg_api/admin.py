@@ -28,7 +28,7 @@ from ygg_api.auth.users import get_or_create_user, normalize_email
 from ygg_api.errors import ProblemError
 from ygg_api.exports import sweep as export_sweep
 from ygg_api.garage import GarageAdmin
-from ygg_api.instance import actions, maintenance, users
+from ygg_api.instance import actions, maintenance
 from ygg_api.logs import configure_logging
 from ygg_api.projects import policy
 from ygg_api.projects.models import Encryption, Project
@@ -293,20 +293,15 @@ async def confirm_admin(settings: Settings, slug: str, email: str) -> None:
     logger.info("Admin let back in", extra={"user_id": user_id})
 
 
-async def reset_account_identity(
-    settings: Settings, email: str, *, remove_passkeys: bool = False, force: bool = False
-) -> None:
+async def reset_account_identity(settings: Settings, email: str, *, force: bool = False) -> None:
     """Clear an account's identity keys (``reset_identity``), as a superadmin does after
-    verifying the person out of band; with ``remove_passkeys``, its passkeys too (a lost
-    authenticator), as the console's reset offers; with ``force``, even from the only admin of
-    a project, which is then left without one."""
+    verifying the person out of band; with ``force``, even from the only admin of a project,
+    which is then left without one."""
 
     async def run(session: AsyncSession) -> str:
         user = await session.scalar(select(User).where(User.email == normalize_email(email)))
         if user is None:
             raise ProblemError(404, "not-found", f"No account {email}.")
-        if remove_passkeys:
-            await users.remove_passkeys(session, user, None)
         await reset_identity(session, user, actor_id=None, force=force)
         await session.commit()
         return str(user.id)
@@ -317,7 +312,7 @@ async def reset_account_identity(
 
 async def reset_account_second_step(settings: Settings, email: str) -> None:
     """Take an account's second sign-in step away (``second_step.reset``): for a superadmin who
-    lost their authenticator app, passkeys and recovery codes, whom nobody in the Console can help.
+    lost their authenticator app and recovery codes, whom nobody in the Console can help.
     Audited and emailed."""
 
     async def run(session: AsyncSession) -> str:
@@ -336,7 +331,7 @@ async def reset_account_second_step(settings: Settings, email: str) -> None:
 
 async def restore_account_keys(settings: Settings, email: str) -> None:
     """Put back the keys an account's last change replaced (``restore_keys``), for a person who
-    removed a way to unlock by mistake (a device, a passkey's slot). Audited."""
+    removed a way to unlock by mistake (a device). Audited."""
 
     async def run(session: AsyncSession) -> str:
         user = await session.scalar(
@@ -394,11 +389,7 @@ def _confirm_admin(settings: Settings, args: argparse.Namespace) -> None:
 
 def _reset_identity(settings: Settings, args: argparse.Namespace) -> None:
     try:
-        asyncio.run(
-            reset_account_identity(
-                settings, args.email, remove_passkeys=args.remove_passkeys, force=args.force
-            )
-        )
+        asyncio.run(reset_account_identity(settings, args.email, force=args.force))
     except ProblemError as exc:
         sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
 
@@ -621,7 +612,7 @@ def parser() -> argparse.ArgumentParser:
     superadmin = commands.add_parser(
         "create-superadmin",
         help="Create an account (or take an existing one) and make it a superadmin. It signs "
-        "in with an email code, or with a passkey once it registers one.",
+        "in with an email code, and sets up an authenticator app once signed in.",
     )
     superadmin.add_argument("email", type=_email)
     superadmin.set_defaults(run=_create_superadmin)
@@ -670,12 +661,6 @@ def parser() -> argparse.ArgumentParser:
     )
     reset.add_argument("email", type=_email)
     reset.add_argument(
-        "--remove-passkeys",
-        action="store_true",
-        help="Also delete the account's passkeys (a lost or stolen authenticator), ending the "
-        "sessions they opened; a superadmin then registers a new one after an email code.",
-    )
-    reset.add_argument(
         "--force",
         action="store_true",
         help="Reset even the only admin of a project, whose keys are truly lost: the project is "
@@ -686,7 +671,7 @@ def parser() -> argparse.ArgumentParser:
     second = commands.add_parser(
         "reset-second-step",
         help="Take an account's second sign-in step away: for a superadmin who lost their "
-        "authenticator app, passkeys and recovery codes (the Console does it for everybody else). "
+        "authenticator app and recovery codes (the Console does it for everybody else). "
         "They sign in with an emailed code and set it up again. Audited and emailed.",
     )
     second.add_argument("email", type=_email)

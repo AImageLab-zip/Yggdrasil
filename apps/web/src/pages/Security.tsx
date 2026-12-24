@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
-import { Button, buttonClasses, Dialog, DialogTrigger, Modal } from "@yggdrasil/ui";
-import { MonitorSmartphone, Plus } from "lucide-react";
+import { useSearch } from "@tanstack/react-router";
+import { Button, Dialog, DialogTrigger, Modal } from "@yggdrasil/ui";
+import { MonitorSmartphone } from "lucide-react";
 import type { ReactNode } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { Card } from "../account/Card.tsx";
 import { meQuery } from "../auth/session.ts";
 import {
   type BundleSlot,
+  hasPassword,
   keysQuery,
   keyWorker,
   latestBundle,
@@ -29,7 +30,7 @@ const messages = defineMessages({
   browserTitle: { id: "security.browserTitle", defaultMessage: "This browser" },
   oneWay: {
     id: "security.oneWay",
-    defaultMessage: "Add a second way to sign in, in case you lose this one.",
+    defaultMessage: "Only this browser opens your data. Set a data password, in case you lose it.",
   },
   device: { id: "security.device", defaultMessage: "Browser" },
   remove: { id: "security.remove", defaultMessage: "Remove" },
@@ -40,7 +41,6 @@ const messages = defineMessages({
   },
   removed: { id: "security.removed", defaultMessage: "Removed" },
   cancel: { id: "security.cancel", defaultMessage: "Cancel" },
-  addPasskey: { id: "security.addPasskey", defaultMessage: "Add a passkey" },
   trustDevice: { id: "security.trustDevice", defaultMessage: "Remember this browser" },
   trusted: { id: "security.trusted", defaultMessage: "This browser is remembered" },
   removeDevice: { id: "security.removeDevice", defaultMessage: "Forget this browser" },
@@ -117,14 +117,6 @@ export function SecurityPage() {
         title={<FormattedMessage {...messages.browserTitle} />}
         action={
           <div className="flex flex-wrap gap-2">
-            <Link
-              to="/account/passkeys"
-              className={`${buttonClasses("secondary")} h-7 px-2 text-xs hover:bg-subtle focus-visible:focus-ring`}
-              data-guide="security-add-passkey"
-            >
-              <Plus aria-hidden />
-              <FormattedMessage {...messages.addPasskey} />
-            </Link>
             {hasDevice ? (
               bundle.slots.length > 1 && (
                 <ConfirmRemove
@@ -154,7 +146,7 @@ export function SecurityPage() {
         }
         guide="security-slots"
       >
-        {bundle.slots.length === 1 && (
+        {!hasPassword(bundle) && (
           <p role="note" className="text-xs text-warn-fg" data-guide="security-one-way">
             <FormattedMessage {...messages.oneWay} />
           </p>

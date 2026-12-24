@@ -131,7 +131,7 @@ export function Layout() {
   const welcome = !!me && needsProfile(me);
   // An admin whose time to set the second step up is over does that before anything else (the server
   // answers nothing else either).
-  const secondStep = !!me?.secondStep?.required;
+  const secondStep = me?.secondStep?.required ? me.secondStep : undefined;
   if (immersive && keyStatus?.unlocked && !welcome && !secondStep) return <Outlet />;
 
   const toggle = () => {
@@ -176,7 +176,7 @@ export function Layout() {
             {secondStep ? (
               <div className="mx-auto max-w-md py-6">
                 <Suspense fallback={null}>
-                  <SecondStepSetup heading="h1" onDone={() => {}} />
+                  <SecondStepSetup step={secondStep} heading="h1" onDone={() => {}} />
                 </Suspense>
               </div>
             ) : welcome ? (

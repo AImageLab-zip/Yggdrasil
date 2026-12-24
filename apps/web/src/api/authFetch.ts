@@ -10,15 +10,18 @@
 const LOCK_NAME = "ygg-session-refresh";
 const GENERATION_KEY = "ygg.session.generation";
 
+/**
+ * Why a session is gone: an operator ended it, a passkey had opened it (they no longer sign in),
+ * or anything else (it expired, another device signed it out).
+ */
+export type SessionEnd = "operator" | "passkey" | "ended";
+
 export interface AuthFetchOptions {
   fetch?: typeof fetch;
   locks?: LockManager;
   storage?: Storage;
-  /**
-   * The session is gone (the refresh was refused); the app returns to sign-in. `byOperator`:
-   * an operator ended it, which the sign-in page says.
-   */
-  onSessionEnded: (byOperator: boolean) => void;
+  /** The session is gone (the refresh was refused); the app returns to sign-in, which says why. */
+  onSessionEnded: (why: SessionEnd) => void;
 }
 
 export function createAuthFetch({
@@ -29,11 +32,8 @@ export function createAuthFetch({
 }: AuthFetchOptions): (request: Request) => Promise<Response> {
   const generation = () => readGeneration(storage);
 
-  /**
-   * True when the session is usable again, "operator" or false when it has ended (by an
-   * operator, or otherwise).
-   */
-  async function refresh(seen: number, url: string): Promise<boolean | "operator" | undefined> {
+  /** True when the session is usable again, why it ended when it has. */
+  async function refresh(seen: number, url: string): Promise<true | SessionEnd | undefined> {
     return locks.request(LOCK_NAME, async () => {
       if (generation() !== seen) return true;
       const response = await baseFetch(
@@ -46,7 +46,7 @@ export function createAuthFetch({
       // 401 means the refresh token is missing, expired, revoked or reused. Anything else
       // (a 5xx, a 429) is transient: keep the session and let the caller see the 401.
       if (response.status !== 401) return undefined;
-      return (await problemType(response)) === OPERATOR ? "operator" : false;
+      return ENDED[(await problemType(response)) ?? ""] ?? "ended";
     });
   }
 
@@ -59,12 +59,15 @@ export function createAuthFetch({
 
     const usable = await refresh(seen, request.url);
     if (usable === true) return baseFetch(retry);
-    if (usable !== undefined) onSessionEnded(usable === "operator");
+    if (usable !== undefined) onSessionEnded(usable);
     return response;
   };
 }
 
-const OPERATOR = "urn:ygg:problem:session-ended-by-operator";
+const ENDED: Readonly<Record<string, SessionEnd>> = {
+  "urn:ygg:problem:session-ended-by-operator": "operator",
+  "urn:ygg:problem:session-ended-passkey": "passkey",
+};
 
 async function problemType(response: Response): Promise<string | undefined> {
   try {

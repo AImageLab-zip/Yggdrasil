@@ -4,8 +4,6 @@ import { expectNoViolations } from "./axe.ts";
 import { MAILPIT_API } from "./env.ts";
 import { FreshProject } from "./fresh.ts";
 import {
-  accountMenu,
-  addVirtualAuthenticator,
   createUser,
   fillDate,
   letters,
@@ -19,7 +17,7 @@ import {
   unlockWithDeviceKey,
 } from "./helpers.ts";
 
-// The superadmin console: a superadmin signs in with a passkey and acts on fresh projects,
+// The superadmin console: a superadmin acts on fresh projects,
 // so the seed project is never touched.
 
 const MANIFEST = readFileSync(
@@ -392,39 +390,6 @@ test("signing out all of a user's sessions ends them in their browser", async ({
   await expect(user).toHaveURL(/\/sign-in/);
   await signInWithOtp(user, email);
   await setUpKeys(user);
-  await user.context().close();
-});
-
-test("a removed passkey no longer signs in", async ({ page, browser }) => {
-  const email = createUser(uniqueEmail());
-  const user = await (await browser.newContext()).newPage();
-  await addVirtualAuthenticator(user);
-  await signInWithOtp(user, email);
-  await user.goto("/passkeys");
-  await user.getByLabel("Name (optional)").fill("Lost laptop");
-  await user.getByRole("button", { name: "Add passkey" }).click();
-  await expect(user.locator('[data-guide="passkey"]')).toContainText("Lost laptop");
-  await accountMenu(user, email, "Sign out");
-  await expect(user).toHaveURL("/sign-in");
-  await user.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await expect(user).not.toHaveURL(/\/sign-in/);
-
-  await signInAsSuperadmin(page);
-  await openUser(page, email);
-  await page.getByRole("tab", { name: "Passkeys" }).click();
-  await page.getByRole("button", { name: "Remove Lost laptop" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Remove this passkey?" });
-  await expectNoViolations(page);
-  await dialog.getByRole("button", { name: "Remove passkey" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText("No passkeys.")).toBeVisible();
-
-  // The session it opened ended, and it is refused at sign-in.
-  await user.reload();
-  await expect(user).toHaveURL(/\/sign-in/);
-  await user.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await expect(user.getByText("Passkey not accepted. Try again.")).toBeVisible();
-  await expect(user).toHaveURL(/\/sign-in/);
   await user.context().close();
 });
 

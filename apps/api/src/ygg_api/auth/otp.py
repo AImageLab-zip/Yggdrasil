@@ -14,8 +14,8 @@ Abuse resistance (review findings M9 and L2):
   ``LIVE_CODES`` stay live, each with its own attempts, and a check tries all of them.
 - Failed checks are counted per address across codes and networks (``OtpGuard``): past
   ``otp_failures_per_day`` each one delays the next check, growing to
-  ``otp_failure_max_delay_seconds``. Passkey sign-in is unaffected. So that wrong guesses from
-  elsewhere cannot keep the owner out (audit SEC2-04), a network that asked for one of the live
+  ``otp_failure_max_delay_seconds``. So that wrong guesses from elsewhere cannot keep the owner
+  out (audit SEC2-04), a network that asked for one of the live
   codes keeps checking its own codes while the address is delayed, under a budget of its own
   (the same settings, per address and network); others wait. While the address is delayed a
   guess thus tries one code (a new request replaces its network's), at most
@@ -60,7 +60,6 @@ from ygg_api.auth import guard, ratelimit, signup
 from ygg_api.auth.models import (
     OtpChallenge,
     OtpPurpose,
-    SignInMethod,
     User,
     UserStatus,
 )
@@ -394,9 +393,7 @@ async def verify_code(
                 "This account signs in with a second step: reload the page, or update ygg.",
             )
         return SecondStepResult(purpose="second-step", **needed.model_dump())
-    me = await start_session(
-        db, request, response, user, SignInMethod.OTP, settings, remember=remember
-    )
+    me = await start_session(db, request, response, user, settings, remember=remember)
     await db.commit()
     if body.purpose is OtpPurpose.SIGN_UP:
         return SignedUpResult(purpose="sign-up", user=me, created=created)

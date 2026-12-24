@@ -30,7 +30,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import StringConstraints
-from sqlalchemy import and_, delete, not_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -185,30 +185,26 @@ async def start_session(
     request: Request,
     response: Response,
     user: User,
-    method: SignInMethod,
     settings: Settings,
     *,
-    passkey_id: uuid.UUID | None = None,
     second_step: bool = False,
     remember: bool = True,
 ) -> Me:
-    """Open a session for ``user`` (with ``passkey_id``, the passkey that signed in) and set
-    its cookies. ``second_step``: it passed the account's second step, as a passkey does by
-    itself. ``remember``: whether the person asked to be remembered on this browser; the account is
-    emailed when the browser is new to it (``browsers``). The caller commits."""
+    """Open a session for ``user`` and set its cookies. ``second_step``: it passed the account's
+    second step. ``remember``: whether the person asked to be remembered on this browser; the
+    account is emailed when the browser is new to it (``browsers``). The caller commits."""
     session_id = uuid.uuid7()
     refresh = new_refresh_token(session_id, settings)
     timestamp = now()
     row = SessionRow(
         id=session_id,
         user_id=user.id,
-        method=method,
-        passkey_id=passkey_id,
+        method=SignInMethod.OTP,
         refresh_hash=token_hash(refresh),
         created_at=timestamp,
         expires_at=_session_end(timestamp, timestamp, settings, remembered=remember),
         remembered=remember,
-        second_step_at=timestamp if second_step or method is SignInMethod.PASSKEY else None,
+        second_step_at=timestamp if second_step else None,
         user_agent=(request.headers.get("user-agent") or "")[:MAX_USER_AGENT] or None,
         ip_prefix=ip_prefix(request),
         last_seen_at=timestamp,
@@ -284,8 +280,8 @@ CurrentAuth = Annotated[Auth, Depends(_signed_in)]
 
 SettingUpAuth = Annotated[Auth, Depends(_setting_up)]
 """Any valid session, that of an admin who has to turn the second step on first included: only for
-the routes that takes, those of the account's own keys (unlocked, they keep the passkeys that open
-them) and those that say who is signed in and where: nothing of a project."""
+the routes that takes, those of the account's own keys and those that say who is signed in and
+where: nothing of a project."""
 
 
 async def _superadmin(auth: CurrentAuth) -> Auth:
@@ -344,6 +340,9 @@ async def refresh(request: Request, db: Session, settings: AppSettings) -> Respo
         return _session_ended("session-expired", "Sign in again.")
     if session.revoked_at is not None and session.revoked_by_operator:
         return _session_ended("session-ended-by-operator", "An operator ended this session.")
+    if session.revoked_at is not None and session.method is SignInMethod.PASSKEY:
+        # The upgrade that ended passkeys ended their sessions: the sign-in page says why.
+        return _session_ended("session-ended-passkey", "Passkeys no longer sign in.")
     if (
         session.revoked_at is not None
         or session.expires_at <= timestamp
@@ -440,25 +439,9 @@ async def revoke_user_sessions(
     await _revoke(db, SessionRow.user_id == user_id, by_operator)
 
 
-async def revoke_passkey_sessions(
-    db: AsyncSession, user_id: uuid.UUID, passkey_id: uuid.UUID, *, by_operator: bool = False
-) -> None:
-    """End the sessions of an account that a passkey opened (it is being deleted). The caller
-    commits."""
-    await _revoke(
-        db, and_(SessionRow.user_id == user_id, SessionRow.passkey_id == passkey_id), by_operator
-    )
-
-
-async def revoke_other_sessions(
-    db: AsyncSession, session: SessionRow, *, kept_passkeys: set[uuid.UUID]
-) -> None:
-    """End every other session of the account but those one of ``kept_passkeys`` opened. The caller
-    commits."""
-    kept = and_(SessionRow.passkey_id.is_not(None), SessionRow.passkey_id.in_(kept_passkeys))
-    await _revoke(
-        db, and_(SessionRow.user_id == session.user_id, SessionRow.id != session.id, not_(kept))
-    )
+async def revoke_other_sessions(db: AsyncSession, session: SessionRow) -> None:
+    """End every other session of the account. The caller commits."""
+    await _revoke(db, and_(SessionRow.user_id == session.user_id, SessionRow.id != session.id))
 
 
 async def _revoke(db: AsyncSession, condition: object, by_operator: bool = False) -> None:
@@ -489,7 +472,6 @@ async def get_me(auth: SettingUpAuth, db: Session, settings: AppSettings) -> Me:
 
 class DeviceSession(ApiModel):
     id: uuid.UUID
-    method: SignInMethod
     user_agent: str | None
     ip_prefix: str | None
     """Coarse network of the last refresh: IPv4 /24 or IPv6 /48."""
@@ -532,7 +514,6 @@ async def list_sessions(auth: SettingUpAuth, db: Session) -> list[DeviceSession]
     return [
         DeviceSession(
             id=row.id,
-            method=row.method,
             user_agent=row.user_agent,
             ip_prefix=row.ip_prefix,
             created_at=row.created_at,
@@ -563,14 +544,13 @@ async def link_device_slot(body: DeviceSlotLink, auth: SettingUpAuth, db: Sessio
 @me_router.post("/sessions/sign-out-others", status_code=204, response_class=Response)
 async def sign_out_others(auth: SettingUpAuth, db: Session) -> Response:
     """Sign every other device of the account out; this session stays."""
-    others = and_(SessionRow.user_id == auth.user.id, SessionRow.id != auth.session.id)
     await db.execute(
         delete(KnownBrowser).where(
             KnownBrowser.user_id == auth.user.id,
             KnownBrowser.id.is_distinct_from(auth.session.browser_id),
         )
     )
-    await _revoke(db, others)
+    await revoke_other_sessions(db, auth.session)
     await db.commit()
     return Response(status_code=204)
 

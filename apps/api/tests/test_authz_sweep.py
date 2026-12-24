@@ -49,8 +49,7 @@ from test_data import (
 )
 
 from ygg_api.annotations.models import Annotation, AnnotationStatus
-from ygg_api.auth.models import AccountTier, KeySlot, SignInMethod
-from ygg_api.auth.models import Session as SessionRow
+from ygg_api.auth.models import AccountTier, KeySlot
 from ygg_api.data.models import Asset, EncryptedRow, Patient, Series, Study
 from ygg_api.projects.authz import (
     STATUS_ALLOWS,
@@ -72,9 +71,6 @@ class Gate(Enum):
     """The refresh cookie, nothing else."""
     USER = "user"
     """Any session (`CurrentAuth`) of an active account."""
-    PASSKEY_SESSION = "passkey-session"
-    """A session opened with a passkey (deleting passkeys, review finding G2-L5); an
-    emailed code's gets 403 `passkey-session-required`."""
     CO_MEMBER = "co-member"
     """A session that shares a project with the user named in the path, where one of the
     two is active: invitees and members awaiting their key see the members (architecture §7)."""
@@ -82,7 +78,7 @@ class Gate(Enum):
     """A session whose membership of the project in the path waits on keys (`invited` or
     `awaiting_key`); everyone else gets 404 (the invitation log, review finding G2-H1)."""
     SUPERADMIN = "superadmin"
-    """A superadmin's session, by passkey or email code (`Superadmin`)."""
+    """A superadmin's session (`Superadmin`)."""
     PROCESSOR = "processor"
     """A processor's bearer token for the processor named in the path; cookies never count."""
     PROCESSOR_CLAIM = "processor-claim"
@@ -164,7 +160,6 @@ GATES: dict[str, GateSpec] = {
     # With a step-up in the body.
     "admin_reset_user_second_step": Gate.SUPERADMIN,
     "admin_revoke_user_sign_ins": Gate.SUPERADMIN,
-    "admin_remove_user_passkey": Gate.SUPERADMIN,
     "admin_get_console_settings": Gate.SUPERADMIN,
     "admin_change_console_settings": Gate.SUPERADMIN,
     "admin_mark_requests_seen": Gate.SUPERADMIN,
@@ -179,8 +174,6 @@ GATES: dict[str, GateSpec] = {
     "auth_request_code": Gate.PUBLIC,
     "auth_verify_code": Gate.PUBLIC,
     "auth_sign_up_challenge": Gate.PUBLIC,
-    "auth_start_passkey_sign_in": Gate.PUBLIC,
-    "auth_finish_passkey_sign_in": Gate.PUBLIC,
     # The token from the emailed code, or from the "new browser" email, is the credential.
     "auth_pass_second_step": Gate.PUBLIC,
     "auth_sign_out_new_browser": Gate.PUBLIC,
@@ -196,17 +189,10 @@ GATES: dict[str, GateSpec] = {
     "me_list_needs": Gate.USER,
     # Who waits for the project key where the caller manages members (filtered inside).
     "me_list_admissions": Gate.USER,
-    "me_list_passkeys": Gate.USER,
-    "me_start_passkey_registration": Gate.USER,
-    "me_register_passkey": Gate.USER,
-    "me_start_passkey_confirmation": Gate.USER,
-    "me_delete_passkey": Gate.PASSKEY_SESSION,
-    "me_rename_passkey": Gate.USER,
     # The account's own second sign-in step; changes of one that is on need it passed again.
     "me_get_second_step": Gate.USER,
     "me_start_authenticator": Gate.USER,
     "me_set_authenticator": Gate.USER,
-    "me_use_passkeys": Gate.USER,
     "me_renew_recovery_codes": Gate.USER,
     "me_confirm": Gate.USER,
     "me_turn_off_mine": Gate.USER,
@@ -507,8 +493,6 @@ class Actor:
     session: bool = True
     """Signed in (any session)."""
     superadmin: bool = False
-    passkey: bool = False
-    """Signed in with a passkey."""
     visitor: bool = False
     """A demo account, not a member, visiting the swept (demo) project."""
 
@@ -592,8 +576,6 @@ def refusal(
         return None
     if gate is Gate.USER:
         return None
-    if gate is Gate.PASSKEY_SESSION:
-        return None if actor.passkey else 403
     if gate is Gate.SUPERADMIN:
         return None if actor.superadmin else 403
     if gate is Gate.CO_MEMBER:
@@ -742,21 +724,7 @@ async def bench(
         http = await _session(make_client, stack, queued_code, email, "10.37.2.1")
         bench.actors.append(Actor("demo-visitor", http, visitor=True))
 
-        bench.actors.append(Actor("superadmin", superadmin, superadmin=True, passkey=True))
-        # A superadmin who signed in by email only (owner, 27 Nov 2026: no passkey needed).
-        email = f"root-otp-{uuid.uuid4().hex[:8]}@example.org"
-        user = await create_user(sessionmaker, email, is_superadmin=True)
-        http = await _session(make_client, stack, queued_code, email, "10.37.1.1")
-        async with sessionmaker() as db:
-            rows = await db.execute(
-                update(SessionRow)
-                .where(SessionRow.user_id == user.id)
-                .values(method=SignInMethod.OTP)
-                .returning(SessionRow.id)
-            )
-            assert rows.all()
-            await db.commit()
-        bench.actors.append(Actor("superadmin-otp", http, superadmin=True))
+        bench.actors.append(Actor("superadmin", superadmin, superadmin=True))
         bench.actors.append(
             Actor("anonymous", await stack.enter_async_context(make_client()), session=False)
         )

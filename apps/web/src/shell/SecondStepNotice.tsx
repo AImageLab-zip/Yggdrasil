@@ -19,7 +19,7 @@ const messages = defineMessages({
 const textMessage = defineMessage<{ date: string }>({
   id: "secondStepNotice.text",
   defaultMessage:
-    "From {date} admins sign in with a second step: a passkey, or a code from an app.",
+    "From {date} admins sign in with a second step: a code from an authenticator app.",
 });
 
 export function SecondStepNotice({ me }: { me: Me }) {
@@ -40,7 +40,7 @@ export function SecondStepNotice({ me }: { me: Me }) {
       <p className="min-w-0 flex-1 basis-60">
         <FormattedMessage {...textMessage} values={{ date: formatDateTime(intl, due, "long") }} />{" "}
         <Link
-          to="/account/passkeys"
+          to="/account/security"
           className="rounded-control font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
         >
           <FormattedMessage {...messages.setUp} />

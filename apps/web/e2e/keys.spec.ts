@@ -4,7 +4,6 @@ import { expectNoViolations } from "./axe.ts";
 import { Account, FreshProject } from "./fresh.ts";
 import {
   accountMenu,
-  addVirtualAuthenticator,
   approveDevice,
   choosePassword,
   createUser,
@@ -101,9 +100,8 @@ test("a new browser is approved by QR code from a trusted one", async ({ browser
   const other = await context.newPage();
   await signInWithOtp(other, email);
   await expect(unlockScreen(other)).toBeVisible();
-  // No device key and no passkey here: another device, or starting over.
+  // No device key here: another device, or starting over.
   await expect(other.getByRole("button", { name: "Continue on this browser" })).toHaveCount(0);
-  await expect(other.getByRole("button", { name: "Continue with a passkey" })).toHaveCount(0);
 
   await approveDevice(page, other);
   await expect(projects(other)).toBeVisible();
@@ -224,48 +222,6 @@ test("a shared computer is forgotten at sign-out; the data password opens it aga
   await expect(projects(page)).toBeVisible();
   await accountMenu(page, email, "Devices");
   await expect(page.locator('[data-guide="device"][data-slot="device"]')).toHaveCount(0);
-});
-
-test("a passkey unlocks an untrusted browser, from sign-in or from the unlock screen", async ({
-  page,
-}) => {
-  // A key of the computer itself remembers the browser unasked; one carried around does not.
-  await addVirtualAuthenticator(page, { roaming: true });
-  const email = createUser(uniqueEmail());
-  await signInWithOtp(page, email);
-  await setUpKeys(page);
-  await accountMenu(page, email, "Security");
-  // Passkeys are added in one place, the Passkeys page.
-  await page.locator('[data-guide="security-add-passkey"]').click();
-  await page.locator('[data-guide="passkey-add"]').click();
-  await expect(page.getByText("Passkey added. It signs in and opens your data.")).toBeVisible();
-  // And renamed there.
-  await page.locator('[data-guide="passkey-rename"]').click();
-  await page.locator('[data-guide="passkey-rename-name"] input').fill("Work laptop");
-  await page.locator('[data-guide="passkey-rename-confirm"]').click();
-  await expect(page.locator('[data-guide="passkey"]')).toContainText("Work laptop");
-  await accountMenu(page, email, "Security");
-  // This browser stops being a trusted device: only the passkey unlocks here.
-  await page.locator('[data-guide="security-remove-device"]').click();
-  await page.locator('[data-guide="key-slot-remove-confirm"]').click();
-  await expect(page.locator('[data-guide="security-trust-device"]')).toBeVisible();
-
-  // The sign-in ceremony also evaluates PRF: no second prompt.
-  await accountMenu(page, email, "Sign out");
-  await expect(page).toHaveURL("/sign-in");
-  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Remember this browser?" })).toBeVisible();
-  await page.getByRole("button", { name: "Not now" }).click();
-  await expect(projects(page)).toBeVisible();
-
-  await accountMenu(page, email, "Lock");
-  await expect(unlockScreen(page)).toBeVisible();
-  await page.getByRole("button", { name: "Continue with a passkey" }).click();
-  await page.getByRole("button", { name: "Remember this browser" }).click();
-  await expect(projects(page)).toBeVisible();
-
-  await page.reload();
-  await expect(projects(page)).toBeVisible();
 });
 
 test("a session from an email code cannot replace the keys; the trusted browser still unlocks", async ({

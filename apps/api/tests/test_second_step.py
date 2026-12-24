@@ -8,22 +8,19 @@ import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, get_args
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx2
 import pytest
-from conftest import WEB_ORIGIN, ClientFactory, CodeReader, NewProject, SignIn, create_user
+from conftest import ClientFactory, CodeReader, NewProject, SignIn, create_user
 from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 from fastapi import FastAPI
 from signing import Identity
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from test_auth_keys import b64, identity_keys, problem_type, stored
-from test_auth_passkeys import passkey_sign_in
-from test_auth_passkeys import register as register_passkey
+from test_auth_keys import identity_keys, problem_type
 from test_authz_sweep import GATES, Gate, Operation, call, operations
-from webauthn_soft import SoftAuthenticator
 
 from ygg_api import audit, jobs
 from ygg_api.admin import reset_account_second_step
@@ -31,7 +28,6 @@ from ygg_api.auth import second_step, second_step_notices
 from ygg_api.auth.models import OtpGuard, RecoveryCode, User
 from ygg_api.auth.models import Session as SessionRow
 from ygg_api.settings import Settings
-from yggdrasil_processor.crypto import bundle_update_message, keys_digest
 
 type Sessions = async_sessionmaker[AsyncSession]
 
@@ -61,7 +57,7 @@ async def emailed(
     return await http.post("/v1/auth/otp/verify", json=body)
 
 
-async def set_up(http: httpx2.AsyncClient, **proof: str) -> tuple[str, list[str]]:
+async def set_up(http: httpx2.AsyncClient) -> tuple[str, list[str]]:
     """Turn the second step on with an authenticator app: its secret and the recovery codes."""
     options = await http.post("/v1/me/second-step/authenticator/options")
     assert options.status_code == 200, options.text
@@ -69,7 +65,7 @@ async def set_up(http: httpx2.AsyncClient, **proof: str) -> tuple[str, list[str]
     on = await http.post(
         "/v1/me/second-step/authenticator",
         # The step before, so that the current code is still unused at the next sign-in.
-        json={"setup": options.json()["setup"], "code": totp(secret, steps=-1), **proof},
+        json={"setup": options.json()["setup"], "code": totp(secret, steps=-1)},
     )
     assert on.status_code == 200, on.text
     assert on.json()["secondStep"]["on"] is True
@@ -118,6 +114,7 @@ async def test_only_admins_are_asked_and_their_time_starts_when_they_become_one(
         "on": False,
         "due": None,
         "required": False,
+        "replacesPasskey": False,
     }
 
     # The first admin of a new project was signed in before it existed: the clock starts at the
@@ -142,14 +139,9 @@ SETTING_UP = {
     "me_list_sessions",
     "me_revoke_session",
     "me_sign_out_others",
-    "me_list_passkeys",
-    "me_start_passkey_registration",
-    "me_register_passkey",
-    "me_start_passkey_confirmation",
     "me_get_second_step",
     "me_start_authenticator",
     "me_set_authenticator",
-    "me_use_passkeys",
     "me_renew_recovery_codes",
     "me_confirm",
     "me_turn_off_mine",
@@ -225,7 +217,6 @@ async def test_the_emailed_code_then_the_authenticator_code_open_a_session(
         assert first.status_code == 200, first.text
         needed = first.json()
         assert needed["purpose"] == "second-step"
-        assert (needed["authenticator"], needed["passkey"]) == (True, False)
         assert "__Host-ygg_access" not in fresh.cookies
         assert (await fresh.get("/v1/me")).status_code == 401
 
@@ -274,7 +265,7 @@ async def test_a_challenge_takes_five_wrong_codes_and_an_account_ten_a_day(
     async with sessionmaker() as db:
         assert await db.scalar(select(OtpGuard).where(OtpGuard.failures == 11)) is not None
 
-    # The owner is not kept out: the right code waits, a recovery code or a passkey does not.
+    # The owner is not kept out: the right code waits, a recovery code does not.
     async with make_client(ip="10.9.1.9") as owner:
         token = (await emailed(owner, email, queued_code)).json()["token"]
         late = await owner.post("/v1/auth/second-step", json={"token": token, "code": totp(secret)})
@@ -308,29 +299,6 @@ async def test_recovery_codes_work_once_and_are_stored_hashed(
     assert (await http.get("/v1/me/second-step")).json()["recoveryCodes"] == 7
     sent = await queued(sessionmaker, "auth.send_second_step_email")
     assert [(s["kind"], s["left"]) for s in sent] == [("on", None), ("recovery-code", 7)]
-
-
-async def test_a_passkey_is_the_whole_sign_in(
-    admin: Admin, make_client: ClientFactory, queued_code: CodeReader
-) -> None:
-    http, email = admin
-    authenticator = SoftAuthenticator(WEB_ORIGIN)
-    assert (await register_passkey(http, authenticator)).status_code == 201
-    on = await http.post("/v1/me/second-step/passkey", json={})
-    assert on.status_code == 200, on.text
-    codes = on.json()["recoveryCodes"]
-    assert len(codes) == 8
-    async with make_client() as fresh:
-        assert (await passkey_sign_in(fresh, authenticator)).status_code == 200
-        assert (await fresh.get("/v1/admin/users")).status_code == 200
-    # An emailed code alone no longer opens the account; a recovery code goes on from it.
-    async with make_client() as fresh:
-        needed = (await emailed(fresh, email, queued_code)).json()
-        assert (needed["authenticator"], needed["passkey"]) == (False, True)
-        opened = await fresh.post(
-            "/v1/auth/second-step", json={"token": needed["token"], "code": codes[0]}
-        )
-        assert opened.status_code == 200, opened.text
 
 
 async def test_a_client_that_knows_no_second_step_is_told_to_update(
@@ -410,8 +378,12 @@ async def test_the_set_up_shows_what_authenticator_apps_read(admin: Admin) -> No
     options = (await http.post("/v1/me/second-step/authenticator/options")).json()
     uri = urlsplit(options["uri"])
     assert (uri.scheme, uri.netloc) == ("otpauth", "totp")
-    assert uri.path == f"/Yggdrasil:{email}"
-    assert parse_qs(uri.query) == {"secret": [options["secret"]], "issuer": ["Yggdrasil"]}
+    # The host tells two installations apart in the app's list.
+    assert unquote(uri.path) == f"/Yggdrasil (localhost):{email}"
+    assert parse_qs(uri.query) == {
+        "secret": [options["secret"]],
+        "issuer": ["Yggdrasil (localhost)"],
+    }
     # A wrong first code turns nothing on; somebody else's set-up is refused.
     wrong = await http.post(
         "/v1/me/second-step/authenticator", json={"setup": options["setup"], "code": "123456"}
@@ -435,13 +407,7 @@ async def test_changing_how_the_account_is_protected_needs_the_second_step_again
     admin: Admin, sessionmaker: Sessions
 ) -> None:
     http, _email = admin
-    authenticator = SoftAuthenticator(WEB_ORIGIN)
-    assert (await register_passkey(http, authenticator)).status_code == 201
     secret, codes = await set_up(http)
-    passkey = (await http.get("/v1/me/passkeys")).json()[0]["id"]
-    async with sessionmaker() as db:
-        await db.execute(update(SessionRow).values(method="passkey"))
-        await db.commit()
     await forget_step_up(sessionmaker)
 
     changes: list[Callable[[], Awaitable[httpx2.Response]]] = [
@@ -449,10 +415,7 @@ async def test_changing_how_the_account_is_protected_needs_the_second_step_again
         lambda: http.post(
             "/v1/me/second-step/authenticator", json={"setup": "AAAA", "code": "123456"}
         ),
-        lambda: http.post("/v1/me/second-step/passkey", json={}),
         lambda: http.post("/v1/me/second-step/recovery-codes"),
-        lambda: http.post("/v1/me/passkeys/options"),
-        lambda: http.delete(f"/v1/me/passkeys/{passkey}"),
         lambda: http.delete("/v1/me/second-step"),
     ]
     for ask in changes:
@@ -466,37 +429,12 @@ async def test_changing_how_the_account_is_protected_needs_the_second_step_again
     assert passed.status_code == 204, passed.text
     renewed = (await http.post("/v1/me/second-step/recovery-codes")).json()["recoveryCodes"]
     assert set(renewed).isdisjoint(codes)
-    await forget_step_up(sessionmaker)
-    # Or with a passkey.
-    started = (await http.post("/v1/me/passkeys/confirm/options")).json()
-    assertion = {
-        "challengeId": started["challengeId"],
-        "credential": authenticator.authenticate(started["options"]),
-    }
-    passed = await http.post("/v1/me/second-step/confirm", json={"assertion": assertion})
-    assert passed.status_code == 204, passed.text
     # An admin moves to another authenticator app, and cannot turn it off.
     moved, no_codes = await set_up(http)
     assert moved != secret
     assert no_codes is None
     off = await http.delete("/v1/me/second-step")
     assert problem_type(off) == "second-step-needed"
-
-
-async def test_the_only_passkey_of_a_second_step_without_an_app_stays(
-    admin: Admin, sessionmaker: Sessions
-) -> None:
-    http, _email = admin
-    assert (await register_passkey(http, SoftAuthenticator(WEB_ORIGIN))).status_code == 201
-    assert (await http.post("/v1/me/second-step/passkey", json={})).status_code == 200
-    async with sessionmaker() as db:
-        await db.execute(update(SessionRow).values(method="passkey"))
-        await db.commit()
-    passkey = (await http.get("/v1/me/passkeys")).json()[0]["id"]
-    kept = await http.delete(f"/v1/me/passkeys/{passkey}")
-    assert problem_type(kept) == "last-second-step"
-    await set_up(http)
-    assert (await http.delete(f"/v1/me/passkeys/{passkey}")).status_code == 204
 
 
 async def test_somebody_who_is_no_admin_may_turn_it_off(
@@ -594,30 +532,7 @@ async def test_making_a_superadmin_takes_an_authenticator_code_too(
     assert granted.json()["isSuperadmin"] is True
 
 
-async def test_the_console_does_not_take_a_second_step_away_by_removing_its_passkey(
-    admin: Admin, sign_in: SignIn
-) -> None:
-    http, _ = admin
-    other, body = await sign_in(is_superadmin=True)
-    assert (await register_passkey(other, SoftAuthenticator(WEB_ORIGIN))).status_code == 201
-    assert (await other.post("/v1/me/second-step/passkey", json={})).status_code == 200
-    passkey = (await other.get("/v1/me/passkeys")).json()[0]["id"]
-    user = f"/v1/admin/users/{body['user']['id']}"
-    refused = await http.delete(f"{user}/passkeys/{passkey}")
-    assert problem_type(refused) == "last-second-step"
-    refused = await http.post(f"{user}/reset-identity", json={"removePasskeys": True})
-    assert problem_type(refused) == "last-second-step"
-    assert len((await other.get("/v1/me/passkeys")).json()) == 1
-
-
 # --- What stands behind it ------------------------------------------------------------------------
-
-
-def unchanged(identity: Identity, user_id: str, keys: dict[str, Any]) -> str:
-    """The identity's signature of its stored keys, unchanged: that they are unlocked."""
-    digest = keys_digest(stored(user_id, keys))
-    message = bundle_update_message(user_id, digest, digest)
-    return b64(identity.signing.sign(message).signature)
 
 
 async def test_new_keys_are_only_as_good_as_the_session_that_makes_them(
@@ -627,17 +542,16 @@ async def test_new_keys_are_only_as_good_as_the_session_that_makes_them(
     turning it on afterwards says nothing about those keys: they wait for a person
     (``projects.policy``)."""
     http, body = await sign_in(is_superadmin=True)
-    user_id, email = body["user"]["id"], body["user"]["email"]
+    email = body["user"]["email"]
     kept = await http.put("/v1/me/keys", json=identity_keys(Identity()))
     assert kept.status_code == 200, kept.text
     async with make_client() as thief:
         assert (await emailed(thief, email, queued_code)).json()["purpose"] == "sign-in"
-        mine = Identity()
-        new = {**identity_keys(mine), "previous": kept.json()["updatedAt"]}
+        new = {**identity_keys(Identity()), "previous": kept.json()["updatedAt"]}
         started = await thief.post("/v1/me/keys/start-over", json=new)
         assert started.status_code == 200, started.text
         assert (await account(sessionmaker, email)).keys_vouched is False
-        await set_up(thief, keysProof=unchanged(mine, user_id, started.json()))
+        await set_up(thief)
         assert (await account(sessionmaker, email)).keys_vouched is False
 
 

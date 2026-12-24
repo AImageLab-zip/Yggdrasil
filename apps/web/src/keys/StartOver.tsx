@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { Button, Dialog, DialogTrigger, Modal } from "@yggdrasil/ui";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError } from "../api/client.ts";
@@ -22,24 +21,24 @@ const messages = defineMessages({
   text: {
     id: "startOver.text",
     defaultMessage:
-      "No password, remembered browser or passkey left? Start over with a new password: your projects open again at once.",
+      "No password or remembered browser left? Start over with a new password: your projects open again at once.",
   },
   textWaits: {
     id: "startOver.textWaits",
     defaultMessage:
-      "No password, remembered browser or passkey left? Start over with a new password. In end-to-end encrypted projects an admin has to let you back in.",
+      "No password or remembered browser left? Start over with a new password. In end-to-end encrypted projects an admin has to let you back in.",
   },
   textAdmin: {
     id: "startOver.textAdmin",
     defaultMessage:
-      "No password, remembered browser or passkey left? Start over with a new password. Someone has to let you back in to the projects you are an admin of; the others open again at once.",
+      "No password or remembered browser left? Start over with a new password. Someone has to let you back in to the projects you are an admin of; the others open again at once.",
   },
   button: { id: "startOver.button", defaultMessage: "I lost them: start over" },
   confirmTitle: { id: "startOver.confirmTitle", defaultMessage: "Start over?" },
   confirmText: {
     id: "startOver.confirmText",
     defaultMessage:
-      "Your old password, passkeys and other browsers stop opening your data, and we email you a notice. You then choose a new password, and your projects open again. This cannot be undone.",
+      "Your old password and other browsers stop opening your data, and we email you a notice. You then choose a new password, and your projects open again. This cannot be undone.",
   },
   done: { id: "startOver.done", defaultMessage: "Started over" },
   doneNext: {
@@ -57,26 +56,25 @@ const messages = defineMessages({
     defaultMessage:
       "The projects you are an admin of open once another admin or this server's operator lets you back in. Keep your new password in a password manager so this does not happen again.",
   },
-  addWay: { id: "startOver.addWay", defaultMessage: "Add a passkey" },
   confirm: { id: "startOver.confirm", defaultMessage: "Start over" },
   cancel: { id: "startOver.cancel", defaultMessage: "Cancel" },
   lastAdmin: {
     id: "startOver.lastAdmin",
     defaultMessage:
-      "Not possible: you are a project's only admin, and it would be left without one for good. Continue on another browser or with a passkey. If you have neither, only this server's operator can help, and the project then has no admin.",
+      "Not possible: you are a project's only admin, and it would be left without one for good. Continue on another browser of yours. If you have none, only this server's operator can help, and the project then has no admin.",
   },
 });
 
 const lastAdminOfMessage = defineMessage<{ projects: string }>({
   id: "startOver.lastAdminOf",
   defaultMessage:
-    "Not possible: you are the only admin of {projects}, which would be left without one for good. Continue on another browser or with a passkey. If you have neither, only this server's operator can help, and the project then has no admin.",
+    "Not possible: you are the only admin of {projects}, which would be left without one for good. Continue on another browser of yours. If you have none, only this server's operator can help, and the project then has no admin.",
 });
 
 const confirmWaits = defineMessage<{ projects: string }>({
   id: "startOver.confirmWaits",
   defaultMessage:
-    "You lose access to {projects} until one of its admins lets you back in; they will call you to confirm it's you. Your old password, passkeys and other browsers stop opening your data, and we email you a notice. You then choose a new password. This cannot be undone.",
+    "You lose access to {projects} until one of its admins lets you back in; they will call you to confirm it's you. Your old password and other browsers stop opening your data, and we email you a notice. You then choose a new password. This cannot be undone.",
 });
 
 const confirmAdmin = defineMessage<{ projects: string }>({
@@ -98,7 +96,6 @@ export const isLastAdmin = (error: unknown): boolean =>
 export function StartOver({ bundle }: { bundle: StoredBundle }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const { userId } = bundle;
   // Known ahead from plaintext metadata, so the dialog says it before anything is replaced; the
   // server's refusal stays the rule.
@@ -141,10 +138,6 @@ export function StartOver({ bundle }: { bundle: StoredBundle }) {
               : messages.doneNext,
         ),
         tone: "warn",
-        action: {
-          label: intl.formatMessage(messages.addWay),
-          onAction: () => void navigate({ to: "/account/security" }),
-        },
       });
     },
     onError: async () => {

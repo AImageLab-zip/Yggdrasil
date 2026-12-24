@@ -128,7 +128,7 @@ def message(
     msg["From"] = settings.smtp_from
     msg["To"] = to
     msg["Subject"] = subject
-    msg["Message-ID"] = make_msgid(domain=settings.webauthn_rp_id)
+    msg["Message-ID"] = make_msgid(domain=settings.app_host)
     msg.set_content(text + text_end)
     msg.add_alternative(layout(settings, html, locale), subtype="html")
     return msg

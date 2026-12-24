@@ -36,7 +36,6 @@ const messages = defineMessages({
   email: { id: "admin.users.email", defaultMessage: "Email" },
   lastSignIn: { id: "admin.users.lastSignIn", defaultMessage: "Last sign-in" },
   keys: { id: "admin.users.keys", defaultMessage: "Keys" },
-  passkeys: { id: "admin.users.passkeys", defaultMessage: "Passkeys" },
   projects: { id: "admin.users.projects", defaultMessage: "Projects" },
   never: { id: "admin.users.never", defaultMessage: "Never" },
   noKeys: { id: "admin.users.noKeys", defaultMessage: "Not set up" },
@@ -199,7 +198,6 @@ export function AdminUsersPage() {
               <Column>{intl.formatMessage(messages.status)}</Column>
               <Column>{intl.formatMessage(messages.lastSignIn)}</Column>
               <Column>{intl.formatMessage(messages.keys)}</Column>
-              <Column className="text-end">{intl.formatMessage(messages.passkeys)}</Column>
               <Column className="text-end">{intl.formatMessage(messages.projects)}</Column>
             </TableHeader>
             <TableBody items={rows} renderEmptyState={() => intl.formatMessage(messages.none)}>
@@ -240,7 +238,6 @@ export function AdminUsersPage() {
                   <Cell className="whitespace-nowrap">
                     <KeysText user={user} />
                   </Cell>
-                  <Cell className="text-end tabular-nums">{number(user.passkeyCount)}</Cell>
                   <Cell className="text-end tabular-nums">{number(user.projectCount)}</Cell>
                 </Row>
               )}

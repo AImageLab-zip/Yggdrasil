@@ -32,12 +32,7 @@ def keys(**overrides: Any) -> dict[str, Any]:
         "slots": [
             {"id": str(uuid.uuid7()), "kind": "device", "wrapped": b64(os.urandom(61))},
             {"id": str(uuid.uuid7()), "kind": "device", "wrapped": b64(os.urandom(61))},
-            {
-                "id": str(uuid.uuid7()),
-                "kind": "passkey-prf",
-                "wrapped": b64(os.urandom(72)),
-                "credentialId": b64(os.urandom(16)),
-            },
+            {"id": str(uuid.uuid7()), "kind": "password", "wrapped": b64(os.urandom(89))},
         ],
     }
     body.update(overrides)
@@ -143,6 +138,7 @@ async def test_a_data_password_is_a_slot_added_and_changed_by_signed_updates(
     user_id = body["user"]["id"]
     identity = Identity()
     first = identity_keys(identity)
+    first["slots"].pop()  # its password
     await http.put("/v1/me/keys", json=first)
     current = (await http.get("/v1/me/keys")).json()
     password = {"id": str(uuid.uuid7()), "kind": "password", "wrapped": b64(os.urandom(90))}

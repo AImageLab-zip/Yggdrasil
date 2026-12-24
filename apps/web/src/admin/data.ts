@@ -12,7 +12,6 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import type { operations } from "../api/schema.d.ts";
-import type { StepUpProof } from "../auth/secondStep.ts";
 import { consoleSettingsQuery } from "./settings.ts";
 
 export type AdminProject = Schemas["AdminProject"];
@@ -595,27 +594,27 @@ export async function setSuperadmin(
   userId: string,
   superadmin: boolean,
   confirmEmail?: string,
-  proof?: StepUpProof,
+  code?: string,
 ): Promise<void> {
   unwrap(
     await api.POST("/v1/admin/users/{user_id}/superadmin", {
       params: { path: { user_id: userId } },
-      body: { superadmin, confirmEmail: confirmEmail ?? null, ...proof },
+      body: { superadmin, confirmEmail: confirmEmail ?? null, code: code ?? null },
     }),
   );
   await refresh(queryClient);
 }
 
-/** Takes a person's second sign-in step away, with the superadmin's own (`proof`). */
+/** Takes a person's second sign-in step away, with a `code` of the superadmin's own. */
 export async function resetSecondStep(
   queryClient: QueryClient,
   userId: string,
-  proof: StepUpProof,
+  code: string,
 ): Promise<void> {
   unwrap(
     await api.POST("/v1/admin/users/{user_id}/second-step/reset", {
       params: { path: { user_id: userId } },
-      body: proof,
+      body: { code },
     }),
   );
   await refresh(queryClient);
@@ -648,18 +647,12 @@ export async function setProjectCreation(
 
 /**
  * Clears the account's identity keys. Its active memberships wait for an admin of each project
- * to re-share the key once the person has set up new keys. With `removePasskeys`, its passkeys
- * go too (a lost device would otherwise still sign in).
+ * to re-share the key once the person has set up new keys.
  */
-export async function resetIdentity(
-  queryClient: QueryClient,
-  userId: string,
-  removePasskeys = false,
-): Promise<void> {
+export async function resetIdentity(queryClient: QueryClient, userId: string): Promise<void> {
   unwrap(
     await api.POST("/v1/admin/users/{user_id}/reset-identity", {
       params: { path: { user_id: userId } },
-      body: { removePasskeys },
     }),
   );
   await refresh(queryClient);
@@ -670,20 +663,6 @@ export async function revokeSessions(queryClient: QueryClient, userId: string): 
   unwrap(
     await api.POST("/v1/admin/users/{user_id}/sessions/revoke", {
       params: { path: { user_id: userId } },
-    }),
-  );
-  await refresh(queryClient);
-}
-
-/** Removes one passkey of the account (a lost device) and ends the sessions it opened. */
-export async function removePasskey(
-  queryClient: QueryClient,
-  userId: string,
-  passkeyId: string,
-): Promise<void> {
-  unwrap(
-    await api.DELETE("/v1/admin/users/{user_id}/passkeys/{passkey_id}", {
-      params: { path: { user_id: userId, passkey_id: passkeyId } },
     }),
   );
   await refresh(queryClient);

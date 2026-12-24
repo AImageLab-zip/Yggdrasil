@@ -19,7 +19,6 @@ from ygg_api.auth.models import (
     SecondStepChallenge,
     Session,
     SpentProof,
-    WebAuthnChallenge,
 )
 from ygg_api.auth.sessions import now
 from ygg_api.auth.signup import DAY_SECONDS
@@ -37,7 +36,7 @@ logger = logging.getLogger(__name__)
 @jobs.app.periodic(cron="*/15 * * * *")
 @jobs.app.task(name="auth.cleanup", **jobs.alone("auth.cleanup"))
 async def cleanup(timestamp: int) -> None:
-    """Delete expired codes, past days' failure counts, ceremonies, rate-limit windows, access
+    """Delete expired codes, past days' failure counts, rate-limit windows, access
     tokens, spent sign-up proofs, old sessions and activity hours."""
     del timestamp  # the scheduled time; cleanup is relative to now
     settings = get_settings()
@@ -51,9 +50,6 @@ async def cleanup(timestamp: int) -> None:
         "otp_guards": delete(OtpGuard).where(
             OtpGuard.day < (current - timedelta(days=1)).date(),
             or_(OtpGuard.next_at.is_(None), OtpGuard.next_at < current),
-        ),
-        "webauthn_challenges": delete(WebAuthnChallenge).where(
-            WebAuthnChallenge.expires_at < current
         ),
         # The longest window is the sign-up limits' day.
         "rate_limit_counters": delete(RateLimitCounter).where(

@@ -56,7 +56,8 @@ class Slot(ApiModel):
     kind: SlotKind
     wrapped: Annotated[Base64Bytes, byte_length(1, 1024)]
     credential_id: Annotated[Base64Bytes, byte_length(1, 1023)] | None = None
-    """Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots."""
+    """Raw WebAuthn credential ID; required for, and only for, `passkey-prf` slots, which nothing
+    opens any more (specs/ygg1 §11.2)."""
     label: Annotated[str, Field(min_length=1, max_length=64)] | None = None
     """Plaintext name of the browser and system a `device` slot was made on, for the person to
     tell their devices apart. Display only: not part of the signed change (§11.5), so the server
@@ -182,20 +183,6 @@ def _for_signing(
         keys.bundle,
         [ygg1.StoredSlot(s.kind.value, s.id, s.wrapped, s.credential_id) for s in slots],
     )
-
-
-async def proves(db: AsyncSession, user: User, signature: bytes) -> bool:
-    """Whether ``signature`` is the account's identity's over its stored keys, unchanged
-    (specs/ygg1 §11.5): only someone who unlocked them can make it."""
-    stored = _identity(user)
-    if stored is None:
-        return False
-    keys = _for_signing(user.id, stored, await _stored_slots(db, user.id))
-    try:
-        ygg1.verify_bundle_update(stored.ed25519, keys, keys, signature)
-    except ygg1.Ygg1Error:
-        return False
-    return True
 
 
 async def _keep_version(
@@ -483,7 +470,7 @@ async def start_over(
     body: StartOver, auth: SettingUpAuth, settings: AppSettings, db: Session
 ) -> StoredKeys:
     """Replace the account's identity with a new one, for a person who lost every way to unlock
-    (no trusted device, no passkey, no device to approve this one): the email code that opened
+    (no data password, no trusted device, no device to approve this one): the email code that opened
     this session is all it takes, so the server cannot tell the person from someone who took over
     their mailbox. In end-to-end encrypted projects their memberships wait for an admin to
     confirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones

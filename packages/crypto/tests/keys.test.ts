@@ -121,13 +121,6 @@ describe("key bundle vectors", () => {
     o: Record<string, string | Hex2> = {},
   ): Promise<SlotSecret> {
     const s = slotOf(kind);
-    if (kind === "passkey-prf") {
-      return {
-        kind,
-        prfOutput: fromHex((o.prfOutput as string) ?? (s.prfOutput as string)),
-        credentialId: fromHex((o.credentialId as string) ?? (s.credentialId as string)),
-      };
-    }
     if (kind === "password") {
       const password = (o.password as string) ?? (s.password as string);
       return { kind, ...(await stretchPassword(password, fromHex(s.salt as string))) };
@@ -175,11 +168,7 @@ describe("key bundle API", () => {
       kind: "device",
       key: await importDeviceKey(crypto.getRandomValues(new Uint8Array(32))),
     };
-    const prf: SlotSecret = {
-      kind: "passkey-prf",
-      prfOutput: crypto.getRandomValues(new Uint8Array(32)),
-      credentialId: Uint8Array.of(1, 2, 3),
-    };
+    const password: SlotSecret = { kind: "password", ...(await stretchPassword("a password")) };
     const { bundle, bundleKey } = await createKeyBundle(identity, userId, [device]);
     expect(bundle.slots.map((s) => s.kind)).toEqual(["device"]);
     const [deviceSlot] = bundle.slots as [KeyBundle["slots"][0]];
@@ -188,17 +177,17 @@ describe("key bundle API", () => {
     expect(unlocked.identity).toEqual(identity);
     expect(unlocked.bundleKey).toEqual(bundleKey);
 
-    const withPrf = { ...bundle, slots: [...bundle.slots, await addSlot(unlocked.bundleKey, prf)] };
-    const prfSlot = withPrf.slots[1] as KeyBundle["slots"][0];
-    expect((await unlockBundle(withPrf, prfSlot.id, prf)).identity).toEqual(identity);
-    expect((await openBundle(withPrf, bundleKey)).identity).toEqual(identity);
+    const added = await addSlot(unlocked.bundleKey, password);
+    const both = { ...bundle, slots: [...bundle.slots, added] };
+    expect((await unlockBundle(both, added.id, password)).identity).toEqual(identity);
+    expect((await openBundle(both, bundleKey)).identity).toEqual(identity);
 
-    const onlyPrf = removeSlot(withPrf, deviceSlot.id);
-    expect(await errorCode(() => unlockBundle(onlyPrf, deviceSlot.id, device))).toBe(
+    const one = removeSlot(both, deviceSlot.id);
+    expect(await errorCode(() => unlockBundle(one, deviceSlot.id, device))).toBe(
       "invalid-argument",
     );
-    expect(onlyPrf.slots).toEqual([prfSlot]);
-    expect(await errorCode(() => removeSlot(onlyPrf, prfSlot.id))).toBe("invalid-argument");
+    expect(one.slots).toEqual([added]);
+    expect(await errorCode(() => removeSlot(one, added.id))).toBe("invalid-argument");
   });
 
   test("a password slot: unlock with the slot's salt, change the password, keep the identity", async () => {
@@ -251,11 +240,8 @@ describe("key bundle API", () => {
     expect(await errorCode(() => removeSlot(bundle, uuidv7()))).toBe("invalid-argument");
     expect(await errorCode(() => unlockBundle(bundle, uuidv7(), device))).toBe("invalid-argument");
     expect(await errorCode(() => openBundle(bundle, new Uint8Array(16)))).toBe("invalid-argument");
-    const wrongKind: SlotSecret = {
-      kind: "passkey-prf",
-      prfOutput: new Uint8Array(32),
-      credentialId: Uint8Array.of(1),
-    };
+    const stretched = new Uint8Array(32);
+    const wrongKind: SlotSecret = { kind: "password", stretched, salt: new Uint8Array(16) };
     expect(await errorCode(() => unlockBundle(bundle, only, wrongKind))).toBe("invalid-argument");
     const extractable = await importDeviceKey(new Uint8Array(32), true);
     expect(
@@ -263,20 +249,8 @@ describe("key bundle API", () => {
         createKeyBundle(identity, uuidv7(), [{ kind: "device", key: extractable }]),
       ),
     ).toBe("invalid-argument");
-    const shortPrf: SlotSecret = {
-      kind: "passkey-prf",
-      prfOutput: new Uint8Array(16),
-      credentialId: Uint8Array.of(1),
-    };
-    expect(await errorCode(() => createKeyBundle(identity, uuidv7(), [shortPrf]))).toBe(
-      "invalid-argument",
-    );
-    const noCredential: SlotSecret = {
-      kind: "passkey-prf",
-      prfOutput: new Uint8Array(32),
-      credentialId: new Uint8Array(),
-    };
-    expect(await errorCode(() => createKeyBundle(identity, uuidv7(), [noCredential]))).toBe(
+    const shortSalt: SlotSecret = { kind: "password", stretched, salt: new Uint8Array(8) };
+    expect(await errorCode(() => createKeyBundle(identity, uuidv7(), [shortSalt]))).toBe(
       "invalid-argument",
     );
   });

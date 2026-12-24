@@ -248,7 +248,8 @@ class AuditAction(StrEnum):
     USER_SESSIONS_REVOKE = "user.sessions-revoke"
     """A superadmin ended every session of an account without suspending it."""
     USER_PASSKEY_REMOVE = "user.passkey-remove"
-    """A superadmin removed one of an account's passkeys, alone or with an identity reset."""
+    """Past entries only: until 24 December 2026 accounts could have passkeys, which a superadmin
+    could remove."""
     USER_PROJECTS_GRANT = "user.projects-grant"
     """A superadmin let an account create its own projects (the note gives its limit)."""
     USER_PROJECTS_REVOKE = "user.projects-revoke"

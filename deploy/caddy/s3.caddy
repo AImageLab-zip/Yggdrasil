@@ -7,8 +7,8 @@
 #
 # This host serves inert downloads only: whatever an uploader stored, the browser gets an
 # octet-stream attachment it neither renders nor runs, and the sandbox CSP gives anything that
-# still opened an opaque origin with no scripts, cookies or WebAuthn. Keep this host off the
-# WebAuthn RP ID's domain (the API refuses to start otherwise). Cross-Origin-Resource-Policy only
+# still opened an opaque origin with no scripts or cookies. Keep this host off the app's
+# domain (the API refuses to start otherwise). Cross-Origin-Resource-Policy only
 # binds no-cors loads; the app's fetches use CORS. The headers are deferred so they replace the
 # ones storage sends. Content-Disposition is always `attachment`; it keeps only a plain `.zip`
 # file name (an export archive's, signed into the URL by the API: Storage.presign_get).

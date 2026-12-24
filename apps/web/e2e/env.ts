@@ -43,7 +43,6 @@ export const apiEnv: Record<string, string> = {
   // bucket's CORS to the dev origin only, which would refuse this suite's uploads when both run
   // at once.
   YGG_S3_BUCKET: "ygg-e2e",
-  YGG_WEBAUTHN_RP_ID: "localhost",
   // Every test signs in from 127.0.0.1; per-IP limits would trip across a run.
   YGG_AUTH_REQUESTS_PER_IP: "100000",
   // The seeded accounts (`seeded.ts`) sign in from many tests.

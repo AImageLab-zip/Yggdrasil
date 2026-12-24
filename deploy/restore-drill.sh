@@ -44,7 +44,6 @@ set_env() {
 set_env YGG_APP_URL "$app_url"
 set_env YGG_S3_URL "$s3_url"
 set_env YGG_SITE_URL "https://www.ygg.localhost:$https_port"
-set_env YGG_WEBAUTHN_RP_ID app.ygg.localhost
 set_env YGG_SMTP_HOST mailpit
 set_env YGG_SMTP_PORT 1025
 set_env YGG_SMTP_SECURITY none

@@ -79,12 +79,12 @@ export const demoAccountRetentionDays = ((): number | undefined => {
 export const demoAccountRetention =
   demoAccountRetentionDays === undefined
     ? "As for any account (above)."
-    : `While you are a member of a project, have a pending invitation or a request to join waiting; otherwise deleted ${demoAccountRetentionDays} days after your last sign-in or use, with your sessions, passkeys and keys.`;
+    : `While you are a member of a project, have a pending invitation or a request to join waiting; otherwise deleted ${demoAccountRetentionDays} days after your last sign-in or use, with your sessions and keys.`;
 
 export const demoAccountRetentionIt =
   demoAccountRetentionDays === undefined
     ? "Come per ogni account (sopra)."
-    : `Finché sei membro di un progetto, hai un invito in sospeso o una richiesta di partecipazione in attesa; altrimenti è eliminato ${demoAccountRetentionDays} giorni dopo l'ultimo accesso o utilizzo, con le tue sessioni, passkey e chiavi.`;
+    : `Finché sei membro di un progetto, hai un invito in sospeso o una richiesta di partecipazione in attesa; altrimenti è eliminato ${demoAccountRetentionDays} giorni dopo l'ultimo accesso o utilizzo, con le tue sessioni e chiavi.`;
 
 /** A file or directory of the repository, on the source host, at the default branch. */
 export const sourceFile = (path: string): string =>

@@ -1,5 +1,5 @@
 /**
- * One account (spec §13 users): status, keys, memberships, passkeys and sign-in history, with
+ * One account (spec §13 users): status, keys, memberships and sign-in history, with
  * suspension, reinstatement, the identity reset for key recovery (spec §8), making it a
  * superadmin or not, letting it create its own projects up to a limit, and deleting an account
  * that was never used.
@@ -32,7 +32,6 @@ import {
   Play,
   ShieldCheck,
   Smartphone,
-  Trash2,
   UserX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -61,7 +60,6 @@ import {
   canDeleteUser,
   deleteUser,
   type ProjectCreationRight,
-  removePasskey,
   resetIdentity,
   resetSecondStep,
   revokeSessions,
@@ -151,7 +149,6 @@ const messages = defineMessages({
   },
   sections: { id: "admin.user.sections", defaultMessage: "Account sections" },
   memberships: { id: "admin.user.memberships", defaultMessage: "Projects" },
-  passkeys: { id: "admin.user.passkeys", defaultMessage: "Passkeys" },
   sessions: { id: "admin.user.sessions", defaultMessage: "Sign-in history" },
   sessionsHelp: {
     id: "admin.user.sessionsHelp",
@@ -162,19 +159,7 @@ const messages = defineMessages({
   membership: { id: "admin.user.membership", defaultMessage: "Membership" },
   projectStatus: { id: "admin.user.projectStatus", defaultMessage: "Project status" },
   noMemberships: { id: "admin.user.noMemberships", defaultMessage: "No projects." },
-  name: { id: "admin.user.name", defaultMessage: "Name" },
-  unnamed: { id: "admin.user.unnamed", defaultMessage: "Unnamed" },
-  unlocks: { id: "admin.user.unlocks", defaultMessage: "Unlocks keys" },
-  backedUp: { id: "admin.user.backedUp", defaultMessage: "Synced" },
-  added: { id: "admin.user.added", defaultMessage: "Added" },
-  lastUsed: { id: "admin.user.lastUsed", defaultMessage: "Last used" },
-  yes: { id: "admin.user.yes", defaultMessage: "Yes" },
-  no: { id: "admin.user.no", defaultMessage: "No" },
-  noPasskeys: { id: "admin.user.noPasskeys", defaultMessage: "No passkeys." },
   signedIn: { id: "admin.user.signedIn", defaultMessage: "Signed in" },
-  method: { id: "admin.user.method", defaultMessage: "Method" },
-  methodOtp: { id: "admin.user.methodOtp", defaultMessage: "Email code" },
-  methodPasskey: { id: "admin.user.methodPasskey", defaultMessage: "Passkey" },
   lastSeen: { id: "admin.user.lastSeen", defaultMessage: "Last seen" },
   network: { id: "admin.user.network", defaultMessage: "Network" },
   browser: { id: "admin.user.browser", defaultMessage: "Browser" },
@@ -250,20 +235,12 @@ const messages = defineMessages({
   },
   resetSessions: {
     id: "admin.user.resetSessions",
-    defaultMessage: "All sessions end. Passkeys keep working.",
+    defaultMessage: "All sessions end.",
   },
   resetConfirm: { id: "admin.user.resetConfirm", defaultMessage: "Reset identity" },
   resetDone: {
     id: "admin.user.resetDone",
     defaultMessage: "Identity reset. They set up new keys at their next sign-in.",
-  },
-  resetPasskeys: {
-    id: "admin.user.resetPasskeys",
-    defaultMessage: "Also remove their passkeys",
-  },
-  resetPasskeysHelp: {
-    id: "admin.user.resetPasskeysHelp",
-    defaultMessage: "For a lost device. They re-register with an email code.",
   },
   secondStep: { id: "admin.user.secondStep", defaultMessage: "Second sign-in step" },
   secondStepOn: { id: "admin.user.secondStepOn", defaultMessage: "On" },
@@ -290,20 +267,11 @@ const messages = defineMessages({
   },
   signOutText: {
     id: "admin.user.signOutText",
-    defaultMessage:
-      "All sessions end now. Passkeys still work; remove a lost device's passkey separately.",
+    defaultMessage: "All sessions end now. The person signs in again.",
   },
   signOutConfirm: { id: "admin.user.signOutConfirm", defaultMessage: "Sign out all sessions" },
   signedOut: { id: "admin.user.signedOut", defaultMessage: "All sessions ended." },
-  remove: { id: "admin.user.remove", defaultMessage: "Remove" },
   actions: { id: "admin.user.actions", defaultMessage: "Actions" },
-  removeTitle: { id: "admin.user.removeTitle", defaultMessage: "Remove this passkey?" },
-  removeText: {
-    id: "admin.user.removeText",
-    defaultMessage: "It stops signing in. Other passkeys and email codes still work.",
-  },
-  removeConfirm: { id: "admin.user.removeConfirm", defaultMessage: "Remove passkey" },
-  removed: { id: "admin.user.removed", defaultMessage: "Passkey removed." },
   details: { id: "admin.user.details", defaultMessage: "Details" },
   identity: { id: "admin.user.identity", defaultMessage: "Identity" },
   accountId: { id: "admin.user.accountId", defaultMessage: "Account ID" },
@@ -333,11 +301,6 @@ const messages = defineMessages({
 const secondStepDue = defineMessage<{ date: string }>({
   id: "admin.user.secondStepDue",
   defaultMessage: "Off, needed from {date}",
-});
-
-const removeNamed = defineMessage<{ name: string }>({
-  id: "admin.user.removeNamed",
-  defaultMessage: "Remove {name}",
 });
 
 const resetReshare = defineMessage<{ count: number }>({
@@ -429,7 +392,7 @@ function SuperadminDialog({ user, close }: { user: AdminUserDetail; close: () =>
   const change = useMutation({
     mutationFn: () =>
       grant
-        ? ask((proof) => setSuperadmin(queryClient, user.id, true, typed.trim(), proof))
+        ? ask((code) => setSuperadmin(queryClient, user.id, true, typed.trim(), code))
         : setSuperadmin(queryClient, user.id, false),
     onSuccess: () => {
       toasts.add(
@@ -492,9 +455,8 @@ function ResetDialog({ user, close }: { user: AdminUserDetail; close: () => void
   const waiting = active.filter((m) => !m.open).length;
   // In a server-encrypted one, an admin's new keys wait for a superadmin or another admin.
   const administered = active.filter((m) => m.open && m.role === "admin").length;
-  const [removePasskeys, setRemovePasskeys] = useState(false);
   const reset = useMutation({
-    mutationFn: () => resetIdentity(queryClient, user.id, removePasskeys),
+    mutationFn: () => resetIdentity(queryClient, user.id),
     onSuccess: () => {
       toasts.add({ title: intl.formatMessage(messages.resetDone), tone: "ok" }, { timeout: 8000 });
       close();
@@ -532,20 +494,6 @@ function ResetDialog({ user, close }: { user: AdminUserDetail; close: () => void
           <FormattedMessage {...messages.resetSessions} />
         </li>
       </ul>
-      {user.passkeys.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <Checkbox
-            isSelected={removePasskeys}
-            onChange={setRemovePasskeys}
-            data-guide="console-reset-passkeys"
-          >
-            <FormattedMessage {...messages.resetPasskeys} />
-          </Checkbox>
-          <p className="ps-6 text-xs text-fg-muted">
-            <FormattedMessage {...messages.resetPasskeysHelp} />
-          </p>
-        </div>
-      )}
       <Failure error={reset.error} />
       <Footer close={close}>
         <Button variant="danger" onPress={() => reset.mutate()} isPending={reset.isPending}>
@@ -557,13 +505,13 @@ function ResetDialog({ user, close }: { user: AdminUserDetail; close: () => void
   );
 }
 
-/** For a person who lost their authenticator app, passkeys and recovery codes. */
+/** For a person who lost their authenticator app and recovery codes. */
 function SecondStepDialog({ user, close }: { user: AdminUserDetail; close: () => void }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
   const { ask, dialog } = useStepUp();
   const reset = useMutation({
-    mutationFn: () => ask((proof) => resetSecondStep(queryClient, user.id, proof)),
+    mutationFn: () => ask((code) => resetSecondStep(queryClient, user.id, code)),
     onSuccess: () => {
       toasts.add(
         { title: intl.formatMessage(messages.secondStepDone), tone: "ok" },
@@ -627,47 +575,6 @@ function SignOutDialog({ user, close }: { user: AdminUserDetail; close: () => vo
         <Button variant="danger" onPress={() => signOut.mutate()} isPending={signOut.isPending}>
           <LogOut aria-hidden />
           <FormattedMessage {...messages.signOutConfirm} />
-        </Button>
-      </Footer>
-    </ActionDialog>
-  );
-}
-
-function RemovePasskeyDialog({
-  user,
-  passkey,
-  close,
-}: {
-  user: AdminUserDetail;
-  passkey: AdminUserDetail["passkeys"][number];
-  close: () => void;
-}) {
-  const intl = useIntl();
-  const queryClient = useQueryClient();
-  const remove = useMutation({
-    mutationFn: () => removePasskey(queryClient, user.id, passkey.id),
-    onSuccess: () => {
-      toasts.add({ title: intl.formatMessage(messages.removed), tone: "ok" }, { timeout: 5000 });
-      close();
-    },
-  });
-  return (
-    <ActionDialog
-      title={intl.formatMessage(messages.removeTitle)}
-      isOpen
-      close={close}
-      guide="console-remove-passkey-dialog"
-      alert
-    >
-      <p className="text-sm font-medium">{passkey.name ?? intl.formatMessage(messages.unnamed)}</p>
-      <p className="text-sm">
-        <FormattedMessage {...messages.removeText} />
-      </p>
-      <Failure error={remove.error} />
-      <Footer close={close}>
-        <Button variant="danger" onPress={() => remove.mutate()} isPending={remove.isPending}>
-          <Trash2 aria-hidden />
-          <FormattedMessage {...messages.removeConfirm} />
         </Button>
       </Footer>
     </ActionDialog>
@@ -978,68 +885,6 @@ function Memberships({ user }: { user: AdminUserDetail }) {
   );
 }
 
-function Passkeys({ user, own }: { user: AdminUserDetail; own: boolean }) {
-  const intl = useIntl();
-  const [removing, setRemoving] = useState<string | null>(null);
-  const passkey = user.passkeys.find((found) => found.id === removing);
-  const never = intl.formatMessage(messages.never);
-  const yesNo = (value: boolean) => intl.formatMessage(value ? messages.yes : messages.no);
-  return (
-    <div className="overflow-x-auto">
-      <Table aria-label={intl.formatMessage(messages.passkeys)} data-guide="console-user-passkeys">
-        <TableHeader>
-          <Column isRowHeader>{intl.formatMessage(messages.name)}</Column>
-          <Column>{intl.formatMessage(messages.unlocks)}</Column>
-          <Column>{intl.formatMessage(messages.backedUp)}</Column>
-          <Column>{intl.formatMessage(messages.added)}</Column>
-          <Column>{intl.formatMessage(messages.lastUsed)}</Column>
-          {!own && (
-            <Column>
-              <span className="sr-only">{intl.formatMessage(messages.actions)}</span>
-            </Column>
-          )}
-        </TableHeader>
-        <TableBody
-          items={user.passkeys}
-          renderEmptyState={() => intl.formatMessage(messages.noPasskeys)}
-        >
-          {(passkey) => (
-            <Row id={passkey.id}>
-              <Cell>{passkey.name ?? intl.formatMessage(messages.unnamed)}</Cell>
-              <Cell>{yesNo(passkey.prf)}</Cell>
-              <Cell>{yesNo(passkey.backedUp)}</Cell>
-              <Cell className="whitespace-nowrap">
-                {formatWhen(intl, passkey.createdAt, never)}
-              </Cell>
-              <Cell className="whitespace-nowrap">
-                {formatWhen(intl, passkey.lastUsedAt, never)}
-              </Cell>
-              {!own && (
-                <Cell>
-                  <Button
-                    variant="ghost"
-                    onPress={() => setRemoving(passkey.id)}
-                    aria-label={intl.formatMessage(removeNamed, {
-                      name: passkey.name ?? intl.formatMessage(messages.unnamed),
-                    })}
-                    data-guide="console-passkey-remove"
-                  >
-                    <Trash2 aria-hidden />
-                    <FormattedMessage {...messages.remove} />
-                  </Button>
-                </Cell>
-              )}
-            </Row>
-          )}
-        </TableBody>
-      </Table>
-      {passkey && (
-        <RemovePasskeyDialog user={user} passkey={passkey} close={() => setRemoving(null)} />
-      )}
-    </div>
-  );
-}
-
 function Sessions({ user }: { user: AdminUserDetail }) {
   const intl = useIntl();
   const never = intl.formatMessage(messages.never);
@@ -1056,7 +901,6 @@ function Sessions({ user }: { user: AdminUserDetail }) {
         >
           <TableHeader>
             <Column isRowHeader>{intl.formatMessage(messages.signedIn)}</Column>
-            <Column>{intl.formatMessage(messages.method)}</Column>
             <Column>{intl.formatMessage(messages.lastSeen)}</Column>
             <Column>{intl.formatMessage(messages.network)}</Column>
             <Column>{intl.formatMessage(messages.browser)}</Column>
@@ -1070,11 +914,6 @@ function Sessions({ user }: { user: AdminUserDetail }) {
               <Row id={session.id} data-guide="console-user-session">
                 <Cell className="whitespace-nowrap">
                   {formatWhen(intl, session.createdAt, never)}
-                </Cell>
-                <Cell>
-                  {intl.formatMessage(
-                    session.method === "passkey" ? messages.methodPasskey : messages.methodOtp,
-                  )}
                 </Cell>
                 <Cell className="whitespace-nowrap">
                   {formatWhen(intl, session.lastSeenAt, never)}
@@ -1253,10 +1092,6 @@ export function AdminUserPage() {
               <FolderKanban aria-hidden />
               <FormattedMessage {...messages.memberships} />
             </Tab>
-            <Tab id="passkeys" data-guide="console-user-tab-passkeys">
-              <KeyRound aria-hidden />
-              <FormattedMessage {...messages.passkeys} />
-            </Tab>
             <Tab id="sessions" data-guide="console-user-tab-sessions">
               <MonitorSmartphone aria-hidden />
               <FormattedMessage {...messages.sessions} />
@@ -1264,9 +1099,6 @@ export function AdminUserPage() {
           </TabList>
           <TabPanel id="projects" className="min-h-0 flex-1 overflow-auto pb-2">
             <Memberships user={user} />
-          </TabPanel>
-          <TabPanel id="passkeys" className="min-h-0 flex-1 overflow-auto pb-2">
-            <Passkeys user={user} own={own} />
           </TabPanel>
           <TabPanel id="sessions" className="min-h-0 flex-1 overflow-auto pb-2">
             <Sessions user={user} />

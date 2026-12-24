@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { createAuthFetch } from "./authFetch.ts";
+import { createAuthFetch, type SessionEnd } from "./authFetch.ts";
 
 /** A FIFO mutex with the Web Locks call shape (jsdom has no `navigator.locks`). */
 function fakeLocks(): LockManager {
@@ -16,12 +16,12 @@ interface Server {
   fetch: typeof fetch;
   calls: string[];
   /** Access tokens the server accepts; a refresh issues the next one. */
-  state: { token: number; refreshOk: boolean | "error" | "operator" };
+  state: { token: number; refreshOk: boolean | "error" | "operator" | "passkey" };
 }
 
 /** A fake API: requests carry the current access token implicitly, like a cookie jar. */
 function fakeServer(): Server {
-  const state = { token: 0, refreshOk: true as boolean | "error" | "operator" };
+  const state = { token: 0, refreshOk: true as Server["state"]["refreshOk"] };
   let issued = 0;
   const calls: string[] = [];
   const server = async (input: RequestInfo | URL) => {
@@ -33,8 +33,9 @@ function fakeServer(): Server {
     await new Promise((resolve) => setTimeout(resolve, 5));
     if (path === "/v1/auth/refresh") {
       if (state.refreshOk === "error") return new Response(null, { status: 503 });
-      if (state.refreshOk === "operator") {
-        const type = "urn:ygg:problem:session-ended-by-operator";
+      if (state.refreshOk === "operator" || state.refreshOk === "passkey") {
+        const why = state.refreshOk === "operator" ? "by-operator" : "passkey";
+        const type = `urn:ygg:problem:session-ended-${why}`;
         return Response.json({ type, status: 401 }, { status: 401 });
       }
       if (!state.refreshOk) return new Response(null, { status: 401 });
@@ -49,13 +50,13 @@ function fakeServer(): Server {
 }
 
 let server: Server;
-let ended: ReturnType<typeof vi.fn<(byOperator: boolean) => void>>;
+let ended: ReturnType<typeof vi.fn<(why: SessionEnd) => void>>;
 let call: (path: string, init?: RequestInit) => Promise<Response>;
 
 beforeEach(() => {
   localStorage.clear();
   server = fakeServer();
-  ended = vi.fn<(byOperator: boolean) => void>();
+  ended = vi.fn<(why: SessionEnd) => void>();
   const authFetch = createAuthFetch({
     fetch: server.fetch,
     locks: fakeLocks(),
@@ -68,14 +69,14 @@ test("concurrent 401s share one refresh, then each request is retried once", asy
   const responses = await Promise.all([
     call("/v1/me"),
     call("/v1/me/sessions"),
-    call("/v1/me/passkeys", { method: "POST", body: "payload" }),
+    call("/v1/me/locale", { method: "POST", body: "payload" }),
   ]);
 
   expect(responses.map((r) => r.status)).toEqual([200, 200, 200]);
   expect(server.calls.filter((c) => c === "POST /v1/auth/refresh")).toHaveLength(1);
   expect(server.calls.filter((c) => c.endsWith("/v1/me"))).toHaveLength(2);
   // The retried POST still carries its body.
-  expect(await responses[2]?.json()).toEqual({ path: "/v1/me/passkeys", body: "payload" });
+  expect(await responses[2]?.json()).toEqual({ path: "/v1/me/locale", body: "payload" });
   expect(ended).not.toHaveBeenCalled();
 });
 
@@ -114,18 +115,21 @@ test("a refused refresh ends the session and returns the 401", async () => {
   const responses = await Promise.all([call("/v1/me"), call("/v1/me/sessions")]);
 
   expect(responses.map((r) => r.status)).toEqual([401, 401]);
-  expect(ended).toHaveBeenCalledWith(false);
+  expect(ended).toHaveBeenCalledWith("ended");
   expect(server.calls.filter((c) => !c.includes("refresh"))).toHaveLength(2);
 });
 
-test("a session an operator ended says so", async () => {
-  server.state.refreshOk = "operator";
+test.each(["operator", "passkey"] as const)(
+  "a session ended for good says why: %s",
+  async (why) => {
+    server.state.refreshOk = why;
 
-  const response = await call("/v1/me");
+    const response = await call("/v1/me");
 
-  expect(response.status).toBe(401);
-  expect(ended).toHaveBeenCalledWith(true);
-});
+    expect(response.status).toBe(401);
+    expect(ended).toHaveBeenCalledWith(why);
+  },
+);
 
 test("a transient refresh failure keeps the session", async () => {
   server.state.refreshOk = "error";

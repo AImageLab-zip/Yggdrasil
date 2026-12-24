@@ -109,7 +109,7 @@ async def actions(http: httpx2.AsyncClient, path: str) -> list[str]:
 # --- Authorization ----------------------------------------------------------------------------
 
 
-async def test_console_is_for_superadmins_with_a_passkey_session(
+async def test_console_is_for_superadmins(
     superadmin: httpx2.AsyncClient,
     new_project: NewProject,
     sign_in: SignIn,

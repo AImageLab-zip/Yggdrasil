@@ -1,5 +1,5 @@
 /**
- * The account's second sign-in step, on the Passkeys page: set up, moved to another authenticator
+ * The account's second sign-in step, on the Security page: set up, moved to another authenticator
  * app, new recovery codes. For admins, and for whoever has it on.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +17,7 @@ import {
 } from "../auth/secondStep.ts";
 import { meQuery } from "../auth/session.ts";
 import { errorMessage } from "../errors.ts";
+import { formatDateTime } from "../i18n/DateTime.tsx";
 import { toasts } from "../toasts.ts";
 import { Card } from "./Card.tsx";
 
@@ -26,18 +27,20 @@ const messages = defineMessages({
   turnedOn: { id: "secondStepCard.turnedOn", defaultMessage: "Second sign-in step is on" },
   withApp: {
     id: "secondStepCard.withApp",
-    defaultMessage:
-      "After an emailed code you type one from your authenticator app. A passkey needs neither.",
+    defaultMessage: "After the emailed code you type one from your authenticator app.",
   },
-  withPasskey: {
-    id: "secondStepCard.withPasskey",
-    defaultMessage: "You sign in with a passkey. After an emailed code it is asked for too.",
-  },
-  addApp: { id: "secondStepCard.addApp", defaultMessage: "Add an authenticator app" },
+  setUp: { id: "secondStepCard.setUp", defaultMessage: "Set it up" },
   moveApp: { id: "secondStepCard.moveApp", defaultMessage: "Change authenticator app" },
   newCodes: { id: "secondStepCard.newCodes", defaultMessage: "New recovery codes" },
+  cancel: { id: "secondStepCard.cancel", defaultMessage: "Cancel" },
   turnOff: { id: "secondStepCard.turnOff", defaultMessage: "Turn off" },
   turnedOff: { id: "secondStepCard.turnedOff", defaultMessage: "Second sign-in step is off" },
+});
+
+const offMessage = defineMessage<{ date: string }>({
+  id: "secondStepCard.off",
+  defaultMessage:
+    "A code from an authenticator app, after the emailed one. Admins need it from {date}.",
 });
 
 const leftMessage = defineMessage<{ count: number }>({
@@ -53,7 +56,7 @@ export function SecondStepCard() {
   const wanted = !!me && (asksSecondStep(me) || !!me.secondStep?.on);
   const step = useQuery({ ...secondStepQuery, enabled: wanted });
   const { guarded, dialog } = useStepUp();
-  const [doing, setDoing] = useState<"app" | "codes">();
+  const [doing, setDoing] = useState<"set-up" | "app" | "codes">();
   const [codes, setCodes] = useState<readonly string[]>([]);
   const renew = useMutation({
     mutationFn: () => guarded(() => renewRecoveryCodes(queryClient)),
@@ -92,27 +95,61 @@ export function SecondStepCard() {
           {errorMessage(intl, step.error)}
         </p>
       )}
-      {step.data && !isOn && <SecondStepSetup due={step.data.due} heading="h3" onDone={turnedOn} />}
-      {step.data && isOn && doing === "app" && (
-        <AuthenticatorApp
-          onBack={() => setDoing(undefined)}
-          onDone={(result) => void settleSecondStep(queryClient, result).then(turnedOn)}
-        />
+      {step.data && !isOn && doing === "set-up" && (
+        <div className="max-w-md">
+          <SecondStepSetup
+            step={step.data}
+            heading="h3"
+            onDone={turnedOn}
+            onLater={() => setDoing(undefined)}
+          />
+        </div>
       )}
-      {doing === "codes" && <RecoveryCodes codes={codes} onKept={() => setDoing(undefined)} />}
-      {step.data && isOn && !doing && (
+      {step.data && !isOn && doing !== "set-up" && (
         <>
           <p className="text-xs text-fg-muted">
             <FormattedMessage
-              {...(step.data.authenticator ? messages.withApp : messages.withPasskey)}
-            />{" "}
+              {...offMessage}
+              values={{ date: formatDateTime(intl, step.data.due ?? "", "long") }}
+            />
+          </p>
+          <div>
+            <Button
+              variant="primary"
+              onPress={() => setDoing("set-up")}
+              data-guide="second-step-set-up"
+            >
+              <FormattedMessage {...messages.setUp} />
+            </Button>
+          </div>
+        </>
+      )}
+      {step.data && isOn && doing === "app" && (
+        <div className="max-w-md">
+          <AuthenticatorApp
+            leave={
+              <Button variant="ghost" onPress={() => setDoing(undefined)}>
+                <FormattedMessage {...messages.cancel} />
+              </Button>
+            }
+            onDone={(result) => void settleSecondStep(queryClient, result).then(turnedOn)}
+          />
+        </div>
+      )}
+      {doing === "codes" && (
+        <div className="max-w-md">
+          <RecoveryCodes codes={codes} onKept={() => setDoing(undefined)} />
+        </div>
+      )}
+      {step.data && isOn && !doing && (
+        <>
+          <p className="text-xs text-fg-muted">
+            <FormattedMessage {...messages.withApp} />{" "}
             <FormattedMessage {...leftMessage} values={{ count: step.data.recoveryCodes }} />
           </p>
           <div className="flex flex-wrap gap-2">
             <Button onPress={() => setDoing("app")} data-guide="second-step-change-app">
-              <FormattedMessage
-                {...(step.data.authenticator ? messages.moveApp : messages.addApp)}
-              />
+              <FormattedMessage {...messages.moveApp} />
             </Button>
             <Button
               onPress={() => renew.mutate()}
