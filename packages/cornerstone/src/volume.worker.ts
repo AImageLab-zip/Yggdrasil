@@ -2,7 +2,13 @@
  * Reads a decrypted NIfTI or NRRD file off the main thread (`volumeFile.ts`). The plaintext
  * arrives and the voxels leave as transferred buffers, never copied by structured clone.
  */
-import { readVolumeFile, type VolumeData, VolumeFileError, voxelRange } from "./volumeFile.ts";
+import {
+  outOfMemory,
+  readVolumeFile,
+  type VolumeData,
+  VolumeFileError,
+  voxelRange,
+} from "./volumeFile.ts";
 
 export interface VolumeRequest {
   readonly bytes: ArrayBuffer;
@@ -33,7 +39,8 @@ self.onmessage = async ({ data }: MessageEvent<VolumeRequest>) => {
   } catch (error) {
     reply = {
       ok: false,
-      code: error instanceof VolumeFileError ? error.code : "format",
+      code:
+        error instanceof VolumeFileError ? error.code : outOfMemory(error) ? "memory" : "format",
       message: String(error),
     };
   }

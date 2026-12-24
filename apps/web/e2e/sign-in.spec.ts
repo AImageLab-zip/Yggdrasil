@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectNoViolations } from "./axe.ts";
 import {
   completeWelcome,
   createUser,
@@ -65,6 +66,39 @@ test("sign-in returns to the page that asked for it", async ({ page }) => {
   await expect(page).toHaveURL("/account/devices");
   await completeWelcome(page);
   await expect(page.getByRole("heading", { name: "Devices" })).toBeVisible();
+});
+
+test("the code has a box for each digit, and is one field", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill(uniqueEmail("boxes"));
+  await page.keyboard.press("Enter");
+  const code = page.locator('[data-guide="sign-in-code"]');
+  const field = code.getByRole("textbox", { name: "8-digit code" });
+  await expect(field).toBeFocused();
+  const boxes = code.locator("[data-code-boxes] > span");
+  await expect(boxes).toHaveCount(8);
+  await page.keyboard.type("12a34 5");
+  await expect(boxes).toHaveText(["1", "2", "3", "4", "5", "", "", ""]);
+  // A click on a digit puts that one right, and the caret stays among the digits.
+  const second = await boxes.nth(1).boundingBox();
+  if (!second) throw new Error("no second box");
+  await page.mouse.click(second.x + second.width / 2, second.y + second.height / 2);
+  await page.keyboard.type("9");
+  await expect(field).toHaveValue("19345");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await expect(field).toHaveValue("1934");
+  // Pasted over the middle, a whole code takes the place of what was there.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText("Your code: 8765 4321 (10 min)"));
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(field).toHaveValue("87654321");
+  // Narrow, as a phone or a page at 400%: the boxes share the row.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const last = await boxes.last().boundingBox();
+  expect((last?.x ?? 0) + (last?.width ?? 0)).toBeLessThanOrEqual(320 - 8);
+  await expectNoViolations(page);
 });
 
 test("a wrong code gets a plain error", async ({ page }) => {

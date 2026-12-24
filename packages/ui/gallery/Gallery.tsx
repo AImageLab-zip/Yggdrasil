@@ -8,6 +8,7 @@ import {
   Cell,
   Checkbox,
   CheckboxGroup,
+  CodeField,
   ColorPicker,
   Column,
   ComboBox,
@@ -127,6 +128,21 @@ function GuideDemo() {
       </Button>
       <GuideHighlight steps={steps} labels={GUIDE_LABELS} onClose={() => setSteps(null)} />
     </>
+  );
+}
+
+function CodeDemo() {
+  const [code, setCode] = useState("");
+  return (
+    <CodeField
+      label="8-digit code"
+      description="Paste “1234 5678”, or type it."
+      length={8}
+      from="message"
+      value={code}
+      onChange={setCode}
+      className="w-96"
+    />
   );
 }
 
@@ -262,6 +278,20 @@ function Showcase() {
           defaultValue="not-an-email"
           errorMessage="Enter an email address."
           className="w-64"
+        />
+      </Section>
+
+      <Section title="CodeField">
+        <CodeDemo />
+        <CodeField
+          label="6-digit code"
+          length={6}
+          from="authenticator"
+          value="123456"
+          onChange={() => {}}
+          isInvalid
+          errorMessage="Wrong code."
+          className="w-80"
         />
       </Section>
 

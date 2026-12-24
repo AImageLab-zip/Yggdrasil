@@ -37,9 +37,18 @@ export interface DialogProps extends Omit<RACDialogProps, "className" | "childre
   children: ReactNode | ((opts: { close: () => void }) => ReactNode);
 }
 
+/** The content of a `Modal` or a `Sheet`. */
 export function Dialog({ title, className, children, ...props }: DialogProps) {
   return (
-    <RACDialog {...props} className={cn("flex flex-col gap-4 p-4 outline-none", className)}>
+    <RACDialog
+      {...props}
+      // Bitwarden puts its menu inside a dialog that says it is modal, and otherwise at the end of
+      // the page, where the open dialog takes the focus back from it before a click counts. React
+      // Aria leaves the attribute out for a Safari bug that concerns pages in an iframe only.
+      // biome-ignore lint/a11y/useAriaPropsSupportedByRole: `section` brings the dialog's role.
+      render={(section) => <section {...section} aria-modal />}
+      className={cn("flex flex-col gap-4 p-4 outline-none", className)}
+    >
       {(opts) => (
         <>
           <Heading slot="title" className="text-base font-semibold">

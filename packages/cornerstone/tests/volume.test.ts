@@ -182,14 +182,17 @@ describe("readVolumeFile: NIfTI (volume-v1 §4)", () => {
     close((await readVolumeFile(file, "nifti")).geometry.origin, [-0.06, 0.072, -0.08]);
   });
 
-  it("applies scl_slope and scl_inter as float32", async () => {
+  it("applies scl_slope and scl_inter", async () => {
     const file = orientationPhantom("sform-las");
     const view = new DataView(file.buffer);
     view.setFloat32(112, 2, true);
     view.setFloat32(116, -5, true);
     const volume = await readVolumeFile(file, "nifti");
-    expect(volume.scalars).toBeInstanceOf(Float32Array);
     expect(valueAt(volume, [-35, 0, 0])).toBe(2 * ORIENTATION_PHANTOM.right - 5);
+    view.setFloat32(112, 0.5, true);
+    const half = await readVolumeFile(file, "nifti");
+    expect(half.scalars).toBeInstanceOf(Float32Array);
+    expect(valueAt(half, [-35, 0, 0])).toBe(ORIENTATION_PHANTOM.right / 2 - 5);
   });
 
   it("refuses sheared affines, unknown datatypes and truncated voxels", async () => {

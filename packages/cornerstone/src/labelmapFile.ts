@@ -93,15 +93,15 @@ export function quaternionOf(columns: readonly [Vec3, Vec3, Vec3]): {
   return { quatern: [b, c, d], qfac };
 }
 
-/** The NIfTI-1 header and voxels of a mask (§6), uncompressed. */
-export function labelmapNifti(data: LabelmapData): Uint8Array<ArrayBuffer> {
+/** The NIfTI-1 header of a mask (§6), up to its voxels. */
+function labelmapHeader(data: LabelmapData): Uint8Array<ArrayBuffer> {
   const { geometry, voxels } = data;
   const { dimensions, spacing, origin, direction } = geometry;
   if (voxels.length !== dimensions[0] * dimensions[1] * dimensions[2]) {
     throw new RangeError("the voxels do not fill the geometry");
   }
   const wide = voxels instanceof Uint16Array;
-  const out = new Uint8Array(VOX_OFFSET + voxels.byteLength);
+  const out = new Uint8Array(VOX_OFFSET);
   const view = new DataView(out.buffer);
   const f32 = (at: number, value: number) => {
     view.setFloat32(at, value, true);
@@ -134,14 +134,26 @@ export function labelmapNifti(data: LabelmapData): Uint8Array<ArrayBuffer> {
     f32(280 + 16 * row + 12, offset[row] ?? 0);
   }
   out.set([0x6e, 0x2b, 0x31, 0x00], 344);
-  const bytes = new Uint8Array(voxels.buffer, voxels.byteOffset, voxels.byteLength);
-  if (wide && new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1) {
-    // A big-endian platform: write the voxels little-endian like the header.
-    for (let n = 0; n < voxels.length; n++)
-      view.setUint16(VOX_OFFSET + 2 * n, voxels[n] ?? 0, true);
-  } else {
-    out.set(bytes, VOX_OFFSET);
+  return out;
+}
+
+/** The voxels as the file holds them, little-endian like the header: themselves, not a copy. */
+function labelmapBytes({ voxels }: LabelmapData): Uint8Array<ArrayBuffer> {
+  if (voxels instanceof Uint16Array && new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1) {
+    // A big-endian platform.
+    const view = new DataView(new ArrayBuffer(voxels.byteLength));
+    for (let n = 0; n < voxels.length; n++) view.setUint16(2 * n, voxels[n] ?? 0, true);
+    return new Uint8Array(view.buffer);
   }
+  return new Uint8Array(voxels.buffer, voxels.byteOffset, voxels.byteLength);
+}
+
+/** The NIfTI-1 header and voxels of a mask (§6), uncompressed. */
+export function labelmapNifti(data: LabelmapData): Uint8Array<ArrayBuffer> {
+  const [header, voxels] = [labelmapHeader(data), labelmapBytes(data)];
+  const out = new Uint8Array(header.length + voxels.length);
+  out.set(header);
+  out.set(voxels, header.length);
   return out;
 }
 
@@ -164,11 +176,12 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<Uint8Array<A
 
 /** A mask as the plaintext of a `nifti+gzip` asset. */
 export async function writeLabelmap(data: LabelmapData): Promise<Uint8Array<ArrayBuffer>> {
-  const nifti = labelmapNifti(data);
+  const [header, voxels] = [labelmapHeader(data), labelmapBytes(data)];
   return collect(
     new ReadableStream<Uint8Array<ArrayBuffer>>({
       start(controller) {
-        controller.enqueue(nifti);
+        controller.enqueue(header);
+        if (voxels.length > 0) controller.enqueue(voxels);
         controller.close();
       },
     }).pipeThrough(new CompressionStream("gzip")),
@@ -255,11 +268,12 @@ export async function readLabelmap(
     }
     throw new LabelmapFileError("format", error instanceof Error ? error.message : String(error));
   }
-  const { scalars } = volume;
-  let voxels: LabelmapData["voxels"];
-  if (scalars instanceof Uint8Array) voxels = new Uint8Array(scalars);
-  else if (scalars instanceof Uint16Array) voxels = new Uint16Array(scalars);
-  else throw new LabelmapFileError("datatype", "a labelmap holds uint8 or uint16 voxels");
+  const { scalars, stored } = volume;
+  if (!stored || !(scalars instanceof Uint8Array || scalars instanceof Uint16Array)) {
+    throw new LabelmapFileError("datatype", "a labelmap holds uint8 or uint16 voxels, not scaled");
+  }
+  // The reader's own buffer, not copied: a mask is half the size of its scan.
+  const voxels = scalars as LabelmapData["voxels"];
   if (target && !sameGeometry(target, volume.geometry)) {
     throw new LabelmapFileError("geometry", "the labelmap does not lie on its target's geometry");
   }

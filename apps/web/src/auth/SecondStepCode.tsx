@@ -2,14 +2,14 @@
  * The second step's code: from the authenticator app, or a recovery code. After the emailed code of
  * a sign-in, and to confirm a change (`StepUp.tsx`).
  */
-import { Button, TextField } from "@yggdrasil/ui";
+import { Button, CodeField, TextField } from "@yggdrasil/ui";
 import { type FormEvent, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError } from "../api/client.ts";
 import { errorMessage } from "../errors.ts";
 import { OperatorContact } from "../shell/OperatorContact.tsx";
-import { APP_CODE_LENGTH, digits, RECOVERY_CODE_LENGTH, recoveryCode } from "./codes.ts";
+import { APP_CODE_LENGTH, RECOVERY_CODE_LENGTH, recoveryCode } from "./codes.ts";
 
 const messages = defineMessages({
   app: { id: "secondStep.appCode", defaultMessage: "Code from your authenticator app" },
@@ -72,12 +72,9 @@ export function SecondStepCode({
     else setIncomplete(true);
   };
   const typed = (value: string) => {
-    const next = inRecovery ? recoveryCode(value) : digits(value, APP_CODE_LENGTH);
-    setCode(next);
+    setCode(value);
     setIncomplete(false);
     onChange();
-    // Six digits are the whole answer, typed or pasted.
-    if (!inRecovery && whole(next) && next !== code && !isPending) onCode(next);
   };
   const failure = (() => {
     if (incomplete) return intl.formatMessage(messages.incomplete);
@@ -91,23 +88,39 @@ export function SecondStepCode({
   return (
     <div className="flex flex-col gap-3" data-guide="second-step">
       <Form onSubmit={submit} className="flex flex-col gap-3">
-        <TextField
-          // Another field: a password manager must not take one for the other.
-          key={String(inRecovery)}
-          label={intl.formatMessage(inRecovery ? messages.recovery : messages.app)}
-          description={intl.formatMessage(inRecovery ? messages.recoveryHint : messages.appHint)}
-          name={inRecovery ? "recovery-code" : "totp"}
-          inputMode={inRecovery ? "text" : "numeric"}
-          autoComplete={inRecovery ? "off" : "one-time-code"}
-          spellCheck="false"
-          autoFocus
-          mono
-          value={code}
-          onChange={typed}
-          isInvalid={!!failure}
-          errorMessage={failure}
-          data-guide={inRecovery ? "second-step-recovery" : "second-step-code"}
-        />
+        {inRecovery ? (
+          // Letters too, and the dashes it is shown with: an ordinary field.
+          <TextField
+            label={intl.formatMessage(messages.recovery)}
+            description={intl.formatMessage(messages.recoveryHint)}
+            name="recovery-code"
+            autoComplete="off"
+            spellCheck="false"
+            autoFocus
+            mono
+            value={code}
+            onChange={(value) => typed(recoveryCode(value))}
+            isInvalid={!!failure}
+            errorMessage={failure}
+            data-guide="second-step-recovery"
+          />
+        ) : (
+          <CodeField
+            label={intl.formatMessage(messages.app)}
+            description={intl.formatMessage(messages.appHint)}
+            length={APP_CODE_LENGTH}
+            from="authenticator"
+            autoFocus
+            isReadOnly={isPending}
+            value={code}
+            onChange={typed}
+            // Six digits are the whole answer.
+            onComplete={onCode}
+            isInvalid={!!failure}
+            errorMessage={failure}
+            data-guide="second-step-code"
+          />
+        )}
         <Button type="submit" variant="primary" className="h-10" isPending={isPending}>
           <FormattedMessage {...messages.submit} />
         </Button>
