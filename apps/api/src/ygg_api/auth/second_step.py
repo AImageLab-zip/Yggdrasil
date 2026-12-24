@@ -397,7 +397,7 @@ class AuthenticatorCode(ApiModel):
     setup: Annotated[str, StringConstraints(max_length=1000)]
     code: Code
     keys_proof: Annotated[str, StringConstraints(max_length=1000)] | None = None
-    """Ignored: a page opened before passkeys went still sends it. To be removed with their tables."""
+    """Ignored: a page opened before passkeys went still sends it. It goes with their tables."""
 
 
 class SecondStepOn(ApiModel):
