@@ -64,7 +64,7 @@ const messages = defineMessages({
   queued: { id: "processors.run.queued", defaultMessage: "Job queued" },
   queuedText: {
     id: "processors.run.queuedText",
-    defaultMessage: "Proposals appear in the task panel when done.",
+    defaultMessage: "Proposals appear under their tasks when done.",
   },
   missing: {
     id: "processors.run.missing",

@@ -1,13 +1,13 @@
 /**
- * The annotation workspace (spec §12): a short top bar, then, from the start edge, the work column
- * (the open item's tasks, read-only in view mode and editable in annotation mode, always in the
- * same place), the viewer on the dark canvas under its toolbar (one row of icons, each named by its
- * tooltip, wrapping onto another row where they do not fit), and the side bar (`rail.tsx`) with
- * its panels. The worklist is a drawer over the start edge: it
- * opens from the top bar, closes once an item is picked, and can be pinned open, when it docks
- * beside the work column instead. `F` hides everything but the viewer and a floating tool
- * palette; on phones the viewer fills the screen and the panels open as bottom sheets. Annotation
- * mode is the header's View | Annotate (`Shift+A`; `Esc` leaves). The top bar's More menu holds
+ * The annotation workspace (spec §12): a short top bar, then, at the start edge, the worklist in
+ * view mode and the work column (the open item's tasks) in annotation mode, one in the other's
+ * place and at its width, the viewer on the dark canvas under its toolbar (one row of icons, each
+ * named by its tooltip, wrapping onto another row where they do not fit), and the side bar
+ * (`rail.tsx`) with its panels. In view mode the worklist stays while items are picked, until the
+ * reader hides it (kept by the browser). Beside the work column it is a drawer over the start edge:
+ * it opens from the top bar, closes once an item is picked, and can be pinned open. `F` hides
+ * everything but the viewer and a floating tool palette; on phones the viewer fills the screen and
+ * the panels open as bottom sheets. Annotation mode is the header's View | Annotate (`Shift+A`; `Esc` leaves). The top bar's More menu holds
  * what is not needed at every moment: the keyboard shortcuts, focus mode, pop out (`popout.tsx`),
  * the guide and the page's own entries. The shell never assumes a rendering library: viewers come
  * from modality plugins (`ViewerSlot`).
@@ -16,6 +16,7 @@ import { Button, cn, Dialog, IconButton, Menu, MenuItem, MenuTrigger, Sheet } fr
 import {
   CircleHelp,
   Ellipsis,
+  Info,
   Keyboard,
   ListTree,
   Maximize2,
@@ -54,12 +55,13 @@ import {
   useShortcut,
   useUndo,
 } from "./context.ts";
-import { COMPACT_QUERY, matchesNow, NARROW_QUERY, useMediaQuery } from "./media.ts";
+import { COMPACT_QUERY, NARROW_QUERY, useMediaQuery } from "./media.ts";
 import {
-  ANNOTATE_WIDTH,
   PanelHandle,
+  START_WIDTH,
   usePanelWidth,
   useStoredChoice,
+  WORKLIST_KEY,
   WORKLIST_PIN_KEY,
   WORKLIST_WIDTH,
 } from "./panels.tsx";
@@ -81,6 +83,7 @@ import { UndoStack } from "./undo.ts";
 const messages = defineMessages({
   worklist: { id: "viewerShell.worklist", defaultMessage: "Worklist" },
   tasks: { id: "viewerShell.tasks", defaultMessage: "Tasks" },
+  details: { id: "viewerShell.details", defaultMessage: "Item details" },
   viewer: { id: "viewerShell.viewer", defaultMessage: "Viewer" },
   toolbar: { id: "viewerShell.toolbar", defaultMessage: "Viewer tools" },
   showWorklist: { id: "viewerShell.showWorklist", defaultMessage: "Show the worklist" },
@@ -146,17 +149,19 @@ export interface WorkspaceShellProps {
   header: ReactNode;
   /** A notice under the top bar, across the page (a demo project's to its visitors). */
   notice?: ReactNode;
-  /** The worklist: a drawer over the start edge, docked there when pinned. */
+  /**
+   * The worklist: docked at the start edge, where the reader shows or hides it; beside a work
+   * column, a drawer there unless pinned.
+   */
   worklist: ReactNode;
   /**
-   * The task panel, in the work column (in the task sheet on a phone). Mounted throughout (hidden
-   * when the column is), so what it renders into the side bar (`RailPanel`) comes from it too.
+   * The task panel, in the work column (in a sheet on a phone). Mounted throughout (hidden when
+   * the column is), so what it renders into the side bar (`RailPanel`) comes from it too.
    */
   taskPanel: ReactNode;
   /**
-   * Whether the work column shows: an item is open and it has tasks for this member, in view and
-   * annotation mode alike, so nothing moves between them. Left out, the column shows in
-   * annotation mode only.
+   * Whether the work column shows, in the worklist's place: annotation mode, on an item with
+   * tasks for this member. Left out, it shows throughout annotation mode.
    */
   work?: boolean;
   /**
@@ -419,18 +424,19 @@ export function WorkspaceShell({
   const [ownUndo] = useState(() => new UndoStack());
   const undo = pageUndo ?? ownUndo;
   const [focusMode, setFocusMode] = useState(false);
-  // On a tablet in portrait the worklist is a drawer only (docked beside the work column it left
-  // the viewer no width), and it starts hidden.
+  // On a tablet in portrait the worklist is a drawer only (docked it left the viewer too little
+  // width), and it starts closed.
   const narrow = useMediaQuery(NARROW_QUERY);
-  const [narrowStart] = useState(() => matchesNow(NARROW_QUERY));
-  // The reader's choice, kept by this browser: the worklist pinned open.
+  // The reader's choices, kept by this browser: the worklist hidden in view mode, and pinned
+  // open beside the work column.
+  const [listChoice, setListChoice] = useStoredChoice(WORKLIST_KEY, LIST_CHOICES);
   const [pinChoice, setPinChoice] = useStoredChoice(WORKLIST_PIN_KEY, PIN_CHOICES);
-  // The worklist opened or closed by hand, and whether it was pinned then: a choice made on the
+  // The worklist opened or closed by hand, and whether it was docked then: a choice made on the
   // docked worklist says nothing of the drawer, and the other way round.
   const [asked, setAsked] = useState<{ open: boolean; pinned: boolean } | null>(null);
   const [tasksOpen, setTasksOpen] = useState(true);
   const [worklistWidth, setWorklistWidth] = usePanelWidth(WORKLIST_WIDTH);
-  const [annotateWidth, setAnnotateWidth] = usePanelWidth(ANNOTATE_WIDTH);
+  const [startWidth, setStartWidth] = usePanelWidth(START_WIDTH);
   const [railBody, setRailBody] = useState<HTMLElement | null>(null);
   const [sheet, setSheet] = useState<SheetId | null>(null);
   const [cheatSheet, setCheatSheet] = useState(false);
@@ -496,7 +502,6 @@ export function WorkspaceShell({
   const Main = embedded ? "section" : "main";
   const Aside = embedded ? "section" : "aside";
   const annotating = annotate?.active === true;
-  // The work column: wherever an item's tasks show, in view and annotation mode alike.
   const workOffered = work ?? annotating;
   const tasksShown = workOffered && !focusMode && tasksOpen && !tasksAway;
   useLayoutEffect(() => {
@@ -513,35 +518,39 @@ export function WorkspaceShell({
   const tasksWidth =
     narrowBox && boxWidth !== null
       ? Math.min(
-          annotateWidth,
+          startWidth,
           Math.max(EMBEDDED_TASKS.min, Math.round(boxWidth * EMBEDDED_TASKS.share)),
         )
-      : annotateWidth;
-  // The worklist is pinned (docked beside the work column) by the reader's choice; until they
-  // make one, it is pinned where there is no work column to show. With nothing open it docks.
-  // Below `lg` the choice waits for a wider screen: there the worklist is a drawer. An embedded
-  // shell keeps it docked, unless it is narrow itself.
-  const pinChosen = pinChoice === null ? !workOffered : pinChoice === "pinned";
-  const pinned = needsItem || (embedded ? !narrowBox : pinChosen && !narrow);
-  // What the pin says: the reader's choice. With nothing open the worklist is docked whatever it
-  // is, and the pin still takes the choice for the items to come.
-  const pinShown = needsItem ? pinChoice === "pinned" : pinChosen;
+      : startWidth;
+  // The worklist docks where there is no work column (view mode, or nothing open), and beside one
+  // when the reader pinned it. Below `lg` it is a drawer. An embedded shell keeps it docked,
+  // unless it is narrow itself.
+  const pinnedOpen = pinChoice === "pinned";
+  const pinned = needsItem || (embedded ? !narrowBox : !narrow && (!workOffered || pinnedOpen));
+  // In the work column's place it stays while items are picked, until the reader hides it.
+  const stays = pinned && !workOffered && !needsItem && !embedded;
+  const inColumn = pinned && !workOffered && !embedded;
   const worklistAsked = asked && asked.pinned === pinned ? asked.open : null;
   // An embedded preview may have no worklist to show: then there is none, nor its toggle.
   const hasWorklist = worklist !== undefined && worklist !== null && worklist !== false;
   const worklistShown =
     hasWorklist &&
     !focusMode &&
-    (needsItem || (worklistAsked ?? (pinned && (embedded || !narrowStart))));
+    (needsItem || (worklistAsked ?? (stays ? listChoice !== "hidden" : pinned)));
   const worklistOver = worklistShown && !pinned;
-  const toggleWorklist = () => setAsked({ open: !worklistShown, pinned });
-  const closeDrawer = () => {
-    // The focus goes back to what opened the drawer rather than nowhere.
-    if (drawer.current?.contains(document.activeElement)) {
+  const showWorklist = (open: boolean) => {
+    // The focus goes back to the worklist's toggle rather than nowhere.
+    if (!open && drawer.current?.contains(document.activeElement)) {
       root?.querySelector<HTMLElement>('[data-guide="toggle-worklist"]')?.focus();
     }
-    setAsked({ open: false, pinned: false });
+    setAsked({ open, pinned });
+    if (stays) setListChoice(open ? "shown" : "hidden");
   };
+  const closeWorklist = () => showWorklist(false);
+  // Shown because nothing was open, the list stays on the pick, though it was hidden last time.
+  useEffect(() => {
+    if (needsItem) setAsked({ open: true, pinned: true });
+  }, [needsItem]);
   // The drawer takes the focus as it opens, so the keyboard is in it and Escape closes it.
   useEffect(() => {
     if (worklistOver) drawer.current?.focus();
@@ -574,6 +583,28 @@ export function WorkspaceShell({
   // The tools float over the image in focus mode; elsewhere they are a row above it.
   const palette = focusMode && !popped;
 
+  // What was opened or closed by hand is a mode's own.
+  useLayoutEffect(() => setAsked(null), [annotating]);
+  // Changed by its key, the mode can take away what holds the focus (a row of the worklist, a
+  // task's control): the focus then goes to the mode switch rather than nowhere.
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const before = focused.current;
+    focused.current = null;
+    if (!before || before === document.body) return;
+    if (before.isConnected && !before.closest("[hidden]")) return;
+    root
+      ?.querySelector<HTMLElement>(`[data-guide="${annotating ? "annotate" : "view"}-mode"]`)
+      ?.focus();
+  }, [annotating]);
+  const annotateByKey = annotate && {
+    ...annotate,
+    onChange: (active: boolean) => {
+      focused.current = document.activeElement;
+      annotate.onChange(active);
+    },
+  };
+
   // The task panel's pop-out window belongs to annotation mode: leaving it brings the panel back.
   useEffect(() => {
     if (!annotating && tasksAway) popOut.close();
@@ -592,7 +623,7 @@ export function WorkspaceShell({
       annotating,
       dismissPanels: () => {
         setSheet(null);
-        // The drawer closes once an item is picked; a pinned worklist stays.
+        // The drawer closes once an item is picked; a docked worklist stays.
         setAsked((before) => (before?.pinned ? before : null));
       },
       // The drawer's own state: a docked worklist is untouched, and stays as it is.
@@ -621,6 +652,8 @@ export function WorkspaceShell({
   // Plugins' side panels (layers, presets, measurements): in the task sheet on a phone, else
   // under the side bar's first panel; hidden while annotating.
   const sidePanelSlot = <div ref={setSidePanels} hidden={annotating} className="flex flex-col" />;
+  // A phone's sheet holds the tasks, or in view mode what the side bar does elsewhere.
+  const sheetTitle = intl.formatMessage(workOffered ? messages.tasks : messages.details);
   const taskZone = <div className="flex min-h-0 flex-1 flex-col">{taskPanel}</div>;
 
   const tasksAside = (
@@ -644,9 +677,9 @@ export function WorkspaceShell({
           side="start"
           label={intl.formatMessage(messages.resizeTasks)}
           controls={tasksId}
-          bounds={ANNOTATE_WIDTH}
-          width={annotateWidth}
-          onWidth={setAnnotateWidth}
+          bounds={START_WIDTH}
+          width={startWidth}
+          onWidth={setStartWidth}
           data-guide="resize-tasks"
         />
       )}
@@ -664,7 +697,7 @@ export function WorkspaceShell({
     setBlocked(false);
     popOut.open(
       "tasks",
-      { width: annotateWidth, height: Math.min(window.innerHeight, 900) },
+      { width: startWidth, height: Math.min(window.innerHeight, 900) },
       intl.formatMessage(messages.popOutTitle),
       onBlocked,
     );
@@ -708,8 +741,8 @@ export function WorkspaceShell({
       <UNSAFE_PortalProvider getContainer={() => portalHost ?? document.body}>
         <ShellShortcuts
           onCheatSheet={() => setCheatSheet(true)}
-          onWorklist={compact || needsItem ? null : toggleWorklist}
-          annotate={annotate}
+          onWorklist={compact || needsItem ? null : () => showWorklist(!worklistShown)}
+          annotate={annotateByKey}
           popOut={popOut.window}
         />
         <div
@@ -748,7 +781,7 @@ export function WorkspaceShell({
                 aria-expanded={worklistShown}
                 aria-controls={worklistId}
                 isDisabled={needsItem}
-                onPress={toggleWorklist}
+                onPress={() => showWorklist(!worklistShown)}
                 active={worklistShown}
                 data-guide="toggle-worklist"
               />
@@ -837,8 +870,8 @@ export function WorkspaceShell({
             </MenuTrigger>
             {compact && (
               <IconButton
-                icon={SquareCheckBig}
-                label={intl.formatMessage(messages.tasks)}
+                icon={workOffered ? SquareCheckBig : Info}
+                label={sheetTitle}
                 onPress={() => setSheet("tasks")}
                 data-guide="open-tasks"
               />
@@ -862,7 +895,7 @@ export function WorkspaceShell({
                   "shrink-0",
                   pinned ? "relative" : "absolute inset-y-0 start-0 z-30 shadow-overlay",
                 )}
-                style={{ width: worklistWidth }}
+                style={{ width: inColumn ? startWidth : worklistWidth }}
                 data-guide="worklist-place"
                 data-pinned={pinned || undefined}
               >
@@ -878,7 +911,7 @@ export function WorkspaceShell({
                     if (event.key !== "Escape" || pinned || event.defaultPrevented) return;
                     // The drawer's Escape: the shortcuts (leaving annotation mode) never see it.
                     event.preventDefault();
-                    closeDrawer();
+                    closeWorklist();
                   }}
                   className="flex h-full flex-col border-e border-line bg-canvas outline-none"
                   data-guide="workspace-worklist"
@@ -890,13 +923,13 @@ export function WorkspaceShell({
                     >
                       {intl.formatMessage(messages.worklist)}
                     </h2>
-                    {!embedded && !narrow && (
+                    {!embedded && !narrow && (workOffered || annotating) && (
                       <ToolButton
-                        icon={pinShown ? Pin : PinOff}
+                        icon={pinnedOpen ? Pin : PinOff}
                         label={intl.formatMessage(messages.pinWorklist)}
                         note={intl.formatMessage(messages.pinnedNote)}
                         className="size-7"
-                        isSelected={pinShown}
+                        isSelected={pinnedOpen}
                         onChange={(next) => {
                           setPinChoice(next ? "pinned" : "unpinned");
                           // It stays on screen as it changes place.
@@ -905,12 +938,12 @@ export function WorkspaceShell({
                         data-guide="pin-worklist"
                       />
                     )}
-                    {!pinned && (
+                    {(!pinned || stays) && (
                       <ToolAction
                         icon={X}
                         label={intl.formatMessage(messages.closeWorklist)}
                         className="size-7"
-                        onPress={closeDrawer}
+                        onPress={closeWorklist}
                         data-guide="close-worklist"
                       />
                     )}
@@ -922,9 +955,13 @@ export function WorkspaceShell({
                     side="start"
                     label={intl.formatMessage(messages.resizeWorklist)}
                     controls={worklistId}
-                    bounds={WORKLIST_WIDTH}
-                    width={worklistWidth}
-                    onWidth={setWorklistWidth}
+                    {...(inColumn
+                      ? { bounds: START_WIDTH, width: startWidth, onWidth: setStartWidth }
+                      : {
+                          bounds: WORKLIST_WIDTH,
+                          width: worklistWidth,
+                          onWidth: setWorklistWidth,
+                        })}
                     data-guide="resize-worklist"
                   />
                 )}
@@ -980,7 +1017,7 @@ export function WorkspaceShell({
               onOpenChange={(open) => !open && setSheet(null)}
               data-guide="task-sheet"
             >
-              <Dialog title={intl.formatMessage(messages.tasks)}>
+              <Dialog title={sheetTitle}>
                 {taskZone}
                 {sidePanelSlot}
               </Dialog>
@@ -1075,4 +1112,5 @@ export function WorkspaceShell({
   );
 }
 
+const LIST_CHOICES = ["shown", "hidden"] as const;
 const PIN_CHOICES = ["pinned", "unpinned"] as const;

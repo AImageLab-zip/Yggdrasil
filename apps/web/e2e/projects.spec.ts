@@ -579,10 +579,7 @@ test("Ada browses the seed project in the workspace: worklist, viewer, focus mod
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 
-  // The worklist is a drawer, closed while the item's tasks are on screen. Opened again, the
-  // selection is there: the CT series is still selected.
-  await expect(page.locator('[data-guide="workspace-worklist"]')).toBeHidden();
-  await page.getByRole("button", { name: "Show the worklist" }).click();
+  // The worklist is still there after the pick, the CT series selected; its button hides it.
   await expect(worklistRow(page, "Synthetic CT phantom")).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Hide the worklist" }).click();
   await expect(page.locator('[data-guide="workspace-worklist"]')).toBeHidden();
@@ -699,7 +696,8 @@ test("Chiara's worklist is Bologna's only, her photo displays; on a phone the pa
   await expect(viewer.locator('[data-guide="stack-orientation-top"]')).toHaveCount(0);
   await expectNoViolations(page);
 
-  // Phone: the viewer fills the screen; the worklist and tasks open as bottom sheets.
+  // Phone: the viewer fills the screen; the worklist and the item's details open as bottom
+  // sheets.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('[data-guide="workspace"]')).toHaveAttribute("data-layout", "phone");
   await expect(page.locator('[data-guide="workspace-worklist"]')).toHaveCount(0);
@@ -716,7 +714,7 @@ test("Chiara's worklist is Bologna's only, her photo displays; on a phone the pa
   await expect(worklist).toBeHidden();
   await expect(page.locator('[data-guide="workspace-patient"]')).toHaveText("SEED-002");
   await page.locator('[data-guide="open-tasks"]').click();
-  const tasks = page.getByRole("dialog", { name: "Tasks" });
+  const tasks = page.getByRole("dialog", { name: "Item details" });
   await expect(tasks.locator('[data-guide="item-summary"]')).toContainText("SEED-002");
   await page.keyboard.press("Escape");
   await expect(tasks).toBeHidden();

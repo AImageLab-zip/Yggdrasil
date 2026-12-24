@@ -1,6 +1,6 @@
 /**
  * A replay's steps in words, for people watching it: what the agent does at each step in a few
- * words (the player's "now" line, the run's steps in the work column, what a screen reader is
+ * words (the player's "now" line, the run's steps in the side bar, what a screen reader is
  * told), and what a whole run came to (its outcome in the list, its summary at the end). Only
  * what the document holds: nothing is estimated or made up.
  */

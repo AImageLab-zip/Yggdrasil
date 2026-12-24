@@ -1,6 +1,6 @@
 /**
- * The work column's header (spec §12), the same in view and annotation mode: the open item's
- * tasks as cells, one per task (filled when done, outlined when not, an alert when an answer on it
+ * The header over the open item's tasks (spec §12), in the work column and in the side bar's
+ * Answers: the tasks as cells, one per task (filled when done, outlined when not, an alert when an answer on it
  * has to be fixed, the current one ringed).
  * Annotation mode shows one task at a time, each drawn task (shapes, masks) on its own and a
  * section's form questions together, picked here. The footer shows how many are done and moves to
@@ -238,7 +238,7 @@ export function TaskSwitcher({
       <span className="sr-only">{intl.formatMessage(messages.required)}</span>
     </span>
   );
-  // Outside annotation mode: the column's name and how many tasks are done.
+  // Outside annotation mode: how many tasks are done.
   if (!current) {
     const own = ownPages(pages);
     const done = own.filter((page) => page.done).length;

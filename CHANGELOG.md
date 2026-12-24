@@ -9,6 +9,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 - **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
 - **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
 - **Large scans open.** Many cone-beam CTs stopped at "Volume failed to load": those of more than 134 million voxels, or 268 million, by how the file stores its values. Scans up to 801 × 801 × 801 voxels now open, in half the memory (up to 268 million voxels where the graphics card has no 16-bit textures). Values, windows and masks are the same. A scan that still cannot be shown says why, with its size and what to do.
+- **In View, the worklist stays open.** Go through the patients by click, or with the arrow keys and Enter: the list keeps its place, its filters and what you unfolded. It closes only when you hide it (the top bar's first button, or T), and your browser remembers that. The task panel shows only in Annotate, in the list's place. In View your own answers, the proposals and the imported answers are under **Answers** in the side bar on the right.
 - **A CT with metal in it opens at a readable brightness.** The brightness followed the brightest voxel, and a crown left everything else dark.
 
 ### For project admins

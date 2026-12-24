@@ -26,7 +26,7 @@ const messages = defineMessages({
   title: { id: "processors.itemJobs.title", defaultMessage: "Processors on this item" },
   succeeded: {
     id: "processors.itemJobs.succeeded",
-    defaultMessage: "Processor finished: its proposals are in the task panel.",
+    defaultMessage: "Processor finished: its proposals are under their tasks.",
   },
   unknown: { id: "processors.itemJobs.unknown", defaultMessage: "Unknown processor" },
   view: { id: "processors.itemJobs.view", defaultMessage: "View job" },

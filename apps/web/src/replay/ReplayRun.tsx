@@ -1,5 +1,5 @@
 /**
- * The run being replayed, in the work column (where the item's tasks are when no run plays): which
+ * The run being replayed, in the side bar (where the list of runs is when none plays): which
  * agent it is, on which case, how long it ran and what it committed, then its steps, to scan and
  * to jump to (the step on screen marked, followed as the run plays). The agent's words read whole
  * here; over the player they pass one line at a time.
@@ -11,7 +11,6 @@ import {
   Ban,
   Check,
   Eye,
-  ListVideo,
   type LucideIcon,
   MessageSquareText,
   Minus,
@@ -46,7 +45,6 @@ import type { ReplayShown } from "./useReplay.ts";
 
 const messages = defineMessages({
   heading: { id: "replay.run.heading", defaultMessage: "Agent run" },
-  runs: { id: "replay.run.runs", defaultMessage: "All runs" },
   close: { id: "replay.close", defaultMessage: "Close replay" },
   steps: { id: "replay.run.steps", defaultMessage: "Steps" },
   filter: { id: "replay.run.filter", defaultMessage: "Steps shown" },
@@ -211,14 +209,11 @@ function rowAt(shown: readonly number[], n: number): number | null {
 export function ReplayRun({
   replay,
   caseName,
-  onRuns,
   onClose,
 }: {
   replay: ReplayShown;
   /** The case the run worked on, as the workspace names it. */
   caseName?: string | undefined;
-  /** Shows the list of the series' runs, if there is another way to it than closing. */
-  onRuns?: (() => void) | undefined;
   onClose: () => void;
 }) {
   const intl = useIntl();
@@ -246,14 +241,6 @@ export function ReplayRun({
               {doc.agent.model}
             </span>
           </h2>
-          {onRuns && (
-            <ToolAction
-              icon={ListVideo}
-              label={intl.formatMessage(messages.runs)}
-              onPress={onRuns}
-              data-guide="replay-runs"
-            />
-          )}
           <ToolAction icon={X} label={intl.formatMessage(messages.close)} onPress={onClose} />
         </div>
         <p className="text-xs text-fg-muted wrap-anywhere">{agentDetails(intl, doc.agent)}</p>

@@ -1,11 +1,10 @@
 /**
- * The workspace's task panel (spec §12), in the work column: generated from the manifest for the
- * open item, it shows the tasks of each level on the item's path with the reader's answers, which
- * autosave (device first, then server) and are submitted per target, under what is open. Answers
- * change only in annotation mode; outside it the same column, under the same header, shows them
- * read-only. Opinions mode shows the readers'
- * submitted work, the corrections and the consensus, which admins record. "Next item" (the top bar's) walks the reader's queue; progress is
- * the top bar's and the Statistics page's. Digits pick the options of the active task. In annotation
+ * The workspace's task panel (spec §12): generated from the manifest for the open item, it shows
+ * the tasks of each level on the item's path with the reader's answers, which autosave (device
+ * first, then server) and are submitted per target. Answers change only in annotation mode, in the
+ * work column; outside it the side bar's Answers shows them read-only. Opinions mode shows the
+ * readers' submitted work, the corrections and the consensus, which admins record. "Next item"
+ * walks the reader's queue; progress is the Statistics page's. Digits pick the options of the active task. In annotation
  * mode, the tools of the tasks on screen are also in the viewer toolbar (the floating palette in
  * focus mode).
  */
@@ -291,6 +290,8 @@ export interface TaskPanelProps {
   annotating: boolean;
   /** What leaving annotation mode or the item does: sections add their explicit submission. */
   leave: LeaveHooks;
+  /** Leaving could not submit an answer: the page shows the answers, which say why. */
+  onRefused?: () => void;
   onAsset: (assetId: string) => void;
   /** Geometry tasks, the drawing tool and the reader's shapes (shared with the viewers). */
   shapes: WorkspaceShapes;
@@ -413,6 +414,7 @@ export function TaskPanel({
   seriesWithTasks = NO_SERIES,
   annotating,
   leave,
+  onRefused,
   onAsset,
   shapes,
   area,
@@ -598,7 +600,7 @@ export function TaskPanel({
     [],
   );
   const questionsName = useQuestionsName();
-  // The open item's task pages, whatever the mode: the work column's header counts them.
+  // The open item's task pages, whatever the mode: the header over them counts them.
   const itemPages = useMemo(
     () =>
       taskPages(
@@ -1615,6 +1617,7 @@ export function TaskPanel({
             canWrite={editing}
             viewing={canWrite && !annotating}
             leave={leave}
+            {...(onRefused && { onRefused })}
             {...(shows && { shows })}
             onTasks={onTasks(sectionKey(section))}
             active={activeShape?.key ?? activeMask?.key ?? active?.key}
@@ -1700,10 +1703,15 @@ export function TaskPanel({
       />
     );
 
-  // On a desktop (or in the pop-out window) the panel is the work column: its header, the tasks
-  // between it and the foot, edge to edge in annotation mode (one task at a time) and as a list of
-  // cards outside it. On a phone its parts are padded, in the task sheet.
+  // On a desktop (or in the pop-out window) the panel is annotation mode's work column: its
+  // header, then the tasks, edge to edge, one at a time, between it and the foot. In view mode the
+  // side bar's Answers shows them, read-only, as a list of cards. On a phone the panel's parts are
+  // padded, in the sheet.
   const column = !compact;
+  const inColumn = annotating || !patientId;
+  const header = (
+    <TaskSwitcher pages={itemPages} current={drawing ? page : undefined} onChange={turnTo} />
+  );
   const answers = (
     <ProcessorNamesProvider projectId={project.id}>
       {compact ? (
@@ -1714,10 +1722,14 @@ export function TaskPanel({
         )
       ) : (
         <>
-          {/* One wrapper whatever the mode (only its classes change): a change of element would
-              remount the sections, and their submission on leaving annotation mode would not
-              go on. */}
-          <div className={drawing ? "flex flex-col" : "flex flex-col gap-3 p-3"}>{answersBody}</div>
+          {/* The same node, moved and never remounted: the sections' submission on leaving
+              annotation mode goes on. */}
+          <RailPanel id="answers" here={inColumn}>
+            {!inColumn && header}
+            <div className={drawing ? "flex flex-col" : "flex flex-col gap-3 p-3"}>
+              {answersBody}
+            </div>
+          </RailPanel>
           <RailPanel id="opinions">
             <div className="flex flex-col gap-3 p-3">{opinionsBody}</div>
           </RailPanel>
@@ -1785,13 +1797,8 @@ export function TaskPanel({
           />
         )}
         {part("info", summary, false)}
-        {/* The column's header, in the same place in both modes: annotation mode's switcher (one
-            task at a time, chosen here; the top bar names the item), else the tasks' count. */}
-        {column ? (
-          <TaskSwitcher pages={itemPages} current={drawing ? page : undefined} onChange={turnTo} />
-        ) : (
-          drawing && page && <TaskSwitcher pages={pages} current={page} onChange={turnTo} />
-        )}
+        {/* The column's header: the task on screen, chosen here (the top bar names the item). */}
+        {column ? inColumn && header : drawing && page && header}
         {compact && (canDecide || opinions) && !annotating && (
           <ToggleButtonGroup
             label={intl.formatMessage(messages.mode)}
