@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, Session, serverOrigin, unwrap } from "../src/api.ts";
+import { ApiError, Session, serverOrigin, unwrap, VERSION, versionOf } from "../src/api.ts";
 
 interface Seen {
   readonly url: string;
@@ -91,5 +91,12 @@ describe("serverOrigin", () => {
     expect(serverOrigin("ygg.example.org")).toBe("https://ygg.example.org");
     expect(serverOrigin("http://localhost:5173/projects")).toBe("http://localhost:5173");
     expect(() => serverOrigin("ftp://ygg.example.org")).toThrow();
+  });
+});
+
+describe("the version", () => {
+  it("names the commit a binary was built from, and is the release alone from source", () => {
+    expect(versionOf("4.0.0", "1a2b3c4d")).toBe("4.0.0+1a2b3c4d");
+    expect(VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

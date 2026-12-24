@@ -202,7 +202,11 @@ async def test_a_browser_signed_out_from_the_account_is_new_again(
     ("agent", "en", "it"),
     [
         (CHROME, "Chrome on Windows", "Chrome su Windows"),
-        ("ygg/0.1.0 (Linux)", "the ygg command line on Linux", "la riga di comando ygg su Linux"),
+        (
+            "ygg/4.0.0+c7c1e32d (Linux)",
+            "the ygg command line on Linux",
+            "la riga di comando ygg su Linux",
+        ),
         (
             "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 "
             "(KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1",

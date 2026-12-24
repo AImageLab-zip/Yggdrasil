@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src", "tests", "../web/src/api/schema.d.ts"]
+  "include": ["src", "tests", "scripts", "../web/src/api/schema.d.ts"]
 }
