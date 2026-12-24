@@ -81,7 +81,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
 from ygg_api.annotations import independence
-from ygg_api.annotations.models import Annotation
+from ygg_api.annotations.models import Annotation, AnnotationRevision, RevisionStatus
 from ygg_api.auth import ratelimit
 from ygg_api.auth.cookies import ACCESS_COOKIE
 from ygg_api.auth.sessions import (
@@ -403,7 +403,18 @@ async def _member(db: AsyncSession, request: Request, export: Export) -> uuid.UU
     visible = await independence.visible_to(db, access, user.id)
     if not beyond and visible is not None:
         kind, held = ExportInput.kind, ExportInput.object_id
-        annotation = exists().where(Annotation.id == held, visible)
+        # At the revision it holds: another reader's draft stays one once a later one is submitted.
+        annotation = exists().where(
+            Annotation.id == held,
+            visible,
+            AnnotationRevision.annotation_id == Annotation.id,
+            AnnotationRevision.revision == ExportInput.revision,
+            or_(
+                AnnotationRevision.status != RevisionStatus.DRAFT,
+                AnnotationRevision.revision == Annotation.revision,
+                Annotation.author_user_id == user.id,
+            ),
+        )
         asset = (await assets.readable(db, access)).where(Asset.id == held).exists()
         hidden = or_(
             kind == ExportInputKind.ANNOTATION_LOG,

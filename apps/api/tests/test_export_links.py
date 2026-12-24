@@ -1057,25 +1057,36 @@ async def test_internal_releases_show_no_member_more_than_the_app(
     assert await opens(annotator) and await opens(viewer)
     assert await refusals(scoped, export_id, token) == beyond
 
-    # Another reader's draft, and the readers' process log: admins only.
-    tree = await bench.lab.tree()
-    draft = await bench.lab.annotate(annotator, "finding", "series", tree.series[0], status="draft")
-    for kind, object_id in (("annotation", draft["id"]), ("annotation-log", str(uuid.uuid7()))):
+    async def hold(kind: str, object_id: str, revision: int | None = None) -> None:
         async with bench.sessionmaker() as db:
             db.add(
                 ExportInput(
                     export_id=uuid.UUID(export_id),
                     object_id=uuid.UUID(object_id),
                     kind=ExportInputKind(kind),
-                    revision=1 if kind == "annotation" else None,
+                    revision=revision,
                     epoch=1,
                     grant=b"x",
                 )
             )
             await db.commit()
-        assert await opens(bench.admin)
-        assert await refusals(viewer, export_id, token) == beyond, kind
-        await drop_inputs(bench, export_id, kind)
+
+    # Another reader's draft, also once they submitted a later revision, and the readers' process
+    # log: admins only.
+    tree = await bench.lab.tree()
+    draft = await bench.lab.annotate(annotator, "finding", "series", tree.series[0], status="draft")
+    await hold("annotation", draft["id"], 1)
+    assert await opens(bench.admin) and await opens(annotator)
+    assert await refusals(viewer, export_id, token) == beyond
+    revised = await bench.lab.revise(annotator, draft, status="submitted")
+    assert revised.status_code in (200, 201), revised.text
+    assert await refusals(viewer, export_id, token) == beyond
+    await drop_inputs(bench, export_id, "annotation")
+    await hold("annotation", draft["id"], 2)
+    assert await opens(viewer)
+    await hold("annotation-log", str(uuid.uuid7()))
+    assert await opens(bench.admin)
+    assert await refusals(viewer, export_id, token) == beyond
 
 
 # --- Worker destination, cancellation, reconciliation -----------------------------------------
