@@ -4850,7 +4850,7 @@
   "volumeViewer.someFailed": "Some slices failed to load.",
   "volumeViewer.streaming": "Loading slices…",
   "volumeViewer.thickness": "{mm} mm thick",
-  "volumeViewer.tooLarge": "This scan is too large for a browser, which opens at most 2 GB of voxels. Upload a copy with fewer voxels.",
+  "volumeViewer.tooLarge": "This scan is too large for a browser. Upload a copy with fewer voxels.",
   "volumeViewer.tools": "Navigate",
   "volumeViewer.unsupported": "Unsupported format variant.",
   "volumeViewer.volume": "Volume",

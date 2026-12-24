@@ -190,8 +190,7 @@ const messages = defineMessages({
   },
   tooLarge: {
     id: "volumeViewer.tooLarge",
-    defaultMessage:
-      "This scan is too large for a browser, which opens at most 2 GB of voxels. Upload a copy with fewer voxels.",
+    defaultMessage: "This scan is too large for a browser. Upload a copy with fewer voxels.",
   },
   graphics: {
     id: "volumeViewer.graphics",

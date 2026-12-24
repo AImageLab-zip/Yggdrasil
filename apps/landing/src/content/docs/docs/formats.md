@@ -37,7 +37,7 @@ Files are recognised by their first bytes where the format has a signature, so t
 
 Files larger than the browser can de-identify in memory are refused as too large.
 
-The viewer opens a NIfTI or NRRD volume of at most 2 GB of voxels, uncompressed: 1024 × 1024 × 1000 voxels of 16 bits. Whole numbers of 16 bits, with a whole slope and intercept, take half the memory of fractional ones.
+Chrome and the browsers built on it show a volume of at most 1 GB of voxels, uncompressed: 536 million voxels of 16 bits (801 × 801 × 801 is 514 million), or 268 million fractional ones. A graphics card without 16-bit textures shows at most 268 million of either. Whole numbers stay 16-bit when the slope and intercept are whole.
 
 ## Modalities
 

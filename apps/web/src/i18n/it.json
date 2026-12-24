@@ -4850,7 +4850,7 @@
   "volumeViewer.someFailed": "Alcune slice non sono state caricate.",
   "volumeViewer.streaming": "Caricamento slice…",
   "volumeViewer.thickness": "spessore {mm} mm",
-  "volumeViewer.tooLarge": "Questa scansione è troppo grande per un browser, che apre al massimo 2 GB di voxel. Carica una copia con meno voxel.",
+  "volumeViewer.tooLarge": "Questa scansione è troppo grande per un browser. Carica una copia con meno voxel.",
   "volumeViewer.tools": "Navigazione",
   "volumeViewer.unsupported": "Variante di formato non supportata.",
   "volumeViewer.volume": "Volume",

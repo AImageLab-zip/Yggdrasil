@@ -37,7 +37,7 @@ I file sono riconosciuti dai primi byte quando il formato ha una firma, quindi l
 
 I file più grandi di quanto il browser possa de-identificare in memoria sono rifiutati come troppo grandi.
 
-Il visualizzatore apre un volume NIfTI o NRRD di al massimo 2 GB di voxel non compressi: 1024 × 1024 × 1000 voxel a 16 bit. I numeri interi a 16 bit, con pendenza e intercetta intere, occupano metà della memoria di quelli frazionari.
+Chrome e i browser derivati mostrano un volume di al massimo 1 GB di voxel non compressi: 536 milioni di voxel a 16 bit (801 × 801 × 801 sono 514 milioni) o 268 milioni di voxel frazionari. Una scheda grafica senza texture a 16 bit ne mostra al massimo 268 milioni in entrambi i casi. I numeri interi restano a 16 bit quando pendenza e intercetta sono intere.
 
 ## Modalità
 
