@@ -311,9 +311,9 @@ test("the sign-in fits a phone at every step, in Italian too", async ({ browser 
   const requested = new Date(Date.now() - 1000);
   await page.locator('input[type="email"]').fill(email);
   await page.getByRole("button", { name: "Continua" }).click();
-  await expect(page.getByLabel("Codice ricevuto via email")).toBeVisible();
+  await expect(page.getByLabel("Codice di 8 cifre")).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await page.getByLabel("Codice ricevuto via email").fill(await readOtp(email, requested));
+  await page.getByLabel("Codice di 8 cifre").fill(await readOtp(email, requested));
   await page.keyboard.press("Enter");
   await expect(setUp(page)).toContainText("Configura il secondo passaggio di accesso");
   await expectNoSidewaysScroll(page);
