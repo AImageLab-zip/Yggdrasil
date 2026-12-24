@@ -138,7 +138,7 @@ What to know before you trust it:
 - **The operator always sees some metadata:** accounts, project titles and members, sizes, counts, times, modality types and task progress.
 - **The server delivers the web app.** A malicious operator could serve altered code. Releases are signed and reproducible, so what is served can be compared with them; nothing in the browser enforces it.
 - **An export is a plain archive** until it expires. With the server's own export worker, the operator can read it.
-- **De-identification covers metadata, not what the images show.** Names burned into the pixels and faces in head scans stay: check your images before you upload them.
+- **De-identification covers metadata, not what the images show.** Names burned into the pixels and faces in head scans stay: only the people invited to a project see them, and whoever makes a release to share first states that it identifies nobody.
 - **Review:** the cryptography was reviewed by AI reviewers, not by a human or third-party auditor. The [threat model, findings and fixes](docs/security/README.md) are public, and an independent review is welcome.
 
 Read the [full model and its limits](https://yggdrasil4.unimore.it/docs/privacy-security/). Report a vulnerability [privately](SECURITY.md).

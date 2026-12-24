@@ -66,7 +66,7 @@ const messages = defineMessages({
   sites: { id: "wizard.review.sites", defaultMessage: "Sites" },
   retention: { id: "wizard.review.retention", defaultMessage: "Retention" },
   ethics: { id: "wizard.review.ethics", defaultMessage: "Ethics approval" },
-  declarations: { id: "wizard.review.declarations", defaultMessage: "Declarations" },
+  declaration: { id: "wizard.review.declaration", defaultMessage: "Declaration" },
   key: { id: "wizard.review.key", defaultMessage: "Encryption" },
   admins: { id: "wizard.review.admins", defaultMessage: "Admins" },
   content: { id: "wizard.review.content", defaultMessage: "Manifest" },
@@ -91,7 +91,11 @@ const messages = defineMessages({
   publishTitle: { id: "wizard.review.publishTitle", defaultMessage: "Publish" },
   keyFirst: {
     id: "wizard.review.keyFirst",
-    defaultMessage: "Record the declarations first.",
+    defaultMessage: "Record the declaration first.",
+  },
+  keyMaking: {
+    id: "wizard.review.keyMaking",
+    defaultMessage: "The encryption is still being set up.",
   },
   fixFirst: {
     id: "wizard.review.fixFirst",
@@ -245,10 +249,15 @@ function Summary({ wizard }: { wizard: WizardState }) {
         ? settings.ethicsReference
         : intl.formatMessage(settings.ethicsReference ? messages.encrypted : messages.none),
     ],
-    [
-      intl.formatMessage(messages.declarations),
-      intl.formatMessage(wizard.declared ? messages.recorded : messages.missing),
-    ],
+    // An end-to-end encrypted project's alone.
+    ...(project.encryption === "e2e"
+      ? ([
+          [
+            intl.formatMessage(messages.declaration),
+            intl.formatMessage(wizard.declared ? messages.recorded : messages.missing),
+          ],
+        ] satisfies [string, string][])
+      : []),
     [intl.formatMessage(messages.key), intl.formatMessage(keyMessage, { epoch: project.epoch })],
     [
       intl.formatMessage(messages.admins),
@@ -582,7 +591,7 @@ function Publish({ wizard }: { wizard: WizardState }) {
   });
   const refused = wizard.problems.filter((problem) => !blocksPublishing(problem));
   const blocking = wizard.problems.filter(blocksPublishing);
-  // The declarations come before the first version; later versions only need the key.
+  // The declaration comes before the first version; later versions only need the key.
   const ready = (wizard.published || wizard.declared) && project.epoch > 0;
   const unchanged =
     wizard.editing && wizard.base !== undefined && !hasChanges(wizard.base, wizard.text);
@@ -603,7 +612,7 @@ function Publish({ wizard }: { wizard: WizardState }) {
         <div className="flex flex-col items-start gap-2">
           {!ready && (
             <p className="text-sm text-fg-muted">
-              <FormattedMessage {...messages.keyFirst} />
+              <FormattedMessage {...(wizard.declared ? messages.keyMaking : messages.keyFirst)} />
             </p>
           )}
           {ready && blocking.length > 0 && (

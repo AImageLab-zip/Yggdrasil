@@ -40,7 +40,7 @@ const messages = defineMessages({
   site: { id: "activation.site", defaultMessage: "At least one site" },
   siteTodo: { id: "activation.siteTodo", defaultMessage: "Add a site" },
   keys: { id: "activation.keys", defaultMessage: "Encryption turned on" },
-  keysTodo: { id: "activation.keysTodo", defaultMessage: "Record the declarations" },
+  keysTodo: { id: "activation.keysTodo", defaultMessage: "Record the declaration" },
   admin: { id: "activation.admin", defaultMessage: "A second admin has access" },
   adminTodo: { id: "activation.adminTodo", defaultMessage: "Invite a second admin" },
   done: { id: "activation.done", defaultMessage: "Done" },

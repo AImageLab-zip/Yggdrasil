@@ -53,7 +53,7 @@ test("a demo account visits a demo project, annotates in memory and asks to join
   });
   const made = await project.admin.session.api.PUT("/v1/projects/{project_id}/demo", {
     params: { path: { project_id: project.id } },
-    body: { demo: true },
+    body: { demo: true, dataCheck: 1 },
   });
   expect(made.response.status).toBe(200);
   const { patient } = await project.createSeries(
@@ -170,8 +170,12 @@ test("a visitor sees what a demo project publishes, and its own work stays in th
   const params = { path: { project_id: project.id } };
   const { api } = project.admin.session;
   expect(
-    (await api.PUT("/v1/projects/{project_id}/demo", { params, body: { demo: true } })).response
-      .status,
+    (
+      await api.PUT("/v1/projects/{project_id}/demo", {
+        params,
+        body: { demo: true, dataCheck: 1 },
+      })
+    ).response.status,
   ).toBe(200);
   const { patient, series } = await project.createSeries(
     sites.get("Modena") ?? "",
@@ -190,7 +194,7 @@ test("a visitor sees what a demo project publishes, and its own work stays in th
     "/v1/projects/{project_id}/annotations/{annotation_id}/published",
     {
       params: { path: { project_id: project.id, annotation_id: note } },
-      body: { published: true },
+      body: { published: true, dataCheck: 1 },
     },
   );
   expect(published.response.status).toBe(200);
@@ -206,7 +210,7 @@ test("a visitor sees what a demo project publishes, and its own work stays in th
     (
       await api.PUT("/v1/projects/{project_id}/public-tasks", {
         params,
-        body: { tasks: ["grade"] },
+        body: { tasks: ["grade"], dataCheck: 1 },
       })
     ).response.status,
   ).toBe(200);
@@ -307,7 +311,7 @@ test("a visitor sees the AI tools and cannot use them", async ({ page }) => {
   });
   const made = await project.admin.session.api.PUT("/v1/projects/{project_id}/demo", {
     params: { path: { project_id: project.id } },
-    body: { demo: true },
+    body: { demo: true, dataCheck: 1 },
   });
   expect(made.response.status).toBe(200);
   const { series } = await project.createSeries(

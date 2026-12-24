@@ -86,6 +86,7 @@ from ygg_api.errors import ProblemError
 from ygg_api.projects import policy
 from ygg_api.projects.authz import Permission, ProjectAccess, allowed
 from ygg_api.projects.epochs import check_current
+from ygg_api.projects.sharing import DataCheck, check_note, require_check
 from ygg_api.schema import UUID7, ApiModel
 from ygg_api.settings import Settings
 
@@ -534,7 +535,11 @@ def _at_revision(row: Annotation, revision: int) -> None:
 
 
 async def _record(
-    db: AsyncSession, action: audit.AuditAction, auth: CurrentAuth, row: Annotation
+    db: AsyncSession,
+    action: audit.AuditAction,
+    auth: CurrentAuth,
+    row: Annotation,
+    note: str | None = None,
 ) -> None:
     await audit.append(
         db,
@@ -543,6 +548,7 @@ async def _record(
         object_id=row.id,
         project_id=row.project_id,
         site_id=row.site_id,
+        note=note,
     )
 
 
@@ -1065,6 +1071,9 @@ async def undelete_annotation(
 
 class Publication(ApiModel):
     published: bool
+    data_check: DataCheck = None
+    """Required to publish (422 `data-check-required`): the version of the text by which the admin
+    states that what visitors will see identifies nobody (spec §7)."""
 
 
 @router.put("/{annotation_id}/published")
@@ -1081,9 +1090,10 @@ async def publish(
     policy.require_server_held(access.project, "Only an open project, with public data, publishes.")
     row = await _visible(db, access, auth, annotation_id)
     if row.published != body.published:
+        data_check = require_check(body.data_check) if body.published else None
         row.published = body.published
         row.updated_at = await locked_now(db)
-        await _record(db, audit.AuditAction.ANNOTATION_PUBLISH, auth, row)
+        await _record(db, audit.AuditAction.ANNOTATION_PUBLISH, auth, row, check_note(data_check))
         await db.commit()
         await db.refresh(row)
     return await _out(db, row)

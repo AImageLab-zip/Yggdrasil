@@ -366,6 +366,10 @@ async def test_first_admin_and_invitee_are_emailed(
             assert "http://localhost:5173" in message["Text"]
             # The link opens the project.
             assert f"/projects/{ring.setup.id}" in message["Text"]
+            # What joining agrees to, above the button (spec §7).
+            assert "may contain personal data. By joining, you agree to" in " ".join(
+                message["Text"].split()
+            )
             if to == email:
                 assert message["Subject"] == "Invitation to Glioma follow-up"
                 assert "as annotator." in message["Text"]

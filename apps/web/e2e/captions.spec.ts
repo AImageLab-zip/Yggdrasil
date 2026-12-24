@@ -23,6 +23,7 @@ import {
   chooseExportSelection,
   expectSynced,
   signInWithOtp,
+  stateDataChecked,
   unlockHere,
   unlockWithDeviceKey,
 } from "./helpers.ts";
@@ -325,6 +326,7 @@ test("dictation: one button, live text in the box, autosaved, voices kept only w
       }
       await page.locator('[data-guide="export-card"]').getByLabel("Title").fill("Captions");
       await page.locator('[data-guide="export-licence"]').getByRole("textbox").fill("CC BY 4.0");
+      await stateDataChecked(page);
       await page.getByRole("button", { name: /^Export 1 patient, .* and 2 annotations$/ }).click();
       await expect(page.locator('[data-guide="export-started"]')).toBeVisible({
         timeout: 60_000,

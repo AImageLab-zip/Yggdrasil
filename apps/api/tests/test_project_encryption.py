@@ -195,7 +195,9 @@ async def test_what_the_admin_declares(
     sign_in: SignIn,
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    """That the data is lost with its admins is true of an end-to-end encrypted project only."""
+    """That the data is lost with its admins is true of an end-to-end encrypted project only. An
+    app from before 24 December 2026 also states that the data is anonymized, in either kind: it
+    is still answered as it expects."""
     anonymized = {"anonymization": True}
     e2e = Keyring(await new_project())
     refused = await e2e.admin.post(f"{e2e.url}/declarations", json=anonymized)

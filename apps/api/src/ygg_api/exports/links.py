@@ -84,6 +84,7 @@ from ygg_api.exports.models import (
     Export,
     ExportDownload,
     ExportPart,
+    ExportPurpose,
     ExportStatus,
 )
 from ygg_api.exports.routes import ExportOut, export_out
@@ -259,6 +260,8 @@ class LinkIndex(ApiModel):
     project: str | None = None
     """The title of the project the release comes from (plaintext, spec §4), so whoever was
     given the link can tell what it is; the release's own title is sealed for the admins."""
+    internal: bool = False
+    """The release is for the project's own work: not checked, it may contain personal data."""
     expires: datetime
     """When the link stops and the files are deleted."""
     size: int
@@ -402,6 +405,7 @@ async def _index(
     return LinkIndex(
         export=export.id,
         project=project,
+        internal=export.purpose is ExportPurpose.INTERNAL,
         expires=utc(export.expires_at),
         size=sum(part.size or 0 for part in parts),
         parts=[

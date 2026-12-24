@@ -78,7 +78,7 @@ import { offersBrief, RequestBrief } from "../wizard/RequestBrief.tsx";
 import { ReviewStep } from "../wizard/ReviewStep.tsx";
 import { RemovalUndo } from "../wizard/removal.tsx";
 import { StructureStep } from "../wizard/StructureStep.tsx";
-import { declarationsQuery, manifestCheckQuery, useProjectKey } from "../wizard/setup.ts";
+import { manifestCheckQuery, useDeclaration, useProjectKey } from "../wizard/setup.ts";
 import {
   groupIndexOf,
   STEP_GROUPS,
@@ -528,7 +528,7 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
   // Members read a published manifest with its encrypted names and guidelines opened.
   const publishedText = usePublishedText(project);
   const { exact, base } = publishedText;
-  const declared = useQuery(declarationsQuery(project.id));
+  const declaration = useDeclaration(project);
   const [refusal, setRefusal] = useState<{
     text: string;
     problems: readonly DraftProblem[];
@@ -631,7 +631,7 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
         }),
       );
     },
-    declared: !!declared.data,
+    declared: declaration.declared,
   };
 
   const loaded = draft.data !== undefined && publishedText.loaded;
@@ -693,7 +693,7 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
         }
       />
       <StatusNotice project={project} className="rounded-none border-x-0 border-t-0" />
-      <Failure error={draft.error ?? publishedText.error ?? declared.error} />
+      <Failure error={draft.error ?? publishedText.error ?? declaration.error} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {published ? (
           <SectionNav wizard={wizard} current={step} />
@@ -782,7 +782,6 @@ export function ProjectSetupPage() {
 
 /** Makes the project's key while its setup is open, on any step (`useProjectKey`). */
 function KeyMaker({ project }: { project: Project }) {
-  const declared = useQuery(declarationsQuery(project.id));
-  useProjectKey(project, !!declared.data);
+  useProjectKey(project, useDeclaration(project).declared);
   return null;
 }

@@ -10,7 +10,12 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { ok } from "../../../scripts/seed/client.ts";
 import { FreshProject } from "../e2e/fresh.ts";
-import { chooseExportSelection, signInWithOtp, unlockWithDeviceKey } from "../e2e/helpers.ts";
+import {
+  chooseExportSelection,
+  signInWithOtp,
+  stateDataChecked,
+  unlockWithDeviceKey,
+} from "../e2e/helpers.ts";
 import { recordCspViolations, smoke } from "./stack.ts";
 
 const MANIFEST = JSON.stringify({
@@ -108,6 +113,7 @@ test("an admin exports through the UI; the link downloads signed out; revoking s
   await expect(page.locator('[data-guide="export-disclosure-decrypts"]')).toContainText(
     "The server's worker decrypts it",
   );
+  await stateDataChecked(page);
   await page.locator('[data-guide="export-confirm"]').click();
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
   const listed = ok(

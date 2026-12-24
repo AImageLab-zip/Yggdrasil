@@ -2754,6 +2754,10 @@ export interface ExportManifest {
    */
   manifestVersions: ManifestVersion[];
   /**
+   * Since 1.82.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.
+   */
+  internal?: "Internal, not checked: may contain personal data";
+  /**
    * The dataset snapshot the export packages, as the parameters state it; absent for an export of a selection.
    */
   snapshot?: ExportSnapshot;
@@ -2833,6 +2837,10 @@ export interface ExportParameters {
    * Since 1.47.0: shape tables (`tables-csv`, `tables-jsonl`, `tables-parquet`) also list tracked shapes on the video frames between and after their keyframes, as `specs/geometry/volume-v1.md` §8 places them, a row per frame with `interpolated` true (`specs/export/native-v1.md` §7). Absent or false: keyframes only. A worker that predates it refuses the parameter, so clients send it only when true.
    */
   trackFrames?: boolean;
+  /**
+   * Since 1.82.0: true for a release made for the project's own work, whose data nobody checked for what identifies a person: the export manifest says so (`internal`). Absent otherwise. A worker that predates it refuses the parameter, so clients send it only when true.
+   */
+  internal?: true;
   /**
    * The annotation statuses selected (all when empty or absent). `accepted` and `rejected` select nothing since 1.36.0, when review gave way to correction.
    */

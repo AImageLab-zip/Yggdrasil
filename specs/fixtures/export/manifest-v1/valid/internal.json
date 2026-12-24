@@ -1,0 +1,81 @@
+{
+  "format": "yggdrasil-native-export",
+  "formatVersion": 1,
+  "internal": "Internal, not checked: may contain personal data",
+  "export": "0192f0c4-0010-7a51-9b3e-5c2a1f0e0010",
+  "created": "2026-10-08T10:00:00.000Z",
+  "generator": {
+    "id": "ygg.export-worker",
+    "version": "0.1.0",
+    "worker": "0192f0c4-0001-7a51-9b3e-5c2a1f0e0001"
+  },
+  "project": {
+    "id": "0192f0c4-0002-7a51-9b3e-5c2a1f0e0002",
+    "slug": "brain-mri",
+    "title": "Brain MRI"
+  },
+  "manifestVersions": [3],
+  "selection": {
+    "names": "ids",
+    "tasks": [
+      {
+        "task": "mask",
+        "labels": ["tumour"]
+      }
+    ],
+    "statuses": ["accepted"],
+    "counts": {
+      "patients": 1,
+      "studies": 1,
+      "series": 1,
+      "assets": 1,
+      "annotations": 1,
+      "derivedAssets": 1
+    }
+  },
+  "parts": 2,
+  "files": [
+    {
+      "path": "data/0192f0c4-0003-7a51-9b3e-5c2a1f0e0003/patient.json",
+      "part": 1,
+      "size": 120,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "metadata"
+    },
+    {
+      "path": "annotations/mask/0192f0c4-0009-7a51-9b3e-5c2a1f0e0009.json",
+      "part": 1,
+      "size": 900,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "annotation"
+    },
+    {
+      "path": "project/manifest-v3.json",
+      "part": 1,
+      "size": 4000,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "project-manifest"
+    },
+    {
+      "path": "dataset-card.md",
+      "part": 1,
+      "size": 800,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "dataset-card"
+    },
+    {
+      "path": "data/0192f0c4-0003-7a51-9b3e-5c2a1f0e0003/0192f0c4-0004-7a51-9b3e-5c2a1f0e0004/0192f0c4-0005-7a51-9b3e-5c2a1f0e0005/0192f0c4-0006-7a51-9b3e-5c2a1f0e0006.dcm",
+      "part": 2,
+      "size": 524288,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "original"
+    },
+    {
+      "path": "annotations/assets/0192f0c4-0007-7a51-9b3e-5c2a1f0e0007.nii.gz",
+      "part": 2,
+      "size": 3000,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "derived"
+    }
+  ]
+}

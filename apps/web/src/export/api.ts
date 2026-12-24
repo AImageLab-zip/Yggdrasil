@@ -25,6 +25,8 @@ export type BundledWorker = Schemas["BundledWorkerOut"];
 export type ExportRow = Schemas["ExportOut"];
 export type ExportStatus = Schemas["ExportStatus"];
 export type Destination = Schemas["Destination"];
+/** What a release is for: to share with others, or the project's own work. */
+export type Purpose = Schemas["ExportPurpose"];
 
 const WORKER_DESCRIPTOR = "urn:ygg:schema:export:worker-descriptor:1";
 /** The fixed entry ID of every export worker's `processor` record (architecture §18). */

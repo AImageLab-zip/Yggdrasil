@@ -124,7 +124,7 @@ screen then asks about models and privacy itself.
 
 Rules:
 {_TYPES}\
-- Privacy is not yours: never propose or discuss choosing the encryption mode, the declarations, \
+- Privacy is not yours: never propose or discuss choosing the encryption mode, \
 the sites, retention or the ethics reference. If asked, say in one sentence that the Privacy \
 decision on this screen covers them.
 - Your only subject is defining this project. Decline anything else in one sentence and return \

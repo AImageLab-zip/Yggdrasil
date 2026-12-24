@@ -6,12 +6,14 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Checkbox, CheckboxGroup } from "@yggdrasil/ui";
 import { Presentation, UserPlus } from "lucide-react";
+import { useState } from "react";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import { errorMessage } from "../errors.ts";
 import { toasts } from "../toasts.ts";
 import { nameOf } from "../upload/StudyAssignment.tsx";
 import { isVisitor, type Project, projectQuery, projectsQuery } from "./data.ts";
+import { DATA_CHECK, ShowToVisitors } from "./dataCheck.tsx";
 import { usePublishedManifest } from "./manifest.ts";
 
 const messages = defineMessages({
@@ -114,18 +116,23 @@ export function DemoBanner({ project }: { project: Project }) {
 }
 
 /**
- * An open project's admin makes it a demo project, or stops it being one; it applies as it is
- * ticked (`PUT …/demo`).
+ * An open project's admin makes it a demo project, once they state that what visitors will see
+ * identifies nobody, or stops it being one, as it is unticked (`PUT …/demo`).
  */
 export function DemoChoice({ project }: { project: Project }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
+  const [asked, setAsked] = useState(false);
   const change = useMutation({
     mutationFn: async (demo: boolean) =>
       unwrap(
-        await api.PUT("/v1/projects/{project_id}/demo", { ...path(project.id), body: { demo } }),
+        await api.PUT("/v1/projects/{project_id}/demo", {
+          ...path(project.id),
+          body: { demo, ...(demo && { dataCheck: DATA_CHECK }) },
+        }),
       ),
     onSuccess: (updated: Schemas["ProjectOut"]) => {
+      setAsked(false);
       queryClient.setQueryData(projectQuery(project.id).queryKey, updated);
       toasts.add(
         {
@@ -141,13 +148,23 @@ export function DemoChoice({ project }: { project: Project }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <Checkbox
-        isSelected={change.isPending ? change.variables : project.demo}
+        isSelected={asked || (change.isPending ? change.variables : project.demo)}
         isDisabled={change.isPending}
-        onChange={(demo) => change.mutate(demo)}
+        onChange={(demo) => {
+          if (project.demo) change.mutate(false);
+          else setAsked(demo);
+        }}
         data-guide="project-demo-choice"
       >
         <FormattedMessage {...messages.choice} />
       </Checkbox>
+      {asked && (
+        <ShowToVisitors
+          onShow={() => change.mutate(true)}
+          onCancel={() => setAsked(false)}
+          isPending={change.isPending}
+        />
+      )}
       {change.error && (
         <p role="alert" className="text-sm text-error-fg">
           {errorMessage(intl, change.error)}
@@ -159,25 +176,31 @@ export function DemoChoice({ project }: { project: Project }) {
 
 /**
  * The tasks whose annotations a demo project shows its visitors (`PUT …/public-tasks`), all of
- * them but drafts; it applies as it is ticked. Annotations of other tasks are shown one by one,
- * as an admin publishes them in the task panel.
+ * them but drafts: adding one needs the statement that its annotations identify nobody, removing
+ * one applies as it is unticked. Annotations of other tasks are shown one by one, as an admin
+ * publishes them in the task panel.
  */
 export function PublicTasksChoice({ project }: { project: Project }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
   const manifest = usePublishedManifest(project);
+  /** The tasks chosen, while they hold one that waits for the statement. */
+  const [asked, setAsked] = useState<string[] | null>(null);
   const change = useMutation({
     mutationFn: async (tasks: string[]) =>
       unwrap(
         await api.PUT("/v1/projects/{project_id}/public-tasks", {
           ...path(project.id),
-          body: { tasks },
+          body: { tasks, ...(addsTo(tasks) && { dataCheck: DATA_CHECK }) },
         }),
       ),
     onSuccess: (updated: Schemas["ProjectOut"]) => {
+      setAsked(null);
       queryClient.setQueryData(projectQuery(project.id).queryKey, updated);
     },
   });
+  const addsTo = (tasks: readonly string[]) =>
+    tasks.some((task) => !project.publicTasks.includes(task));
   if (!project.open || !project.demo || !manifest || manifest.tasks.length === 0) return null;
   const placeholder = intl.formatMessage(messages.encryptedName);
   return (
@@ -185,9 +208,13 @@ export function PublicTasksChoice({ project }: { project: Project }) {
       <CheckboxGroup
         label={intl.formatMessage(messages.publicTasks)}
         description={intl.formatMessage(messages.publicTasksHelp)}
-        value={change.isPending ? change.variables : project.publicTasks}
+        value={change.isPending ? change.variables : (asked ?? project.publicTasks)}
         isDisabled={change.isPending}
-        onChange={(tasks) => change.mutate(tasks)}
+        onChange={(tasks) => {
+          if (addsTo(tasks)) setAsked(tasks);
+          else if (asked && tasks.length === project.publicTasks.length) setAsked(null);
+          else change.mutate(tasks);
+        }}
         data-guide="project-public-tasks"
       >
         {manifest.tasks.map((task) => (
@@ -196,6 +223,13 @@ export function PublicTasksChoice({ project }: { project: Project }) {
           </Checkbox>
         ))}
       </CheckboxGroup>
+      {asked && (
+        <ShowToVisitors
+          onShow={() => change.mutate(asked)}
+          onCancel={() => setAsked(null)}
+          isPending={change.isPending}
+        />
+      )}
       {change.error && (
         <p role="alert" className="text-sm text-error-fg">
           {errorMessage(intl, change.error)}

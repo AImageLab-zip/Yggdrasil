@@ -472,6 +472,12 @@ async function upload(folder: string | undefined, values: Values, out: Terminal)
       `${plural(series.length, "series", "series")}, ${plural(assets, "file")} ` +
       `(${(bytes / 1024 / 1024).toFixed(1)} MiB).`,
   );
+  out.info(
+    "Names in file metadata are removed; text and faces in the pictures are not: cover them " +
+      (project.summary.demo
+        ? "first, visitors of this demo see the pictures at once."
+        : "before a release."),
+  );
   if (plan.skipped.length > 0) {
     out.info(`${plural(plan.skipped.length, "flagged series", "flagged series")} left out.`);
   }

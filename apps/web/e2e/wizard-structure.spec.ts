@@ -530,11 +530,9 @@ test("with the switch on, names are published encrypted and members read them", 
   await page.getByRole("button", { name: "Add site" }).click();
   await expect(page.locator('[data-guide="wizard-site"]')).toHaveText("Modena");
 
-  await goToStep(page, "keys", "Declarations and encryption");
-  for (const name of [/only properly anonymized data/, /nobody can recover the data/]) {
-    await page.getByText(name).click();
-  }
-  await page.getByRole("button", { name: "Record declarations" }).click();
+  await goToStep(page, "keys", "Encryption");
+  await page.getByText(/nobody can recover the data/).click();
+  await page.getByRole("button", { name: "Record the declaration" }).click();
   await expect(page.locator('[data-guide="project-key-state"]')).toHaveCount(0);
 
   await goToStep(page, "review", "Review and publish");

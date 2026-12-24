@@ -534,8 +534,7 @@ const pageTours = defineMessages({
   },
   "guide.request.responsibility": {
     id: "guide.request.responsibility",
-    defaultMessage:
-      "You stay responsible for the data: de-identification, ethics approval and consent.",
+    defaultMessage: "You stay responsible for the data: privacy, ethics approval and consent.",
   },
   "guide.unlock.unlock": {
     id: "guide.unlock.unlock",
@@ -889,10 +888,10 @@ const pageTours = defineMessages({
     defaultMessage:
       "Encrypt task names, labels and guidelines too, if they could reveal something about patients.",
   },
-  "guide.setup.keys.declarations": {
-    id: "guide.setup.keys.declarations",
+  "guide.setup.keys.declaration": {
+    id: "guide.setup.keys.declaration",
     defaultMessage:
-      "Declare that data will be de-identified, and, for end-to-end encryption, that it is lost if every admin loses access.",
+      "With end-to-end encryption, declare that you know the data is lost if every admin loses access.",
   },
   "guide.setup.keys.key": {
     id: "guide.setup.keys.key",

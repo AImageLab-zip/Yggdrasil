@@ -18,8 +18,13 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 - **A processor can read annotations only if there are any.** Mark an input `"optional": true` in the descriptor and the processor also runs on items that have none; on upload it does not wait for them. Descriptors without the field work as before.
 
+- **Upload asks nothing about anonymity.** Names in file metadata are removed as before. Text and faces in the pictures are not: the project's members see them and keep them private, as the invitation now says, and they are covered before a release.
+
 ### For admins and operators
 
+- **The data is checked when it is shared.** Setting a project up no longer asks to declare that its data is anonymized: a server-encrypted project has nothing to declare, and one that waited for it can be published. Whoever creates a release to share, or shows data to the visitors of a public demo, ticks one statement that they checked it for names, dates, labels and faces. The release shows who checked it and when, and the audit log keeps it. Releases made before are unchanged.
+- **A release says first what it is for:** to share with others, with that statement, or for your own work, without it. An internal one is marked "Internal, not checked: may contain personal data" in the list, on its download page and in the archive's `manifest.json`. To share it later, make it anew. An export worker your institution runs has to be updated before it packages internal releases.
+- An app page left open during the upgrade has to be reloaded before it makes a release.
 - **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.
 - **What is given up:** a passkey cannot be phished, a code can. Type yours only on your server's own address.
 - **Before you upgrade:** the upgrade stops, with nothing changed, while somebody in a project opens their data with a passkey and has no data password. It names those accounts: they sign in once and choose one.

@@ -23,6 +23,7 @@ import {
   expectSynced,
   showTask,
   signInWithOtp,
+  stateDataChecked,
   submitByLeaving,
   unlockHere,
   unlockWithDeviceKey,
@@ -293,6 +294,7 @@ test("the export holds the code and the attached file", async ({ page }, testInf
   }
   await page.locator('[data-guide="export-card"]').getByLabel("Title").fill("References");
   await page.locator('[data-guide="export-licence"]').getByRole("textbox").fill("CC BY 4.0");
+  await stateDataChecked(page);
   await page.getByRole("button", { name: /^Export 1 patient, .* and 4 annotations$/ }).click();
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
 

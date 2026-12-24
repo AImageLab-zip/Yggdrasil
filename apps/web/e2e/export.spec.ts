@@ -33,6 +33,7 @@ import {
   accountMenu,
   chooseExportSelection,
   signInWithOtp,
+  stateDataChecked,
   uniqueEmail,
   unlockHere,
   unlockWithDeviceKey,
@@ -338,6 +339,9 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(page.locator('[data-guide="export-disclosure-stored"]')).toContainText(
       "link holders and the operator can read it.",
     );
+    // Not without the statement that the data was checked.
+    await expect(page.locator('[data-guide="export-confirm"]')).toBeDisabled();
+    await stateDataChecked(page);
     await page
       .getByRole("button", {
         name: "Export 2 patients, 2 studies, 2 series, 2 images and 2 annotations",
@@ -359,6 +363,11 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
 
   const admin = await signIn(browser, project.admin);
   await openExportPage(admin, project);
+  await expect(
+    admin
+      .locator(`[data-guide="export-row"][data-export="${first}"]`)
+      .locator('[data-guide="export-checked"]'),
+  ).toContainText(/^Checked by /);
   const link = await copyLink(admin, first);
   const token = link.split("/x/")[1] ?? "";
 
@@ -464,6 +473,7 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(admin.locator('[data-guide="export-disclosure-stored"]')).toHaveText(
       "Stored by the worker. No copy on this server.",
     );
+    await stateDataChecked(admin);
     await admin.locator('[data-guide="export-confirm"]').click();
     await expect(admin.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
     const second = await newestExport(project);
@@ -598,11 +608,33 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(
       admin.locator('[data-guide="export-task"]').getByRole("checkbox", { name: "Lesion" }),
     ).not.toBeChecked();
-    await admin.locator('[data-guide="export-confirm"]').click();
+    // For the project's own work: nothing to state, once that is chosen.
+    const confirm = admin.locator('[data-guide="export-confirm"]');
+    await expect(admin.getByRole("radio", { name: "For our own work" })).not.toBeChecked();
+    await expect(admin.getByRole("radio", { name: "To share with others" })).not.toBeChecked();
+    await expect(confirm).toBeDisabled();
+    await admin.getByText("For our own work", { exact: true }).click();
+    await expect(admin.locator('[data-guide="data-check"]')).toHaveCount(0);
+    await expect(admin.locator('[data-guide="export-internal-text"]')).toHaveText(
+      "It may contain personal data. Keep it inside the project's team.",
+    );
+    await expectNoViolations(admin);
+    await confirm.click();
     await expect(admin.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
     const third = await newestExport(project);
     await waitForStatus(project, third, "ready");
     const expiring = await copyLink(admin, third);
+    // It is marked in the list, on its download page and in the archive.
+    const mark = "Internal, not checked: may contain personal data";
+    const internal = admin.locator(`[data-guide="export-row"][data-export="${third}"]`);
+    await expect(internal.locator('[data-guide="export-internal"]')).toHaveText(mark);
+    await expect(internal.locator('[data-guide="export-checked"]')).toHaveCount(0);
+    await anyone.goto(expiring.replace(/^https?:\/\/[^/]+/, WEB_URL));
+    await expect(anyone.locator('[data-guide="export-internal"]')).toHaveText(mark);
+    const packed = await fetch(`${WEB_URL}/x/${expiring.split("/x/")[1]}/1`);
+    const path = testInfo.outputPath("export-internal.zip");
+    writeFileSync(path, new Uint8Array(await packed.arrayBuffer()));
+    expect(readZip(path).manifest).toMatchObject({ internal: mark });
     operatorSql("UPDATE exports SET expires_at = now() - interval '1 minute' WHERE id = %s", [
       third,
     ]);
@@ -698,6 +730,7 @@ test("export: the readers' process log, when the admin asks for it", async ({
   await expect(processLog).not.toBeChecked();
   await page.locator('[data-guide="export-process-log"]').click();
   await expect(processLog).toBeChecked();
+  await stateDataChecked(page);
   await page.locator('[data-guide="export-confirm"]').click();
   await expect(page.locator('[data-guide="export-started"]')).toContainText(
     "Runs on the server; you can close this page.",

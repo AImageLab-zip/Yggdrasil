@@ -132,10 +132,9 @@ async def test_admin_declares_before_keying(
 ) -> None:
     setup = await new_project(genesis=False, site=False)
     url = f"{setup.url}/declarations"
-    both = {"anonymization": True, "unrecoverableData": True}
-    for partial in ({"anonymization": True}, {**both, "unrecoverableData": False}, {}):
+    for partial in ({"unrecoverableData": False}, {}):
         assert (await setup.admin.post(url, json=partial)).status_code == 422
-    declared = await setup.admin.post(url, json=both)
+    declared = await setup.admin.post(url, json={"unrecoverableData": True})
     assert declared.status_code == 204, declared.text
 
     events = (await setup.admin.get(f"{setup.url}/audit")).json()
@@ -156,7 +155,7 @@ async def test_admin_declares_before_keying(
             )
         )
         await db.commit()
-    assert (await viewer.post(url, json=both)).status_code == 403
+    assert (await viewer.post(url, json={"unrecoverableData": True})).status_code == 403
 
 
 async def test_viewers_read_but_do_not_edit(

@@ -3377,7 +3377,8 @@ export interface paths {
         put?: never;
         /**
          * Declare
-         * @description Record the admin's declarations as a `project.declare` audit event.
+         * @description Record the admin's declaration as a `project.declare` audit event. Those from before 24
+         *     December 2026 also stated that only anonymized data is distributed.
          */
         post: operations["projects_declare"];
         delete?: never;
@@ -7113,15 +7114,14 @@ export interface components {
         };
         /**
          * Declarations
-         * @description What a project admin declares before the project holds data (spec §7, §8).
+         * @description What the admin of an end-to-end encrypted project declares before it has a key (spec §8).
          */
         Declarations: {
             /**
              * Anonymization
-             * @description Only properly anonymized data will be distributed through the project (spec §7).
-             * @constant
+             * @description Ignored: apps from before 24 December 2026 send it (spec §7).
              */
-            anonymization: true;
+            anonymization?: boolean | null;
             /**
              * Unrecoverabledata
              * @description The data cannot be recovered by anyone if every admin loses access (spec §8): required in
@@ -7140,6 +7140,12 @@ export interface components {
         };
         /** DemoChange */
         DemoChange: {
+            /**
+             * Datacheck
+             * @description Required to make it a demo project (422 `data-check-required`): the version of the text by
+             *     which the admin states that what visitors will see identifies nobody (spec §7).
+             */
+            dataCheck?: number | null;
             /** Demo */
             demo: boolean;
         };
@@ -7832,6 +7838,13 @@ export interface components {
         /** ExportCreateRequest */
         ExportCreateRequest: {
             /**
+             * Datacheck
+             * @description Required to share (422 `data-check-required`): the version of the text by which the admin
+             *     states that the data holds nothing that identifies a person (spec §7; currently 1). Not kept
+             *     for an `internal` release.
+             */
+            dataCheck?: number | null;
+            /**
              * Days
              * @description How long the archive is kept once ready.
              * @default 7
@@ -7852,6 +7865,12 @@ export interface components {
              *     and the destination, its key granted to the worker (`export-key-grant`, YGG1 1.2).
              */
             parameters: components["schemas"]["GrantedPayload"];
+            /**
+             * @description Required (422 `data-check-required`, as an app from before it was asked is told too): to
+             *     share with others, or for the project's own work. It never changes: a release to share is made
+             *     anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.82.0).
+             */
+            purpose?: components["schemas"]["ExportPurpose"] | null;
             /**
              * Snapshot
              * @description A sealed dataset snapshot of the project the export packages: its inputs must then
@@ -7890,6 +7909,12 @@ export interface components {
              * Format: uuid
              */
             createdBy: string;
+            /**
+             * Datacheck
+             * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
+             *     null for an internal release, and for exports from before it was asked.
+             */
+            dataCheck: number | null;
             /** Days */
             days: number;
             destination: components["schemas"]["Destination"];
@@ -7947,6 +7972,8 @@ export interface components {
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
             /** Purged */
             purged: string | null;
+            /** @description What it is for; null for exports from before it was asked. */
+            purpose: components["schemas"]["ExportPurpose"] | null;
             /** Ready */
             ready: string | null;
             /** Revoked */
@@ -8155,6 +8182,12 @@ export interface components {
              * Format: uuid
              */
             createdBy: string;
+            /**
+             * Datacheck
+             * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
+             *     null for an internal release, and for exports from before it was asked.
+             */
+            dataCheck: number | null;
             /** Days */
             days: number;
             destination: components["schemas"]["Destination"];
@@ -8196,6 +8229,8 @@ export interface components {
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
             /** Purged */
             purged: string | null;
+            /** @description What it is for; null for exports from before it was asked. */
+            purpose: components["schemas"]["ExportPurpose"] | null;
             /** Ready */
             ready: string | null;
             /** Revoked */
@@ -8262,6 +8297,12 @@ export interface components {
             /** Exports */
             exports: components["schemas"]["ExportPurge"][];
         };
+        /**
+         * ExportPurpose
+         * @description What a release is for, chosen as it is created and never changed (spec §7).
+         * @enum {string}
+         */
+        ExportPurpose: "sharing" | "internal";
         /**
          * ExportState
          * @description `urn:ygg:schema:export:api:export:1`.
@@ -9513,6 +9554,12 @@ export interface components {
              * Format: uuid
              */
             export: string;
+            /**
+             * Internal
+             * @description The release is for the project's own work: not checked, it may contain personal data.
+             * @default false
+             */
+            internal: boolean;
             /** Parts */
             parts: components["schemas"]["LinkPart"][];
             /**
@@ -11775,6 +11822,12 @@ export interface components {
         /** PublicTasks */
         PublicTasks: {
             /**
+             * Datacheck
+             * @description Required to add a task (422 `data-check-required`): the version of the text by which the
+             *     admin states that what visitors will see identifies nobody (spec §7).
+             */
+            dataCheck?: number | null;
+            /**
              * Tasks
              * @description Manifest task IDs; a task a later manifest drops simply has no annotations to show.
              */
@@ -11782,6 +11835,12 @@ export interface components {
         };
         /** Publication */
         Publication: {
+            /**
+             * Datacheck
+             * @description Required to publish (422 `data-check-required`): the version of the text by which the admin
+             *     states that what visitors will see identifies nobody (spec §7).
+             */
+            dataCheck?: number | null;
             /** Published */
             published: boolean;
         };
