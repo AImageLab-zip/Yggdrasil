@@ -161,6 +161,17 @@ describe("buildPipeline", () => {
     expect(pipeline.columns).toEqual(["when", "processor", "writes", "chained", "writes"]);
   });
 
+  it("starts a processor on upload when what it reads is optional", () => {
+    const [read] = CLASSIFIER.inputs.annotations ?? [];
+    const optional = {
+      ...CLASSIFIER,
+      inputs: { ...CLASSIFIER.inputs, annotations: [{ ...read, optional: true }] },
+    } as ProcessorDescriptor;
+    const pipeline = buildPipeline(input({ verified: new Map(VERIFIED).set("r-cls", optional) }));
+    expect(edge(pipeline, nodeId.task("teeth"), nodeId.processor("cls"))?.kind).toBe("reads");
+    expect(edge(pipeline, nodeId.upload("ct"), nodeId.processor("cls"))?.kind).toBe("trigger");
+  });
+
   it("puts tasks only people write in the first column", () => {
     const manifest = {
       ...MANIFEST,

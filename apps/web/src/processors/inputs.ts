@@ -3,7 +3,7 @@
  * (architecture §12; the server's definition is `ygg_api.processors.inputs.collect`, which
  * refuses grants that miss an input or add another object). For each target at the descriptor's
  * level: the target, its live studies and series (series of the descriptor's modalities only),
- * those series' complete source assets, and the annotations the descriptor requires (its
+ * those series' complete source assets, and the annotations the descriptor asks for (its
  * statuses, `accepted` by default; of the task the manifest entry binds the input to, contracts
  * 1.34.0, or any task of the type when unbound) at their current revision with the derived
  * assets they reference.
@@ -44,11 +44,11 @@ import {
 } from "../data/verify.ts";
 import type { TaskTypes } from "../projects/published.ts";
 import {
+  type AnnotationInput,
+  annotationInputs,
   inputStatuses,
   inputTasks,
   ProcessorTrustError,
-  type RequiredInput,
-  requiredInputs,
 } from "./descriptor.ts";
 
 export type TargetKind = "patient" | "study" | "series";
@@ -107,20 +107,28 @@ export class MissingAnnotation extends Error {
   readonly task: string | undefined;
   /** The statuses that count (`submitted` by default). */
   readonly statuses: readonly string[];
-  constructor(type: string, task?: string, statuses: readonly string[] = ["submitted"]) {
+  /** The targets that lack it. */
+  readonly targets: readonly JobTarget[];
+  constructor(
+    type: string,
+    task?: string,
+    statuses: readonly string[] = ["submitted"],
+    targets: readonly JobTarget[] = [],
+  ) {
     super(
       `a target has no ${type} annotation${task ? ` of task ${task}` : ""} the processor needs`,
     );
     this.type = type;
     this.task = task;
     this.statuses = statuses;
+    this.targets = targets;
   }
 }
 
 /** Whether annotation `row` meets `requirement`, of `task` when the input is bound to one. */
 export function meets(
   row: { readonly type: string; readonly status: string; readonly task: string },
-  requirement: RequiredInput,
+  requirement: AnnotationInput,
   task: string | undefined,
 ): boolean {
   const statuses = inputStatuses(requirement);
@@ -249,10 +257,12 @@ export async function jobInputs(
       leftOut: [],
     };
   }
-  const required = requiredInputs(descriptor);
+  const wantedInputs = annotationInputs(descriptor);
   const bound = inputTasks(descriptor, entry);
   const refs = new Map<string, { kind: InputKind; ref: ObjectKeyRef }>();
   const leftOut: LeftOut[] = [];
+  /** Targets without an annotation they must have, by the first such input. */
+  const lacking = new Map<number, JobTarget[]>();
   const add = (kind: InputKind, id: string, stored: Stored) =>
     refs.set(id, { kind, ref: refOf(id, stored) });
 
@@ -368,7 +378,7 @@ export async function jobInputs(
         add("asset", asset.id, asset.encMeta);
       }
     }
-    if (required.length === 0) continue;
+    if (wantedInputs.length === 0) continue;
 
     /** Whether an annotation's target lies in this job's target: its chain up, verified. */
     const within = async (kind: RowKind, id: string): Promise<boolean> => {
@@ -393,7 +403,7 @@ export async function jobInputs(
       job.kind === "study" ? (parentId ?? job.id) : job.kind === "patient" ? job.id : job.id;
     const listed = await annotationsIn(projectId, job, patientId);
     const candidates = listed.filter((a) => {
-      const wanted = required.some((r, i) => meets(a, r, bound[i]));
+      const wanted = wantedInputs.some((r, i) => meets(a, r, bound[i]));
       // The type column must be the one the verified manifest gives the task its payload is
       // bound to (R1-L8): the server cannot pass another task's annotations off as this type.
       if (wanted && types.get(taskIdOf(a.task)) !== a.type) {
@@ -429,11 +439,15 @@ export async function jobInputs(
         leftOut.push({ kind: "annotation", id: annotation.id, reason: "outside-target" });
       }
     }
-    for (const [i, requirement] of required.entries()) {
+    const lacks = wantedInputs.findIndex(
+      (r, i) => !r.optional && !accepted.some(({ row }) => meets(row, r, bound[i])),
+    );
+    if (lacks >= 0) {
+      lacking.set(lacks, [...(lacking.get(lacks) ?? []), job]);
+      continue;
+    }
+    for (const [i, requirement] of wantedInputs.entries()) {
       const found = accepted.filter(({ row }) => meets(row, requirement, bound[i]));
-      if (found.length === 0) {
-        throw new MissingAnnotation(requirement.type, bound[i], inputStatuses(requirement));
-      }
       for (const { row: annotation, payload, signer } of found) {
         add("annotation", annotation.id, annotation.payload);
         for (const assetId of annotation.assets) {
@@ -447,6 +461,12 @@ export async function jobInputs(
         }
       }
     }
+  }
+  const [first] = lacking;
+  if (first) {
+    const [i, without] = first;
+    const input = wantedInputs[i] as AnnotationInput;
+    throw new MissingAnnotation(input.type, bound[i], inputStatuses(input), without);
   }
   const counts: Record<InputKind, number> = {
     patient: 0,

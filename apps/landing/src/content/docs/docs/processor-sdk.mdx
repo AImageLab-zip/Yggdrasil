@@ -164,6 +164,8 @@ def process(job: Job) -> None:
 
 Both run on upload, and the classifier waits: a new CBCT starts the segmenter, a member corrects or confirms its segmentation (or the task takes its results as they are), and then the browser of a member allowed to run processors starts the classifier on that series, once. The upload page and the run dialog say what an automatic processor waits for, and the **Pipeline** view of the Processors page draws each chain: the CBCT starts the tooth segmenter, which writes the tooth segmentation, which the caries classifier waits for and reads. A later change to the segmentation does not run the classifier again: run it by hand. <a href={sourceFile("sdk/python-processor/examples/classify-from-segmentation/")}>examples/classify-from-segmentation</a> is this classifier.
 
+Add `"optional": true` to an input that the processor reads only if it is there. The processor then runs on every item, `job.inputs(…)` is empty where there is no such annotation, and on upload it starts on new data without waiting.
+
 ## Importing existing annotations
 
 A public dataset ships its annotations beside its images: segmentation masks, polygons and boxes, per-case labels in a table, reports. Upload the images, then let the SDK's **importer** post the annotations: a processor like any other (its results are sealed, signed and shown as its proposals, or submitted when the task auto-accepts), driven by an **import plan** instead of a model. Nothing in it is specific to a dataset:

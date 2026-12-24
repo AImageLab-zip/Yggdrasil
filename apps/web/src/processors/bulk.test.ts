@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../api/client.ts";
 import { ProjectIndex } from "../data/projectIndex.ts";
-import { bulkJobs } from "./bulk.ts";
+import { bulkJobs, runBulk } from "./bulk.ts";
+import { type JobTarget, MissingAnnotation } from "./inputs.ts";
 
 const base = { createdAt: "", updatedAt: "", revision: 1 };
 
@@ -80,5 +82,79 @@ describe("bulkJobs", () => {
       [{ kind: "series", id: "s3" }],
     ]);
     expect(bulkJobs(index(), level("study")).flat()).toHaveLength(3);
+  });
+});
+
+describe("runBulk", () => {
+  const items = (...ids: string[]): JobTarget[] => ids.map((id) => ({ kind: "series", id }));
+  const problem = (status: number, slug: string, pointers: string[] = []) =>
+    new ApiError(new Response(null, { status }), {
+      type: `urn:ygg:problem:${slug}`,
+      title: slug,
+      status,
+      errors: pointers.map((pointer) => ({ pointer, detail: slug, code: slug })),
+    });
+  /** Runs `jobs` against `refuse`; the created jobs' items, and the report. */
+  async function run(
+    jobs: JobTarget[][],
+    refuse: (targets: readonly JobTarget[]) => unknown,
+    stopAfter = Number.POSITIVE_INFINITY,
+  ) {
+    const created: string[][] = [];
+    const report = await runBulk(
+      jobs,
+      async (targets) => {
+        const error = refuse(targets);
+        if (error) throw error;
+        created.push(targets.map((t) => t.id));
+      },
+      { onJob: () => {}, stopped: () => created.length >= stopAfter },
+    );
+    return { created, report };
+  }
+
+  it("leaves out the items without a required annotation, and goes on", async () => {
+    const without = new Set(["b", "d", "e"]);
+    const { created, report } = await run(
+      [items("a", "b", "c"), items("d", "e"), items("f")],
+      (targets) => {
+        const lacking = targets.filter((t) => without.has(t.id));
+        return lacking.length > 0
+          ? new MissingAnnotation("ygg.geometry.box@1", "boxes", ["submitted"], lacking)
+          : undefined;
+      },
+    );
+    expect(created).toEqual([["a", "c"], ["f"]]);
+    expect(report.queued).toBe(2);
+    expect(report.skipped.map((s) => s.count)).toEqual([1, 2]);
+    expect(report.failed).toBeUndefined();
+  });
+
+  it("leaves out the items the server names", async () => {
+    const { created, report } = await run([items("a", "gone", "c")], (targets) => {
+      const at = targets.findIndex((t) => t.id === "gone");
+      return at >= 0 ? problem(422, "unknown-target", [`/body/targets/${at}`]) : undefined;
+    });
+    expect(created).toEqual([["a", "c"]]);
+    expect(report.skipped).toMatchObject([{ count: 1, reason: { slug: "unknown-target" } }]);
+  });
+
+  it("finds the one item a refusal does not name", async () => {
+    const { created, report } = await run([items("a", "b", "bad", "d"), items("e")], (targets) =>
+      targets.some((t) => t.id === "bad") ? problem(422, "grants-missing", ["/body/grants"]) : null,
+    );
+    expect(created).toEqual([["a", "b"], ["d"], ["e"]]);
+    expect(report.skipped).toMatchObject([{ count: 1, reason: { slug: "grants-missing" } }]);
+  });
+
+  it("stops at a failure that is no item's, and when asked", async () => {
+    const offline = await run([items("a"), items("b"), items("c")], (targets) =>
+      targets[0]?.id === "b" ? problem(403, "forbidden") : undefined,
+    );
+    expect(offline.created).toEqual([["a"]]);
+    expect(offline.report).toMatchObject({ queued: 1, failed: { at: 2 } });
+
+    const stopped = await run([items("a"), items("b")], () => undefined, 1);
+    expect(stopped.report).toEqual({ queued: 1, skipped: [] });
   });
 });
