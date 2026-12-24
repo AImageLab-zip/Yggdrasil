@@ -5013,7 +5013,8 @@ export interface paths {
         };
         /**
          * Open Link
-         * @description Follow an export link, signed out: a browser is sent to the app's link page; otherwise a
+         * @description Follow an export link, signed out (an internal release's: with the session of a member of
+         *     its project who may read all it holds): a browser is sent to the app's link page; otherwise a
          *     single-part export redirects to its download, a multi-part one answers its index (so does
          *     any export to `Accept: application/json` or `format=json`); `format=txt` answers the parts'
          *     URLs as plain text, one per line. A protected link needs its code in `X-Ygg-Link-Code` for
@@ -5037,8 +5038,8 @@ export interface paths {
         };
         /**
          * Open Part
-         * @description Follow the link of one archive part, signed out: 303 to its download URL (with
-         *     `format=json`, the URL as JSON).
+         * @description Follow the link of one archive part, signed out (an internal release's: as a member): 303
+         *     to its download URL (with `format=json`, the URL as JSON).
          */
         get: operations["links_open_part"];
         put?: never;
@@ -5058,8 +5059,8 @@ export interface paths {
         };
         /**
          * Open Named Part
-         * @description Follow the link of one archive part as the URL list names it, signed out: 303 to its
-         *     download URL, as `/x/{token}/{part}`.
+         * @description Follow the link of one archive part as the URL list names it: 303 to its download URL, as
+         *     `/x/{token}/{part}`.
          */
         get: operations["links_open_named_part"];
         put?: never;
@@ -26269,7 +26270,7 @@ export interface operations {
     links_open_part: {
         parameters: {
             query?: {
-                /** @description `json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code). */
+                /** @description `json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code, or refresh a member's session). */
                 format?: "json" | null;
             };
             header?: never;
@@ -26323,7 +26324,7 @@ export interface operations {
     links_open_named_part: {
         parameters: {
             query?: {
-                /** @description `json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code). */
+                /** @description `json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code, or refresh a member's session). */
                 format?: "json" | null;
             };
             header?: never;

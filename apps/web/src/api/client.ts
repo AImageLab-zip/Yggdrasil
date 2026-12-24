@@ -13,12 +13,15 @@ export type Me = Schemas["Me"];
  */
 export const sessionEvents = new EventTarget();
 
+/** The fetch of every request that may need the session: refreshed when it has to be. */
+export const authFetch = createAuthFetch({
+  onSessionEnded: (why) =>
+    sessionEvents.dispatchEvent(new CustomEvent<SessionEnd>("ended", { detail: why })),
+});
+
 export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin,
-  fetch: createAuthFetch({
-    onSessionEnded: (why) =>
-      sessionEvents.dispatchEvent(new CustomEvent<SessionEnd>("ended", { detail: why })),
-  }),
+  fetch: authFetch,
 });
 
 /** A failed API call: the problem+json body, the status, and `Retry-After` when sent. */

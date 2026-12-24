@@ -1,5 +1,5 @@
-"""Export links: setting and revoking them (admins), and following them (anyone with the link)
-(spec §14, architecture §18).
+"""Export links: setting and revoking them (admins), and following them (anyone with the link;
+an internal release's, only members of its project) (spec §14, architecture §18).
 
 **The token** is made in the admin's browser: ``ygx_`` and 256 random bits in unpadded URL-safe
 base64 (43 characters). ``PUT …/exports/{id}/link`` sends it with a copy sealed for the
@@ -48,13 +48,20 @@ client learns nothing; `export.link-code-refused` is audited at most once per ex
 and clock hour. A part link with ``?format=json`` answers ``{url}`` instead of the redirect, so
 the link page can send the header and then navigate to the download.
 
+**Internal releases** (`ExportPurpose.INTERNAL`; an owner decision) are not checked and may hold
+personal data, so their link is no credential: every answer but the browser's redirect needs the
+session of an active member who may read, in the app, everything the release holds
+(`_member`), checked right after the token and before a code, on every request. No session is 401,
+as on `/v1`; anyone else is 403 (`link-members-only`, `link-beyond-access`), told nothing of the
+export. `export.download` then names the member, at most once per export, member and clock hour.
+
 A presigned GET lives ``export_download_url_ttl_seconds`` (5 minutes by default, an hour at most)
 and never past the expiry. It is a bearer URL of the storage host: once issued, it downloads
-without the link's code and after the link is revoked or replaced, until it expires or the purge
-deletes the archive (review finding R1-L12), so it lives minutes, not the link's days. A download
-that started keeps going; resuming one later goes through the link again. Each
-redirect counts as a download: its time and the client's coarse network are recorded, and
-`export.download` is audited at most once per export, network and clock hour.
+without the link's code or a session, and after the link is revoked or replaced (or the member
+removed), until it expires or the purge deletes the archive (review finding R1-L12), so it lives
+minutes, not the link's days. A download that started keeps going; resuming one later goes through
+the link again. Each redirect counts as a download: its time and the client's coarse network are
+recorded, and `export.download` is audited at most once per export, network and clock hour.
 """
 
 import contextlib
@@ -68,13 +75,24 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import Field
-from sqlalchemy import exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
+from ygg_api.annotations import independence
+from ygg_api.annotations.models import Annotation
 from ygg_api.auth import ratelimit
-from ygg_api.auth.sessions import AppSettings, CurrentAuth, client_network, ip_prefix
+from ygg_api.auth.cookies import ACCESS_COOKIE
+from ygg_api.auth.sessions import (
+    AppSettings,
+    CurrentAuth,
+    authenticate,
+    client_network,
+    ip_prefix,
+)
+from ygg_api.data import assets
+from ygg_api.data.models import Asset
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.exports.api import RUNS_IN
@@ -83,6 +101,8 @@ from ygg_api.exports.models import (
     Destination,
     Export,
     ExportDownload,
+    ExportInput,
+    ExportInputKind,
     ExportPart,
     ExportPurpose,
     ExportStatus,
@@ -91,7 +111,7 @@ from ygg_api.exports.routes import ExportOut, export_out
 from ygg_api.exports.sweep import schedule_purge
 from ygg_api.processors.schema import utc
 from ygg_api.projects import epochs
-from ygg_api.projects.authz import Permission, ProjectAccess, allowed
+from ygg_api.projects.authz import Permission, ProjectAccess, allowed, require
 from ygg_api.projects.models import Project
 from ygg_api.schema import ApiModel, EncryptedText
 from ygg_api.storage import AppStorage
@@ -100,7 +120,8 @@ TOKEN = re.compile(r"^ygx_[A-Za-z0-9_-]{43}$")
 """``ygx_`` and 32 random bytes in unpadded URL-safe base64."""
 MISS_WINDOW_SECONDS = 60
 DOWNLOAD_AUDIT_WINDOW = "hour"
-"""`export.download` is audited once per export, coarse network and this clock unit."""
+"""`export.download` is audited once per export, coarse network (an internal one: member) and this
+clock unit."""
 
 LinkToken = Annotated[str, Field(pattern=TOKEN.pattern)]
 
@@ -304,6 +325,19 @@ CODE_MISS = "export-link-code-miss"
 CODE_AUDIT = "export-link-code-audit"
 """A one-hour counter per export and network: `export.link-code-refused` is audited on its
 first count."""
+DOWNLOAD_AUDIT = "export-download-audit"
+"""The same per internal export and member, for `export.download`."""
+
+
+async def _first_this_hour(
+    db: AsyncSession, settings: AppSettings, kind: str, subject: str
+) -> bool:
+    """Whether this is the first ``kind`` of ``subject`` in the clock hour. Counts it."""
+    try:
+        await ratelimit.hit(db, settings, kind, subject, 1, window_seconds=3600)
+    except ProblemError:
+        return False
+    return True
 
 
 async def _check_code(
@@ -339,12 +373,7 @@ async def _check_code(
             await ratelimit.hit(
                 db, settings, kind, subject, limit, window_seconds=MISS_WINDOW_SECONDS
             )
-    try:
-        await ratelimit.hit(db, settings, CODE_AUDIT, f"{link}\0{network}", 1, window_seconds=3600)
-        first = True
-    except ProblemError:
-        first = False
-    if first:
+    if await _first_this_hour(db, settings, CODE_AUDIT, f"{link}\0{network}"):
         await audit.append(
             db,
             audit.AuditAction.EXPORT_LINK_CODE_REFUSED,
@@ -356,16 +385,54 @@ async def _check_code(
     raise ProblemError(403, "link-code-invalid", "Wrong code for this link.")
 
 
+async def _member(db: AsyncSession, request: Request, export: Export) -> uuid.UUID:
+    """The signed-in member following an internal release's link, who may open it: an active one
+    who may read in the app everything it holds. An archive cannot be opened in part, so it is
+    refused to a member limited to one site and to one it would show annotations the app hides
+    from them (other readers' drafts, independent readings, known answers) or the process log."""
+    user = (await authenticate(db, request.cookies.get(ACCESS_COOKIE))).user
+    try:
+        access = await require(db, user, Permission.DATA_READ, export.project_id)
+    except ProblemError as refused:
+        if refused.status != 404:
+            raise
+        raise ProblemError(
+            403, "link-members-only", "Only members of its project open this release."
+        ) from None
+    beyond = access.site_scope is not None
+    visible = await independence.visible_to(db, access, user.id)
+    if not beyond and visible is not None:
+        kind, held = ExportInput.kind, ExportInput.object_id
+        annotation = exists().where(Annotation.id == held, visible)
+        asset = (await assets.readable(db, access)).where(Asset.id == held).exists()
+        hidden = or_(
+            kind == ExportInputKind.ANNOTATION_LOG,
+            and_(kind == ExportInputKind.ANNOTATION, ~annotation),
+            and_(kind == ExportInputKind.ASSET, ~asset),
+        )
+        beyond = bool(
+            await db.scalar(select(exists().where(ExportInput.export_id == export.id, hidden)))
+        )
+    if beyond:
+        raise ProblemError(
+            403, "link-beyond-access", "This release holds data your membership does not cover."
+        )
+    return user.id
+
+
 async def _resolve(
     db: AsyncSession, settings: AppSettings, request: Request, token: str, *, lock: bool
-) -> tuple[Export, list[ExportPart]]:
-    """The export behind ``token``, downloadable now, with its completed parts in order."""
+) -> tuple[Export, list[ExportPart], uuid.UUID | None]:
+    """The export behind ``token``, downloadable now, with its completed parts in order and, for
+    an internal one, the member following the link."""
     export = None
     if TOKEN.match(token):
         query = select(Export).where(Export.link_hash == token_hash(token))
         export = await db.scalar(query.with_for_update() if lock else query)
     if export is None:
         raise await _miss(db, settings, request)
+    internal = export.purpose is ExportPurpose.INTERNAL
+    member = await _member(db, request, export) if internal else None
     if export.link_code_hash is not None:
         await _check_code(db, settings, request, export)
     now = datetime.now(UTC)
@@ -393,7 +460,7 @@ async def _resolve(
     )
     if not parts or any(part.object_key is None for part in parts):
         raise ProblemError(409, "export-not-ready", "This export has no files on this server.")
-    return export, parts
+    return export, parts, member
 
 
 async def _index(
@@ -427,11 +494,12 @@ async def _download(
     request: Request,
     export: Export,
     part: ExportPart,
+    member: uuid.UUID | None,
     *,
     as_json: bool = False,
 ) -> Response:
-    """Count the download, then redirect to a fresh presigned GET of ``part`` (or, ``as_json``,
-    answer it as ``{url}``)."""
+    """Count the download (an internal export's as ``member``'s), then redirect to a fresh
+    presigned GET of ``part`` (or, ``as_json``, answer it as ``{url}``)."""
     if export.expires_at is None or part.object_key is None:
         raise RuntimeError("A ready part without its expiry or object")
     now = datetime.now(UTC)
@@ -439,22 +507,25 @@ async def _download(
     if remaining < 1:
         raise ProblemError(410, "link-expired", "This export link expired; its files are deleted.")
     network = ip_prefix(request)
-    seen = await db.scalar(
-        select(
-            exists().where(
-                ExportDownload.export_id == export.id,
-                ExportDownload.network.is_not_distinct_from(network),
-                ExportDownload.at >= func.date_trunc(DOWNLOAD_AUDIT_WINDOW, func.now()),
+    if member is not None:
+        first = await _first_this_hour(db, settings, DOWNLOAD_AUDIT, f"{export.id}\0{member}")
+    else:
+        first = not await db.scalar(
+            select(
+                exists().where(
+                    ExportDownload.export_id == export.id,
+                    ExportDownload.network.is_not_distinct_from(network),
+                    ExportDownload.at >= func.date_trunc(DOWNLOAD_AUDIT_WINDOW, func.now()),
+                )
             )
         )
-    )
     db.add(ExportDownload(export_id=export.id, at=now, network=network))
     export.downloads += 1
-    if not seen:
+    if first:
         await audit.append(
             db,
             audit.AuditAction.EXPORT_DOWNLOAD,
-            actor_id=None,
+            actor_id=member,
             object_id=export.id,
             project_id=export.project_id,
         )
@@ -529,7 +600,8 @@ async def open_link(
         ),
     ] = None,
 ) -> Response | LinkIndex:
-    """Follow an export link, signed out: a browser is sent to the app's link page; otherwise a
+    """Follow an export link, signed out (an internal release's: with the session of a member of
+    its project who may read all it holds): a browser is sent to the app's link page; otherwise a
     single-part export redirects to its download, a multi-part one answers its index (so does
     any export to `Accept: application/json` or `format=json`); `format=txt` answers the parts'
     URLs as plain text, one per line. A protected link needs its code in `X-Ygg-Link-Code` for
@@ -539,7 +611,7 @@ async def open_link(
         # the expiry and the curl commands. The token stays in the fragment, which browsers
         # never send, so it reaches no server or log on the way.
         return RedirectResponse(f"{LINK_PAGE}#{token}", status_code=303, headers=NO_STORE)
-    export, parts = await _resolve(db, settings, request, token, lock=True)
+    export, parts, member = await _resolve(db, settings, request, token, lock=True)
     if format == "txt":
         listing = _url_list(settings, export, parts, token)
         await db.rollback()
@@ -548,14 +620,14 @@ async def open_link(
         index = await _index(db, export, parts, token)
         await db.rollback()
         return index
-    return await _download(db, storage, settings, request, export, parts[0])
+    return await _download(db, storage, settings, request, export, parts[0], member)
 
 
 PartFormat = Annotated[
     Literal["json"] | None,
     Query(
         description="`json`: answer the download URL as `PartDownload` instead of redirecting "
-        "(for a page that must send a protected link's code)."
+        "(for a page that must send a protected link's code, or refresh a member's session)."
     ),
 ]
 PART_RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -574,8 +646,8 @@ async def open_part(
     settings: AppSettings,
     format: PartFormat = None,
 ) -> Response:
-    """Follow the link of one archive part, signed out: 303 to its download URL (with
-    `format=json`, the URL as JSON)."""
+    """Follow the link of one archive part, signed out (an internal release's: as a member): 303
+    to its download URL (with `format=json`, the URL as JSON)."""
     return await _open_part(db, storage, settings, request, token, part, as_json=format == "json")
 
 
@@ -597,8 +669,8 @@ async def open_named_part(
     settings: AppSettings,
     format: PartFormat = None,
 ) -> Response:
-    """Follow the link of one archive part as the URL list names it, signed out: 303 to its
-    download URL, as `/x/{token}/{part}`."""
+    """Follow the link of one archive part as the URL list names it: 303 to its download URL, as
+    `/x/{token}/{part}`."""
     del name
     return await _open_part(db, storage, settings, request, token, part, as_json=format == "json")
 
@@ -613,9 +685,9 @@ async def _open_part(
     *,
     as_json: bool = False,
 ) -> Response:
-    export, parts = await _resolve(db, settings, request, token, lock=True)
+    export, parts, member = await _resolve(db, settings, request, token, lock=True)
     found = next((row for row in parts if row.number == part), None)
     if found is None:
         await db.rollback()
         raise ProblemError(404, "not-found", "The export has no such part.")
-    return await _download(db, storage, settings, request, export, found, as_json=as_json)
+    return await _download(db, storage, settings, request, export, found, member, as_json=as_json)

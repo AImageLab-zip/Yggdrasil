@@ -52,7 +52,7 @@ Tutto ciò che digiti viene conservato su questo dispositivo mentre lo digiti; n
 
 ## 4. Leggi chi può leggerlo, poi avvia
 
-**Chi può leggere questa esportazione** dice in parole semplici chi decifra questo rilascio e dove l'archivio è conservato e fino a quando. Il pannello chiede per prima cosa a cosa serve il rilascio. **Da condividere con altri**: controlla i dati e spunta la dichiarazione sopra il pulsante: "Ho controllato i dati di questo rilascio: nessun nome, data, etichetta o volto che identifichi una persona, in immagini, referti o file." Senza, il rilascio non si può creare; il registro di audit del progetto la registra, e il rilascio mostra chi li ha controllati e quando. **Per il nostro lavoro**, per esempio per coprire i nomi con un altro programma: nessuna dichiarazione. Può contenere dati personali, quindi tienilo all'interno del gruppo del progetto. È contrassegnato "Interno, non controllato: può contenere dati personali" nell'elenco e nella pagina di scaricamento, e in inglese in `manifest.json`; per condividerlo in seguito, crealo di nuovo. Il worker di esportazione di un'istituzione precedente al 24 dicembre 2026 va aggiornato per farlo. Il pulsante indica cosa viene rilasciato ("Esporta 12 pazienti, 14 studi, …"). Il tuo browser concede quindi al worker le chiavi esattamente di quegli oggetti e sigilla le opzioni; il server verifica l'elenco ma non decifra mai.
+**Chi può leggere questa esportazione** dice in parole semplici chi decifra questo rilascio e dove l'archivio è conservato e fino a quando. Il pannello chiede per prima cosa a cosa serve il rilascio. **Da condividere con altri**: controlla i dati e spunta la dichiarazione sopra il pulsante: "Ho controllato i dati di questo rilascio: nessun nome, data, etichetta o volto che identifichi una persona, in immagini, referti o file." Senza, il rilascio non si può creare; il registro di audit del progetto la registra, e il rilascio mostra chi li ha controllati e quando. **Per il nostro lavoro**, per esempio per coprire i nomi con un altro programma: nessuna dichiarazione. Può contenere dati personali, quindi tienilo all'interno del gruppo del progetto: il suo link si apre solo per i membri del progetto. È contrassegnato "Interno, non controllato: può contenere dati personali" nell'elenco e nella pagina di scaricamento, e in inglese in `manifest.json`; per condividerlo in seguito, crealo di nuovo. Il worker di esportazione di un'istituzione precedente al 24 dicembre 2026 va aggiornato per farlo. Il pulsante indica cosa viene rilasciato ("Esporta 12 pazienti, 14 studi, …"). Il tuo browser concede quindi al worker le chiavi esattamente di quegli oggetti e sigilla le opzioni; il server verifica l'elenco ma non decifra mai.
 
 Una volta avviato il rilascio puoi chiudere la pagina o uscire: prosegue senza il browser. L'elenco **Rilasci** accanto al modulo ne mostra l'avanzamento, e ricevi un'email quando è pronto.
 
@@ -84,6 +84,8 @@ La **scheda del dataset** riporta i conteggi per livello, modalità e centro; i 
 
 **Copia il link** sulla riga di un rilascio nell'elenco **Rilasci** apre la finestra **Link dell’esportazione**, con il link, il codice di un link protetto e il comando curl (qualsiasi amministratore può farlo, in qualsiasi momento). Chiunque abbia il link scarica senza accedere; con un link protetto, serve anche il codice. Tratta il link come tratteresti i dati: chi lo possiede può leggere l'archivio fino alla scadenza.
 
+Il link di un rilascio **per il nostro lavoro** si apre solo per i membri del progetto che hanno eseguito l'accesso e che possono vedere tutto ciò che contiene: non per un membro limitato a un centro né, se contiene bozze di altri lettori, letture nascoste o il registro di processo, per i membri che non possono vederli nel progetto. Chi viene rimosso dal progetto non può più aprirlo. Il registro di audit riporta quale membro l'ha scaricato.
+
 - **Sostituisci il link** crea un nuovo link (e, con **Richiedi un codice**, un nuovo codice); il vecchio smette subito di funzionare.
 - **Revoca** disattiva il link ed elimina l'archivio. Non si può annullare.
 - Alla data di scadenza il link smette di funzionare e l'archivio viene eliminato.
@@ -106,6 +108,8 @@ curl -L --remote-name-all $(curl -fsS 'https://<app>/x/<token>?format=txt')
 # A protected link: send the code with every request
 curl -H 'X-Ygg-Link-Code: <code>' -L -C - -o export.zip 'https://<app>/x/<token>'
 ```
+
+Questi comandi non funzionano per un rilascio **per il nostro lavoro**, perché curl non ha eseguito l'accesso. Apri il link in un browser e, in **Scarica con curl** su una parte, premi **Ottieni il comando**: avvialo entro pochi minuti, su qualsiasi macchina. Se lo scaricamento si interrompe, ottieni un nuovo comando ed eseguilo nella stessa cartella: riprende da lì. In quei minuti il comando funziona per chiunque lo abbia, quindi non condividerlo.
 
 ## 8. Verifica ciò che hai scaricato
 

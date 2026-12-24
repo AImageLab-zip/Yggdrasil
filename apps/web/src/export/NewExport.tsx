@@ -286,6 +286,11 @@ const storedHost = defineMessage<{ date: string }>({
   defaultMessage:
     "Unencrypted on this server until {date}: link holders and the operator can read it.",
 });
+const storedHostInternal = defineMessage<{ date: string }>({
+  id: "export.disclosure.hostInternal",
+  defaultMessage:
+    "Unencrypted on this server until {date}: members of this project and the operator can read it.",
+});
 const confirmMessage = defineMessage<{
   patients: number;
   studies: number;
@@ -817,6 +822,7 @@ export function Disclosure({
   destination,
   days,
   protectLink = false,
+  internal = false,
 }: {
   worker: ExportWorker;
   /** The worker's descriptor checked against its signed record (`workerCheckQuery`). */
@@ -825,12 +831,19 @@ export function Disclosure({
   days: number;
   /** The link will need a code. */
   protectLink?: boolean;
+  /** An internal release: its link opens only for members. */
+  internal?: boolean;
 }) {
   const intl = useIntl();
   const date = formatDateTime(intl, addDays(days), "long");
   const name =
     check?.status === "verified" ? check.descriptor.name : workerDescriptorOf(worker).name;
   const bundled = operatorRuns(worker, check);
+  const storedOnHost = internal
+    ? storedHostInternal
+    : protectLink
+      ? storedHostProtected
+      : storedHost;
   return (
     <div
       className="flex gap-2 rounded-control border border-warn bg-subtle p-3 text-sm"
@@ -849,7 +862,7 @@ export function Disclosure({
         </p>
         <p data-guide="export-disclosure-stored">
           {destination === "host"
-            ? intl.formatMessage(protectLink ? storedHostProtected : storedHost, { date })
+            ? intl.formatMessage(storedOnHost, { date })
             : intl.formatMessage(messages.storedWorker)}
         </p>
       </div>
@@ -878,7 +891,11 @@ function Started({ created, onAnother }: { created: Created; onAnother: () => vo
               <FormattedMessage {...messages.startedLink} />
             </p>
           )}
-          <LinkFields link={created.link.url} code={created.link.code} />
+          <LinkFields
+            link={created.link.url}
+            code={created.link.code}
+            internal={created.row.purpose === "internal"}
+          />
         </div>
       )}
       {left > 0 && (
@@ -1691,6 +1708,7 @@ export function NewExport({
           destination={destination}
           days={form.days}
           protectLink={form.protectLink}
+          internal={purpose === "internal"}
         />
       )}
     </Section>

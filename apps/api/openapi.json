@@ -37194,7 +37194,7 @@
     },
     "/x/{token}": {
       "get": {
-        "description": "Follow an export link, signed out: a browser is sent to the app's link page; otherwise a\nsingle-part export redirects to its download, a multi-part one answers its index (so does\nany export to `Accept: application/json` or `format=json`); `format=txt` answers the parts'\nURLs as plain text, one per line. A protected link needs its code in `X-Ygg-Link-Code` for\nevery answer but the browser's redirect, which reads nothing of the export.",
+        "description": "Follow an export link, signed out (an internal release's: with the session of a member of\nits project who may read all it holds): a browser is sent to the app's link page; otherwise a\nsingle-part export redirects to its download, a multi-part one answers its index (so does\nany export to `Accept: application/json` or `format=json`); `format=txt` answers the parts'\nURLs as plain text, one per line. A protected link needs its code in `X-Ygg-Link-Code` for\nevery answer but the browser's redirect, which reads nothing of the export.",
         "operationId": "links_open_link",
         "parameters": [
           {
@@ -37280,7 +37280,7 @@
     },
     "/x/{token}/{part}": {
       "get": {
-        "description": "Follow the link of one archive part, signed out: 303 to its download URL (with\n`format=json`, the URL as JSON).",
+        "description": "Follow the link of one archive part, signed out (an internal release's: as a member): 303\nto its download URL (with `format=json`, the URL as JSON).",
         "operationId": "links_open_part",
         "parameters": [
           {
@@ -37307,7 +37307,7 @@
             }
           },
           {
-            "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code).",
+            "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code, or refresh a member's session).",
             "in": "query",
             "name": "format",
             "required": false,
@@ -37321,7 +37321,7 @@
                   "type": "null"
                 }
               ],
-              "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code).",
+              "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code, or refresh a member's session).",
               "title": "Format"
             }
           }
@@ -37374,7 +37374,7 @@
     },
     "/x/{token}/{part}/{name}": {
       "get": {
-        "description": "Follow the link of one archive part as the URL list names it, signed out: 303 to its\ndownload URL, as `/x/{token}/{part}`.",
+        "description": "Follow the link of one archive part as the URL list names it: 303 to its download URL, as\n`/x/{token}/{part}`.",
         "operationId": "links_open_named_part",
         "parameters": [
           {
@@ -37413,7 +37413,7 @@
             }
           },
           {
-            "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code).",
+            "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code, or refresh a member's session).",
             "in": "query",
             "name": "format",
             "required": false,
@@ -37427,7 +37427,7 @@
                   "type": "null"
                 }
               ],
-              "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code).",
+              "description": "`json`: answer the download URL as `PartDownload` instead of redirecting (for a page that must send a protected link's code, or refresh a member's session).",
               "title": "Format"
             }
           }
