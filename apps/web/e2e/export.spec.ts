@@ -339,6 +339,8 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(page.locator('[data-guide="export-disclosure-stored"]')).toContainText(
       "link holders and the operator can read it.",
     );
+    // Not without the statement that the data was checked.
+    await expect(page.locator('[data-guide="export-confirm"]')).toBeDisabled();
     await stateDataChecked(page);
     await page
       .getByRole("button", {
@@ -361,6 +363,11 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
 
   const admin = await signIn(browser, project.admin);
   await openExportPage(admin, project);
+  await expect(
+    admin
+      .locator(`[data-guide="export-row"][data-export="${first}"]`)
+      .locator('[data-guide="export-checked"]'),
+  ).toContainText(/^Checked by /);
   const link = await copyLink(admin, first);
   const token = link.split("/x/")[1] ?? "";
 
