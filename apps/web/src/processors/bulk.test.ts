@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/client.ts";
 import { ProjectIndex } from "../data/projectIndex.ts";
 import { bulkJobs, runBulk } from "./bulk.ts";
+import { seriesTaken } from "./descriptor.ts";
 import { type JobTarget, MissingAnnotation } from "./inputs.ts";
 
 const base = { createdAt: "", updatedAt: "", revision: 1 };
@@ -61,9 +62,12 @@ const level = (value: "patient" | "study" | "series") => ({
   inputs: { level: value, modalities: ["ygg.volume@1"] as [string, ...string[]] },
 });
 
+/** A step whose results no task ties to a modality entry. */
+const any = seriesTaken(level("series"), undefined, undefined);
+
 describe("bulkJobs", () => {
   it("lists each patient with a series of the processor's modalities once, by site", () => {
-    expect(bulkJobs(index(), level("patient"))).toEqual([
+    expect(bulkJobs(index(), level("patient"), any)).toEqual([
       [
         { kind: "patient", id: "p1" },
         { kind: "patient", id: "p2" },
@@ -73,7 +77,7 @@ describe("bulkJobs", () => {
   });
 
   it("lists series at the series level and splits jobs at the size given", () => {
-    expect(bulkJobs(index(), level("series"), 2)).toEqual([
+    expect(bulkJobs(index(), level("series"), any, 2)).toEqual([
       [
         { kind: "series", id: "s1a" },
         { kind: "series", id: "s1b" },
@@ -81,7 +85,24 @@ describe("bulkJobs", () => {
       [{ kind: "series", id: "s2" }],
       [{ kind: "series", id: "s3" }],
     ]);
-    expect(bulkJobs(index(), level("study")).flat()).toHaveLength(3);
+    expect(bulkJobs(index(), level("study"), any).flat()).toHaveLength(3);
+  });
+
+  it("keeps to the modality entry of the task the step writes", () => {
+    const built = index();
+    for (const id of ["s1b", "s2"]) {
+      const series = built.series.get(id);
+      if (series) built.series.set(id, { ...series, modality: "mri" });
+    }
+    const step = { outputs: [{ output: "mask", task: "teeth" }] } as never;
+    const manifest = { tasks: [{ id: "teeth", modality: "ct" }] } as never;
+    const ids = (value: "patient" | "study" | "series") =>
+      bulkJobs(built, level(value), seriesTaken(level(value), step, manifest))
+        .flat()
+        .map((target) => target.id);
+    expect(ids("series")).toEqual(["s1a", "s3"]);
+    expect(ids("study")).toEqual(["p1-t", "p3-t"]);
+    expect(ids("patient")).toEqual(["p1", "p3"]);
   });
 });
 

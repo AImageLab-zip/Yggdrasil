@@ -28,6 +28,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, exists, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ygg_api.annotations import tasks
 from ygg_api.annotations.models import (
     FIRST_READING,
     Annotation,
@@ -41,6 +42,7 @@ from ygg_api.errors import InvalidParam, ProblemError
 from ygg_api.processors.models import InputKind, Job, JobTrigger, Processor
 from ygg_api.processors.schema import JobTarget
 from ygg_api.projects.authz import ProjectAccess
+from ygg_api.projects.models import Project
 
 MAX_INPUTS = 100_000
 MAX_ERRORS = 100
@@ -183,6 +185,21 @@ def input_tasks(descriptor: dict[str, Any], entry: dict[str, Any] | None) -> lis
     ]
 
 
+async def output_modalities(
+    db: AsyncSession, project: Project, entry: dict[str, Any]
+) -> frozenset[str] | None:
+    """The modality entries a step's results belong to: those of the tasks its outputs are bound
+    to, or None (no restriction) when it binds none, a task without a `modality`, or an output
+    that writes new series. The step's automatic jobs take only series of these entries, so a
+    processor added once per task does not run on the other tasks' images; a member's job on
+    another series is still accepted (``collect``)."""
+    defined = tasks.tasks_of(await tasks.manifest(db, project.id, project.manifest_version or 0))
+    found = {
+        defined.get(binding.get("task"), {}).get("modality") for binding in entry.get("outputs", [])
+    }
+    return None if None in found or not found else frozenset(found)
+
+
 def awaited(descriptor: dict[str, Any]) -> bool:
     """Whether each target must have annotations before the processor can run on it (stacked
     processors): some entry of the descriptor's `annotations` is not `optional`."""
@@ -200,10 +217,11 @@ async def ready_targets(
 ) -> list[JobTarget]:
     """Targets an automatic (on-upload) processor whose descriptor requires annotations can run
     on now (architecture §12, "Stacked processors"): live targets at its level (series of its
-    modalities) that have, for every requirement that is not optional, an annotation of the bound
-    task (or of the type) in its statuses that the processor did not write itself, and no
-    on-upload job of this processor yet. With ``since``, only targets with a series that arrived
-    since (``arrived_since``). Plaintext columns only; ordered by ID, after ``after``."""
+    modalities; with ``output_modalities``, only series of these or items that hold one) that
+    have, for every requirement that is not optional, an annotation of the bound task (or of the
+    type) in its statuses that the processor did not write itself, and no on-upload job of this
+    processor yet. With ``since``, only targets with a series that arrived since
+    (``arrived_since``). Plaintext columns only; ordered by ID, after ``after``."""
     descriptor = processor.descriptor
     if not awaited(descriptor) or transcribes(descriptor):
         return []
@@ -214,6 +232,23 @@ async def ready_targets(
     query = scoped(model, access).where(model.deleted_at.is_(None))
     if model is Series:
         query = query.where(Series.plugin.in_(descriptor["inputs"]["modalities"]))
+    # The study or patient each series lies in, for the targets above the series.
+    holder = {"series": Series.id, "study": Series.study_id, "patient": Study.patient_id}[level]
+    if (modalities := await output_modalities(db, access.project, entry)) is not None:
+        holding = (
+            select(holder)
+            .select_from(Series)
+            .join(Study, Study.id == Series.study_id)
+            .where(
+                Series.project_id == access.project.id,
+                Series.deleted_at.is_(None),
+                Series.pending.is_(False),
+                Series.plugin.in_(descriptor["inputs"]["modalities"]),
+                Series.modality.in_(modalities),
+            )
+            .correlate(None)
+        )
+        query = query.where(model.id.in_(holding))
     for requirement, task in zip(required, input_tasks(descriptor, entry), strict=True):
         if requirement.get("optional"):
             continue
@@ -235,9 +270,8 @@ async def ready_targets(
         )
     )
     if since is not None:
-        column = {"series": Series.id, "study": Series.study_id, "patient": Study.patient_id}
         arrived = (
-            select(column[level])
+            select(holder)
             .select_from(Series)
             .join(Study, Study.id == Series.study_id)
             .where(

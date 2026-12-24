@@ -1,6 +1,6 @@
 /**
  * Running a processor on every item of a project (the Processors page's "Run on every …"): the
- * targets of its input level that hold a series of its modalities, read from the decrypted
+ * targets of its input level that hold a series its step takes, read from the decrypted
  * project index, split into jobs. A job's targets must share a site (the server refuses
  * `mixed-sites`), and a job carries the inputs of each of its targets in its lease, so jobs stay
  * small: one that fails is run again on its own. An item the processor cannot run on is left out of
@@ -9,26 +9,27 @@
 import type { ProcessorDescriptor } from "@yggdrasil/specs";
 import { ApiError } from "../api/client.ts";
 import type { ProjectIndex } from "../data/projectIndex.ts";
-import { ProcessorTrustError } from "./descriptor.ts";
+import { ProcessorTrustError, type SeriesRef } from "./descriptor.ts";
 import { type JobTarget, MissingAnnotation } from "./inputs.ts";
 
 /** Targets per job; the server takes up to 1000. */
 export const BULK_JOB_TARGETS = 100;
 
 /**
- * Every target of `descriptor`'s level in the index that holds a series of its modalities, as
- * jobs: grouped by site, then in pseudonym order, at most `size` per job.
+ * Every target of `descriptor`'s level in the index that holds a series its step `takes`
+ * (`seriesTaken`), as jobs: grouped by site, then in pseudonym order, at most `size` per job.
  */
 export function bulkJobs(
   index: ProjectIndex,
   descriptor: Pick<ProcessorDescriptor, "inputs">,
+  takes: (series: SeriesRef) => boolean,
   size: number = BULK_JOB_TARGETS,
 ): JobTarget[][] {
-  const { level, modalities } = descriptor.inputs;
+  const { level } = descriptor.inputs;
   const bySite = new Map<string, { target: JobTarget; order: string }[]>();
   const seen = new Set<string>();
   for (const series of index.series.values()) {
-    if (!modalities.includes(series.plugin)) continue;
+    if (!takes(series)) continue;
     const study = index.studies.get(series.studyId);
     const patient = study && index.patients.get(study.patientId);
     if (!study || !patient) continue;

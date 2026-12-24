@@ -1,6 +1,6 @@
 /**
  * "Run on every patient" (or study, or series): a processor on every item of its input level that
- * holds a series of its modalities, as jobs of at most `BULK_JOB_TARGETS` targets in one site
+ * holds a series its step takes, as jobs of at most `BULK_JOB_TARGETS` targets in one site
  * each (`bulkJobs`). Each job is created as a manual run's is (`runJob`: the inputs' keys granted,
  * the parameters sealed, the statement signed), one after the other (`runBulk`): items the
  * processor cannot run on are left out and counted with the reason, and any other failure stops,
@@ -18,6 +18,7 @@ import { errorMessage } from "../errors.ts";
 import type { Project } from "../projects/data.ts";
 import { type Processor, runJob } from "./api.ts";
 import { bulkJobs, runBulk, type Skipped } from "./bulk.ts";
+import { seriesTaken } from "./descriptor.ts";
 import { MissingAnnotation } from "./inputs.ts";
 import { ParametersForm } from "./ParametersForm.tsx";
 import { initialValues, parameterForm, parameterProblems } from "./parameters.ts";
@@ -131,10 +132,11 @@ export function RunAllDialog({
   const intl = useIntl();
   const queryClient = useQueryClient();
   const index = useQuery(projectIndexQuery(project.id));
-  const jobs = useMemo(
-    () => (index.data ? bulkJobs(index.data, descriptor) : []),
-    [index.data, descriptor],
-  );
+  const jobs = useMemo(() => {
+    if (!index.data) return [];
+    const entry = manifest?.processors?.find((e) => e.id === processor.processor);
+    return bulkJobs(index.data, descriptor, seriesTaken(descriptor, entry, manifest));
+  }, [index.data, descriptor, manifest, processor.processor]);
   const targets = jobs.reduce((sum, job) => sum + job.length, 0);
   const form = useMemo(() => parameterForm(descriptor.parameters), [descriptor]);
   const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(form));

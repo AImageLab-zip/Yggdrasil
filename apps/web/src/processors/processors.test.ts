@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import type { ProcessorDescriptor } from "@yggdrasil/specs";
+import type { Manifest, ProcessorDescriptor } from "@yggdrasil/specs";
 import { createIntl } from "react-intl";
 import { describe, expect, it } from "vitest";
 import type { OpenedAnnotation } from "../annotate/api.ts";
 import { ProjectIndex, type SeriesEntry } from "../data/projectIndex.ts";
+import { locate } from "../workspace/worklist.ts";
 import type { Processor } from "./api.ts";
 import {
   entryIdOf,
@@ -12,14 +13,17 @@ import {
   inputTasks,
   isProblem,
   newEntry,
+  outputModalities,
   parseDescriptor,
   parsePublicKeys,
+  seriesTaken,
   sha256,
 } from "./descriptor.ts";
 import { invalidDescriptorText } from "./descriptorText.ts";
 import { keptFor } from "./keptDescriptors.ts";
 import { proposerName } from "./names.tsx";
 import { initialValues, parameterForm, parameterProblems, parseStrings } from "./parameters.ts";
+import { targetOf } from "./RunDialog.tsx";
 import { inputText, waitingText } from "./stacking.tsx";
 import { targetParts } from "./targets.ts";
 import { onUploadProcessors, uploadTargets, waitingFor } from "./trigger.ts";
@@ -318,6 +322,95 @@ describe("parameters", () => {
   });
 });
 
+describe("the series a step takes", () => {
+  const manifest = (outputs?: unknown) =>
+    ({
+      tasks: [
+        { id: "pano-report", level: "series", modality: "panoramic" },
+        { id: "ceph-report", level: "series", modality: "teleradiography" },
+        { id: "summary", level: "study" },
+      ],
+      processors: [{ id: "step", trigger: "manual", access: "per-job", outputs }],
+    }) as unknown as Manifest;
+  const modalitiesOf = (...outputs: object[]) => {
+    const found = outputModalities({ outputs } as never, manifest());
+    return found && [...found];
+  };
+  const PANO = { output: "a", task: "pano-report" };
+  const CEPH = { output: "b", task: "ceph-report" };
+
+  it("are of the modality entries of the tasks all its outputs are bound to", () => {
+    expect(modalitiesOf(PANO)).toEqual(["panoramic"]);
+    expect(modalitiesOf(PANO, CEPH)).toEqual(["panoramic", "teleradiography"]);
+    // Nothing bound, a task of no modality, or new series: no restriction.
+    expect(modalitiesOf()).toBeUndefined();
+    expect(outputModalities(undefined, manifest())).toBeUndefined();
+    expect(modalitiesOf(PANO, { output: "b", task: "summary" })).toBeUndefined();
+    expect(modalitiesOf(PANO, { output: "b", modality: "panoramic" })).toBeUndefined();
+  });
+
+  it("are also of a plugin its descriptor reads", () => {
+    const reads = { inputs: { level: "series", modalities: ["ygg.image2d@1"] } } as never;
+    const takes = seriesTaken(reads, { outputs: [PANO] } as never, manifest());
+    expect(takes({ plugin: "ygg.image2d@1", modality: "panoramic" })).toBe(true);
+    expect(takes({ plugin: "ygg.image2d@1", modality: "teleradiography" })).toBe(false);
+    expect(takes({ plugin: "ygg.volume@1", modality: "panoramic" })).toBe(false);
+    // An upload kept by an earlier version of the app does not say its entry.
+    expect(takes({ plugin: "ygg.image2d@1" })).toBe(true);
+  });
+
+  it("decide the item a manual run is offered on", () => {
+    const base = { siteId: "s", createdAt: "", updatedAt: "", revision: 1 };
+    const built = new ProjectIndex();
+    built.patients.set("p", {
+      ...base,
+      id: "p",
+      completion: {},
+      meta: { kind: "patient", pseudonym: "PAT-1" },
+    });
+    for (const [study, series, modality] of [
+      ["t1", "pano", "panoramic"],
+      ["t2", "ceph", "teleradiography"],
+    ] as const) {
+      built.studies.set(study, {
+        ...base,
+        id: study,
+        patientId: "p",
+        ordinal: 0,
+        meta: { kind: "study" },
+      });
+      built.series.set(series, {
+        ...base,
+        id: series,
+        studyId: study,
+        modality,
+        plugin: "ygg.image2d@1",
+      } as SeriesEntry);
+    }
+    // Read back, so that the index knows each item's children.
+    const index = ProjectIndex.deserialize(built.serialize());
+    if (!index) throw new Error("no index");
+    const target = (level: string, item: string, outputs?: unknown) =>
+      targetOf(
+        {
+          processor: { processor: "step" } as Processor,
+          descriptor: { inputs: { level, modalities: ["ygg.image2d@1"] } } as never,
+        },
+        locate(index, item),
+        manifest(outputs),
+        index,
+      )?.id;
+    expect(target("series", "pano", [PANO])).toBe("pano");
+    expect(target("series", "ceph", [PANO])).toBeUndefined();
+    expect(target("series", "ceph")).toBe("ceph");
+    expect(target("study", "pano", [PANO])).toBe("t1");
+    expect(target("study", "ceph", [PANO])).toBeUndefined();
+    expect(target("study", "ceph")).toBe("t2");
+    // The patient has a panoramic, whichever series is open.
+    expect(target("patient", "ceph", [PANO])).toBe("p");
+  });
+});
+
 describe("on-upload trigger", () => {
   it("runs registered on-upload processors on the new series at their level", async () => {
     const threshold = await descriptor(THRESHOLD);
@@ -351,12 +444,14 @@ describe("on-upload trigger", () => {
     ];
     const at = (level: string) =>
       ({ ...threshold, inputs: { ...threshold.inputs, level } }) as ProcessorDescriptor;
-    expect(uploadTargets(threshold, uploaded)).toEqual([
+    const targets = (of: ProcessorDescriptor) =>
+      uploadTargets(of, uploaded, seriesTaken(of, undefined, undefined));
+    expect(targets(threshold)).toEqual([
       { kind: "series", id: "x1" },
       { kind: "series", id: "x2" },
     ]);
-    expect(uploadTargets(at("study"), uploaded)).toEqual([{ kind: "study", id: "s1" }]);
-    expect(uploadTargets(at("patient"), uploaded)).toEqual([{ kind: "patient", id: "a" }]);
+    expect(targets(at("study"))).toEqual([{ kind: "study", id: "s1" }]);
+    expect(targets(at("patient"))).toEqual([{ kind: "patient", id: "a" }]);
   });
 });
 

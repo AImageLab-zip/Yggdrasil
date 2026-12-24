@@ -57,6 +57,9 @@ const MANIFEST = {
 
 const runs: { processor: string; target: string; trigger: string | undefined }[] = [];
 let ready: { kind: string; id: string }[] = [];
+/** Derived series not chained yet, and those the pass recorded as chained. */
+let pending: string[] = [];
+const chained: string[] = [];
 let refusal: (target: string) => unknown = () => undefined;
 
 vi.mock("./api.ts", () => ({
@@ -85,13 +88,21 @@ vi.mock("./api.ts", () => ({
 vi.mock("../api/client.ts", async (original) => {
   const actual = await original<typeof import("../api/client.ts")>();
   const GET = async (path: string) => {
+    if (path.endsWith("/series")) {
+      const items = pending.map((id) => ({ id }));
+      return { data: { items, next: null }, response: new Response(null, { status: 200 }) };
+    }
     if (!path.endsWith("/ready")) throw new Error(`unexpected request: ${path}`);
     return { data: { items: ready, next: null }, response: new Response(null, { status: 200 }) };
   };
-  return { ...actual, api: { GET } };
+  const POST = async (_path: string, { params }: { params: { path: { series_id: string } } }) => {
+    chained.push(params.path.series_id);
+    return { data: {}, response: new Response(null, { status: 200 }) };
+  };
+  return { ...actual, api: { GET, POST } };
 });
 
-const { startReadyJobs, startUploadJobs } = await import("./trigger.ts");
+const { chainDerivedSeries, startReadyJobs, startUploadJobs } = await import("./trigger.ts");
 const { ApiError } = await import("../api/client.ts");
 const { MissingAnnotation } = await import("./inputs.ts");
 
@@ -103,7 +114,50 @@ const project = {
 beforeEach(() => {
   runs.length = 0;
   ready = [];
+  pending = [];
+  chained.length = 0;
   refusal = () => undefined;
+});
+
+describe("a processor added once per task", () => {
+  // Two entries of one plugin; the step writes the first one's task.
+  const manifest = {
+    manifestVersion: 2,
+    modalities: [],
+    tasks: [{ id: "report", level: "series", modality: "ct" }],
+    processors: [
+      {
+        id: "threshold",
+        trigger: "on-upload",
+        access: "per-job",
+        outputs: [{ output: "mask", task: "report" }],
+      },
+    ],
+  } as never;
+
+  it("starts on upload only on the series of that task", async () => {
+    const at = { patientId: "a", studyId: "s", plugin: "ygg.volume@1" };
+    const uploaded = [
+      { ...at, seriesId: "x1", modality: "ct" },
+      { ...at, seriesId: "x2", modality: "mri" },
+    ];
+    await startUploadJobs(new QueryClient(), project, manifest, uploaded);
+    expect(runs.map((run) => run.target)).toEqual(["x1"]);
+  });
+
+  it("starts only on the derived series of that task", async () => {
+    const derived = (id: string, modality: string) =>
+      [
+        id,
+        { id, modality, plugin: "ygg.volume@1", meta: { derivedFrom: { series: "o" } } },
+      ] as const;
+    const index = { series: new Map([derived("d1", "ct"), derived("d2", "mri")]) } as never;
+    pending = ["d1", "d2"];
+    await chainDerivedSeries(new QueryClient(), project, manifest, index);
+    expect(runs.map((run) => run.target)).toEqual(["d1"]);
+    // The other one has nothing to wait for either.
+    expect(chained).toEqual(["d1", "d2"]);
+  });
 });
 
 describe("stacked processors", () => {

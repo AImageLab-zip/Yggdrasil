@@ -5,6 +5,7 @@
  * the manifest entry that enables the processor, checked as the server checks it.
  */
 import type {
+  Manifest,
   ManifestProcessor,
   ProcessorDescriptor,
   ProcessorInputBinding,
@@ -308,6 +309,48 @@ export function inputTasks(
   return annotationInputs(descriptor).map((r) =>
     r.id === undefined ? undefined : bound.get(r.id),
   );
+}
+
+/**
+ * The modality entries a step's results belong to: those of the tasks its outputs are bound to, or
+ * undefined (no restriction) when it binds none, a task without a `modality`, or an output that
+ * writes new series. As `ygg_api.processors.inputs.output_modalities`.
+ */
+export function outputModalities(
+  entry: Pick<ManifestProcessor, "outputs"> | undefined,
+  manifest: Pick<Manifest, "tasks"> | undefined,
+): ReadonlySet<string> | undefined {
+  const byTask = new Map(manifest?.tasks.map((task) => [task.id, task.modality]));
+  const found = new Set<string>();
+  for (const { task } of entry?.outputs ?? []) {
+    const modality = task === undefined ? undefined : byTask.get(task);
+    if (modality === undefined) return undefined;
+    found.add(modality);
+  }
+  return found.size > 0 ? found : undefined;
+}
+
+/** A series as the choice of targets sees it: its modality plugin and its modality entry. */
+export interface SeriesRef {
+  readonly plugin: string;
+  /** Absent in an upload kept by an earlier version of the app: judged by its plugin alone. */
+  readonly modality?: string;
+}
+
+/**
+ * Which series a step runs on: those of the plugins its descriptor reads and, when its results
+ * belong to some modality entries (`outputModalities`), of these. Every choice of targets goes
+ * through it, so a processor added once per task does not run on the other tasks' images.
+ */
+export function seriesTaken(
+  descriptor: Pick<ProcessorDescriptor, "inputs">,
+  entry: Pick<ManifestProcessor, "outputs"> | undefined,
+  manifest: Pick<Manifest, "tasks"> | undefined,
+): (series: SeriesRef) => boolean {
+  const modalities = outputModalities(entry, manifest);
+  return ({ plugin, modality }) =>
+    descriptor.inputs.modalities.includes(plugin) &&
+    (!modalities || modality === undefined || modalities.has(modality));
 }
 
 /** Tasks an input may be bound to: those of its type. */

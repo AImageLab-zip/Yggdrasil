@@ -209,6 +209,55 @@ async def test_ready_targets(bench: Bench) -> None:  # noqa: F811
     assert (viewer.status_code, problem_type(viewer)) == (403, "forbidden")
 
 
+@pytest.mark.parametrize("level", ["study", "patient"])
+async def test_ready_targets_hold_a_series_of_the_tasks_modality_entry(
+    bench: Bench,  # noqa: F811
+    level: str,
+) -> None:
+    """`ct` and `mri` share a plugin; the step writes the `ct` task `mask`."""
+    descriptor = {
+        **STACKED,
+        "inputs": {
+            "level": level,
+            "modalities": ["ygg.volume@1"],
+            "annotations": [{"id": "visit", "type": "ygg.classification.boolean@1"}],
+        },
+    }
+    entry = {
+        **ENTRY,
+        "inputs": [{"input": "visit", "task": "visit"}],
+        "outputs": [{"output": "mask", "task": "mask"}],
+    }
+    proc = await stacked(bench, descriptor, entry)
+    trees = [await bench.lab.tree(modality=modality) for modality in ("ct", "mri")]
+    http = bench.lab.annotator.http
+    for tree in trees:
+        draft = await bench.lab.annotate(http, "visit", "study", tree.studies[0], version=VERSION)
+        response = await bench.lab.status(http, draft, "submitted")
+        assert response.status_code == 200, response.text
+    scan, other = (t.studies[0] if level == "study" else t.patient for t in trees)
+    assert await ready(bench, proc) == [scan]
+
+    # Bound to no task, it is ready on both.
+    unbound = {k: v for k, v in entry.items() if k != "outputs"}
+    document = {**manifest(unbound), "manifestVersion": VERSION + 1}
+    published = await bench.admin.post(
+        f"{bench.url}/manifests", json=publication(bench.ring.setup, json.dumps(document))
+    )
+    assert published.status_code == 201, published.text
+    assert await ready(bench, proc) == sorted([scan, other])
+
+
+async def test_a_member_may_still_run_a_step_on_another_modality_entry(
+    bench: Bench,  # noqa: F811
+) -> None:
+    proc = await bench.register()
+    series = (await bench.lab.tree(modality="mri")).series[0]
+    asset = await bench.lab.asset(series)
+    created = await bench.create(bench.job(proc, [series], [series, asset]))
+    assert created.status_code == 201, created.text
+
+
 async def ids(bench: Bench, series: str) -> list[str]:  # noqa: F811
     """The submitted `finding` annotations on ``series``."""
     listed = await bench.admin.get(f"{bench.url}/annotations", params={"seriesId": series})
