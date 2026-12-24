@@ -12,6 +12,7 @@ import {
   buttonClasses,
   Checkbox,
   CheckboxGroup,
+  CodeField,
   Lockup,
   Logo,
   NumberField,
@@ -32,6 +33,7 @@ import {
 } from "react-intl";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
+import { EMAIL_CODE_LENGTH } from "../auth/codes.ts";
 import { errorMessage, fieldError } from "../errors.ts";
 import { GuideButton, usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -158,7 +160,7 @@ const messages = defineMessages({
   },
   verify: { id: "request.verify", defaultMessage: "Verify email and send" },
   send: { id: "request.send", defaultMessage: "Send request" },
-  codeLabel: { id: "request.codeLabel", defaultMessage: "Code" },
+  codeLabel: { id: "request.codeLabel", defaultMessage: "8-digit code" },
   resend: { id: "request.resend", defaultMessage: "Send a new code" },
   resent: { id: "request.resent", defaultMessage: "New code sent" },
   edit: { id: "request.edit", defaultMessage: "Edit the request" },
@@ -213,7 +215,6 @@ const MODALITIES = defineMessages({
   },
 });
 
-const CODE_LENGTH = 8;
 /** A code is valid 10 minutes; going back to it is offered for a little less. */
 const CODE_VALID_MS = 9 * 60_000;
 /** Where this tab keeps the receipt, so a reload still shows that the request went through. */
@@ -222,10 +223,6 @@ const RECEIPT_KEY = "ygg.request.receipt";
 const TOKEN_MARGIN_MS = 60_000;
 const MAX_MODALITIES = 30;
 const MAX_MODALITY_LENGTH = 100;
-
-function normalizeCode(value: string): string {
-  return value.replace(/\D/g, "").slice(0, CODE_LENGTH);
-}
 
 /** The checked modalities, then the typed ones (comma-separated), without duplicates. */
 export function requestedModalities(checked: readonly string[], other: string): string[] {
@@ -630,14 +627,12 @@ export function RequestProjectPage() {
   };
   const onCode = (event: FormEvent) => {
     event.preventDefault();
-    if (code.length === CODE_LENGTH) verifyCode.mutate(code);
+    if (code.length === EMAIL_CODE_LENGTH) verifyCode.mutate(code);
   };
   const onCodeChange = (value: string) => {
-    const next = normalizeCode(value);
-    setCode(next);
+    setCode(value);
     verifyCode.reset();
     submit.reset();
-    if (next.length === CODE_LENGTH && !verifyCode.isPending) verifyCode.mutate(next);
   };
   const resend = () =>
     requestCode.mutate(undefined, {
@@ -883,22 +878,22 @@ export function RequestProjectPage() {
           <p className="text-sm text-fg-muted">
             <FormattedMessage {...codeSent} values={{ email }} />
           </p>
-          <TextField
+          <CodeField
             label={intl.formatMessage(messages.codeLabel)}
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
+            length={EMAIL_CODE_LENGTH}
+            from="message"
             autoFocus
-            mono
+            isReadOnly={verifyCode.isPending || submit.isPending}
             value={code}
             onChange={onCodeChange}
+            onComplete={(value) => verifyCode.mutate(value)}
             isInvalid={verifyCode.isError}
             errorMessage={verifyCode.isError ? errorMessage(intl, verifyCode.error) : undefined}
           />
           <Button
             type="submit"
             variant="primary"
-            isDisabled={code.length !== CODE_LENGTH}
+            isDisabled={code.length !== EMAIL_CODE_LENGTH}
             isPending={verifyCode.isPending || submit.isPending}
           >
             <FormattedMessage {...messages.send} />

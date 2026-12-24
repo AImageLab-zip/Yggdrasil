@@ -2,15 +2,15 @@
  * The emailed code of a sign-in or a sign-up, with "Remember this browser". It does not submit
  * itself when complete: the person may still have to say that this browser is not theirs.
  */
-import { Button, Checkbox, TextField } from "@yggdrasil/ui";
+import { Button, Checkbox, CodeField } from "@yggdrasil/ui";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
-import { digits, EMAIL_CODE_LENGTH } from "./codes.ts";
+import { EMAIL_CODE_LENGTH } from "./codes.ts";
 
 const messages = defineMessages({
-  label: { id: "emailCode.label", defaultMessage: "Code from the email" },
+  label: { id: "emailCode.label", defaultMessage: "8-digit code" },
   remember: { id: "emailCode.remember", defaultMessage: "Remember this browser" },
   rememberHint: {
     id: "emailCode.rememberHint",
@@ -61,16 +61,15 @@ export function EmailCode({
   return (
     <Form onSubmit={submit} className="flex flex-col gap-3">
       <p className="text-sm text-fg-muted">{sent}</p>
-      <TextField
+      <CodeField
         label={intl.formatMessage(messages.label)}
-        name="code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
+        length={EMAIL_CODE_LENGTH}
+        from="message"
         autoFocus
-        mono
+        isReadOnly={isPending}
         value={code}
         onChange={(value) => {
-          setCode(digits(value, EMAIL_CODE_LENGTH));
+          setCode(value);
           setIncomplete(false);
           onChange();
         }}

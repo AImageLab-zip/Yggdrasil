@@ -4,7 +4,7 @@
  * an admin's time is over, and under Account.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, TextField } from "@yggdrasil/ui";
+import { Button, CodeField } from "@yggdrasil/ui";
 import { Copy, RotateCcw } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Form } from "react-aria-components";
@@ -14,7 +14,7 @@ import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import { QrCode } from "../keys/QrCode.tsx";
 import { toasts } from "../toasts.ts";
-import { APP_CODE_LENGTH, digits } from "./codes.ts";
+import { APP_CODE_LENGTH } from "./codes.ts";
 import { useStepUp } from "./StepUp.tsx";
 import {
   setAuthenticator,
@@ -189,14 +189,9 @@ export function AuthenticatorApp({
     else setIncomplete(true);
   };
   const typed = (value: string) => {
-    const next = digits(value, APP_CODE_LENGTH);
-    setCode(next);
+    setCode(value);
     setIncomplete(false);
     confirm.reset();
-    // Six digits are the whole answer, typed or pasted, as at sign-in (`SecondStepCode.tsx`).
-    if (next.length === APP_CODE_LENGTH && next !== code && !confirm.isPending) {
-      confirm.mutate(next);
-    }
   };
   const failure = (() => {
     if (incomplete) return intl.formatMessage(messages.incomplete);
@@ -255,14 +250,15 @@ export function AuthenticatorApp({
         </div>
       )}
       <Form onSubmit={submit} className="flex flex-col gap-3">
-        <TextField
+        <CodeField
           label={intl.formatMessage(messages.code)}
-          name="totp"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          mono
+          length={APP_CODE_LENGTH}
+          from="authenticator"
+          isReadOnly={confirm.isPending}
           value={code}
           onChange={typed}
+          // Six digits are the whole answer, as at sign-in (`SecondStepCode.tsx`).
+          onComplete={(value) => confirm.mutate(value)}
           isInvalid={!!failure}
           errorMessage={failure}
           data-guide="authenticator-code"
