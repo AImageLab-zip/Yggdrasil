@@ -3,7 +3,9 @@
  * one part with `-o export.zip` (`-O` would name the file after the secret token) and `-C -` to
  * resume; several parts (or an unknown number) through the plain-text URL list (`?format=txt`),
  * each saved under its file name. A protected link also shows its
- * code, and its commands send the code in the `X-Ygg-Link-Code` header, never in the URL.
+ * code, and its commands send the code in the `X-Ygg-Link-Code` header, never in the URL. An
+ * internal release's link opens only for the project's signed-in members: it shows no command, since
+ * curl is nobody; the link page gives a member one per part (`partCommand`).
  * Shared by the exports list, the New export page and the signed-out link page.
  */
 import { Button, TextField } from "@yggdrasil/ui";
@@ -34,6 +36,10 @@ const messages = defineMessages({
   copied: { id: "export.link.copied", defaultMessage: "Copied." },
 });
 
+const internalMessage = defineMessage({
+  id: "export.link.internal",
+  defaultMessage: "Only members of this project can open it.",
+});
 const bothMessage = defineMessage<{ link: string; code: string }>({
   id: "export.link.both",
   defaultMessage: "{link}\nCode: {code}",
@@ -49,6 +55,14 @@ export function curlCommand(link: string, parts?: number, code?: string | null):
   return parts === 1
     ? `curl ${header}-L -C - -o export.zip '${link}'`
     : `curl ${header}-L --remote-name-all $(curl -fsS ${header}'${link}?format=txt')`;
+}
+
+/**
+ * The curl command line for one part from its short-lived storage URL, resuming what is there.
+ * `-f`: once the URL has expired, the refusal is not written into the file.
+ */
+export function partCommand(url: string, file: string): string {
+  return `curl -f -C - -o ${file} '${url}'`;
 }
 
 function Copy({ text, label, guide }: { text: string; label: ReactNode; guide: string }) {
@@ -75,22 +89,51 @@ function Copy({ text, label, guide }: { text: string; label: ReactNode; guide: s
   );
 }
 
+/** A curl command to copy. */
+export function CommandField({ command, help }: { command: string; help: string }) {
+  const intl = useIntl();
+  return (
+    <>
+      <TextField
+        label={intl.formatMessage(messages.curl)}
+        description={help}
+        value={command}
+        isReadOnly
+        className="font-mono"
+        data-guide="export-link-curl"
+      />
+      <Copy
+        text={command}
+        label={<FormattedMessage {...messages.copyCurl} />}
+        guide="export-link-copy-curl"
+      />
+    </>
+  );
+}
+
 /** The link (and code) and its curl command, each with a Copy button. */
 export function LinkFields({
   link,
   parts,
   code = null,
+  internal = false,
 }: {
   link: string;
   /** The number of archive parts; unknown before the export is ready. */
   parts?: number;
   /** A protected link's code. */
   code?: string | null;
+  /** An internal release's: only members of the project can open it. */
+  internal?: boolean;
 }) {
   const intl = useIntl();
-  const command = curlCommand(link, parts, code);
   return (
     <div className="flex flex-col gap-3">
+      {internal && (
+        <p className="text-sm" data-guide="export-link-internal">
+          {intl.formatMessage(internalMessage)}
+        </p>
+      )}
       <TextField
         label={intl.formatMessage(messages.link)}
         value={link}
@@ -122,19 +165,12 @@ export function LinkFields({
           </div>
         </>
       )}
-      <TextField
-        label={intl.formatMessage(messages.curl)}
-        description={intl.formatMessage(parts === 1 ? messages.curlHelp : messages.curlParts)}
-        value={command}
-        isReadOnly
-        className="font-mono"
-        data-guide="export-link-curl"
-      />
-      <Copy
-        text={command}
-        label={<FormattedMessage {...messages.copyCurl} />}
-        guide="export-link-copy-curl"
-      />
+      {!internal && (
+        <CommandField
+          command={curlCommand(link, parts, code)}
+          help={intl.formatMessage(parts === 1 ? messages.curlHelp : messages.curlParts)}
+        />
+      )}
     </div>
   );
 }

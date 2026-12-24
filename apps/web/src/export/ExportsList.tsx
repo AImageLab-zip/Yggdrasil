@@ -221,15 +221,21 @@ function LinkDialog({
   const intl = useIntl();
   const opened = useQuery({ ...linkQuery(project.id, row), enabled: given === undefined });
   const link = given ?? opened.data;
+  const internal = row.purpose === "internal";
   return (
     <Modal isOpen onOpenChange={(open) => !open && onClose()} data-guide="export-link-dialog">
       <Dialog title={intl.formatMessage(messages.linkTitle)} className="max-w-2xl">
-        <p className="text-sm">
-          <FormattedMessage
-            {...(link?.code || row.linkProtected ? messages.linkTextProtected : messages.linkText)}
-          />
-        </p>
-        {row.purpose === "internal" && <InternalMark />}
+        {internal ? (
+          <InternalMark />
+        ) : (
+          <p className="text-sm">
+            <FormattedMessage
+              {...(link?.code || row.linkProtected
+                ? messages.linkTextProtected
+                : messages.linkText)}
+            />
+          </p>
+        )}
         {opened.error && (
           <p role="alert" className="text-sm text-error-fg">
             {errorMessage(intl, opened.error)}
@@ -239,6 +245,7 @@ function LinkDialog({
           <LinkFields
             link={link.url}
             code={link.code}
+            internal={internal}
             parts={row.status === "ready" ? Math.max(row.parts.length, 1) : undefined}
           />
         )}

@@ -28,20 +28,29 @@ from urllib.parse import parse_qs, urlsplit
 import httpx2
 import pytest
 import uvicorn
-from conftest import ClientFactory
+from conftest import ClientFactory, NewProject, SignIn
 from fastapi import FastAPI
 from signing import b64
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_annotations import Lab, lab  # noqa: F401
 from test_data import data, meta  # noqa: F401
 from test_exports import Bench, Worker, bench, valid  # noqa: F401
+from test_members import new_email
 from test_projects import problem_type
 
 from ygg_api import jobs
+from ygg_api.annotations.models import Annotation
+from ygg_api.auth.models import AccountTier
 from ygg_api.data import assets
 from ygg_api.exports import sweep as export_sweep
-from ygg_api.exports.models import Export, ExportDownload, ExportStatus
+from ygg_api.exports.models import (
+    Export,
+    ExportDownload,
+    ExportInput,
+    ExportInputKind,
+    ExportStatus,
+)
 from ygg_api.instance import purge
 from ygg_api.projects.models import Project
 from ygg_api.settings import Settings
@@ -403,17 +412,7 @@ async def test_link_downloads_signed_out(
         assert index.json()["parts"] == [
             {"number": 1, "size": len(content), "sha256": sha(content), "url": f"/x/{token}/1"}
         ]
-        # An internal release's page says that nobody checked it.
         assert index.json()["internal"] is False
-        async with bench.sessionmaker() as db:
-            await db.execute(
-                update(Export)
-                .where(Export.id == uuid.UUID(export_id))
-                .values(purpose="internal", data_check=None)
-            )
-            await db.commit()
-        index = await anyone.get(f"/x/{token}", headers={"Accept": "application/json"})
-        assert index.json()["internal"] is True
         assert (await anyone.get(f"/x/{token}/1")).status_code == 303
         assert (await anyone.get(f"/x/{token}/2")).status_code == 404
         as_json = await anyone.get(f"/x/{token}", params={"format": "json"})
@@ -896,6 +895,198 @@ async def test_curl_downloads_with_a_code(bench: Bench, app: FastAPI, tmp_path: 
             assert (everything / name).read_bytes() == part
     assert (await row(bench, single_id)).downloads == 1
     assert (await row(bench, multi_id)).downloads == 2
+
+
+# --- Internal releases (an owner decision): members of the project only -------------------------
+
+
+async def make_internal(bench: Bench, export_id: str) -> None:
+    """As one made for the project's own work, its link set before the rule, of an annotation its
+    reader submitted (`Bench.selection` leaves a draft)."""
+    [held] = [i for i in (await bench.detail(export_id))["inputs"] if i["kind"] == "annotation"]
+    annotation = (await bench.admin.get(f"{bench.url}/annotations/{held['id']}")).json()
+    submitted = await bench.lab.status(bench.admin, annotation, "submitted")
+    assert submitted.status_code == 200, submitted.text
+    async with bench.sessionmaker() as db:
+        await db.execute(
+            update(Export)
+            .where(Export.id == uuid.UUID(export_id))
+            .values(purpose="internal", data_check=None)
+        )
+        await db.commit()
+
+
+async def drop_inputs(bench: Bench, export_id: str, *kinds: str) -> None:
+    async with bench.sessionmaker() as db:
+        await db.execute(
+            delete(ExportInput).where(
+                ExportInput.export_id == uuid.UUID(export_id), ExportInput.kind.in_(kinds)
+            )
+        )
+        await db.commit()
+
+
+def ways_in(export_id: str, token: str) -> list[str]:
+    """Every address that answers something about an export."""
+    name = f"export-{export_id}-part-0001.zip"
+    index = [f"/x/{token}", f"/x/{token}?format=json", f"/x/{token}?format=txt"]
+    return [*index, f"/x/{token}/1", f"/x/{token}/1?format=json", f"/x/{token}/1/{name}"]
+
+
+async def refusals(
+    http: httpx2.AsyncClient, export_id: str, token: str, **headers: str
+) -> set[tuple[int, str]]:
+    """How ``http`` is refused at each address; none may tell anything of the project."""
+    answers = set()
+    for path in ways_in(export_id, token):
+        answer = await http.get(path, headers=headers)
+        assert "location" not in answer.headers and export_id not in answer.text, path
+        assert not {"project", "parts", "url"} & set(answer.json()), path
+        answers.add((answer.status_code, problem_type(answer)))
+    return answers
+
+
+async def test_internal_releases_open_for_members_only(
+    bench: Bench,
+    make_client: ClientFactory,
+    sign_in: SignIn,
+    new_project: NewProject,
+) -> None:
+    worker = await bench.register()
+    content = os.urandom(3000)
+    export_id, token, _ = await ready(bench, worker, [[content]])
+    await make_internal(bench, export_id)
+    ring = bench.ring
+    viewer = await ring.join(sign_in, "viewer")
+
+    # Without a session, and with one that is no member's: another project's admin, a demo
+    # account, a superadmin, somebody invited who has not joined.
+    other_admin = (await new_project()).admin
+    visitor, _ = await sign_in(new_email(), tier=AccountTier.DEMO)
+    superadmin, _ = await sign_in(new_email(), is_superadmin=True)
+    invited = new_email()
+    assert (await ring.invite(invited))[0].status_code == 201
+    waiting, _ = await sign_in(invited)
+    async with make_client(origin=None) as anyone:
+        assert await refusals(anyone, export_id, token) == {(401, "unauthenticated")}
+        forged = {"Cookie": "__Host-ygg_access=" + "A" * 43}
+        assert await refusals(anyone, export_id, token, **forged) == {(401, "unauthenticated")}
+        # A guessed address is an unknown link, as for any release.
+        guessed = await anyone.get(f"/x/{new_token()}/1")
+        assert (guessed.status_code, problem_type(guessed)) == (404, "not-found")
+        # A browser goes to the link page, which sends to sign-in.
+        page = await anyone.get(f"/x/{token}", headers={"Accept": "text/html"})
+        assert page.headers["location"] == f"/download#{token}"
+    for outsider in (other_admin, visitor, superadmin, waiting):
+        assert await refusals(outsider, export_id, token) == {(403, "link-members-only")}
+    assert (await row(bench, export_id)).downloads == 0
+
+    # Any member who may read all of it: the index, and an address that needs no cookie, serves
+    # ranges and so goes to curl or a download manager.
+    index = await viewer.http.get(f"/x/{token}?format=json")
+    assert index.status_code == 200, index.text
+    assert index.json()["internal"] is True
+    async with httpx2.AsyncClient() as http:
+        asked = await viewer.http.get(f"/x/{token}/1?format=json")
+        url = asked.json()["url"]
+        assert (await http.get(url)).content == content
+        resumed = await http.get(url, headers={"Range": "bytes=1000-"})
+        assert resumed.status_code == 206 and resumed.content == content[1000:]
+    assert expiry_of(url) <= datetime.now(UTC) + timedelta(minutes=5)
+    # The audit names who downloaded it: once per member and hour, whatever the network.
+    assert (await viewer.http.get(f"/x/{token}")).status_code == 303
+    assert (await bench.admin.get(f"/x/{token}")).status_code == 303
+    downloads = [e for e in await bench.events() if e["action"] == "export.download"]
+    assert [(e["objectId"], e["actorId"]) for e in downloads] == [
+        (export_id, str(viewer.id)),
+        (export_id, str(ring.setup.admin_id)),
+    ]
+    assert (await row(bench, export_id)).downloads == 3
+
+    # A replaced link follows the rule too, and a code adds to it: it is asked of members only.
+    code = new_code()
+    token = await link(bench, export_id, code=code)
+    given = {"X-Ygg-Link-Code": code}
+    async with make_client(origin=None) as anyone:
+        assert await refusals(anyone, export_id, token, **given) == {(401, "unauthenticated")}
+    assert await refusals(visitor, export_id, token, **given) == {(403, "link-members-only")}
+    assert await refusals(viewer.http, export_id, token) == {(403, "link-code-required")}
+    assert (await viewer.http.get(f"/x/{token}/1", headers=given)).status_code == 303
+
+    # Removed from the project, and signed out: refused from the next request on.
+    removal = ring.sign("removal", subjectId=str(viewer.id))
+    del ring.recipients[viewer.id]
+    removed = await ring.admin.post(
+        f"{ring.url}/removals", json={"record": removal, "rotation": ring.rotation()}
+    )
+    assert removed.status_code == 200, removed.text
+    assert await refusals(viewer.http, export_id, token, **given) == {(403, "link-members-only")}
+    assert (await bench.admin.post("/v1/auth/logout")).status_code == 204
+    assert await refusals(bench.admin, export_id, token, **given) == {(401, "unauthenticated")}
+
+
+async def test_internal_releases_show_no_member_more_than_the_app(
+    bench: Bench, sign_in: SignIn
+) -> None:
+    """An archive opens whole or not at all: not for a member limited to one site, nor with an
+    annotation, a mask or the process log that the app would not show this member."""
+    worker = await bench.register()
+    export_id, token, _ = await ready(bench, worker, [[os.urandom(100)]])
+    await make_internal(bench, export_id)
+    viewer = (await bench.ring.join(sign_in, "viewer")).http
+    annotator, scoped = bench.lab.annotator.http, bench.lab.scoped.http
+    beyond = {(403, "link-beyond-access")}
+    path = f"/x/{token}?format=json"
+
+    async def opens(http: httpx2.AsyncClient) -> bool:
+        return (await http.get(path)).status_code == 200
+
+    # A known answer: the app hides it, and its mask, from annotators, not from viewers.
+    assert await opens(annotator)
+    async with bench.sessionmaker() as db:
+        await db.execute(update(Annotation).values(reference=True))
+        await db.commit()
+    assert await opens(bench.admin) and await opens(viewer)
+    assert await refusals(annotator, export_id, token) == beyond
+    assert await refusals(scoped, export_id, token) == beyond
+    # Without the annotation, its derived mask is still there.
+    await drop_inputs(bench, export_id, "annotation")
+    assert await refusals(annotator, export_id, token) == beyond
+    # Images alone, as for covering names: every member of all sites.
+    await drop_inputs(bench, export_id, "asset")
+    assert await opens(annotator) and await opens(viewer)
+    assert await refusals(scoped, export_id, token) == beyond
+
+    async def hold(kind: str, object_id: str, revision: int | None = None) -> None:
+        async with bench.sessionmaker() as db:
+            db.add(
+                ExportInput(
+                    export_id=uuid.UUID(export_id),
+                    object_id=uuid.UUID(object_id),
+                    kind=ExportInputKind(kind),
+                    revision=revision,
+                    epoch=1,
+                    grant=b"x",
+                )
+            )
+            await db.commit()
+
+    # Another reader's draft, also once they submitted a later revision, and the readers' process
+    # log: admins only.
+    tree = await bench.lab.tree()
+    draft = await bench.lab.annotate(annotator, "finding", "series", tree.series[0], status="draft")
+    await hold("annotation", draft["id"], 1)
+    assert await opens(bench.admin) and await opens(annotator)
+    assert await refusals(viewer, export_id, token) == beyond
+    revised = await bench.lab.revise(annotator, draft, status="submitted")
+    assert revised.status_code in (200, 201), revised.text
+    assert await refusals(viewer, export_id, token) == beyond
+    await drop_inputs(bench, export_id, "annotation")
+    await hold("annotation", draft["id"], 2)
+    assert await opens(viewer)
+    await hold("annotation-log", str(uuid.uuid7()))
+    assert await opens(bench.admin)
+    assert await refusals(viewer, export_id, token) == beyond
 
 
 # --- Worker destination, cancellation, reconciliation -----------------------------------------

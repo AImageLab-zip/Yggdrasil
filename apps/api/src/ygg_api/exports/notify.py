@@ -27,7 +27,8 @@ TEXTS = catalog(
         "en": {
             "subject": "Release ready in {title}",
             "ready": "The release you started in the Yggdrasil project “{title}” is ready.",
-            "internal": "Internal, not checked: may contain personal data.",
+            "internal": "Internal, not checked: may contain personal data. "
+            "Only members of this project can open it.",
             "copy": "Copy its download link on the project's Releases page:",
             "deleted": "The archive is deleted on {expires}.",
             "button": "Open Releases",
@@ -35,7 +36,8 @@ TEXTS = catalog(
         "it": {
             "subject": "Rilascio pronto in {title}",
             "ready": "Il rilascio che hai avviato nel progetto Yggdrasil “{title}” è pronto.",
-            "internal": "Interno, non controllato: può contenere dati personali.",
+            "internal": "Interno, non controllato: può contenere dati personali. "
+            "Solo i membri di questo progetto possono aprirlo.",
             "copy": "Copia il suo collegamento di scaricamento nella pagina Rilasci del progetto:",
             "deleted": "L'archivio viene eliminato il {expires}.",
             "button": "Apri Rilasci",
