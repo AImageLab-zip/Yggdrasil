@@ -46,8 +46,7 @@ export interface Volume {
    */
   readonly hounsfield: boolean;
   /**
-   * The initial window of a NIfTI or NRRD file (DICOM has its own): its value range on CT, else
-   * the 1st to 99th percentile of its values.
+   * The initial window of a NIfTI or NRRD file (DICOM has its own; `voxelRange`).
    */
   readonly range?: Types.VOIRange;
   /**
@@ -469,9 +468,7 @@ function cached(
   (volume as unknown as { invalidate(): void }).invalidate();
   const { imageIds } = volume;
   const { range, window, hounsfield, volumes, size } = values;
-  // The opening window: a CT's whole range (its presets follow), else the 1st to 99th percentile,
-  // which a few outlying voxels do not wash out.
-  const [lower, upper] = hounsfield ? range : window;
+  const [lower, upper] = window;
   return {
     volumeId,
     size,
