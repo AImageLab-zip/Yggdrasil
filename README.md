@@ -235,7 +235,7 @@ Yggdrasil is developed by [AImageLab](https://aimagelab.unimore.it), University 
 
 ## Version 3
 
-Version 4 is a rewrite and shares no code with version 3, which lived in this repository until December 2026. It is still here, on the branch [`v3`](https://github.com/AImageLab-zip/Yggdrasil/tree/v3), and ends at the tag [`yggdrasil-3-final`](https://github.com/AImageLab-zip/Yggdrasil/tree/yggdrasil-3-final). It keeps its own [research-only licence](https://github.com/AImageLab-zip/Yggdrasil/blob/v3/LICENSE). If your clone or your links expect it on `main`, use `git switch v3`. To move a project to version 4, see the [changelog](CHANGELOG.md#moving-from-version-3).
+Version 4 is a rewrite and shares no code with version 3, which lived in this repository until December 2026. Its history and its authors are part of this one, and its code is still here, on the branch [`v3`](https://github.com/AImageLab-zip/Yggdrasil/tree/v3), and ends at the tag [`yggdrasil-3-final`](https://github.com/AImageLab-zip/Yggdrasil/tree/yggdrasil-3-final). It keeps its own [research-only licence](https://github.com/AImageLab-zip/Yggdrasil/blob/v3/LICENSE). If your clone or your links expect it on `main`, use `git switch v3`. To move a project to version 4, see the [changelog](CHANGELOG.md#moving-from-version-3).
 
 ## Licence
 

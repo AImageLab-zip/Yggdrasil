@@ -19,9 +19,12 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          # The last commit of version 3 (tag yggdrasil-3-final): its history is joined to this one, and is
+          # older than the sign-off rule.
+          VERSION_3: 115a213a3e4e24b2997493a3e3f18e8518225503
         run: |
           missing=0
-          for commit in $(git rev-list --no-merges "$BASE..$HEAD"); do
+          for commit in $(git rev-list --no-merges "$BASE..$HEAD" "^$VERSION_3"); do
             if ! git log -1 --format=%B "$commit" | grep -qE '^Signed-off-by: .+ <.+>$'; then
               echo "::error::$(git log -1 --format='%h %s' "$commit") has no Signed-off-by (use git commit -s)"
               missing=1

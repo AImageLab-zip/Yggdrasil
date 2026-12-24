@@ -94,7 +94,7 @@ fmt: ## Apply formatters and safe lint fixes
 
 # Production images (deploy/docker), tagged as deploy/compose.yml expects by default. The version
 # is the nearest tag; the commit and its time make the web build reproducible.
-YGG_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//')
+YGG_VERSION ?= $(shell git describe --first-parent --tags --always --dirty 2>/dev/null | sed 's/^v//')
 images: ## Build the production images yggdrasil-api:local, yggdrasil-web:local and yggdrasil-export-worker:local
 	docker build -f deploy/docker/api.Dockerfile --build-arg YGG_VERSION=$(YGG_VERSION) -t yggdrasil-api:local .
 	docker build -f deploy/docker/export-worker.Dockerfile -t yggdrasil-export-worker:local .
