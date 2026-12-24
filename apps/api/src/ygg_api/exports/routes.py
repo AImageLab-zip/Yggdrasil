@@ -50,6 +50,7 @@ from ygg_api.exports.models import (
     ExportInput,
     ExportInputKind,
     ExportPart,
+    ExportPurpose,
     ExportStatus,
 )
 from ygg_api.exports.sweep import schedule_purge
@@ -90,9 +91,14 @@ class ExportCreateRequest(ApiModel):
     title: EncryptedText | None = None
     """The release's title, sealed for the project's admins (a `project-text` small object), so
     the Releases list can name it; the server cannot open it."""
+    purpose: ExportPurpose | None = None
+    """Required (422 `data-check-required`, as an app from before it was asked is told too): to
+    share with others, or for the project's own work. It never changes: a release to share is made
+    anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.81.0)."""
     data_check: DataCheck = None
-    """Required (422 `data-check-required`): the version of the text by which the admin states
-    that the data holds nothing that identifies a person (spec §7; currently 1)."""
+    """Required to share (422 `data-check-required`): the version of the text by which the admin
+    states that the data holds nothing that identifies a person (spec §7; currently 1). Not kept
+    for an `internal` release."""
     statement: SignedStatement
     """The export statement the admin signed (YGG1 1.3 §6.3; review finding R1-H1): this ID,
     worker, destination, days and parameters. The export worker verifies it against the signed
@@ -175,9 +181,11 @@ class ExportOut(ApiModel):
     release has one."""
     snapshot: uuid.UUID | None
     """The dataset snapshot it packages, while that snapshot exists."""
+    purpose: ExportPurpose | None
+    """What it is for; null for exports from before it was asked."""
     data_check: int | None
     """The version of the statement that its data was checked (`createdBy` made it, at `created`);
-    null for exports from before it was asked."""
+    null for an internal release, and for exports from before it was asked."""
 
     @classmethod
     def of(cls, row: Export, parts: list[ExportPart] | None = None) -> ExportOut:
@@ -215,6 +223,7 @@ class ExportOut(ApiModel):
             link_protected=row.link_code_hash is not None,
             title=EncryptedText.model_validate(row.title) if row.title is not None else None,
             snapshot=row.snapshot_id,
+            purpose=row.purpose,
             data_check=row.data_check,
         )
 
@@ -301,7 +310,9 @@ async def create_export(
     db: Session,
 ) -> ExportOut:
     """Create a draft export for one of the project's export workers."""
-    data_check = require_check(body.data_check)
+    internal = body.purpose is ExportPurpose.INTERNAL
+    stated = body.data_check if body.purpose is ExportPurpose.SHARING else None
+    data_check = None if internal else require_check(stated)
     project = access.project
     worker = await db.scalar(
         select(Processor).where(Processor.id == body.worker, Processor.project_id == project.id)
@@ -361,6 +372,7 @@ async def create_export(
         statement=body.statement.statement,
         statement_signature=body.statement.signature,
         snapshot_id=body.snapshot,
+        purpose=body.purpose,
         data_check=data_check,
         title=body.title.model_dump(mode="json", by_alias=True) if body.title else None,
     )
@@ -372,7 +384,7 @@ async def create_export(
         actor_id=auth.user.id,
         object_id=row.id,
         project_id=project.id,
-        note=check_note(data_check),
+        note="internal" if internal else check_note(data_check),
     )
     if row.operator_visible:
         await audit.append(

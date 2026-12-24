@@ -29,7 +29,7 @@ This notice explains how personal data is processed by the Yggdrasil service tha
 - **Server encrypted** (the usual kind): the service holds the project's key, so **the operator is able to read the project's content**. The service uses the key to let members in and to run the project's automatic processing.
 - **End-to-end encrypted:** only the members' devices hold the key. The operator stores the content but cannot read it, except what the project's admins have the service's own export worker package (below).
 
-Before upload, the browser removes identifying metadata from the files; identifiers in the pictures themselves (text, faces) are not removed, so a project may hold them. Its members keep them private, and its admins check the data before a release.
+Before upload, the browser removes identifying metadata from the files; identifiers burned into the pixels are the uploader's responsibility.
 
 **Readable metadata.** To route data, enforce permissions and report usage, the service keeps some metadata readable. The [privacy and security model](/docs/privacy-security/) and the platform specification (section 4) list it in full. In short:
 

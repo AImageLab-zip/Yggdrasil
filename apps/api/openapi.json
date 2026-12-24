@@ -5883,7 +5883,7 @@
                 "type": "null"
               }
             ],
-            "description": "Required (422 `data-check-required`): the version of the text by which the admin states\nthat the data holds nothing that identifies a person (spec \u00a77; currently 1).",
+            "description": "Required to share (422 `data-check-required`): the version of the text by which the admin\nstates that the data holds nothing that identifies a person (spec \u00a77; currently 1). Not kept\nfor an `internal` release.",
             "title": "Datacheck"
           },
           "days": {
@@ -5907,6 +5907,17 @@
           "parameters": {
             "$ref": "#/components/schemas/GrantedPayload",
             "description": "The parameters (formats, selected tasks, labels and statuses, licence, card text): a\n`bound-export-parameters` small object sealed at the current epoch, bound to the export ID\nand the destination, its key granted to the worker (`export-key-grant`, YGG1 1.2)."
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required (422 `data-check-required`, as an app from before it was asked is told too): to\nshare with others, or for the project's own work. It never changes: a release to share is made\nanew. An `internal` one's parameters say `internal`, for its archive (contracts 1.81.0)."
           },
           "snapshot": {
             "anyOf": [
@@ -5975,7 +5986,7 @@
                 "type": "null"
               }
             ],
-            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for exports from before it was asked.",
+            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for an internal release, and for exports from before it was asked.",
             "title": "Datacheck"
           },
           "days": {
@@ -6102,6 +6113,17 @@
             ],
             "title": "Purged"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it is for; null for exports from before it was asked."
+          },
           "ready": {
             "anyOf": [
               {
@@ -6221,6 +6243,7 @@
           "linkProtected",
           "title",
           "snapshot",
+          "purpose",
           "dataCheck",
           "parameters",
           "error",
@@ -6610,7 +6633,7 @@
                 "type": "null"
               }
             ],
-            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for exports from before it was asked.",
+            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for an internal release, and for exports from before it was asked.",
             "title": "Datacheck"
           },
           "days": {
@@ -6690,6 +6713,17 @@
               }
             ],
             "title": "Purged"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it is for; null for exports from before it was asked."
           },
           "ready": {
             "anyOf": [
@@ -6799,6 +6833,7 @@
           "linkProtected",
           "title",
           "snapshot",
+          "purpose",
           "dataCheck"
         ],
         "title": "ExportOut",
@@ -6877,6 +6912,15 @@
         ],
         "title": "ExportPurges",
         "type": "object"
+      },
+      "ExportPurpose": {
+        "description": "What a release is for, chosen as it is created and never changed (spec \u00a77).",
+        "enum": [
+          "sharing",
+          "internal"
+        ],
+        "title": "ExportPurpose",
+        "type": "string"
       },
       "ExportState": {
         "additionalProperties": false,
@@ -9247,6 +9291,12 @@
             "format": "uuid",
             "title": "Export",
             "type": "string"
+          },
+          "internal": {
+            "default": false,
+            "description": "The release is for the project's own work: not checked, it may contain personal data.",
+            "title": "Internal",
+            "type": "boolean"
           },
           "parts": {
             "items": {

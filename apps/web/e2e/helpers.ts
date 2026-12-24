@@ -745,8 +745,9 @@ export async function submitByLeaving(page: Page, { stay = false } = {}): Promis
   if (!stay) await annotate(page);
 }
 
-/** Ticks the statement that a new release needs: its data was checked, and identifies nobody. */
+/** A new release to share with others: its data was checked, and identifies nobody. */
 export async function stateDataChecked(page: Page): Promise<void> {
+  await page.getByText("To share with others", { exact: true }).click();
   const name = /^I have checked the data in this release/;
   // React Aria checkboxes: the label takes the click for the visually hidden input.
   await page.getByText(name).click();

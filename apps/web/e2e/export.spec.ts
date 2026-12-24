@@ -608,12 +608,33 @@ test("export: choose, disclose, start, download signed out, revoke and expire", 
     await expect(
       admin.locator('[data-guide="export-task"]').getByRole("checkbox", { name: "Lesion" }),
     ).not.toBeChecked();
-    await stateDataChecked(admin);
-    await admin.locator('[data-guide="export-confirm"]').click();
+    // For the project's own work: nothing to state, once that is chosen.
+    const confirm = admin.locator('[data-guide="export-confirm"]');
+    await expect(admin.getByRole("radio", { name: "For our own work" })).not.toBeChecked();
+    await expect(admin.getByRole("radio", { name: "To share with others" })).not.toBeChecked();
+    await expect(confirm).toBeDisabled();
+    await admin.getByText("For our own work", { exact: true }).click();
+    await expect(admin.locator('[data-guide="data-check"]')).toHaveCount(0);
+    await expect(admin.locator('[data-guide="export-internal-text"]')).toHaveText(
+      "It may contain personal data. Keep it inside the project's team.",
+    );
+    await expectNoViolations(admin);
+    await confirm.click();
     await expect(admin.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
     const third = await newestExport(project);
     await waitForStatus(project, third, "ready");
     const expiring = await copyLink(admin, third);
+    // It is marked in the list, on its download page and in the archive.
+    const mark = "Internal, not checked: may contain personal data";
+    const internal = admin.locator(`[data-guide="export-row"][data-export="${third}"]`);
+    await expect(internal.locator('[data-guide="export-internal"]')).toHaveText(mark);
+    await expect(internal.locator('[data-guide="export-checked"]')).toHaveCount(0);
+    await anyone.goto(expiring.replace(/^https?:\/\/[^/]+/, WEB_URL));
+    await expect(anyone.locator('[data-guide="export-internal"]')).toHaveText(mark);
+    const packed = await fetch(`${WEB_URL}/x/${expiring.split("/x/")[1]}/1`);
+    const path = testInfo.outputPath("export-internal.zip");
+    writeFileSync(path, new Uint8Array(await packed.arrayBuffer()));
+    expect(readZip(path).manifest).toMatchObject({ internal: mark });
     operatorSql("UPDATE exports SET expires_at = now() - interval '1 minute' WHERE id = %s", [
       third,
     ]);

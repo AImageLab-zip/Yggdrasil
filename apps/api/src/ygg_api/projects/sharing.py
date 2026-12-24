@@ -5,8 +5,9 @@ A project may hold personal data: its members agreed to keep it private. Whoever
 others states first that they checked it: creating a release (`exports.routes`), and showing
 images or annotations to a demo project's visitors (`projects.demo`, `annotations.routes`). The
 app shows the text of `TEXTS`; the request carries its version, which the audit event's note
-keeps with who stated it and when, and a release keeps too. A changed text is a new version: add
-it, keep the old ones, which say what was stated then.
+keeps with who stated it and when, and a release keeps too. A release for the project's own work
+(`ExportPurpose.INTERNAL`) is not shared: it states nothing, and is marked as not checked. A
+changed text is a new version: add it, keep the old ones, which say what was stated then.
 """
 
 from typing import Annotated, Literal

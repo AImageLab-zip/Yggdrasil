@@ -34,6 +34,7 @@ import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import type { Project } from "../projects/data.ts";
+import { InternalMark } from "../projects/dataCheck.tsx";
 import { membersQuery, readerNames } from "../projects/members.ts";
 import { notesQuery, type SnapshotRow, snapshotsQuery } from "../snapshots/api.ts";
 import {
@@ -228,6 +229,7 @@ function LinkDialog({
             {...(link?.code || row.linkProtected ? messages.linkTextProtected : messages.linkText)}
           />
         </p>
+        {row.purpose === "internal" && <InternalMark />}
         {opened.error && (
           <p role="alert" className="text-sm text-error-fg">
             {errorMessage(intl, opened.error)}
@@ -534,6 +536,7 @@ export function ExportsList({
                       })}
                     </span>
                   )}
+                  {row.purpose === "internal" && <InternalMark />}
                   <span className="text-xs text-fg-muted">
                     {intl.formatMessage(workerMessage, { name })} ·{" "}
                     {intl.formatMessage(

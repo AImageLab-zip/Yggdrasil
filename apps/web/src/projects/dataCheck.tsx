@@ -2,8 +2,9 @@
  * The statement asked when a project's data leaves its members (spec §7): one checkbox beside the
  * button that shares it, for a release and for what a demo project shows its visitors. The server
  * refuses either without it, and keeps who stated which text, and when (`projects/sharing.py`).
+ * A release for the project's own work is not shared: it states nothing and is marked instead.
  */
-import { Button, Checkbox } from "@yggdrasil/ui";
+import { Badge, Button, Checkbox } from "@yggdrasil/ui";
 import { useState } from "react";
 import { defineMessages, FormattedMessage } from "react-intl";
 
@@ -20,6 +21,10 @@ const messages = defineMessages({
     id: "dataCheck.visitors",
     defaultMessage:
       "I have checked what visitors will see: no names, dates, labels or faces that identify a person, in images, reports or files.",
+  },
+  internal: {
+    id: "dataCheck.internal",
+    defaultMessage: "Internal, not checked: may contain personal data",
   },
   show: { id: "dataCheck.show", defaultMessage: "Show to visitors" },
   cancel: { id: "dataCheck.cancel", defaultMessage: "Cancel" },
@@ -45,6 +50,15 @@ export function DataCheck({
     >
       <FormattedMessage {...messages[shared]} />
     </Checkbox>
+  );
+}
+
+/** The mark of a release made for the project's own work, wherever one is shown. */
+export function InternalMark() {
+  return (
+    <Badge tone="warn" className="self-start" data-guide="export-internal">
+      <FormattedMessage {...messages.internal} />
+    </Badge>
   );
 }
 

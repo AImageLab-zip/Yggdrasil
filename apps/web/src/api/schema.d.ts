@@ -7839,8 +7839,9 @@ export interface components {
         ExportCreateRequest: {
             /**
              * Datacheck
-             * @description Required (422 `data-check-required`): the version of the text by which the admin states
-             *     that the data holds nothing that identifies a person (spec §7; currently 1).
+             * @description Required to share (422 `data-check-required`): the version of the text by which the admin
+             *     states that the data holds nothing that identifies a person (spec §7; currently 1). Not kept
+             *     for an `internal` release.
              */
             dataCheck?: number | null;
             /**
@@ -7864,6 +7865,12 @@ export interface components {
              *     and the destination, its key granted to the worker (`export-key-grant`, YGG1 1.2).
              */
             parameters: components["schemas"]["GrantedPayload"];
+            /**
+             * @description Required (422 `data-check-required`, as an app from before it was asked is told too): to
+             *     share with others, or for the project's own work. It never changes: a release to share is made
+             *     anew. An `internal` one's parameters say `internal`, for its archive (contracts 1.81.0).
+             */
+            purpose?: components["schemas"]["ExportPurpose"] | null;
             /**
              * Snapshot
              * @description A sealed dataset snapshot of the project the export packages: its inputs must then
@@ -7905,7 +7912,7 @@ export interface components {
             /**
              * Datacheck
              * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
-             *     null for exports from before it was asked.
+             *     null for an internal release, and for exports from before it was asked.
              */
             dataCheck: number | null;
             /** Days */
@@ -7965,6 +7972,8 @@ export interface components {
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
             /** Purged */
             purged: string | null;
+            /** @description What it is for; null for exports from before it was asked. */
+            purpose: components["schemas"]["ExportPurpose"] | null;
             /** Ready */
             ready: string | null;
             /** Revoked */
@@ -8176,7 +8185,7 @@ export interface components {
             /**
              * Datacheck
              * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
-             *     null for exports from before it was asked.
+             *     null for an internal release, and for exports from before it was asked.
              */
             dataCheck: number | null;
             /** Days */
@@ -8220,6 +8229,8 @@ export interface components {
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
             /** Purged */
             purged: string | null;
+            /** @description What it is for; null for exports from before it was asked. */
+            purpose: components["schemas"]["ExportPurpose"] | null;
             /** Ready */
             ready: string | null;
             /** Revoked */
@@ -8286,6 +8297,12 @@ export interface components {
             /** Exports */
             exports: components["schemas"]["ExportPurge"][];
         };
+        /**
+         * ExportPurpose
+         * @description What a release is for, chosen as it is created and never changed (spec §7).
+         * @enum {string}
+         */
+        ExportPurpose: "sharing" | "internal";
         /**
          * ExportState
          * @description `urn:ygg:schema:export:api:export:1`.
@@ -9537,6 +9554,12 @@ export interface components {
              * Format: uuid
              */
             export: string;
+            /**
+             * Internal
+             * @description The release is for the project's own work: not checked, it may contain personal data.
+             * @default false
+             */
+            internal: boolean;
             /** Parts */
             parts: components["schemas"]["LinkPart"][];
             /**

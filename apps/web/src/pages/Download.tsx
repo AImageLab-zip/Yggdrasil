@@ -26,6 +26,7 @@ import { GuideButton, usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import { LanguageButton } from "../i18n/LocaleSwitch.tsx";
+import { InternalMark } from "../projects/dataCheck.tsx";
 import { AboutButton } from "../shell/AboutDialog.tsx";
 import { DevelopedBy, InstitutionName } from "../shell/Credit.tsx";
 import { LegalLinks } from "../shell/LegalLinks.tsx";
@@ -265,6 +266,7 @@ function Index({ token, index, code }: { token: string; index: LinkIndex; code: 
           {intl.formatMessage(projectMessage, { project: index.project })}
         </p>
       )}
+      {index.internal && <InternalMark />}
       <p className="text-sm" data-guide="download-summary">
         {intl.formatMessage(summaryMessage, {
           size: formatBytes(intl, index.size),

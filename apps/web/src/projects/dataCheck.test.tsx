@@ -73,8 +73,8 @@ describe("making a project a public demo", () => {
   });
 });
 
-test("a release says who checked its data; one from before says nothing", async () => {
-  const row = (id: string, dataCheck: number | null) =>
+test("a release says who checked its data, or that nobody did; one from before says nothing", async () => {
+  const row = (id: string, purpose: string | null, dataCheck: number | null) =>
     ({
       id,
       worker: "w1",
@@ -89,10 +89,14 @@ test("a release says who checked its data; one from before says nothing", async 
       title: null,
       snapshot: null,
       link: null,
+      purpose,
       dataCheck,
     }) as unknown as ExportRow;
   server.lists = {
-    "/v1/projects/{project_id}/exports": { items: [row("new", 1), row("old", null)], next: null },
+    "/v1/projects/{project_id}/exports": {
+      items: [row("new", "sharing", 1), row("own", "internal", null), row("old", null, null)],
+      next: null,
+    },
     "/v1/projects/{project_id}/members": [
       { userId: "ada", email: "ada@example.org", givenName: "Ada", familyName: "Neri" },
     ],
@@ -102,4 +106,8 @@ test("a release says who checked its data; one from before says nothing", async 
   expect(checked).toHaveLength(1);
   await waitFor(() => expect(checked[0]?.textContent).toMatch(/^Checked by Ada Neri, /));
   expect(checked[0]?.closest("[data-export]")?.getAttribute("data-export")).toBe("new");
+  const marks = screen.getAllByText("Internal, not checked: may contain personal data");
+  expect(marks.map((mark) => mark.closest("[data-export]")?.getAttribute("data-export"))).toEqual([
+    "own",
+  ]);
 });

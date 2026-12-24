@@ -304,6 +304,7 @@ async function start(apiUrl: string, values: Values): Promise<void> {
       body: {
         id: exportId,
         // Synthetic data: it identifies nobody (`apps/web/src/projects/dataCheck.tsx`).
+        purpose: "sharing",
         dataCheck: 1,
         worker: workerId,
         destination,

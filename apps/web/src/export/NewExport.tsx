@@ -45,7 +45,7 @@ import {
   projectKeysQuery,
   sitesQuery,
 } from "../projects/data.ts";
-import { DataCheck } from "../projects/dataCheck.tsx";
+import { DataCheck, InternalMark } from "../projects/dataCheck.tsx";
 import { verifiedTaskTypes } from "../projects/published.ts";
 import {
   type CheckedSnapshot,
@@ -68,6 +68,7 @@ import {
   exportsQuery,
   exportWorkersQuery,
   operatorRuns,
+  type Purpose,
   type WorkerCheck,
   workerCheckQuery,
   workerDescriptorOf,
@@ -106,6 +107,14 @@ const STATUSES: readonly AnnotationStatus[] = ["submitted", "proposal", "draft"]
 
 const messages = defineMessages({
   title: { id: "export.new.title", defaultMessage: "New release" },
+  purpose: { id: "export.new.purpose", defaultMessage: "What is it for?" },
+  purposeFirst: { id: "export.new.purposeFirst", defaultMessage: "Choose what it is for." },
+  sharing: { id: "export.new.sharing", defaultMessage: "To share with others" },
+  internal: { id: "export.new.internal", defaultMessage: "For our own work" },
+  internalText: {
+    id: "export.new.internalText",
+    defaultMessage: "It may contain personal data. Keep it inside the project's team.",
+  },
   what: { id: "export.new.what", defaultMessage: "What" },
   nameAndCard: { id: "export.new.nameAndCard", defaultMessage: "Name and card" },
   source: { id: "export.new.source", defaultMessage: "What to export" },
@@ -862,9 +871,13 @@ function Started({ created, onAnother }: { created: Created; onAnother: () => vo
       </p>
       {created.link && (
         <div className="flex flex-col gap-2" data-guide="export-started-link">
-          <p className="text-sm">
-            <FormattedMessage {...messages.startedLink} />
-          </p>
+          {created.row.purpose === "internal" ? (
+            <InternalMark />
+          ) : (
+            <p className="text-sm">
+              <FormattedMessage {...messages.startedLink} />
+            </p>
+          )}
           <LinkFields link={created.link.url} code={created.link.code} />
         </div>
       )}
@@ -924,7 +937,9 @@ export function NewExport({
   const [loaded, setLoaded] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
-  /** The statement that the data was checked: ticked anew for each release, never kept. */
+  /** What the release is for: asked anew for each, never kept and never chosen for the person. */
+  const [purpose, setPurpose] = useState<Purpose | null>(null);
+  /** The statement that the data was checked, as new as `purpose`: only for a release to share. */
   const [stated, setStated] = useState(false);
   useFormAutosave(project.id, form, loaded);
 
@@ -954,6 +969,8 @@ export function NewExport({
   useEffect(() => {
     if (!again || !loaded) return;
     setCreated(null);
+    setPurpose(null);
+    setStated(false);
     setForm((current) => ({ ...current, snapshot: again.snapshot }));
     // After the form has rendered again in place of "Started".
     requestAnimationFrame(() => {
@@ -1108,6 +1125,7 @@ export function NewExport({
   };
   const options = () => {
     if (!worker) throw new Error("no export worker");
+    if (!purpose) throw new Error("the release is for nothing yet");
     const protocolText = protocol.data ? asText(protocol.data) : null;
     const parameters =
       snapshotRow && checked.data
@@ -1126,6 +1144,7 @@ export function NewExport({
           }
         : parametersOf({ ...form, formats }, protocolText, texts);
     return {
+      purpose,
       worker: worker.id,
       destination,
       days: form.days,
@@ -1159,6 +1178,7 @@ export function NewExport({
     },
     onSuccess: (result) => {
       setCreated(result);
+      setPurpose(null);
       setStated(false);
       update({ pending: null });
     },
@@ -1192,6 +1212,7 @@ export function NewExport({
   });
 
   const busy = start.isPending || resume.isPending;
+  const allowed = purpose === "internal" || (purpose === "sharing" && stated);
   const ready =
     worker !== undefined &&
     descriptor !== undefined &&
@@ -1294,16 +1315,26 @@ export function NewExport({
                 : errorMessage(intl, start.error ?? resume.error ?? discard.error)}
             </p>
           )}
-          <DataCheck
-            shared="release"
-            isSelected={stated}
-            onChange={setStated}
-            isDisabled={busy || pendingRow !== undefined}
-          />
+          {purpose === null ? (
+            <p className="text-sm text-fg-muted">
+              <FormattedMessage {...messages.purposeFirst} />
+            </p>
+          ) : purpose === "internal" ? (
+            <p className="text-sm" data-guide="export-internal-text">
+              <FormattedMessage {...messages.internalText} />
+            </p>
+          ) : (
+            <DataCheck
+              shared="release"
+              isSelected={stated}
+              onChange={setStated}
+              isDisabled={busy || pendingRow !== undefined}
+            />
+          )}
           <Button
             variant="primary"
             className="h-auto min-h-control max-w-full shrink self-start py-1 text-start whitespace-normal"
-            isDisabled={!ready || !stated || busy || pendingRow !== undefined}
+            isDisabled={!ready || !allowed || busy || pendingRow !== undefined}
             isPending={start.isPending}
             onPress={() => start.mutate()}
             data-guide="export-confirm"
@@ -1349,6 +1380,19 @@ export function NewExport({
           </Button>
         </div>
       )}
+      <RadioGroup
+        label={intl.formatMessage(messages.purpose)}
+        value={purpose}
+        onChange={(value) => {
+          setPurpose(value === "internal" ? "internal" : "sharing");
+          setStated(false);
+        }}
+        isDisabled={busy || pendingRow !== undefined}
+        data-guide="export-purpose"
+      >
+        <Radio value="sharing">{intl.formatMessage(messages.sharing)}</Radio>
+        <Radio value="internal">{intl.formatMessage(messages.internal)}</Radio>
+      </RadioGroup>
       <Group title={<FormattedMessage {...messages.what} />} guide="export-source">
         <Select
           label={intl.formatMessage(messages.source)}

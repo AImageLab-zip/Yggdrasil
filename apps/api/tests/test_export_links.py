@@ -403,6 +403,17 @@ async def test_link_downloads_signed_out(
         assert index.json()["parts"] == [
             {"number": 1, "size": len(content), "sha256": sha(content), "url": f"/x/{token}/1"}
         ]
+        # An internal release's page says that nobody checked it.
+        assert index.json()["internal"] is False
+        async with bench.sessionmaker() as db:
+            await db.execute(
+                update(Export)
+                .where(Export.id == uuid.UUID(export_id))
+                .values(purpose="internal", data_check=None)
+            )
+            await db.commit()
+        index = await anyone.get(f"/x/{token}", headers={"Accept": "application/json"})
+        assert index.json()["internal"] is True
         assert (await anyone.get(f"/x/{token}/1")).status_code == 303
         assert (await anyone.get(f"/x/{token}/2")).status_code == 404
         as_json = await anyone.get(f"/x/{token}", params={"format": "json"})

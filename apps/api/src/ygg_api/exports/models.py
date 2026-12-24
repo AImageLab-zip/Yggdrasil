@@ -73,6 +73,15 @@ class Destination(StrEnum):
     """The worker's own storage; the host keeps status, sizes and a sealed location."""
 
 
+class ExportPurpose(StrEnum):
+    """What a release is for, chosen as it is created and never changed (spec §7)."""
+
+    SHARING = "sharing"
+    """For people outside the project: its creator stated that they checked the data."""
+    INTERNAL = "internal"
+    """For the project's own work: not checked, it may contain personal data."""
+
+
 class ExportInputKind(StrEnum):
     PATIENT = "patient"
     STUDY = "study"
@@ -88,6 +97,7 @@ class Export(IdMixin, TimestampMixin, Base):
     __table_args__ = (
         one_of("status", ExportStatus),
         one_of("destination", Destination),
+        one_of("purpose", ExportPurpose),
         CheckConstraint("days BETWEEN 1 AND 30", name="days"),
         CheckConstraint(
             "status NOT IN ('claimed', 'running', 'uploading') "
@@ -155,10 +165,12 @@ class Export(IdMixin, TimestampMixin, Base):
     title: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """The release's title as a `project-text` small object for the project's admins
     (`EncryptedText`); null when it has none."""
+    purpose: Mapped[ExportPurpose | None] = mapped_column(enum_column(ExportPurpose))
+    """Null for exports from before it was asked."""
     data_check: Mapped[int | None] = mapped_column(SmallInteger)
     """The version of the statement that its data was checked for anything identifying a person
-    (`projects.sharing`), made by its creator as they created it; null for exports from before it
-    was asked."""
+    (`projects.sharing`), made by its creator as they created it; null for an internal one, and
+    for exports from before it was asked."""
     downloads: Mapped[int] = mapped_column(default=0)
     """Requests through the link that were redirected to a part."""
     location: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

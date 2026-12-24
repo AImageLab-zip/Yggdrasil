@@ -28,6 +28,7 @@ import { verifiedTaskTypes } from "../projects/published.ts";
 import {
   type Destination,
   type ExportRow,
+  type Purpose,
   refreshExports,
   type SharedLink,
   setLink,
@@ -49,6 +50,8 @@ export const INPUT_BATCH = 10_000;
 const GRANT_BATCH = 1_000;
 
 export interface ExportOptions {
+  /** `sharing` only once the admin ticked the statement that the data was checked. */
+  readonly purpose: Purpose;
   readonly worker: string;
   readonly destination: Destination;
   readonly days: number;
@@ -240,7 +243,9 @@ export async function createExport(
   projectId: string,
   { resolved, choice, options, progress, onDraft, scope: shown, snapshot }: Creation,
 ): Promise<Created> {
-  const plaintext = checkedParameters(options.parameters);
+  const internal = options.purpose === "internal";
+  // The archive says it too: the worker writes it in the export manifest.
+  const plaintext = checkedParameters({ ...options.parameters, ...(internal && { internal }) });
   progress({ phase: "collect", done: 0, total: 0 });
   const collected = (done: number) => progress({ phase: "collect", done, total: 0 });
   const scope =
@@ -270,8 +275,8 @@ export async function createExport(
         params: { path: { project_id: projectId } },
         body: {
           id: exportId,
-          // The page creates a release only once the admin ticked it.
-          dataCheck: DATA_CHECK,
+          purpose: options.purpose,
+          ...(!internal && { dataCheck: DATA_CHECK }),
           worker: options.worker,
           destination: options.destination,
           days: options.days,

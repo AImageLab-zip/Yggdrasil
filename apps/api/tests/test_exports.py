@@ -219,7 +219,7 @@ class Bench:
         """``body`` with the admin's export statement (YGG1 1.3 §6.3)."""
         setup = self.ring.setup
         statement = export_statement(setup.identity, setup.admin_id, root, body)
-        return {"dataCheck": 1, **body, "statement": statement}
+        return {"purpose": "sharing", "dataCheck": 1, **body, "statement": statement}
 
     async def new_draft(self, worker: Proc, **kwargs: Any) -> str:
         response = await self.draft(worker, **kwargs)
@@ -643,22 +643,50 @@ async def test_a_release_needs_the_statement_that_its_data_was_checked(bench: Be
         },
         root,
     )
-    unstated = {key: value for key, value in body.items() if key != "dataCheck"}
-    # None (an app from before it was asked), and a version of the text this server never had.
-    for refused_body in (unstated, unstated | {"dataCheck": 99}):
+    unasked = {k: v for k, v in body.items() if k not in ("purpose", "dataCheck")}
+    sharing = unasked | {"purpose": "sharing"}
+    # An app from before either was asked, one without the purpose, a release to share without the
+    # statement, and a version of the text this server never had.
+    for refused_body in (unasked, unasked | {"dataCheck": 1}, sharing, sharing | {"dataCheck": 99}):
         refused = await bench.admin.post(f"{bench.url}/exports", json=refused_body)
         assert (refused.status_code, problem_type(refused)) == (422, "data-check-required")
     created = await bench.admin.post(f"{bench.url}/exports", json=body)
-    assert created.status_code == 201 and created.json()["dataCheck"] == 1
+    assert created.status_code == 201, created.text
+    assert (created.json()["purpose"], created.json()["dataCheck"]) == ("sharing", 1)
     events = (await bench.admin.get(f"{bench.url}/audit?action=export.create")).json()
     assert [(e["actorId"], e["objectId"], e["note"]) for e in events] == [
         (str(bench.ring.setup.admin_id), body["id"], "data-check 1")
     ]
     # One from before says nothing of a statement.
     async with bench.sessionmaker() as db:
-        await db.execute(update(Export).where(Export.id == body["id"]).values(data_check=None))
+        await db.execute(
+            update(Export).where(Export.id == body["id"]).values(purpose=None, data_check=None)
+        )
         await db.commit()
-    assert (await bench.detail(body["id"]))["dataCheck"] is None
+    before = await bench.detail(body["id"])
+    assert (before["purpose"], before["dataCheck"]) == (None, None)
+
+
+async def test_an_internal_release_states_nothing_and_says_so(bench: Bench) -> None:
+    worker = await bench.register()
+    root = await bench.root()
+    body = bench.signed(
+        {
+            "id": str(uuid.uuid7()),
+            "worker": worker.id,
+            "destination": "host",
+            "parameters": bench.parameters(worker, root),
+        },
+        root,
+    )
+    # A statement sent with it is not kept: nobody was asked for one.
+    created = await bench.admin.post(f"{bench.url}/exports", json=body | {"purpose": "internal"})
+    assert created.status_code == 201, created.text
+    assert (created.json()["purpose"], created.json()["dataCheck"]) == ("internal", None)
+    events = (await bench.admin.get(f"{bench.url}/audit?action=export.create")).json()
+    assert [(e["objectId"], e["note"]) for e in events] == [(body["id"], "internal")]
+    unknown = body | {"id": str(uuid.uuid7()), "purpose": "public"}
+    assert (await bench.admin.post(f"{bench.url}/exports", json=unknown)).status_code == 422
 
 
 async def test_client_chosen_export_id(bench: Bench) -> None:
