@@ -997,7 +997,10 @@ export function AnnotateSection({
                 )}
                 <ImportedAnswers
                   task={task}
-                  items={importedAnswers(annotations, task.id, section.target.id)}
+                  // Without the shapes the reader deleted, as the list and the image are.
+                  items={importedAnswers(annotations, task.id, section.target.id).filter(
+                    ({ row }) => !dismissed.ids.has(row.id),
+                  )}
                   registry={registry}
                   names={importers}
                 />

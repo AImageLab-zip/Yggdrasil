@@ -107,7 +107,7 @@ async function seesGroundTruth(page: Page, account: Account, path: string) {
   await expect(task).not.toContainText("No shapes yet");
 }
 
-/** Clicks a box on the axial view and gives it the label Cyst in its row, by keyboard. */
+/** Clicks a box on the axial view and gives it the label Cyst in its row, one press. */
 async function relabelsOne(page: Page, project: FreshProject, outputs: readonly string[]) {
   const task = page.locator('[data-guide="task-extent"]');
   const box = page
@@ -117,8 +117,7 @@ async function relabelsOne(page: Page, project: FreshProject, outputs: readonly 
   const row = task.locator('[data-guide="shape-item"][data-selected]');
   await expect(row).toHaveCount(1);
   await expect(row).toHaveAttribute("data-untouched", "true");
-  await row.locator('[data-guide="shape-relabel"] button').click();
-  await page.getByRole("option", { name: "Cyst" }).click();
+  await row.locator('[data-guide="shape-relabel"] [data-label="cyst"]').click();
   // The reader's copy, still selected; the other shape stays as it came.
   await expect(row).toContainText("Cyst");
   await expect(row).not.toHaveAttribute("data-untouched", "true");

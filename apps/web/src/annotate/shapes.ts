@@ -43,11 +43,13 @@ import { defineMessage, useIntl } from "react-intl";
 import { isGroundTruth, isImported, type OpenedAnnotation } from "./api.ts";
 import type { AssignedTo } from "./assigned.ts";
 import { isConsensus, readerColours, readerKey } from "./consensus.ts";
+import type { DismissedProposals } from "./dismissed.ts";
 import { lastLabel } from "./LabelChooser.tsx";
 import { type LabelColours, withColours } from "./labelColours.ts";
 import { useMagneticRedraw } from "./magnetic.ts";
 import { shownKey, useOthersShown } from "./othersShown.ts";
 import { annotatedFrame, type PlayerPosition } from "./player.ts";
+import { logProcess } from "./processLog.ts";
 import { useProposalsHidden } from "./proposalsHidden.ts";
 import { isRegionField, missingRegions, regionParents, slotAnswers } from "./regions.ts";
 import { replaceOnUseAll, type Source } from "./replaceOnUseAll.ts";
@@ -176,14 +178,15 @@ export function labelOf(entry: ShapeTask, value: unknown): string | undefined {
 }
 
 /**
- * The ground truth of `taskIds` on target `targetId` among `annotations` that none of the reader's
- * shapes stands for (`taken`): what the reader leaves as it is, and accepts by submitting.
+ * The ground truth of `taskIds` on target `targetId` among `annotations` that the reader leaves
+ * as it is, and accepts by submitting: none of their shapes stands for it, and they did not delete
+ * it (`settled` holds both).
  */
 export function groundTruthLeft(
   annotations: readonly OpenedAnnotation[],
   taskIds: readonly string[],
   targetId: string,
-  taken: ReadonlySet<string>,
+  settled: ReadonlySet<string>,
 ): OpenedAnnotation[] {
   return annotations.filter(
     ({ row, payload }) =>
@@ -192,7 +195,7 @@ export function groundTruthLeft(
       row.deletedAt === null &&
       row.target.id === targetId &&
       taskIds.includes(row.task.split("@")[0] ?? "") &&
-      !taken.has(row.id),
+      !settled.has(row.id),
   );
 }
 
@@ -211,8 +214,6 @@ export interface ListedShape {
    * the row's controls keep the focus when a relabel by keyboard makes the copy.
    */
   readonly row: string;
-  /** The reader's shape stands for ground truth, which comes back when they delete it. */
-  readonly copy?: boolean;
 }
 
 /** The key in the viewer's layer of a saved annotation that is no slot of the reader's. */
@@ -220,13 +221,13 @@ const savedKey = (id: string) => `saved|${id}`;
 
 /**
  * A task's shapes on one target as one list: the reader's (`own`, in slot order) and the ground
- * truth (`truth`) none of them stands for (`taken`). A copy the reader made keeps the place of the
+ * truth (`truth`) they left as it is (not in `settled`). A copy the reader made keeps the place of the
  * shape it was made from, so changing one never moves its row; what they drew comes after.
  */
 export function listShapes(
   own: readonly (readonly [string, SlotState])[],
   truth: readonly OpenedAnnotation[],
-  taken: ReadonlySet<string>,
+  settled: ReadonlySet<string>,
 ): ListedShape[] {
   const mine = own.map(([key, state]) => {
     return { key, id: state.id, value: state.value, state, row: key };
@@ -236,7 +237,7 @@ export function listShapes(
   const placeOf = (state: SlotState) =>
     Math.min(truth.length, ...(state.derivedFrom ?? []).map((id) => places.get(id) ?? Infinity));
   const left = truth.flatMap(({ row, payload }, at) =>
-    taken.has(row.id) || !selectorOf(payload)
+    settled.has(row.id) || !selectorOf(payload)
       ? []
       : [{ at, shape: { key: savedKey(row.id), id: row.id, value: payload, row: row.id } }],
   );
@@ -248,7 +249,7 @@ export function listShapes(
     if (original === undefined) return { at, shape };
     const row = rows.has(original) ? shape.row : original;
     rows.add(original);
-    return { at, shape: { ...shape, row, copy: true } };
+    return { at, shape: { ...shape, row } };
   });
   return [...left, ...copies].sort((a, b) => a.at - b.at).map(({ shape }) => shape);
 }
@@ -269,7 +270,11 @@ export interface WorkspaceShapes {
   readonly tasks: ReadonlyMap<string, ShapeTask>;
   arm(taskId: string, labelId?: string): void;
   disarm(): void;
-  /** Deletes a shape of the reader's, on the undo stack. */
+  /**
+   * Deletes a shape for the reader, on the undo stack: one of theirs, with the ground truth it
+   * stands for, or ground truth itself. The ground truth stays for everyone else; the reader's
+   * dismissal of it is what the server keeps (`dismissed.ts`).
+   */
   remove(key: string): void;
   select(key: string | null): void;
   /**
@@ -315,8 +320,8 @@ export interface WorkspaceShapes {
   /** Proposals the reader's shapes were taken from: listed as such, no longer drawn. */
   readonly taken: ReadonlySet<string>;
   /**
-   * The ground truth of `taskIds` on target `targetId` that no shape of the reader's stands for:
-   * what they accept as it is when they submit (`acceptGroundTruth`).
+   * The ground truth of `taskIds` on target `targetId` the reader left as it is, neither changed
+   * nor deleted: what they accept when they submit (`acceptGroundTruth`).
    */
   groundTruthLeft(taskIds: readonly string[], targetId: string): OpenedAnnotation[];
   /**
@@ -392,6 +397,8 @@ export interface ShapesOptions {
   readonly transform?: ShapeLayer["transform"];
   /** Sets or removes a display transform; absent when the reader may not (no upload permission). */
   readonly setTransform?: ShapeLayer["setTransform"];
+  /** The proposals and ground truth the reader dismissed: ground truth they deleted is gone. */
+  readonly dismissed?: DismissedProposals;
   /** The label colours chosen on this device (`useLabelColours`). */
   readonly colours?: LabelColours;
   /**
@@ -423,6 +430,7 @@ export function useWorkspaceShapes({
   calibrate,
   transform,
   setTransform,
+  dismissed,
   colours,
   preview,
   player,
@@ -524,6 +532,14 @@ export function useWorkspaceShapes({
     }
     return ids;
   }, [slots]);
+
+  // Ground truth that is not on screen any more: a shape of the reader's stands for it, or they
+  // deleted it.
+  const dismissedIds = dismissed?.ids;
+  const settled = useMemo(
+    (): ReadonlySet<string> => (dismissedIds ? new Set([...taken, ...dismissedIds]) : taken),
+    [taken, dismissedIds],
+  );
 
   // "Hide processor proposals" (`proposalsHidden.ts`) takes their shapes off the viewer too.
   const proposalsOff = useProposalsHidden();
@@ -631,7 +647,7 @@ export function useWorkspaceShapes({
         row.status === "submitted" &&
         othersOn.has(shownKey(row.target.id, actor.id));
       const shown = reference
-        ? !taken.has(row.id)
+        ? !settled.has(row.id)
         : proposal
           ? !proposalsOff && (opinions || !taken.has(row.id))
           : // Others' drafts are theirs alone; their submitted work shows among the opinions,
@@ -690,6 +706,7 @@ export function useWorkspaceShapes({
     drawing,
     pending,
     taken,
+    settled,
     preview,
     onScreen,
     seriesId,
@@ -705,11 +722,11 @@ export function useWorkspaceShapes({
     [tweens],
   );
 
-  /** The ground truth shape `key` shows (`saved|<id>`), while no shape of the reader's stands for it. */
+  /** The ground truth shape `key` shows (`saved|<id>`), while the reader left it as it is. */
   const groundTruthAt = (key: string): OpenedAnnotation | undefined => {
     if (!key.startsWith(savedKey(""))) return undefined;
     const id = key.slice(savedKey("").length);
-    if (taken.has(id)) return undefined;
+    if (settled.has(id)) return undefined;
     const found = annotations?.find(({ row }) => row.id === id);
     const entry = found && tasks.get(found.row.task.split("@")[0] ?? "");
     return found && isGroundTruth(found.row) && entry && found.payload ? found : undefined;
@@ -743,7 +760,7 @@ export function useWorkspaceShapes({
       });
     }
     return list;
-  }, [kept, tasks, drawing, slots, annotations, taken]);
+  }, [kept, tasks, drawing, slots, annotations, settled]);
   /** The shape in progress of a task (one per task), or of a hole into one shape. */
   const sketchOf = (taskId: string, hole?: string) =>
     [...kept.values()].find((sketch) => sketch.taskId === taskId && sketch.hole === hole);
@@ -831,10 +848,55 @@ export function useWorkspaceShapes({
     return entry ? labelInfo(entry, labelOf(entry, state.value)).name : "";
   };
 
+  /** Whether annotation `id` is ground truth. */
+  const isTruth = (id: string) =>
+    annotations?.some(({ row }) => row.id === id && isGroundTruth(row)) === true;
+  /** Takes ground truth `ids` off the reader's image and answer, or gives it back. */
+  const dismiss = (ids: readonly string[], gone: boolean) => {
+    for (const id of ids) dismissed?.set(id, gone);
+  };
+
+  /** Deletes ground truth for the reader: a dismissal, one step on the undo stack. */
+  const removeReference = (key: string, { row, payload }: OpenedAnnotation) => {
+    if (!dismissed) return;
+    const taskId = row.task.split("@")[0] ?? "";
+    const entry = tasks.get(taskId);
+    const change = (gone: boolean) => {
+      dismiss([row.id], gone);
+      logProcess({
+        type: "edit",
+        task: taskId,
+        annotation: row.id,
+        target: row.target,
+        action: gone ? "remove" : "add",
+        count: 1,
+      });
+    };
+    for (const sketch of kept.values()) if (sketch.hole === key) session.dropSketch(sketch.id);
+    if (tool?.hole === key) setTool(null);
+    if (selected === key) setSelected(null);
+    change(true);
+    undo.push({
+      label: intl.formatMessage(removeMessage, {
+        label: entry ? labelInfo(entry, labelOf(entry, payload)).name : "",
+      }),
+      undo: () => change(false),
+      redo: () => change(true),
+    });
+  };
+
   const remove = (key: string) => {
+    const reference = referenceAt(key);
+    if (reference) {
+      removeReference(key, reference);
+      return;
+    }
     const state = session.get(key);
     if (!state || state.value === undefined || !editable(state)) return;
     const { info, value, derivedFrom } = state;
+    // The ground truth it stands for goes with it, instead of coming back in its place.
+    const originals = (derivedFrom ?? []).filter((id) => isTruth(id) && !dismissedIds?.has(id));
+    dismiss(originals, true);
     const handle = handleOf(key);
     // The server deletes its region answers with it; undo draws both again.
     const regions = session.regionsOf(state.id);
@@ -845,8 +907,12 @@ export function useWorkspaceShapes({
     if (selected === key) setSelected(null);
     undo.push({
       label: intl.formatMessage(removeMessage, { label: labelText(state) }),
-      undo: () => redraw(handle, info, value, regions, derivedFrom),
+      undo: () => {
+        redraw(handle, info, value, regions, derivedFrom);
+        dismiss(originals, false);
+      },
       redo: () => {
+        dismiss(originals, true);
         const now = stateOf(handle);
         if (now) session.change(handle.key, undefined);
       },
@@ -1399,9 +1465,9 @@ export function useWorkspaceShapes({
     pending,
     taken,
     groundTruthLeft: (taskIds, targetId) =>
-      groundTruthLeft(annotations ?? [], taskIds, targetId, taken),
+      groundTruthLeft(annotations ?? [], taskIds, targetId, settled),
     listed: (taskId, targetId, own) =>
-      listShapes(own, groundTruthLeft(annotations ?? [], [taskId], targetId, new Set()), taken),
+      listShapes(own, groundTruthLeft(annotations ?? [], [taskId], targetId, new Set()), settled),
     acceptGroundTruth: (shapes) => {
       if (!manifest || !drawing) return [];
       return shapes.flatMap((shape) => {

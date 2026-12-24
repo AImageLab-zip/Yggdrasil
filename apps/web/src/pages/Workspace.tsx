@@ -77,6 +77,7 @@ import { useAiAssist } from "../annotate/assist.ts";
 import { apiBackend, syncIo } from "../annotate/backend.ts";
 import { calibrationOf, storeCalibration } from "../annotate/calibration.ts";
 import { DictationContext, useDictationHost } from "../annotate/dictation.ts";
+import { useDismissedProposals } from "../annotate/dismissed.ts";
 import { MAGNETIC_KEY, NEXT_KEY } from "../annotate/keys.ts";
 import { useLabelColours } from "../annotate/labelColours.ts";
 import { type LabelmapIo, labelmapSelector, useWorkspaceLabelmaps } from "../annotate/labelmaps.ts";
@@ -1441,6 +1442,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     registry,
     colours,
     annotations: annotations.data,
+    dismissed: useDismissedProposals(project.id),
     userId,
     opinions: mode === "opinions",
     canWrite: annotating,

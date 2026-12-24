@@ -25,6 +25,7 @@ import {
   Slider,
   selectedRowClasses,
   ToggleButton,
+  ToggleButtonGroup,
 } from "@yggdrasil/ui";
 import { framedSelector, measurementText, ToolAction } from "@yggdrasil/viewer-shell";
 import {
@@ -37,7 +38,7 @@ import {
   Scissors,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useId, useRef } from "react";
 import { defineMessage, defineMessages, type IntlShape, useIntl } from "react-intl";
 import { ClearButton } from "./ClearButton.tsx";
 import { LabelList, lastLabel } from "./LabelChooser.tsx";
@@ -85,19 +86,11 @@ const messages = defineMessages({
     defaultMessage: "Deletes every shape of this task on this item.",
   },
   yours: { id: "shapes.yours", defaultMessage: "Yours" },
-  cannotDelete: {
-    id: "shapes.cannotDelete",
-    defaultMessage: "It came with the image and cannot be deleted. You can relabel or reshape it.",
-  },
-  comesBack: {
-    id: "shapes.comesBack",
-    defaultMessage: "The shape that came with the image comes back.",
-  },
   clearOwn: { id: "shapes.clearOwn", defaultMessage: "Delete your shapes" },
   clearOwnText: {
     id: "shapes.clearOwnText",
     defaultMessage:
-      "Deletes the shapes you drew or changed in this task on this item. Those that came with the image stay, as they were.",
+      "Deletes the shapes you drew or changed in this task on this item. Those you left as they were stay.",
   },
   labels: { id: "shapes.labels", defaultMessage: "Labels" },
   shapes: { id: "shapes.list", defaultMessage: "Shapes" },
@@ -237,7 +230,6 @@ export function ShapeTaskField({
     state ? [[key, state]] : [],
   );
   const untouched = own.length < listed.length;
-  const hasTruth = untouched || listed.some(({ copy }) => copy);
   /** Selects shape `key` and brings it on screen: its slice, image or video frame. */
   const focus = (key: string) => {
     shapes.focus(key);
@@ -245,6 +237,20 @@ export function ShapeTaskField({
     const framed = shape && framedSelector(selectorOf(shape.value));
     if (framed && media?.position()) media.seek(framed.frame);
   };
+  // The rows' actions, the same functions at every render: a list of hundreds draws only the rows
+  // that changed (`ShapeRowHead`).
+  const actions = useRef({ pick: (_key: string) => {}, remove: (_key: string) => {} });
+  actions.current = {
+    pick: (key) => (selected === key ? shapes.select(null) : focus(key)),
+    remove: shapes.remove,
+  };
+  const pickRow = useCallback((key: string) => actions.current.pick(key), []);
+  const removeRow = useCallback((key: string) => actions.current.remove(key), []);
+  // A shape picked on the image in a list of hundreds: its row, with its edits, comes on screen.
+  const selectedRow = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (selected !== null) selectedRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selected]);
   const pendingKeys = canWrite
     ? own.map(([key]) => key).filter((key) => shapes.pending.has(key))
     : [];
@@ -307,7 +313,7 @@ export function ShapeTaskField({
   /** The task's shapes, one row each: select, measure, delete; the selected one's edits under it. */
   const shapeList = (
     <ul className="flex flex-col" data-guide="shape-list">
-      {rows.map(({ key, row, id, value, state, copy }) => {
+      {rows.map(({ key, row, id, value, state }) => {
         const label = labels.get(labelOf(entry, value) ?? "");
         // Ground truth is the reader's to change: the first change makes their own copy of it.
         const changeable = canWrite && (!state || editable(state));
@@ -321,6 +327,7 @@ export function ShapeTaskField({
         return (
           <li
             key={row}
+            ref={isSelected ? selectedRow : undefined}
             className={cn("flex flex-col", selectedRowClasses)}
             data-guide="shape-item"
             data-annotation={id}
@@ -328,86 +335,54 @@ export function ShapeTaskField({
             data-selected={isSelected || undefined}
             data-pending={pending || undefined}
           >
-            <div className="flex min-h-[max(2.125rem,var(--ygg-control-height))] items-center gap-1 pe-1.5">
-              <button
-                type="button"
-                className={cn(
-                  "flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-dense outline-none focus-visible:focus-ring",
-                  !isSelected && "hover:bg-subtle",
-                )}
-                aria-pressed={isSelected}
-                aria-keyshortcuts={changeable && state ? "Delete" : undefined}
-                onClick={() => (isSelected ? shapes.select(null) : focus(key))}
-                // Delete on a row deletes its shape, whatever the viewer shows or holds: the
-                // viewer's Delete only reaches a shape it has on screen.
-                onKeyDown={(event) => {
-                  if (event.key !== "Delete" && event.key !== "Backspace") return;
-                  if (!changeable || !state) return;
-                  event.preventDefault();
-                  shapes.remove(key);
-                }}
-                data-guide="shape-select"
-              >
-                <span
-                  aria-hidden
-                  className="inline-block size-3 shrink-0"
-                  style={{ backgroundColor: label?.color }}
-                />
-                <span className="min-w-0 flex-1 wrap-break-word">{name}</span>
-                {measured && (
-                  <span
-                    className="shrink-0 text-end font-mono text-xs text-fg tabular-nums"
-                    data-guide="shape-measurement"
-                  >
-                    {measured}
-                  </span>
-                )}
-                {outOfView(value) && (
-                  <EyeOff
-                    role="img"
-                    aria-label={intl.formatMessage(messages.outside)}
-                    className="size-3.5 shrink-0 text-fg-muted"
-                    data-guide="shape-outside"
-                  />
-                )}
-                {/* Only beside untouched ones: a list all the reader's needs no telling apart. */}
-                {state && untouched && (
-                  <Pencil
-                    role="img"
-                    aria-label={intl.formatMessage(messages.yours)}
-                    className="size-3.5 shrink-0 text-fg-muted"
-                    data-guide="shape-yours"
-                  />
-                )}
-                {pending && (
-                  <CircleAlert
-                    role="img"
-                    aria-label={intl.formatMessage(messages.pending)}
-                    className="size-3.5 shrink-0 text-warn-fg"
-                    data-guide="shape-pending"
-                  />
-                )}
-              </button>
-              {/* Ground truth cannot be deleted: its selected row says so, the others stay plain. */}
-              {canWrite && (state || isSelected) && (
-                <ToolAction
-                  icon={Trash2}
-                  label={intl.formatMessage(deleteShape, { name })}
-                  placement="start"
-                  className="size-6.5 [&_svg]:size-3.5"
-                  onPress={() => shapes.remove(key)}
-                  isDisabled={!state || !editable(state)}
-                  {...((!state || copy) && {
-                    note: intl.formatMessage(state ? messages.comesBack : messages.cannotDelete),
-                  })}
-                  data-guide="shape-delete"
-                />
-              )}
-            </div>
+            <ShapeRowHead
+              shape={key}
+              name={name}
+              color={label?.color}
+              measured={measured}
+              outside={outOfView(value)}
+              // Only beside untouched ones: a list all the reader's needs no telling apart.
+              yours={state !== undefined && untouched}
+              pending={pending}
+              isSelected={isSelected}
+              canWrite={canWrite}
+              changeable={changeable}
+              onPick={pickRow}
+              onRemove={removeRow}
+            />
             {isSelected && changeable && (
               <div className="flex flex-col gap-2 px-3 pb-2" data-guide="shape-edit">
                 <div className="flex flex-wrap items-end gap-2">
-                  {entry.labels.length > 1 && (
+                  {entry.labels.length > 1 && entry.labels.length <= BUTTON_LABELS && (
+                    <ToggleButtonGroup
+                      label={intl.formatMessage(messages.label)}
+                      selectionMode="single"
+                      disallowEmptySelection
+                      selectedKeys={[labelOf(entry, value) ?? ""]}
+                      onSelectionChange={([picked]) => {
+                        if (picked !== undefined) shapes.relabel(key, String(picked));
+                      }}
+                      className="min-w-0 max-w-full"
+                      data-guide="shape-relabel"
+                    >
+                      {entry.labels.map((option) => (
+                        <ToggleButton
+                          key={option.id}
+                          id={option.id}
+                          className="h-auto min-h-7 min-w-0 max-w-full gap-2 px-2.5 py-0.5 text-start text-xs whitespace-normal"
+                          data-label={option.id}
+                        >
+                          <span
+                            aria-hidden
+                            className="size-2.5 shrink-0"
+                            style={{ backgroundColor: option.color }}
+                          />
+                          <span className="min-w-0 wrap-break-word">{text(option.name)}</span>
+                        </ToggleButton>
+                      ))}
+                    </ToggleButtonGroup>
+                  )}
+                  {entry.labels.length > BUTTON_LABELS && (
                     <LabelPicker
                       label={intl.formatMessage(messages.label)}
                       count={entry.labels.length}
@@ -491,13 +466,13 @@ export function ShapeTaskField({
             />
             {editableAny && (
               <ClearButton
-                // Ground truth stays, or comes back where the reader's copy stood for it.
-                title={intl.formatMessage(hasTruth ? clearOwnTitle : clearTaskTitle, {
+                // Ground truth the reader left as it is stays.
+                title={intl.formatMessage(untouched ? clearOwnTitle : clearTaskTitle, {
                   task: text(task.name),
                 })}
-                label={intl.formatMessage(hasTruth ? messages.clearOwn : messages.clearTask)}
+                label={intl.formatMessage(untouched ? messages.clearOwn : messages.clearTask)}
                 description={intl.formatMessage(
-                  hasTruth ? messages.clearOwnText : messages.clearTaskText,
+                  untouched ? messages.clearOwnText : messages.clearTaskText,
                 )}
                 // Each shape is its own undo step: it asks first.
                 onClear={() => {
@@ -640,6 +615,111 @@ export function ShapeTaskField({
   );
 }
 
+/** A shape's row: its name, measurement and marks, which select it, and its Delete. */
+const ShapeRowHead = memo(function ShapeRowHead({
+  shape,
+  name,
+  color,
+  measured,
+  outside,
+  yours,
+  pending,
+  isSelected,
+  canWrite,
+  changeable,
+  onPick,
+  onRemove,
+}: {
+  /** The shape's key in the layer. */
+  shape: string;
+  name: string;
+  color: string | undefined;
+  measured: string;
+  outside: boolean;
+  yours: boolean;
+  pending: boolean;
+  isSelected: boolean;
+  canWrite: boolean;
+  changeable: boolean;
+  onPick: (key: string) => void;
+  onRemove: (key: string) => void;
+}) {
+  const intl = useIntl();
+  return (
+    <div className="flex min-h-[max(2.125rem,var(--ygg-control-height))] items-center gap-1 pe-1.5">
+      <button
+        type="button"
+        className={cn(
+          "flex min-h-[max(2.125rem,var(--ygg-control-height))] min-w-0 flex-1 items-center gap-2.5 self-stretch py-1 ps-3 text-start text-dense outline-none focus-visible:focus-ring",
+          !isSelected && "hover:bg-subtle",
+        )}
+        aria-pressed={isSelected}
+        aria-keyshortcuts={changeable ? "Delete" : undefined}
+        onClick={() => onPick(shape)}
+        // Delete on a row deletes its shape, whatever the viewer shows or holds: the viewer's
+        // Delete only reaches a shape it has on screen.
+        onKeyDown={(event) => {
+          if (event.key !== "Delete" && event.key !== "Backspace") return;
+          if (!changeable) return;
+          event.preventDefault();
+          onRemove(shape);
+        }}
+        data-guide="shape-select"
+      >
+        <span
+          aria-hidden
+          className="inline-block size-3 shrink-0"
+          style={{ backgroundColor: color }}
+        />
+        <span className="min-w-0 flex-1 wrap-break-word">{name}</span>
+        {measured && (
+          <span
+            className="shrink-0 text-end font-mono text-xs text-fg tabular-nums"
+            data-guide="shape-measurement"
+          >
+            {measured}
+          </span>
+        )}
+        {outside && (
+          <EyeOff
+            role="img"
+            aria-label={intl.formatMessage(messages.outside)}
+            className="size-3.5 shrink-0 text-fg-muted"
+            data-guide="shape-outside"
+          />
+        )}
+        {yours && (
+          <Pencil
+            role="img"
+            aria-label={intl.formatMessage(messages.yours)}
+            className="size-3.5 shrink-0 text-fg-muted"
+            data-guide="shape-yours"
+          />
+        )}
+        {pending && (
+          <CircleAlert
+            role="img"
+            aria-label={intl.formatMessage(messages.pending)}
+            className="size-3.5 shrink-0 text-warn-fg"
+            data-guide="shape-pending"
+          />
+        )}
+      </button>
+      {canWrite && (
+        <ToolAction
+          icon={Trash2}
+          label={intl.formatMessage(deleteShape, { name })}
+          placement="start"
+          className="size-6.5 [&_svg]:size-3.5"
+          onPress={() => onRemove(shape)}
+          isDisabled={!changeable}
+          data-guide="shape-delete"
+        />
+      )}
+    </div>
+  );
+});
+
 /**
  * The disclosure of a task's shape list, with how many shapes it holds ("Shapes (28)"): collapsed
  * by default, the reader's choice remembered by this browser (`shapeList.ts`).
@@ -684,6 +764,9 @@ const MEASURING: ReadonlySet<ShapeKind> = new Set([
   "bidirectional",
   "probe",
 ]);
+
+/** Up to this many labels, the selected shape's are buttons, one press each; above, a picker. */
+const BUTTON_LABELS = 4;
 
 /** Above this many labels the picker filters as one types (a long anatomy list); below it, a
  * select keeps the workspace's keys working once a label is picked (no text box keeps focus). */

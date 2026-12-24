@@ -7,6 +7,7 @@ import { PluginRegistry } from "@yggdrasil/plugin-api";
 import type { Selector, Task } from "@yggdrasil/specs";
 import { expectNoAxeViolations } from "@yggdrasil/ui/testing";
 import { PointerValue, type ShapeLayer, ShownValues, UndoStack } from "@yggdrasil/viewer-shell";
+import { useState } from "react";
 import { IntlProvider } from "react-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "../i18n/index.ts";
@@ -164,12 +165,15 @@ function renderShapes(
     opinions = false,
     items = tasks,
     others,
+    gone = new Set<string>(),
   }: {
     annotations?: OpenedAnnotation[];
     opinions?: boolean;
     items?: Task[];
     /** Tasks only other people annotate. */
     others?: ReadonlyMap<string, AssignedTo>;
+    /** What the server keeps of the reader's dismissals; changed as they dismiss. */
+    gone?: Set<string>;
   } = {},
 ) {
   const manifest = { manifestVersion: 1, modalities: [], tasks: items } as never;
@@ -181,7 +185,16 @@ function renderShapes(
   const layer: { current?: ShapeLayer } = {};
   const leave = new LeaveHooks();
   const Host = () => {
+    const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set(gone));
     const shapes = useWorkspaceShapes({
+      dismissed: {
+        ids,
+        set: (id, dismissed) => {
+          if (dismissed) gone.add(id);
+          else gone.delete(id);
+          setIds(new Set(gone));
+        },
+      },
       session,
       manifest,
       registry,
@@ -352,8 +365,7 @@ describe("relabelling", () => {
     // Drawing selects the new shape: its row offers the label control.
     const edit = container.querySelector('[data-guide="shape-edit"]') as HTMLElement;
     expect(edit).toBeTruthy();
-    await user.click(within(edit).getByRole("button", { name: /Label/ }));
-    await user.click(await screen.findByRole("option", { name: "Lesion centre" }));
+    await user.click(within(edit).getByRole("radio", { name: "Lesion centre" }));
     expect(layer.current?.shapes[0]).toMatchObject({ label: "Lesion centre", color: "#E5484D" });
     await waitFor(() => expect(api.revise).toHaveBeenCalled(), { timeout: 5000 });
     expect(api.revise.mock.calls.at(-1)?.[2]).toEqual({
@@ -646,7 +658,7 @@ describe("labels on shapes", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("radio", { name: "Tooth 11" }));
     act(() => layer.current?.add({ kind: "series", id: seriesId }, square(0)));
-    await user.click(screen.getByRole("radio", { name: "Caries" }));
+    await user.click(screen.getAllByRole("radio", { name: "Caries" })[0] as HTMLElement);
     act(() => layer.current?.add({ kind: "series", id: seriesId }, square(10)));
     // A code-like ID as it is; a short name as it is.
     await waitFor(() =>
@@ -723,15 +735,16 @@ describe("imported shapes", () => {
   const relabel = async (container: HTMLElement, name: string) => {
     const user = userEvent.setup();
     const edit = container.querySelector('[data-guide="shape-edit"]') as HTMLElement;
-    await user.click(within(edit).getByRole("button", { name: /Label/ }));
-    await user.click(await screen.findByRole("option", { name }));
+    await user.click(within(edit).getByRole("radio", { name }));
   };
   const setUp = (type = "ygg.geometry.box", annotations = [boxAt(0), boxAt(10), boxAt(20)]) => {
     const session = new AnnotationSession(backend());
     const undo = new UndoStack();
     const truth = annotations.map((selector) => imported(selector));
-    const view = renderShapes(session, undo, { annotations: truth, items: [taskOf(type)] });
-    return { ...view, session, undo, truth };
+    const gone = new Set<string>();
+    const options = { annotations: truth, items: [taskOf(type)], gone };
+    const view = renderShapes(session, undo, options);
+    return { ...view, session, undo, truth, gone, options };
   };
 
   it("are in the list and the counts from the start, collapsed like the reader's own", async () => {
@@ -793,18 +806,20 @@ describe("imported shapes", () => {
     20_000,
   );
 
-  it("relabel by keyboard: a letter on the row's label, which keeps the focus", async () => {
+  it("relabel by keyboard on the row's label buttons, which keep the focus", async () => {
     const { container, layer, session } = setUp();
     const user = userEvent.setup();
     act(() => setShapeListOpen(true));
     container.querySelectorAll<HTMLElement>('[data-guide="shape-select"]')[1]?.focus();
     await user.keyboard("{Enter}");
-    const label = container.querySelector<HTMLElement>('[data-guide="shape-relabel"] button');
-    act(() => label?.focus());
-    await user.keyboard("k");
+    const edit = container.querySelector('[data-guide="shape-edit"]') as HTMLElement;
+    act(() => within(edit).getByRole("radio", { name: "Cover" }).focus());
+    await user.keyboard("{ArrowRight}{Enter}");
     expect(rowsOf(container)[1]).toEqual(["Keep", false]);
     expect(layer.current?.selected).toBe([...session.getSnapshot().keys()][0]);
-    expect(document.activeElement).toBe(label);
+    const keep = within(edit).getByRole("radio", { name: "Keep" });
+    expect(document.activeElement).toBe(keep);
+    expect(keep.getAttribute("aria-checked")).toBe("true");
     session.dispose();
   });
 
@@ -833,31 +848,75 @@ describe("imported shapes", () => {
     session.dispose();
   });
 
-  it("cannot be deleted: the row says why, and the key does nothing", async () => {
-    const { container, layer, session, truth } = setUp();
+  it("leave the image and the list when deleted, for good, in one undo step", async () => {
+    const { container, layer, leave, session, undo, truth, gone, options } = setUp();
     const user = userEvent.setup();
-    act(() => layer.current?.select(`saved|${truth[1]?.row.id}`));
-    expect(
-      screen.getByRole("button", { name: "Delete Cover 2" }).getAttribute("aria-disabled"),
-    ).toBe("true");
-    container.querySelector<HTMLElement>('[data-guide="shape-select"]')?.focus();
+    const id = truth[1]?.row.id ?? "";
+    act(() => setShapeListOpen(true));
+    container.querySelectorAll<HTMLElement>('[data-guide="shape-select"]')[1]?.focus();
     await user.keyboard("{Delete}");
-    act(() => layer.current?.remove(`saved|${truth[1]?.row.id}`));
+    expect(layer.current?.shapes.map(({ key }) => key)).not.toContain(`saved|${id}`);
+    expect(container.querySelector('[data-guide="shape-count"]')?.textContent).toBe("2 shapes");
+    expect([...gone]).toEqual([id]);
+    act(() => void undo.undo());
     expect(layer.current?.shapes).toHaveLength(3);
+    expect(gone.size).toBe(0);
+    expect(undo.undo()).toBeUndefined();
+    act(() => void undo.redo());
+    expect(layer.current?.shapes).toHaveLength(2);
+    // Submitted twice, it is in neither answer.
+    for (let round = 0; round < 2; round += 1) {
+      await act(async () => leave.run());
+      await waitFor(() => expect(session.getSnapshot().size).toBe(2));
+      const sources = [...session.getSnapshot().values()].flatMap((state) => state.derivedFrom);
+      expect(sources).toEqual([truth[0]?.row.id, truth[2]?.row.id]);
+    }
+    session.dispose();
+    // The page again: the server's list keeps it away.
+    cleanup();
+    const later = new AnnotationSession(backend());
+    const reloaded = renderShapes(later, new UndoStack(), options);
+    expect(reloaded.layer.current?.shapes).toHaveLength(2);
+    later.dispose();
+  });
+
+  it("do not come back when the reader deletes the copy they made of one", async () => {
+    const { container, layer, session, undo, truth, gone } = setUp();
+    const user = userEvent.setup();
+    const id = truth[1]?.row.id ?? "";
+    act(() => layer.current?.select(`saved|${id}`));
+    await relabel(container, "Keep");
+    await user.click(screen.getByRole("button", { name: "Delete Keep" }));
+    expect(layer.current?.shapes).toHaveLength(2);
+    expect([...gone]).toEqual([id]);
+    // One step brings the copy back, and the original stays behind it.
+    act(() => void undo.undo());
+    expect(layer.current?.shapes.map(({ label }) => label).sort()).toEqual([
+      "Cover",
+      "Cover",
+      "Keep",
+    ]);
+    expect(gone.size).toBe(0);
+    act(() => void undo.redo());
+    expect(layer.current?.shapes).toHaveLength(2);
+    // Back past the relabelling: the original as it came.
+    act(() => void undo.undo());
+    act(() => void undo.undo());
+    expect(session.getSnapshot().size).toBe(0);
+    expect(layer.current?.shapes.map(({ label }) => label)).toEqual(["Cover", "Cover", "Cover"]);
     session.dispose();
   });
 
-  it("stay when the reader clears their own", async () => {
-    const { layer, session, truth } = setUp();
+  it("left as they were stay when the reader clears their own", async () => {
+    const { layer, session, truth, gone } = setUp();
     const user = userEvent.setup();
     act(() => layer.current?.change(`saved|${truth[0]?.row.id}`, boxAt(40)));
     await user.click(screen.getByRole("button", { name: "Delete your shapes" }));
-    expect(screen.getByRole("alertdialog").textContent).toContain(
-      "Those that came with the image stay",
-    );
+    expect(screen.getByRole("alertdialog").textContent).toContain("Those you left as they were");
     await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(session.getSnapshot().size).toBe(0);
-    expect(layer.current?.shapes).toHaveLength(3);
+    expect(layer.current?.shapes).toHaveLength(2);
+    expect([...gone]).toEqual([truth[0]?.row.id]);
     session.dispose();
   });
 

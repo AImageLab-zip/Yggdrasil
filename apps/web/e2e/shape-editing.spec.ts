@@ -144,8 +144,7 @@ test("relabel a box, cut a hole in a polygon, move shapes by two clicks and by a
   await click(page, [-20, -10, 0]);
   await expect.poll(async () => (await shapesOf(page, "extent")).shapes.length).toBe(1);
   const extent = page.locator('[data-guide="task-extent"]');
-  await extent.locator('[data-guide="shape-relabel"] button').click();
-  await page.getByRole("option", { name: "Cyst" }).click();
+  await extent.locator('[data-guide="shape-relabel"] [data-label="cyst"]').click();
   await expect.poll(async () => (await shapesOf(page, "extent")).shapes[0]?.label).toBe("Cyst");
   await expect(extent.locator('[data-guide="shape-item"]')).toContainText("Cyst");
 
@@ -347,14 +346,12 @@ test("keyboard only: draw a point and a box, move one, pick a handle and relabel
   await page.keyboard.press("Escape");
   await expect(selectedBox).not.toHaveAttribute("data-picked", /.*/);
 
-  // The box's row: its label control, by Tab and the arrow keys.
+  // The box's row: its label buttons, by Tab and the arrow keys.
   const relabel = page.locator(
-    '[data-guide="task-extent"] [data-guide="shape-item"][data-selected="true"] [data-guide="shape-relabel"] button',
+    '[data-guide="task-extent"] [data-guide="shape-item"][data-selected="true"] [data-guide="shape-relabel"] [data-label="lesion"]',
   );
   await tabTo(page, relabel);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("option", { name: "Cyst" })).toBeVisible();
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(selectedBox).toHaveAttribute("data-label", "Cyst");
   await saved(page);
