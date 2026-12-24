@@ -8,11 +8,13 @@ import os
 import uuid
 from typing import Any
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_annotations import TASKS, TYPES, Lab, lab  # noqa: F401
 from test_data import _bucket_configured, data  # noqa: F401 (fixtures)
 from test_projects import problem_type
 
+from ygg_api.annotations import routes
 from ygg_api.annotations.models import Method
 from ygg_api.annotations.service import Payload, Target, insert_processor_result
 from ygg_api.data.models import KeyMode
@@ -251,3 +253,87 @@ async def test_a_dataset_s_annotations_are_listed_alone(lab: Lab) -> None:  # no
     assert await of(DATASET) == [made["id"]]
     assert await of("Another") == [other.json()["id"]]
     assert await of("cholecseg8k") == []
+
+
+async def test_removing_an_import_deletes_it_and_nothing_else(
+    lab: Lab,  # noqa: F811
+    sessionmaker: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`ygg annotate --remove`: the dataset's annotations go, in calls of a limited size; what
+    readers made, started from them included, and other datasets' stay."""
+    trees = [await lab.tree() for _ in range(3)]
+    for tree in trees:
+        await imported(lab, tree.series[0])
+    first = trees[0].series[0]
+    other = await lab.create(
+        lab.admin, "finding", "series", first, status="submitted", dataset="Another"
+    )
+    assert other.status_code == 201, other.text
+    source = next(
+        item for item in await listed(lab, lab.admin, first) if item.get("dataset") == DATASET
+    )
+    started = await lab.create(
+        lab.other.http,
+        "finding",
+        "series",
+        first,
+        status="submitted",
+        provenance={"method": "manual", "derivedFrom": [source["id"]]},
+    )
+    assert started.status_code == 201, started.text
+    async with sessionmaker() as db:
+        project = await db.get_one(Project, lab.data.ring.setup.id)
+        await insert_processor_result(
+            db,
+            project,
+            annotation_id=uuid.uuid7(),
+            processor="threshold",
+            processor_version="1.2.0",
+            job_id=uuid.uuid7(),
+            parameters_hash=hashlib.sha256(b"").digest(),
+            method=Method.AUTOMATIC,
+            task_ref="finding@2",
+            type_=TYPES["finding"],
+            target=Target.model_validate({"kind": "series", "id": first}),
+            payload=Payload(
+                enc=os.urandom(64),
+                epoch=1,
+                key_mode=KeyMode.SEALED,
+                sealed_key=bytes(SEALED_KEY_BYTES),
+            ),
+            assets=[],
+        )
+        await db.commit()
+    superseding = {"processor": "threshold", "dataset": DATASET, "targets": [first]}
+    await lab.admin.post(f"{lab.url}/annotations/supersede", json=superseding)
+
+    async def remove(http: Any, **extra: Any) -> Any:
+        return await http.post(
+            f"{lab.url}/annotations/remove-import", json={"dataset": DATASET, **extra}
+        )
+
+    assert (await remove(lab.annotator.http)).status_code == 403
+
+    # A dry run counts and changes nothing.
+    counted = await remove(lab.admin, dryRun=True)
+    assert counted.json() == {"tasks": {"finding": 3}, "left": 3, "restored": 1}
+    assert len(await listed(lab, lab.admin, first)) == 4
+
+    monkeypatch.setattr(routes, "REMOVED_AT_ONCE", 2)
+    assert (await remove(lab.admin)).json() == {"tasks": {"finding": 2}, "left": 1, "restored": 0}
+    # With the last ones, the processor's answer the dataset had replaced comes back.
+    assert (await remove(lab.admin)).json() == {"tasks": {"finding": 1}, "left": 0, "restored": 1}
+    assert (await remove(lab.admin)).json() == {"tasks": {}, "left": 0, "restored": 0}
+
+    left = await listed(lab, lab.admin, first)
+    assert {item["id"] for item in left} >= {other.json()["id"], started.json()["id"]}
+    assert len(left) == 3
+    assert not any(item.get("superseded") or item.get("dataset") == DATASET for item in left)
+
+    events = (await lab.admin.get(f"{lab.url}/audit")).json()
+    notes = [event["note"] for event in events if event["action"] == "annotation.delete"]
+    assert sorted(notes) == [f"1 imported from {DATASET}", f"2 imported from {DATASET}"]
+
+    # The place is free: the dataset comes in again.
+    await imported(lab, first)

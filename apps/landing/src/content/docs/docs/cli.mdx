@@ -109,6 +109,29 @@ ygg annotate --answers answers.jsonl --project my-study
 - **Checks.** Every line is checked before anything is sent; one wrong line stops the import, which then lists the problems by line number. `--dry-run` also counts the annotations by task and dataset.
 - **Running it again** sends only what the project does not hold yet, from any computer. An answer that differs from the one the dataset already gave there is reported and never overwritten.
 
+### Undoing an import
+
+```sh
+ygg annotate --remove "Old platform: F. Rizzo" --project my-study
+```
+
+It counts the dataset's annotations by task, asks you to type the dataset's name (`--yes` does not ask) and deletes them. Answers readers started from them stay theirs, and a processor's annotations the dataset had superseded come back. `--dry-run` only counts. It needs the same permission as importing, and the audit log records the deletion. To import the dataset again from a plan, add `--restart`; ready answers need nothing.
+
+## Check what is stored
+
+`ygg check` reads back what a project holds and compares it with what should be there. It changes nothing.
+
+```sh
+ygg upload ./dataset --project my-study --mapping mapping.csv --record stored.jsonl
+ygg check --files stored.jsonl --project my-study --record read-back.jsonl
+ygg check --answers answers.jsonl --project my-study
+```
+
+- **Files.** Each stored file of the listed patients is downloaded, decrypted and hashed on your machine, and its SHA-256 compared with the list: a JSON object a line, with `patient` (the pseudonym) and `sha256`, and `series` (the series' description), `sequence` and `file` where you know them. The platform stores **de-identified** files, so their hashes are not those of your originals: `ygg upload --record` writes them as it uploads. Files attached by an import are compared too when the list names them.
+- **Keeping the result.** `--record <file>` writes a line for each file read back. Run the check again with the same file and it goes on where it stopped. Without `--files` it reads every patient's.
+- **Answers.** `--answers` compares the file of [ready answers](#ready-answers-with-their-authors) with what its datasets hold in the project, both ways, and verifies the importer's signature on each.
+- It lists what is missing, different or not in the list, and exits with code 1 if there is anything.
+
 ## Interrupted uploads
 
 Stop an upload with Ctrl+C, or lose the connection: run the same command again and it goes on where it stopped. Files already stored are not sent again; the rest are de-identified and encrypted again. What the upload has written is kept, encrypted under your keys, in `~/.config/yggdrasil/uploads/`, also after it finished: running the command again on the same folder sends only files it has not stored, such as files added since, and writes again what someone deleted from the project in the meantime.

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type AnnotationPayload, type AssetMeta, type Manifest, validate } from "@yggdrasil/specs";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,6 +11,7 @@ import {
   countLines,
   type Held,
   heldAnswers,
+  linesOf,
   readAnswers,
   SPACES,
   sendAnswers,
@@ -325,6 +328,20 @@ describe("reading ready answers", () => {
     expect(problems[0]).toMatch(/^line 2: not JSON/);
   });
 
+  it("reads a file's lines whenever they are asked for", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ygg-lines-"));
+    try {
+      writeFileSync(join(dir, "a.jsonl"), "one\r\ntwo\n");
+      const lines = linesOf(join(dir, "a.jsonl"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const read: string[] = [];
+      for await (const line of lines) read.push(line);
+      expect(read).toEqual(["one", "two"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("holds the format's document to its own schema", () => {
     const text = readFileSync(
       new URL("../../../specs/annotation/imported-answer-v1.md", import.meta.url),
@@ -372,6 +389,7 @@ function fakeProject(fail: { lose?: number; stale?: number; refuse?: boolean } =
       payload,
       epoch,
     }),
+    signatureVerifies: () => true,
     openAnnotation: (row: { payload: { payload: AnnotationPayload } }) => row.payload.payload,
     session: {
       api: {
@@ -473,8 +491,11 @@ describe("sending ready answers", () => {
     ).answers;
     if (!first || !second || !shape || !other) throw new Error("four answers");
     const held = new Map<string, Held[]>([
-      ["report|s1|E", [{ id: "x", content: "something else", origin: "" }]],
-      [`teeth|image-of-ph|${D}`, [{ id: "y", content: shape.content, origin: "another" }]],
+      ["report|s1|E", [{ id: "x", content: "something else", origin: "", signed: true }]],
+      [
+        `teeth|image-of-ph|${D}`,
+        [{ id: "y", content: shape.content, origin: "another", signed: true }],
+      ],
     ]);
     expect(compareAnswers([first, second, shape, other], held)).toEqual({
       missing: [first, other],
@@ -511,7 +532,9 @@ describe("sending ready answers", () => {
     const held = new Map<string, Held[]>([
       [
         `teeth|image-of-ph|${D}`,
-        answers.slice(0, 1000).map(({ content, origin }) => ({ id: "x", content, origin })),
+        answers
+          .slice(0, 1000)
+          .map(({ content, origin }) => ({ id: "x", content, origin, signed: true })),
       ],
     ]);
     const { missing, already } = compareAnswers(answers, held);

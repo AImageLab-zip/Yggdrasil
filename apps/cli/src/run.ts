@@ -46,7 +46,8 @@ import { isAbort, withRetry } from "@yggdrasil/upload/retry";
 import { completionFlags, type StudyShape } from "@yggdrasil/upload/structure";
 import { type TransferApi, transferAssets, type UploadSource } from "@yggdrasil/upload/transfer";
 import { ApiError, type Schemas, unwrap } from "./api.ts";
-import { toBase64 } from "./bytes.ts";
+import { sha256Hex, toBase64 } from "./bytes.ts";
+import type { FileRecord } from "./check.ts";
 import type { IngestHost } from "./ingest.ts";
 import type { PlanPatient, PlanSeries, PlanStudy } from "./plan.ts";
 import type { Project, ProjectIndex } from "./project.ts";
@@ -220,6 +221,8 @@ export interface RunEvents {
   /** A batch of a series' assets is stored: `complete` of `total`. */
   readonly progress?: (series: PlanSeries, complete: number, total: number) => void;
   readonly patientFailed?: (patient: PlanPatient, error: unknown) => void;
+  /** A file is stored: the SHA-256 of its de-identified bytes, before their encryption. */
+  readonly stored?: (record: FileRecord) => void;
 }
 
 export interface RunDeps {
@@ -537,6 +540,16 @@ export async function runUpload(
       run.written.add(seriesKey);
     }
 
+    /** The SHA-256 of what each asset sealed here holds, while someone wants to know. */
+    const digests = new Map<string, string>();
+    const recordOf = (asset: string, sha256: string): FileRecord => ({
+      patient: patient.pseudonym,
+      ...(described.meta.description !== undefined && { series: described.meta.description }),
+      ...(series.sequence !== undefined && { sequence: series.sequence }),
+      file: scanned.label,
+      sha256,
+      asset,
+    });
     const next = () => scanned.assets.findIndex((_, i) => !isComplete(i));
     let resealed = 0;
     let sentAny = false;
@@ -562,6 +575,7 @@ export async function runUpload(
           const plaintext = new Uint8Array(prepared.bytes);
           const layout = await fileGeometry(prepared.bytes, prepared.meta);
           const source = await sealSource(project, { seriesId }, plaintext, prepared.meta);
+          if (events.stored) digests.set(source.slot.id, await sha256Hex(plaintext));
           run.assetMetas.set(key, { id: source.slot.id, meta: prepared.meta, ...layout });
           run.assetIds.set(key, source.slot.id);
           sources.push(source);
@@ -584,6 +598,8 @@ export async function runUpload(
             onComplete: (id) => {
               const key = keyById.get(id);
               if (key) run.complete.add(key);
+              const sha256 = digests.get(id);
+              if (sha256) events.stored?.(recordOf(id, sha256));
             },
           });
         } catch (error) {

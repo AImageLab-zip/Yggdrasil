@@ -34,12 +34,13 @@ audited. Revisions are append-only: a new one names the number it will have (409
 """
 
 import uuid
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import Field
-from sqlalchemy import or_, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -706,10 +707,7 @@ async def supersede(
             row.superseded_at = None if body.restore else moment
         verb = "restored" if body.restore else "superseded"
         # One event per site: an annotation's events name its site.
-        by_site: dict[uuid.UUID, int] = {}
-        for row in rows:
-            by_site[row.site_id] = by_site.get(row.site_id, 0) + 1
-        for site_id, count in by_site.items():
+        for site_id, count in Counter(row.site_id for row in rows).items():
             await audit.append(
                 db,
                 audit.AuditAction.ANNOTATION_SUPERSEDE,
@@ -720,6 +718,87 @@ async def supersede(
             )
         await db.commit()
     return SupersedeOut(count=len(rows))
+
+
+REMOVED_AT_ONCE = 5000
+"""The most annotations one call of `remove_import` deletes: its transaction holds the project."""
+
+
+class RemoveImportIn(ApiModel):
+    dataset: DatasetName
+    """The dataset whose annotations are deleted."""
+    dry_run: bool = False
+    """Count only."""
+
+
+class RemoveImportOut(ApiModel):
+    tasks: dict[str, int]
+    """How many annotations of the dataset this call deleted (with `dryRun`, how many there are),
+    by task ID."""
+    left: int
+    """How many are still there: call again until none is."""
+    restored: int
+    """Processors' annotations the dataset had superseded, brought back by the last call (with
+    `dryRun`, how many it would bring back)."""
+
+
+@router.post("/remove-import")
+async def remove_import(
+    body: RemoveImportIn, access: Importer, auth: CurrentAuth, db: Session
+) -> RemoveImportOut:
+    """Deletes every annotation a dataset's import brought in (`annotations.import`, `ygg
+    annotate --remove`), as deleting each does: tombstones the purge removes in time, the
+    region-level answers on their shapes with them; what readers started from them stays theirs.
+    At most 5000 a call. With the last ones, the processors' annotations the dataset had
+    superseded come back. Audited as deletions, once per call and site (`annotation.delete`)."""
+    live = scoped(Annotation, access).where(Annotation.deleted_at.is_(None))
+    mine = live.where(Annotation.dataset == body.dataset)
+    superseded = live.where(Annotation.superseded_by == body.dataset)
+    counts = await db.execute(
+        mine.with_only_columns(Annotation.task_id, func.count()).group_by(Annotation.task_id)
+    )
+    tasks_left = {task: count for task, count in counts}
+    if body.dry_run:
+        back = await db.scalar(superseded.with_only_columns(func.count()))
+        return RemoveImportOut(tasks=tasks_left, left=sum(tasks_left.values()), restored=back or 0)
+    rows = (
+        await db.execute(
+            mine.with_only_columns(Annotation.id, Annotation.task_id, Annotation.site_id)
+            .order_by(Annotation.id)
+            .limit(REMOVED_AT_ONCE)
+        )
+    ).all()
+    moment = await locked_now(db)
+    if rows:
+        await service.tombstone(db, Annotation.id.in_([row.id for row in rows]), at=moment)
+        for site_id, count in Counter(row.site_id for row in rows).items():
+            await audit.append(
+                db,
+                audit.AuditAction.ANNOTATION_DELETE,
+                actor_id=auth.user.id,
+                project_id=access.project.id,
+                site_id=site_id,
+                note=f"{count} imported from {body.dataset}",
+            )
+    left = sum(tasks_left.values()) - len(rows)
+    restored = [] if left > 0 else list(await db.scalars(superseded))
+    if restored:
+        for answer in restored:
+            answer.superseded_by = None
+            answer.superseded_at = None
+        for site_id, count in Counter(row.site_id for row in restored).items():
+            await audit.append(
+                db,
+                audit.AuditAction.ANNOTATION_SUPERSEDE,
+                actor_id=auth.user.id,
+                project_id=access.project.id,
+                site_id=site_id,
+                note=f"{count} restored: {body.dataset} was removed",
+            )
+    await db.commit()
+    return RemoveImportOut(
+        tasks=dict(Counter(row.task_id for row in rows)), left=left, restored=len(restored)
+    )
 
 
 # --- Writes -----------------------------------------------------------------------------------

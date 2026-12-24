@@ -19,6 +19,7 @@ import {
   sealBoundObject,
   signAnnotation,
   uuidv7,
+  verifyAnnotation,
 } from "@yggdrasil/crypto";
 import {
   type AnnotationPayload,
@@ -304,6 +305,46 @@ export class Project {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * Whether an imported annotation's current revision is signed by a member the verified log
+   * knows (YGG1 1.7 §6.5): any member who may import may have revised it.
+   */
+  signatureVerifies(row: Schemas["AnnotationOut"]): boolean {
+    const { enc, epoch, signedBy } = row.payload;
+    const { actor, derivedFrom } = row.provenance;
+    if (!signedBy || actor.kind !== "user") return false;
+    try {
+      verifyAnnotation(
+        this.log,
+        {
+          signer: signedBy.user,
+          author: actor.id,
+          annotationId: row.id,
+          revision: row.revision,
+          epoch,
+          context: {
+            projectId: this.id,
+            targetKind: row.target.kind,
+            targetId: row.target.id,
+            task: row.task,
+          },
+          consensus: null,
+          derivedFrom: derivedFrom ?? [],
+          payload: fromBase64(enc),
+        },
+        fromBase64(signedBy.signature),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The key of asset `id`, which a member sealed under `epoch`. */
+  assetKey(id: string, epoch: number): Uint8Array {
+    return deriveObjectKey(this.secret(epoch), id);
   }
 
   /** Opens a row's `enc_meta`; undefined when it does not open or verify. */

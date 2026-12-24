@@ -16,6 +16,7 @@ import {
   serializeMapping,
 } from "@yggdrasil/upload/mapping";
 import { seriesName } from "@yggdrasil/upload/naming";
+import { withRetry } from "@yggdrasil/upload/retry";
 import {
   type Candidate,
   filesUnder,
@@ -35,6 +36,15 @@ import {
 } from "./answers.ts";
 import { ApiError, type Schemas, Session, serverOrigin, unwrap, VERSION } from "./api.ts";
 import { toBase64 } from "./bytes.ts";
+import {
+  appendRecord,
+  attachedFiles,
+  checkAnswers,
+  checkFiles,
+  type FileRecord,
+  ListError,
+  readFileList,
+} from "./check.ts";
 import {
   type Account,
   findAccount,
@@ -69,6 +79,9 @@ Usage:
   ygg upload <folder> --project <slug> --mapping <file.csv> [options]
   ygg annotate <folder> --project <slug> --plan <plan.json> [--dry-run] [--restart]
   ygg annotate --answers <answers.jsonl> --project <slug> [--dry-run]
+  ygg annotate --remove <dataset> --project <slug> [--dry-run] [--yes]
+  ygg check --files <list.jsonl> --project <slug> [--record <file>]
+  ygg check --answers <answers.jsonl> --project <slug>
 
 Upload options:
   --site <name>        the site to upload to (needed when you may upload to several)
@@ -87,6 +100,9 @@ Upload options:
                        from the same folder, as \`ygg annotate\` does ({source} in its patterns is
                        the name of the file each series came from)
 
+  --record <file>      add a line to this file for each file stored: its patient, its series and
+                       the SHA-256 of what was stored, for \`ygg check --files\`
+
 Annotate (a dataset's own annotations, its ground truth; needs annotations.import, admins):
   --plan <file>        the import plan (JSON, as the SDK importer's): "dataset", and "outputs"
                        each with "task", "file" (a pattern under the folder: {patient},
@@ -99,12 +115,23 @@ Annotate (a dataset's own annotations, its ground truth; needs annotations.impor
                        several), "dataset", "body", "selector" for shapes, and "origin"
                        (specs/annotation/imported-answer-v1.md). Every line is checked before
                        anything is sent; running it again sends only what is missing
-  --dry-run            match and check every mask; nothing is sent
+  --remove <dataset>   delete every annotation that dataset's imports brought in, after asking
+                       (--yes does not ask); what readers made from them stays theirs, and
+                       processors' annotations it had superseded come back
+  --dry-run            match and check every mask; nothing is sent (or removed: counts only)
   --restart            forget what earlier runs of this import stored and start over
   --supersede <entry>  once a target's files are imported, supersede that processor entry's
                        annotations on it: kept and exported, but out of sight, so an image shows
                        one set; reversible (--restore-superseded). Counted in --dry-run
   --restore-superseded bring back what --supersede <entry> superseded for this dataset
+
+Check (reads back what the project holds; changes nothing):
+  --files <list>       download and decrypt every stored file of the listed patients and compare
+                       its SHA-256 with the list: a JSON object a line, "patient" and "sha256"
+                       (and "series", "sequence", "file"), as --record writes it
+  --answers <file>     open the imported answers and compare them with the file they came from
+  --record <file>      write what is read back, a line for each file; a check run again with the
+                       same file goes on where it stopped. Without --files, reads every patient
 
 Common options:
   --server <url>       the Yggdrasil web address (default: the last one signed in to)
@@ -135,6 +162,10 @@ const OPTIONS = {
   "restore-superseded": { type: "boolean" },
   plan: { type: "string" },
   answers: { type: "string" },
+  remove: { type: "string" },
+  yes: { type: "boolean" },
+  files: { type: "string" },
+  record: { type: "string" },
   forget: { type: "boolean" },
   verbose: { type: "boolean" },
   help: { type: "boolean", short: "h" },
@@ -561,6 +592,9 @@ async function upload(folder: string | undefined, values: Values, out: Terminal)
             out.debug(`${item.scanned.label}: already stored`);
           } else out.info(`${item.scanned.label}: failed: ${describe(detail)}`);
         },
+        ...(values.record && {
+          stored: (record) => appendRecord(resolve(values.record ?? ""), record),
+        }),
         patientFailed: (patient, error) =>
           out.info(`patient ${patient.pseudonym}: failed: ${describe(error)}`),
       },
@@ -708,6 +742,184 @@ function listProblems(problems: readonly string[], out: Terminal): void {
   if (more > 0) out.info(`  … and ${more} more`);
 }
 
+/** The full path of file `path`, which must exist. */
+async function fileAt(path: string): Promise<string> {
+  const full = resolve(path);
+  if (!(await stat(full).catch(() => undefined))?.isFile())
+    throw new UsageError(`No file ${full}.`);
+  return full;
+}
+
+/** Runs `work` until it ends or is interrupted (exit code 130, `resume` said). */
+async function interruptible(
+  out: Terminal,
+  resume: string,
+  work: (signal: AbortSignal) => Promise<number>,
+): Promise<number> {
+  const controller = new AbortController();
+  const interrupt = () => controller.abort(new DOMException("Interrupted", "AbortError"));
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", interrupt);
+  try {
+    return await work(controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    out.info(`Interrupted. ${resume}`);
+    return 130;
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
+}
+
+/** `ygg annotate --remove`: deletes what a dataset's imports brought in, once confirmed. */
+async function removeImport(
+  folder: string | undefined,
+  values: Values,
+  out: Terminal,
+): Promise<number> {
+  const dataset = values.remove?.trim();
+  if (!dataset) throw new UsageError("Name the dataset: --remove <dataset>.");
+  if (folder || values.plan || values.answers || values.supersede || values.restart) {
+    throw new UsageError("--remove takes only --project, --dry-run and --yes.");
+  }
+  const { project } = await openForImport(values, out);
+  const call = async (dryRun: boolean) =>
+    withRetry(async () =>
+      unwrap(
+        await project.session.api.POST("/v1/projects/{project_id}/annotations/remove-import", {
+          params: { path: { project_id: project.id } },
+          body: { dataset, dryRun },
+        }),
+      ),
+    );
+  const found = await call(true);
+  if (found.left === 0) {
+    out.info(`${project.summary.slug} holds no annotations of ${dataset}.`);
+    return 1;
+  }
+  out.info(`${project.summary.slug}: ${plural(found.left, "annotation")} of ${dataset}, by task:`);
+  const tasks = Object.entries(found.tasks);
+  const width = Math.max(...tasks.map(([, count]) => String(count).length));
+  for (const [task, count] of tasks) out.info(`  ${String(count).padStart(width)}  ${task}`);
+  if (found.restored > 0) {
+    out.info(`${plural(found.restored, "annotation")} of processors it superseded will come back.`);
+  }
+  if (values["dry-run"]) {
+    out.info("Dry run: nothing was removed.");
+    return 0;
+  }
+  if (!values.yes) {
+    const typed = await out.prompt("To remove them, type the dataset's name: ");
+    if (typed.trim() !== dataset) {
+      out.info("Not the same name: nothing was removed.");
+      return 1;
+    }
+  }
+  return interruptible(out, "Run the same command again to remove the rest.", async (signal) => {
+    let removed = 0;
+    for (;;) {
+      signal.throwIfAborted();
+      const { tasks, left, restored } = await call(false);
+      const count = Object.values(tasks).reduce((sum, n) => sum + n, 0);
+      removed += count;
+      if (left > 0 && count > 0) {
+        out.info(`${removed} removed, ${left} left …`);
+        continue;
+      }
+      out.info(`Removed ${plural(removed, "annotation")} of ${dataset}.`);
+      // What a plan's import stored is kept on this machine, where it still reads as done.
+      out.info("To import it again from a plan, add --restart.");
+      if (restored > 0) out.info(`${plural(restored, "annotation")} of processors brought back.`);
+      return 0;
+    }
+  });
+}
+
+/** `ygg check`: what the project holds, read back and compared (`check.ts`). */
+async function check(folder: string | undefined, values: Values, out: Terminal): Promise<number> {
+  if (folder)
+    throw new UsageError("ygg check takes no folder: --files <list> or --answers <file>.");
+  if (!values.files && !values.record && !values.answers) {
+    throw new UsageError("Say what to check: --files <list.jsonl> or --answers <answers.jsonl>.");
+  }
+  if (values.answers && (values.files || values.record)) {
+    throw new UsageError("Check files and answers one after the other.");
+  }
+  const answersPath = values.answers && (await fileAt(values.answers));
+  let expected: FileRecord[] | undefined;
+  let before: FileRecord[] = [];
+  const recordPath = values.record && resolve(values.record);
+  try {
+    if (values.files) expected = await readFileList(linesOf(await fileAt(values.files)));
+    if (recordPath && (await stat(recordPath).catch(() => undefined))) {
+      before = await readFileList(linesOf(recordPath));
+    }
+  } catch (error) {
+    if (error instanceof ListError) throw new UsageError(`The list: ${error.message}.`);
+    throw error;
+  }
+  const { project } = await openForImport(values, out);
+  const index = await project.index();
+  const finish = (same: number, what: string, problems: readonly string[]) => {
+    listProblems(problems, out);
+    out.info(
+      problems.length > 0
+        ? `${plural(same, what)} as listed, ${plural(problems.length, "problem")}.`
+        : `${plural(same, what)} as listed, no problem.`,
+    );
+    return problems.length > 0 ? 1 : 0;
+  };
+  if (index.unreadable > 0) {
+    out.info(
+      `${plural(index.unreadable, "patient, study or series", "patients, studies or series")} could not be opened.`,
+    );
+  }
+  if (answersPath) {
+    const read = await readAnswers(linesOf(answersPath), {
+      manifest: await project.manifest(),
+      index,
+      assetsOf: (seriesId) => project.storedAssets(seriesId),
+    });
+    if (read.problems.length > 0) {
+      listProblems(read.problems, out);
+      out.info(`${plural(read.problems.length, "problem")} in the file: nothing was compared.`);
+      return 1;
+    }
+    return interruptible(out, "Nothing was changed.", async (signal) => {
+      const datasets = new Set(read.answers.map(({ dataset }) => dataset));
+      const { same, problems } = checkAnswers(
+        read.answers,
+        await heldAnswers(project, datasets, signal),
+      );
+      for (const line of countLines(read.answers)) out.info(line);
+      return finish(same, "annotation", problems);
+    });
+  }
+  const resume = recordPath ? "Run the same command again to go on." : "Nothing was changed.";
+  return interruptible(out, resume, async (signal) => {
+    let count = 0;
+    const attached = await attachedFiles(project, await project.manifest(), signal);
+    const { same, problems, unlisted } = await checkFiles(project, index, expected, {
+      before,
+      attached,
+      signal,
+      onRead: (record) => {
+        if (recordPath) appendRecord(recordPath, record);
+        out.debug(`${record.patient}: ${record.series ?? record.asset} read back`);
+        if (++count % 100 === 0) out.info(`${count} files read back …`);
+      },
+    });
+    if (unlisted > 0) out.info(`${plural(unlisted, "patient")} of the project not in the list.`);
+    if (!expected) {
+      listProblems(problems, out);
+      out.info(`${plural(same, "file")} read back, ${plural(problems.length, "problem")}.`);
+      return problems.length > 0 ? 1 : 0;
+    }
+    return finish(same, "file", problems);
+  });
+}
+
 /** `ygg annotate --answers`: ready answers as imported annotations (`answers.ts`). */
 async function annotateAnswers(
   folder: string | undefined,
@@ -720,10 +932,7 @@ async function annotateAnswers(
   if (values.supersede || values["restore-superseded"] || values.restart) {
     throw new UsageError("--supersede and --restart go with --plan, not with --answers.");
   }
-  const path = resolve(values.answers ?? "");
-  if (!(await stat(path).catch(() => undefined))?.isFile()) {
-    throw new UsageError(`No file ${path}.`);
-  }
+  const path = await fileAt(values.answers ?? "");
   const { project } = await openForImport(values, out);
   const manifest = await project.manifest();
   const index = await project.index();
@@ -738,12 +947,7 @@ async function annotateAnswers(
     out.info(`${plural(read.problems.length, "problem")}: nothing was sent.`);
     return 1;
   }
-  const controller = new AbortController();
-  const { signal } = controller;
-  const interrupt = () => controller.abort(new DOMException("Interrupted", "AbortError"));
-  process.once("SIGINT", interrupt);
-  process.once("SIGTERM", interrupt);
-  try {
+  return interruptible(out, "Run the same command again to resume.", async (signal) => {
     const datasets = new Set(read.answers.map(({ dataset }) => dataset));
     const { missing, already, differing } = compareAnswers(
       read.answers,
@@ -789,16 +993,7 @@ async function annotateAnswers(
       );
     }
     return failed > 0 || differing.length > 0 ? 1 : 0;
-  } catch (error) {
-    if (signal.aborted) {
-      out.info("Interrupted. Run the same command again to resume.");
-      return 130;
-    }
-    throw error;
-  } finally {
-    process.off("SIGINT", interrupt);
-    process.off("SIGTERM", interrupt);
-  }
+  });
 }
 
 /**
@@ -812,6 +1007,7 @@ async function annotate(
   out: Terminal,
   sources?: ReadonlyMap<string, string>,
 ): Promise<number> {
+  if (values.remove !== undefined) return removeImport(folder, values, out);
   if (values.answers) return annotateAnswers(folder, values, out);
   if (!folder) throw new UsageError("Name the folder of the masks: ygg annotate <folder> …");
   if (!values.project) throw new UsageError("Name the project: --project <slug>.");
@@ -970,6 +1166,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         return 0;
       case "upload":
         return await upload(rest[0], values, out);
+      case "check":
+        return await check(rest[0], values, out);
       case "annotate":
         return await annotate(rest[0], values.plan, values, out);
       default:

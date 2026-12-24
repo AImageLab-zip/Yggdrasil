@@ -109,6 +109,29 @@ ygg annotate --answers answers.jsonl --project my-study
 - **I controlli.** Ogni riga viene controllata prima di inviare qualsiasi cosa; una riga sbagliata ferma l'importazione, che elenca i problemi per numero di riga. `--dry-run` conta anche le annotazioni per task e dataset.
 - **Eseguirlo di nuovo** invia solo ciò che il progetto non ha ancora, da qualsiasi computer. Una risposta diversa da quella che il dataset ha già dato lì viene segnalata e mai sovrascritta.
 
+### Annullare un'importazione
+
+```sh
+ygg annotate --remove "Old platform: F. Rizzo" --project my-study
+```
+
+Conta le annotazioni del dataset per task, chiede di scrivere il nome del dataset (`--yes` non lo chiede) e le elimina. Le risposte che i lettori hanno iniziato da queste restano loro, e le annotazioni di un processore che il dataset aveva sostituito tornano. `--dry-run` conta soltanto. Serve lo stesso permesso dell'importazione; il registro di audit riporta l'eliminazione. Per importare di nuovo il dataset da un piano aggiungi `--restart`; per le risposte pronte non serve nulla.
+
+## Controllare ciò che è conservato
+
+`ygg check` rilegge ciò che un progetto contiene e lo confronta con ciò che dovrebbe esserci. Non cambia nulla.
+
+```sh
+ygg upload ./dataset --project my-study --mapping mapping.csv --record stored.jsonl
+ygg check --files stored.jsonl --project my-study --record read-back.jsonl
+ygg check --answers answers.jsonl --project my-study
+```
+
+- **File.** Ogni file conservato dei pazienti elencati viene scaricato, decifrato e sottoposto a hash sulla tua macchina, e il suo SHA-256 confrontato con l'elenco: un oggetto JSON per riga, con `patient` (lo pseudonimo) e `sha256`, e `series` (la descrizione della serie), `sequence` e `file` dove li conosci. La piattaforma conserva file **de-identificati**, quindi i loro hash non sono quelli dei tuoi originali: `ygg upload --record` li scrive durante il caricamento. Anche i file allegati da un'importazione vengono confrontati, quando l'elenco li nomina.
+- **Conservare il risultato.** `--record <file>` scrive una riga per ogni file riletto. Esegui di nuovo il controllo con lo stesso file e riprende da dove si era fermato. Senza `--files` legge quelli di tutti i pazienti.
+- **Risposte.** `--answers` confronta il file delle [risposte pronte](#risposte-pronte-con-i-loro-autori) con ciò che i suoi dataset hanno nel progetto, nei due sensi, e verifica la firma di chi ha importato su ognuna.
+- Elenca ciò che manca, è diverso o non è nell'elenco, ed esce con codice 1 se c'è qualcosa.
+
 ## Caricamenti interrotti
 
 Interrompi un caricamento con Ctrl+C, o perdi la connessione: esegui di nuovo lo stesso comando e riprende da dove si era fermato. I file già conservati non vengono inviati di nuovo; gli altri vengono de-identificati e cifrati di nuovo. Ciò che il caricamento ha scritto viene conservato, cifrato con le tue chiavi, in `~/.config/yggdrasil/uploads/`, anche dopo la fine: eseguire di nuovo il comando sulla stessa cartella invia solo i file che non ha conservato, come quelli aggiunti nel frattempo, e scrive di nuovo ciò che qualcuno ha eliminato dal progetto.

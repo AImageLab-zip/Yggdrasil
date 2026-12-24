@@ -117,11 +117,14 @@ export const placeOf = (answer: {
   readonly dataset: string;
 }) => `${answer.task}|${answer.target}|${answer.dataset}`;
 
-const placeOfAnswer = ({ task, target, dataset }: Answer) =>
+export const placeOfAnswer = ({ task, target, dataset }: Answer) =>
   placeOf({ task: task.id, target: target.id, dataset });
 
 /** Runs `work` on each of `items`, `PARALLEL` at a time, until done or one throws. */
-async function each<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
+export async function each<T>(
+  items: readonly T[],
+  work: (item: T) => Promise<void>,
+): Promise<void> {
   let next = 0;
   let stopped = false;
   await Promise.all(
@@ -384,9 +387,12 @@ function framesOf({ body, selector }: AnnotationPayload): number[] {
   return frames.filter((frame) => typeof frame === "number");
 }
 
-/** The lines of a file, one at a time. */
-export function linesOf(path: string): AsyncIterable<string> {
-  return createInterface({ input: createReadStream(path, "utf8"), crlfDelay: Infinity });
+/**
+ * The lines of a file, one at a time. The file is opened when the first is asked for: a line that
+ * readline reads before anyone listens is lost, and its reader waits for ever.
+ */
+export async function* linesOf(path: string): AsyncGenerator<string> {
+  yield* createInterface({ input: createReadStream(path, "utf8"), crlfDelay: Infinity });
 }
 
 /** An annotation a dataset already has in the project. */
@@ -395,50 +401,62 @@ export interface Held {
   /** Undefined when it could not be opened. */
   readonly content: string | undefined;
   readonly origin: string;
+  /** Whether the importing member's signature verifies against the project's log. */
+  readonly signed: boolean;
+}
+
+/** The live annotations of the project a list query returns, page after page. */
+export async function* annotationsOf(
+  project: Pick<Project, "id" | "session">,
+  query: { readonly task?: string; readonly dataset?: string },
+  signal?: AbortSignal,
+): AsyncGenerator<Schemas["AnnotationOut"]> {
+  let cursor: string | undefined;
+  do {
+    const page: Schemas["AnnotationPage"] = await withRetry(
+      async () =>
+        unwrap(
+          await project.session.api.GET("/v1/projects/{project_id}/annotations", {
+            params: {
+              path: { project_id: project.id },
+              query: { ...query, limit: 1000, ...(cursor ? { cursor } : {}) },
+            },
+            ...(signal && { signal }),
+          }),
+        ),
+      { ...(signal && { signal }) },
+    );
+    for (const row of page.items) if (!row.deletedAt) yield row;
+    cursor = page.next ?? undefined;
+  } while (cursor);
 }
 
 /** The live annotations of `datasets` in the project, opened, by their place (`placeOf`). */
 export async function heldAnswers(
-  project: Pick<Project, "id" | "session" | "openAnnotation">,
+  project: Pick<Project, "id" | "session" | "openAnnotation" | "signatureVerifies">,
   datasets: ReadonlySet<string>,
   signal?: AbortSignal,
 ): Promise<Map<string, Held[]>> {
   const held = new Map<string, Held[]>();
   for (const dataset of datasets) {
-    let cursor: string | undefined;
-    do {
-      const page: Schemas["AnnotationPage"] = await withRetry(
-        async () =>
-          unwrap(
-            await project.session.api.GET("/v1/projects/{project_id}/annotations", {
-              params: {
-                path: { project_id: project.id },
-                query: { dataset, limit: 1000, ...(cursor ? { cursor } : {}) },
-              },
-              ...(signal && { signal }),
-            }),
-          ),
-        { ...(signal && { signal }) },
-      );
-      for (const row of page.items) {
-        // A server from before the filter answers with every annotation.
-        if (row.dataset !== dataset || row.deletedAt) continue;
-        const place = placeOf({
-          task: row.task.slice(0, row.task.lastIndexOf("@")),
-          target: row.target.id,
-          dataset,
-        });
-        const payload = project.openAnnotation(row);
-        const entry: Held = {
-          id: row.id,
-          ...(payload ? contentOf(payload) : { content: undefined, origin: "" }),
-        };
-        const here = held.get(place);
-        if (here) here.push(entry);
-        else held.set(place, [entry]);
-      }
-      cursor = page.next ?? undefined;
-    } while (cursor);
+    for await (const row of annotationsOf(project, { dataset }, signal)) {
+      // A server from before the filter answers with every annotation.
+      if (row.dataset !== dataset) continue;
+      const place = placeOf({
+        task: row.task.slice(0, row.task.lastIndexOf("@")),
+        target: row.target.id,
+        dataset,
+      });
+      const payload = project.openAnnotation(row);
+      const entry: Held = {
+        id: row.id,
+        ...(payload ? contentOf(payload) : { content: undefined, origin: "" }),
+        signed: project.signatureVerifies(row),
+      };
+      const here = held.get(place);
+      if (here) here.push(entry);
+      else held.set(place, [entry]);
+    }
   }
   return held;
 }
