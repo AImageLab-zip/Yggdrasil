@@ -129,7 +129,10 @@ catalog:
 # (libjpeg-turbo) instead of through a Blob and a data: URL on the main thread, and the Blob path
 # is removed. Re-check the patch when upgrading the loader (packages/cornerstone/tests/
 # jpegBaseline.test.ts fails if the Blob path comes back).
+# Core: a volume whose texture is of floats is uploaded through one slice's array, not one per slice
+# (docs/architecture.md §11, cache policy).
 patchedDependencies:
+  '@cornerstonejs/core@5.11.4': patches/@cornerstonejs__core@5.11.4.patch
   '@cornerstonejs/dicom-image-loader@5.11.4': patches/@cornerstonejs__dicom-image-loader@5.11.4.patch
 
 minimumReleaseAgeExclude:

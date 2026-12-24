@@ -6,13 +6,15 @@
 import type { VolumeGeometry } from "@yggdrasil/specs";
 import { norm, orthonormal, scaled, type Vec3 } from "./geometry.ts";
 
-/** Voxel arrays Cornerstone's local volumes take; other types are converted to float32. */
-export type Scalars = Uint8Array | Int8Array | Int16Array | Uint16Array | Float32Array;
+/** Voxel arrays Cornerstone's local volumes take; other types are converted (`toScalars`). */
+export type Scalars = Uint8Array | Int16Array | Uint16Array | Float32Array;
 
 export interface VolumeData {
   readonly geometry: VolumeGeometry;
   /** The voxels of the volume read (`ReadOptions.volume`, the first by default), i fastest. */
   readonly scalars: Scalars;
+  /** The scalars are the file's own voxels: neither scaled nor of another type. */
+  readonly stored: boolean;
   /** How many 3D volumes the file holds: a NIfTI file's fourth dimension and beyond (§7). */
   readonly volumes: number;
 }
@@ -22,6 +24,8 @@ export type VolumeFileErrorCode =
   | "format"
   /** Valid, but outside what the viewer reads (datatype, encoding, space). */
   | "unsupported"
+  /** More voxels than `MAX_INFLATED` bytes hold. */
+  | "too-large"
   /** The axes are sheared: not a v1 geometry (§4.3). */
   | "geometry";
 
@@ -35,6 +39,10 @@ export class VolumeFileError extends Error {
     this.name = "VolumeFileError";
   }
 }
+
+/** Whether an error is the browser refusing a buffer: "Array buffer allocation failed", or its like. */
+export const outOfMemory = (error: unknown) =>
+  error instanceof RangeError && /alloc|memory/i.test(error.message);
 
 const fail = (code: VolumeFileErrorCode, message: string) => new VolumeFileError(code, message);
 
@@ -116,20 +124,26 @@ export async function readVolumeGeometry(
 /**
  * The canonical geometry of a NIfTI or attached NRRD file's volumes and how many it holds, from its
  * header alone, as {@link readVolumeGeometry} reads it: a 4D NIfTI file's volumes share the
- * geometry (volume-v1.md §7). The upload writes both into the series' metadata.
+ * geometry (volume-v1.md §7). The upload writes both into the series' metadata; `voxelBytes`, the
+ * size of one stored voxel, tells the viewer what the volume will take before it is inflated.
  */
 export async function readVolumeLayout(
   file: Uint8Array,
   format: string,
-): Promise<{ geometry: VolumeGeometry; volumes: number }> {
+): Promise<{ geometry: VolumeGeometry; volumes: number; voxelBytes: number }> {
+  const bytesOf = (type: ScalarType | undefined) => ARRAYS[type ?? "uint8"].BYTES_PER_ELEMENT;
   if (format === "nifti") {
     const bytes = isGzip(file) ? await gunzipHead(file, 540) : file;
     const { header } = niftiHeader(bytes);
-    return { geometry: niftiGeometry(header), volumes: niftiVolumes(header) };
+    return {
+      geometry: niftiGeometry(header),
+      volumes: niftiVolumes(header),
+      voxelBytes: bytesOf(NIFTI_TYPES.get(header.datatype)),
+    };
   }
   if (format === "nrrd") {
-    const { geometry, volumes } = nrrdGeometry(nrrdHeader(file).fields);
-    return { geometry, volumes };
+    const { geometry, volumes, type } = nrrdGeometry(nrrdHeader(file).fields);
+    return { geometry, volumes, voxelBytes: bytesOf(type) };
   }
   throw fail("unsupported", `no volume reader for ${format}`);
 }
@@ -319,7 +333,7 @@ function niftiExtent(
   const start = Math.max(header.voxOffset, size);
   const volumeBytes = count(dims.slice(0, 3)) * bytes;
   const needed = start + (volume + 1) * volumeBytes;
-  if (needed > MAX_INFLATED) throw fail("unsupported", "the volume is larger than 2 GiB");
+  if (needed > MAX_INFLATED) throw fail("too-large", "the volume is larger than 2 GiB");
   return {
     total: start + volumes * volumeBytes,
     needed,
@@ -389,7 +403,7 @@ function readNifti(
   const n = count(geometry.dimensions);
   const at = header.voxOffset + volume * n * ARRAYS[type].BYTES_PER_ELEMENT;
   const raw = inflated ? ownVoxels(inflated, n, type, little) : voxels(file, at, n, type, little);
-  return { geometry, scalars: toScalars(raw, scale), volumes };
+  return { geometry, ...toScalars(raw, scale), volumes };
 }
 
 // --- NRRD (§5) ----------------------------------------------------------------------------------
@@ -524,7 +538,7 @@ async function readNrrd(file: Uint8Array, { dimensions: expected, volume = 0 }: 
   const read = listAxis === 0 ? n * volumes : n * (volume + 1);
   const skip = listAxis === 3 ? n * volume : 0;
   if (n * volumes * bytes > MAX_INFLATED) {
-    throw fail("unsupported", "the volume is larger than 2 GiB");
+    throw fail("too-large", "the volume is larger than 2 GiB");
   }
   const data = file.subarray(dataAt);
   const encoding = (fields.get("encoding") ?? "").trim().toLowerCase();
@@ -551,7 +565,7 @@ async function readNrrd(file: Uint8Array, { dimensions: expected, volume = 0 }: 
     raw = voxels(hexBytes(data, read * bytes), skip * bytes, read - skip, type, little);
   } else throw fail("unsupported", `NRRD encoding ${encoding}`);
   if (listAxis === 0) raw = everyNth(raw, volumes, volume, n);
-  return { geometry, scalars: toScalars(raw, null), volumes };
+  return { geometry, ...toScalars(raw, null), volumes };
 }
 
 /** Elements `offset`, `offset + step`, … of `values`, `n` of them (an interleaved volume). */
@@ -627,6 +641,7 @@ type ScalarType =
 
 type NumericArray =
   | Scalars
+  | Int8Array
   | Int32Array
   | Uint32Array
   | Float64Array
@@ -687,30 +702,73 @@ function ownVoxels(
   return new ArrayType(bytes.buffer, 0, n);
 }
 
-/** The voxels as an array Cornerstone takes; scaled or wider types become float32. */
-function toScalars(raw: NumericArray, scale: { slope: number; inter: number } | null): Scalars {
-  const identity = !scale || (scale.slope === 1 && scale.inter === 0);
+/**
+ * The voxels as an array Cornerstone takes. Integers stay integers when their scaling is whole and
+ * the values fit 16 bits (`wholeScalars`: a cone-beam CT stored unsigned with an intercept of
+ * -1000); anything else becomes float32, twice the memory of a 16-bit file.
+ */
+function toScalars(
+  raw: NumericArray,
+  scale: { slope: number; inter: number } | null,
+): { scalars: Scalars; stored: boolean } {
+  const { slope, inter } = scale ?? { slope: 1, inter: 0 };
+  const identity = slope === 1 && inter === 0;
   if (
     identity &&
     (raw instanceof Uint8Array ||
-      raw instanceof Int8Array ||
       raw instanceof Int16Array ||
       raw instanceof Uint16Array ||
       raw instanceof Float32Array)
   ) {
-    return raw;
+    return { scalars: raw, stored: true };
   }
-  const { slope, inter } = scale ?? { slope: 1, inter: 0 };
   if (raw instanceof BigInt64Array || raw instanceof BigUint64Array) {
     const out = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) out[i] = Number(raw[i] ?? 0) * slope + inter;
-    return out;
+    return { scalars: out, stored: false };
   }
+  const whole = wholeScalars(raw, slope, inter);
+  if (whole) return { scalars: whole, stored: false };
   // A native conversion, then the scaling in place.
   const out = new Float32Array(raw);
-  if (slope !== 1 || inter !== 0) {
+  if (!identity) {
     for (let i = 0; i < out.length; i++) out[i] = (out[i] as number) * slope + inter;
   }
+  return { scalars: out, stored: false };
+}
+
+/**
+ * Integer voxels scaled by a whole slope and intercept, as 16-bit integers; undefined when a value
+ * does not fit them. 16-bit voxels are rewritten in their own buffer, without a second copy.
+ */
+function wholeScalars(
+  raw: Exclude<NumericArray, BigInt64Array | BigUint64Array>,
+  slope: number,
+  inter: number,
+): Int16Array | Uint16Array | undefined {
+  if (raw instanceof Float32Array || raw instanceof Float64Array) return undefined;
+  if (!Number.isInteger(slope) || !Number.isInteger(inter)) return undefined;
+  let [min, max] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (let i = 0; i < raw.length; i++) {
+    const value = raw[i] as number;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  const [a, b] = [min * slope + inter, max * slope + inter];
+  const [low, high] = [Math.min(a, b), Math.max(a, b)];
+  const Target =
+    low >= -0x8000 && high <= 0x7fff
+      ? Int16Array
+      : low >= 0 && high <= 0xffff
+        ? Uint16Array
+        : undefined;
+  if (!Target) return undefined;
+  const out =
+    raw.BYTES_PER_ELEMENT === 2
+      ? new Target(raw.buffer as ArrayBuffer, raw.byteOffset, raw.length)
+      : new Target(raw.length);
+  // Each voxel is read before it is written, in place or not.
+  for (let i = 0; i < raw.length; i++) out[i] = (raw[i] as number) * slope + inter;
   return out;
 }
 
@@ -728,6 +786,34 @@ interface Inflation {
   readonly window?: { readonly start: number; readonly length: number } | undefined;
 }
 
+/**
+ * How much of a gzip stream is inflated at a time. `DecompressionStream` holds all that one piece
+ * inflates to until it is read: a whole file in one piece was a second copy of its voxels.
+ */
+const GZIP_PIECE = 64 * 1024;
+
+/** `bytes` piece by piece, each read only once the one before is inflated. */
+function pieces(bytes: Uint8Array<ArrayBuffer>): ReadableStream<Uint8Array<ArrayBuffer>> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array<ArrayBuffer>>(
+    {
+      pull(controller) {
+        if (offset >= bytes.length) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(bytes.subarray(offset, offset + GZIP_PIECE));
+        offset += GZIP_PIECE;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+/** The bytes in a plain ArrayBuffer, as streams take them: themselves when they are in one. */
+const plain = (bytes: Uint8Array): Uint8Array<ArrayBuffer> =>
+  bytes.buffer instanceof ArrayBuffer ? (bytes as Uint8Array<ArrayBuffer>) : bytes.slice();
+
 const tooLarge = () => fail("format", "the gzip data inflates past the size the file declares");
 
 /**
@@ -741,16 +827,7 @@ async function gunzip(
   probe = 0,
 ): Promise<{ head: Uint8Array; window?: Uint8Array<ArrayBuffer> }> {
   // Read, not detached: no copy of the compressed bytes.
-  const input =
-    bytes.buffer instanceof ArrayBuffer ? (bytes as Uint8Array<ArrayBuffer>) : bytes.slice();
-  const reader = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    start(controller) {
-      controller.enqueue(input);
-      controller.close();
-    },
-  })
-    .pipeThrough(new DecompressionStream("gzip"))
-    .getReader();
+  const reader = pieces(plain(bytes)).pipeThrough(new DecompressionStream("gzip")).getReader();
   /** Pieces inflated before the plan is known. */
   let early: Uint8Array[] | undefined = [];
   let length = 0;
@@ -821,23 +898,7 @@ async function gunzip(
  * inflated; shorter when the stream is.
  */
 async function gunzipHead(bytes: Uint8Array, n: number): Promise<Uint8Array> {
-  const piece = 64 * 1024;
-  let offset = 0;
-  const reader = new ReadableStream<Uint8Array<ArrayBuffer>>(
-    {
-      pull(controller) {
-        if (offset >= bytes.length) {
-          controller.close();
-          return;
-        }
-        controller.enqueue(bytes.slice(offset, offset + piece));
-        offset += piece;
-      },
-    },
-    { highWaterMark: 0 },
-  )
-    .pipeThrough(new DecompressionStream("gzip"))
-    .getReader();
+  const reader = pieces(plain(bytes)).pipeThrough(new DecompressionStream("gzip")).getReader();
   const parts: Uint8Array[] = [];
   let length = 0;
   try {

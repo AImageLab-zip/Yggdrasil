@@ -116,6 +116,21 @@ export function releaseAsset(assetId: string, imageIds: readonly string[]): void
   );
 }
 
+/** Slices of the volumes on screen, by image ID, and the volume each belongs to. */
+const pinned = new Map<string, string>();
+
+/**
+ * Keeps the images of volume `volumeId` from Cornerstone's eviction as they load: a streaming
+ * volume reads its voxels from them, and one evicted for another series' images would leave the
+ * slice drawn without values. `null` lets them go.
+ */
+export function pinImages(imageIds: readonly string[], volumeId: string | null): void {
+  for (const imageId of imageIds) {
+    if (volumeId === null) pinned.delete(imageId);
+    else pinned.set(imageId, volumeId);
+  }
+}
+
 /** Drops an image from Cornerstone's cache, loaded or pending, if it is there. */
 export function uncacheImage(imageId: string): void {
   if (cache.getImageLoadObject(imageId) || cache.getImage(imageId)) {
@@ -136,6 +151,7 @@ export function releaseAll(): void {
   released.clear();
   pictures.clear();
   planes.clear();
+  pinned.clear();
   metadataUtilities.clearCacheData();
 }
 
@@ -428,6 +444,8 @@ export function registerYggLoader(): void {
       );
       // The copy of an image larger than a texture answers its own plane from now on.
       if (plane) planes.set(imageId, plane);
+      const volumeId = pinned.get(imageId);
+      if (volumeId !== undefined) image.sharedCacheKey = volumeId;
       return image;
     };
     const promise = load().catch((error: unknown) => {

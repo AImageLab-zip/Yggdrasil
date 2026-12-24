@@ -22,18 +22,22 @@ import { dicomVolume, type NotAVolume } from "./geometry.ts";
 import {
   baseImageId,
   imageIdOf,
+  pinImages,
   prefetchInstance,
   registerSource,
   releaseAsset,
   uncacheImage,
 } from "./loader.ts";
 import type { VolumeReply, VolumeRequest } from "./volume.worker.ts";
-import { readVolumeLayout } from "./volumeFile.ts";
+import { outOfMemory, readVolumeLayout, type Scalars } from "./volumeFile.ts";
+import { holdVolume, letGoVolume, maxVolumeSide, textureRelease } from "./volumeMemory.ts";
 
 export interface Volume {
   readonly volumeId: string;
   /** The series' canonical geometry (`specs/geometry/volume-v1.md`), computed by our code. */
   readonly geometry: VolumeGeometry;
+  /** Its dimensions and the bytes of its voxels in memory. */
+  readonly size: VolumeSize;
   /** The DICOM Modality; undefined for NIfTI and NRRD, which do not record one. */
   readonly modality?: string;
   /**
@@ -70,16 +74,40 @@ export interface Volume {
   discard(): void;
 }
 
-export type VolumeErrorCode = NotAVolume | "format" | "unsupported" | "geometry";
+export type VolumeErrorCode =
+  | NotAVolume
+  | "format"
+  | "unsupported"
+  | "geometry"
+  /** More than the 2 GiB of voxels a file may hold. */
+  | "too-large"
+  /** Longer on one side than the graphics card draws. */
+  | "too-wide"
+  /** No memory for it, in the page or on the graphics card. */
+  | "memory";
+
+/** A volume's size, for the reader of a scan that cannot be shown. */
+export interface VolumeSize {
+  readonly dimensions: readonly number[];
+  readonly bytes: number;
+}
 
 export class VolumeLoadError extends Error {
-  constructor(readonly code: VolumeErrorCode) {
-    super(`not a volume: ${code}`);
+  constructor(
+    readonly code: VolumeErrorCode,
+    readonly size?: VolumeSize,
+  ) {
+    super(`not a volume: ${code}${size ? ` (${size.dimensions.join(" × ")} voxels)` : ""}`);
     this.name = "VolumeLoadError";
   }
 }
 
 let volumes = 0;
+
+/** A loaded volume, and what its last viewer frees once no view draws it. */
+interface Loaded extends Omit<Volume, "discard"> {
+  freeTexture(): void;
+}
 
 /** How long a volume no viewer shows is kept, for the viewer of another layout to take it. */
 export const KEEP_VOLUME_MS = 30_000;
@@ -88,16 +116,21 @@ export const KEEP_VOLUME_MS = 30_000;
  * Volumes loaded, by series assets and volume, with how many viewers hold each: a layout change
  * (mpr to mpr-3d) or a hanging protocol's cells take the volume already decrypted rather than
  * reading it again. One no viewer holds is released after `KEEP_VOLUME_MS`, when another volume
- * starts loading, or when the keys lock ({@link forgetVolumeFiles}). Plaintext in memory only.
+ * starts loading, or when the keys lock ({@link forgetVolumeFiles}); one still loading stops there,
+ * so paging through patients never loads more than the last. Plaintext in memory only.
  */
 const shared = new Map<
   string,
   {
-    readonly promise: Promise<Volume>;
+    readonly promise: Promise<Loaded>;
+    /** Stops the load. */
+    readonly stop: AbortController;
     users: number;
     timer?: ReturnType<typeof setTimeout>;
     /** Taken out of the map by a failed viewer: released when its last viewer is. */
     discarded?: boolean;
+    /** Released while viewers still held it (the keys locked): the last one frees its texture. */
+    dropped?: boolean;
   }
 >();
 
@@ -106,8 +139,13 @@ function drop(key: string): void {
   if (!entry) return;
   shared.delete(key);
   clearTimeout(entry.timer);
+  entry.stop.abort();
   void entry.promise.then(
-    (volume) => volume.release(),
+    (volume) => {
+      volume.release();
+      entry.dropped = true;
+      if (entry.users === 0) volume.freeTexture();
+    },
     () => undefined,
   );
 }
@@ -115,39 +153,38 @@ function drop(key: string): void {
 /**
  * Loads a series' assets (one volume: the assets of one of a DICOM series' volumes, or `volume`
  * of a 4D NIfTI file, volume-v1.md §7) for display, or takes it from a viewer that loaded it.
- * Each caller releases its own; the volume goes once the last has and a while has passed.
+ * Each caller releases its own; the volume goes once the last has and a while has passed. A viewer
+ * that closes before its volume is in says so with `left`, and gets an error.
  */
 export async function loadVolume(
   assets: ViewerData["assets"],
   read: ViewerData["read"],
   volume = 0,
+  left?: AbortSignal,
 ): Promise<Volume> {
   const key = `${assets.map(({ id }) => id).join(",")}#${volume}`;
   let entry = shared.get(key);
   if (!entry) {
     // Another volume: the ones no viewer holds go now rather than after their delay.
     for (const [other, held] of shared) if (held.users === 0) drop(other);
-    entry = { promise: loadFresh(assets, read, volume), users: 0 };
+    const stop = new AbortController();
+    entry = { promise: loadFresh(assets, read, volume, stop.signal), stop, users: 0 };
     shared.set(key, entry);
   }
   const held = entry;
   clearTimeout(held.timer);
   held.users++;
-  let loaded: Volume;
-  try {
-    loaded = await held.promise;
-  } catch (error) {
-    if (shared.get(key) === held) shared.delete(key);
-    throw error;
-  }
+  let loaded: Loaded | undefined;
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
+    left?.removeEventListener("abort", release);
     held.users--;
     if (held.users > 0) return;
-    if (held.discarded) {
-      loaded.release();
+    if (loaded && (held.discarded || held.dropped)) {
+      if (held.discarded) loaded.release();
+      loaded.freeTexture();
       return;
     }
     if (shared.get(key) !== held) return;
@@ -155,6 +192,17 @@ export async function loadVolume(
       if (held.users === 0 && shared.get(key) === held) drop(key);
     }, KEEP_VOLUME_MS);
   };
+  if (left?.aborted) release();
+  else left?.addEventListener("abort", release);
+  try {
+    loaded = await held.promise;
+    left?.throwIfAborted();
+  } catch (error) {
+    if (!released && shared.get(key) === held) shared.delete(key);
+    release();
+    throw error;
+  }
+  left?.removeEventListener("abort", release);
   return {
     ...loaded,
     release,
@@ -173,11 +221,29 @@ async function loadFresh(
   assets: ViewerData["assets"],
   read: ViewerData["read"],
   volume: number,
-): Promise<Volume> {
+  stop: AbortSignal,
+): Promise<Loaded> {
   const [first] = assets;
   if (first?.meta.format === "dicom") return dicom(assets, read);
   if (!first || assets.length !== 1) throw new VolumeLoadError("format");
-  return local(first, read, volume);
+  return local(first, read, volume, stop);
+}
+
+/** Bytes per voxel of the arrays Cornerstone keeps slices in. */
+const VOXEL_BYTES: Readonly<Record<string, number>> = {
+  Uint8Array: 1,
+  Int8Array: 1,
+  Uint16Array: 2,
+  Int16Array: 2,
+  Float32Array: 4,
+};
+
+/** Holds the memory of volume `volumeId`, or fails when it cannot be shown at that size. */
+function hold(volumeId: string, dimensions: readonly number[], voxelBytes: number): VolumeSize {
+  const size = { dimensions, bytes: dimensions.reduce((a, b) => a * b, voxelBytes) };
+  if (Math.max(...dimensions) > maxVolumeSide()) throw new VolumeLoadError("too-wide", size);
+  if (!holdVolume(volumeId, size.bytes)) throw new VolumeLoadError("memory", size);
+  return size;
 }
 
 /** The parts of Cornerstone's streaming volume that a retry of its failed slices uses. */
@@ -222,7 +288,7 @@ export function refetchMissing(volumeId: string): Promise<void> | undefined {
   return done;
 }
 
-async function dicom(assets: readonly ViewerAsset[], read: ViewerData["read"]): Promise<Volume> {
+async function dicom(assets: readonly ViewerAsset[], read: ViewerData["read"]): Promise<Loaded> {
   const layout = dicomVolume(assets);
   if (!layout.ok) throw new VolumeLoadError(layout.reason);
   for (const { id, meta } of assets) {
@@ -231,7 +297,11 @@ async function dicom(assets: readonly ViewerAsset[], read: ViewerData["read"]): 
   // A multi-frame instance's frames are slices of their own (`?frame=`).
   const { order, slices } = layout;
   const imageIds = slices.map(imageIdOf);
+  const volumeId = `cornerstoneStreamingImageVolume:ygg-${++volumes}`;
   const release = () => {
+    if (cache.getVolume(volumeId)) cache.removeVolumeLoadObject(volumeId);
+    pinImages(imageIds, null);
+    letGoVolume(volumeId);
     for (const { id } of assets) {
       const own = imageIds.filter((_, k) => order[k] === id);
       releaseAsset(id, [...new Set([baseImageId(id), ...own])]);
@@ -241,19 +311,22 @@ async function dicom(assets: readonly ViewerAsset[], read: ViewerData["read"]): 
     // The volume's pixel format, window and rescale come from these instances' data sets.
     const sampled = new Set([order[0], order[order.length >> 1], order.at(-1)]);
     await Promise.all([...sampled].map((id) => (id ? prefetchInstance(id) : undefined)));
-    const volumeId = `cornerstoneStreamingImageVolume:ygg-${++volumes}`;
     const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds });
+    const size = hold(
+      volumeId,
+      layout.geometry.dimensions,
+      VOXEL_BYTES[volume.dataType ?? ""] ?? 4,
+    );
+    // On screen, its slices are not Cornerstone's to evict for other images.
+    pinImages(imageIds, volumeId);
     const loaded = new Promise<void>((resolve) => {
       (volume as unknown as { load(done: () => void): void }).load(resolve);
     });
     const series = metaData.get(Enums.MetadataModules.GENERAL_SERIES, imageIds[0] ?? "");
     const modality = series?.modality as string | undefined;
-    const releaseVolume = () => {
-      if (cache.getVolume(volumeId)) cache.removeVolumeLoadObject(volumeId);
-      release();
-    };
     return {
       volumeId,
+      size,
       geometry: layout.geometry,
       modality,
       refetch: () => refetchMissing(volumeId),
@@ -265,8 +338,8 @@ async function dicom(assets: readonly ViewerAsset[], read: ViewerData["read"]): 
       },
       volumes: 1,
       loaded,
-      release: releaseVolume,
-      discard: releaseVolume,
+      release,
+      freeTexture: textureRelease(volumeId),
     };
   } catch (error) {
     release();
@@ -290,39 +363,85 @@ export function forgetVolumeFiles(): void {
   for (const key of [...shared.keys()]) drop(key);
 }
 
-async function local(asset: ViewerAsset, read: ViewerData["read"], index: number): Promise<Volume> {
-  const cached = kept?.id === asset.id ? kept.bytes : undefined;
-  const bytes = cached ?? (await read(asset.id));
+async function local(
+  asset: ViewerAsset,
+  read: ViewerData["read"],
+  index: number,
+  stop: AbortSignal,
+): Promise<Loaded> {
+  // No colon: slices are named `${volumeId}_slice_${k}`, and Cornerstone reads a colon in an
+  // image ID as a loader scheme (docs/spikes/cs3d-loaders.md).
+  const volumeId = `ygg-volume-${++volumes}`;
+  let size: VolumeSize | undefined;
+  try {
+    const bytes = kept?.id === asset.id ? kept.bytes : await read(asset.id);
+    stop.throwIfAborted();
+    // From the header alone; a file it cannot be read from fails in the worker, which says why.
+    const layout = await readVolumeLayout(bytes, asset.meta.format).catch(() => undefined);
+    if (layout) {
+      const { dimensions } = layout.geometry;
+      // Refused before it is inflated: voxels wider than a float are kept as floats.
+      const voxelBytes = Math.min(4, layout.voxelBytes);
+      size = { dimensions, bytes: dimensions.reduce((a, b) => a * b, layout.voxelBytes) };
+      hold(volumeId, dimensions, voxelBytes);
+    }
+    // A volume the file does not hold (an address kept from another file, or typed): its first.
+    const shown = layout && index >= layout.volumes ? 0 : index;
+    const { geometry, scalars, volumes, ...values } = await voxelsOf(asset, bytes, shown, {
+      keep: (layout?.volumes ?? 1) > 1 && bytes.byteLength <= KEPT_FILE_BYTES,
+      stop,
+    });
+    size = hold(volumeId, geometry.dimensions, scalars.BYTES_PER_ELEMENT);
+    return cached(volumeId, asset, geometry, scalars, { ...values, volumes, size });
+  } catch (error) {
+    letGoVolume(volumeId);
+    if (outOfMemory(error)) throw new VolumeLoadError("memory", size);
+    if (error instanceof VolumeLoadError && error.code === "too-large" && size) {
+      throw new VolumeLoadError(error.code, size);
+    }
+    throw error;
+  }
+}
+
+/** Volume `index` of a decrypted file, read in the worker; with `keep` the file stays in `kept`. */
+async function voxelsOf(
+  asset: ViewerAsset,
+  bytes: Uint8Array<ArrayBuffer>,
+  index: number,
+  { keep, stop }: { readonly keep: boolean; readonly stop: AbortSignal },
+) {
   const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
   // The worker takes the buffer it parses: a file kept for switching goes as a copy.
-  let held: Promise<number> | undefined;
-  const fileVolumes = () => {
-    held ??= readVolumeLayout(bytes, asset.meta.format).then(
-      (layout) => layout.volumes,
-      () => 1,
-    );
-    return held;
-  };
-  const keep =
-    cached !== undefined || (bytes.byteLength <= KEPT_FILE_BYTES && (await fileVolumes()) > 1);
-  // A volume the file does not hold (an address kept from another file, or typed): its first.
-  const shown = index > 0 && index >= (await fileVolumes()) ? 0 : index;
-  const reply = await parse({
-    bytes: whole && !keep ? bytes.buffer : bytes.slice().buffer,
-    format: asset.meta.format,
-    volume: shown,
-  });
-  if (reply.ok && reply.volume.volumes > 1 && keep) kept = { id: asset.id, bytes };
+  const reply = await parse(
+    {
+      bytes: whole && !keep ? bytes.buffer : bytes.slice().buffer,
+      format: asset.meta.format,
+      volume: index,
+    },
+    stop,
+  );
   if (!reply.ok) {
     console.error(reply.message);
     throw new VolumeLoadError(reply.code as VolumeErrorCode);
   }
-  const { geometry, scalars } = reply.volume;
+  if (keep) kept = { id: asset.id, bytes };
+  const { volume, range, window, hounsfield } = reply;
+  return { ...volume, range, window, hounsfield };
+}
+
+/** The voxels as a volume in Cornerstone's cache. */
+function cached(
+  volumeId: string,
+  asset: ViewerAsset,
+  geometry: VolumeGeometry,
+  scalars: Scalars,
+  values: Pick<VolumeReply & { ok: true }, "range" | "window" | "hounsfield"> & {
+    readonly volumes: number;
+    readonly size: VolumeSize;
+  },
+): Loaded {
   const { dimensions, spacing, origin, direction } = geometry;
   const bits = scalars.BYTES_PER_ELEMENT * 8;
-  // No colon: slices are named `${volumeId}_slice_${k}`, and Cornerstone reads a colon in an
-  // image ID as a loader scheme (docs/spikes/cs3d-loaders.md).
-  const volumeId = `ygg-volume-${++volumes}`;
   const volume = volumeLoader.createLocalVolume(volumeId, {
     dimensions,
     spacing,
@@ -348,28 +467,34 @@ async function local(asset: ViewerAsset, read: ViewerData["read"], index: number
   });
   // A local volume's texture is uploaded only for frames marked as changed.
   (volume as unknown as { invalidate(): void }).invalidate();
+  const { imageIds } = volume;
+  const { range, window, hounsfield, volumes, size } = values;
   // The opening window: a CT's whole range (its presets follow), else the 1st to 99th percentile,
   // which a few outlying voxels do not wash out.
-  const [lower, upper] = reply.hounsfield ? reply.range : reply.window;
-  const releaseVolume = () => {
-    if (cache.getVolume(volumeId)) cache.removeVolumeLoadObject(volumeId);
-    for (const imageId of volume.imageIds) uncacheImage(imageId);
-  };
+  const [lower, upper] = hounsfield ? range : window;
   return {
     volumeId,
+    size,
     geometry,
     range: { lower, upper: Math.max(upper, lower + 1) },
-    hounsfield: reply.hounsfield,
-    span: () => reply.range[1] - reply.range[0],
-    volumes: reply.volume.volumes,
+    hounsfield,
+    span: () => range[1] - range[0],
+    volumes,
     loaded: Promise.resolve(),
-    release: releaseVolume,
-    discard: releaseVolume,
+    release() {
+      if (cache.getVolume(volumeId)) cache.removeVolumeLoadObject(volumeId);
+      for (const imageId of imageIds) uncacheImage(imageId);
+      letGoVolume(volumeId);
+    },
+    freeTexture: textureRelease(volumeId),
   };
 }
 
-/** Reads a decrypted file in a worker; the buffer is transferred there and the voxels back. */
-function parse(request: VolumeRequest): Promise<VolumeReply> {
+/**
+ * Reads a decrypted file in a worker; the buffer is transferred there and the voxels back. The
+ * worker ends with `stop`, and with it what it holds.
+ */
+function parse(request: VolumeRequest, stop: AbortSignal): Promise<VolumeReply> {
   const worker = new Worker(new URL("./volume.worker.ts", import.meta.url), {
     type: "module",
     name: "ygg volume reader",
@@ -377,6 +502,7 @@ function parse(request: VolumeRequest): Promise<VolumeReply> {
   return new Promise<VolumeReply>((resolve, reject) => {
     worker.onmessage = (event: MessageEvent<VolumeReply>) => resolve(event.data);
     worker.onerror = (event) => reject(new Error(event.message));
+    stop.addEventListener("abort", () => reject(stop.reason));
     worker.postMessage(request, [request.bytes]);
   }).finally(() => worker.terminate());
 }

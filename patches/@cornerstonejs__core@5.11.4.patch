@@ -1,0 +1,37 @@
+diff --git a/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLTexture.js b/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLTexture.js
+index d5fa05d858b63f07060a9511b3e1af8fdc5b8d8d..ae959329db4d2507d0382701a4584e2e4b08ce5d 100644
+--- a/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLTexture.js
++++ b/dist/esm/RenderingEngine/vtkClasses/vtkStreamingOpenGLTexture.js
+@@ -70,6 +70,9 @@ function vtkStreamingOpenGLTexture(publicAPI, model) {
+     function updateTextureImagesUsingVoxelManager() {
+         const volume = cache.getVolume(model.volumeId);
+         const imageIds = volume.imageIds;
++        // One slice as floats, for every slice of a volume the graphics card keeps as floats (no
++        // 16-bit normalized textures): an array per slice held twice the volume until collected.
++        let floats;
+         for (let i = 0; i < model.updatedFrames.length; i++) {
+             if (model.updatedFrames[i]) {
+                 const image = cache.getImage(imageIds[i]);
+@@ -81,9 +84,19 @@ function vtkStreamingOpenGLTexture(publicAPI, model) {
+                 if (volume.dataType !== data.constructor.name) {
+                     data = convertDataType(data, volume.dataType);
+                 }
+-                const [pixData] = publicAPI.updateArrayDataTypeForGL(volume.dataType, [
+-                    data,
+-                ]);
++                let pixData;
++                if (model.openGLDataType === gl.FLOAT && !(data instanceof Float32Array)) {
++                    if (floats?.length !== data.length) {
++                        floats = new Float32Array(data.length);
++                    }
++                    floats.set(data);
++                    pixData = floats;
++                }
++                else {
++                    [pixData] = publicAPI.updateArrayDataTypeForGL(volume.dataType, [
++                        data,
++                    ]);
++                }
+                 publicAPI.bind();
+                 const zOffset = i;
+                 gl.texSubImage3D(model.target, 0, 0, 0, zOffset, model.width, model.height, 1, model.format, model.openGLDataType, pixData);

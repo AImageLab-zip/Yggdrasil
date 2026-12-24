@@ -378,6 +378,7 @@ overrides:
   postcss-selector-parser@<6.1.6: 6.1.6
 
 patchedDependencies:
+  '@cornerstonejs/core@5.11.4': 6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c
   '@cornerstonejs/dicom-image-loader@5.11.4': d1c753c298402d042374d6a024e81df4fa09e0921e7fbdf7a31a18f87e4fd05f
 
 importers:
@@ -755,16 +756,16 @@ importers:
     dependencies:
       '@cornerstonejs/core':
         specifier: 'catalog:'
-        version: 5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
+        version: 5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
       '@cornerstonejs/dicom-image-loader':
         specifier: 'catalog:'
-        version: 5.11.4(patch_hash=d1c753c298402d042374d6a024e81df4fa09e0921e7fbdf7a31a18f87e4fd05f)(@cornerstonejs/core@5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@cornerstonejs/metadata@5.11.4)(dicom-parser@1.8.21)
+        version: 5.11.4(patch_hash=d1c753c298402d042374d6a024e81df4fa09e0921e7fbdf7a31a18f87e4fd05f)(@cornerstonejs/core@5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@cornerstonejs/metadata@5.11.4)(dicom-parser@1.8.21)
       '@cornerstonejs/metadata':
         specifier: 'catalog:'
         version: 5.11.4
       '@cornerstonejs/tools':
         specifier: 'catalog:'
-        version: 5.11.4(@cornerstonejs/core@5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@kitware/vtk.js@36.4.1(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@types/d3-array@3.2.1)(@types/d3-interpolate@3.0.4)(d3-array@3.2.4)(d3-interpolate@3.0.1)(gl-matrix@3.4.3)
+        version: 5.11.4(@cornerstonejs/core@5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@kitware/vtk.js@36.4.1(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@types/d3-array@3.2.1)(@types/d3-interpolate@3.0.4)(d3-array@3.2.4)(d3-interpolate@3.0.1)(gl-matrix@3.4.3)
       '@cornerstonejs/utils':
         specifier: 'catalog:'
         version: 5.11.4
@@ -6095,7 +6096,7 @@ snapshots:
 
   '@cornerstonejs/codec-openjph@2.4.11': {}
 
-  '@cornerstonejs/core@5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)':
+  '@cornerstonejs/core@5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)':
     dependencies:
       '@cornerstonejs/metadata': 5.11.4
       '@cornerstonejs/utils': 5.11.4
@@ -6107,14 +6108,14 @@ snapshots:
       - autoprefixer
       - wslink
 
-  '@cornerstonejs/dicom-image-loader@5.11.4(patch_hash=d1c753c298402d042374d6a024e81df4fa09e0921e7fbdf7a31a18f87e4fd05f)(@cornerstonejs/core@5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@cornerstonejs/metadata@5.11.4)(dicom-parser@1.8.21)':
+  '@cornerstonejs/dicom-image-loader@5.11.4(patch_hash=d1c753c298402d042374d6a024e81df4fa09e0921e7fbdf7a31a18f87e4fd05f)(@cornerstonejs/core@5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@cornerstonejs/metadata@5.11.4)(dicom-parser@1.8.21)':
     dependencies:
       '@cornerstonejs/codec-charls': 1.2.7
       '@cornerstonejs/codec-libjpeg-turbo-8bit': 1.2.7
       '@cornerstonejs/codec-libjxl': 1.1.1
       '@cornerstonejs/codec-openjpeg': 1.3.6
       '@cornerstonejs/codec-openjph': 2.4.11
-      '@cornerstonejs/core': 5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
+      '@cornerstonejs/core': 5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
       '@cornerstonejs/jpeg-lossless-decoder-js': 2.2.1
       '@cornerstonejs/metadata': 5.11.4
       comlink: 4.4.2
@@ -6131,9 +6132,9 @@ snapshots:
       dcmjs: 0.52.0
       gl-matrix: 3.4.3
 
-  '@cornerstonejs/tools@5.11.4(@cornerstonejs/core@5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@kitware/vtk.js@36.4.1(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@types/d3-array@3.2.1)(@types/d3-interpolate@3.0.4)(d3-array@3.2.4)(d3-interpolate@3.0.1)(gl-matrix@3.4.3)':
+  '@cornerstonejs/tools@5.11.4(@cornerstonejs/core@5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@kitware/vtk.js@36.4.1(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0))(@types/d3-array@3.2.1)(@types/d3-interpolate@3.0.4)(d3-array@3.2.4)(d3-interpolate@3.0.1)(gl-matrix@3.4.3)':
     dependencies:
-      '@cornerstonejs/core': 5.11.4(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
+      '@cornerstonejs/core': 5.11.4(patch_hash=6e628992eaebfd093e773f93ac95111ab7cbf0010417fb0c37db08c1ddf0751c)(@cornerstonejs/metadata@5.11.4)(@cornerstonejs/utils@5.11.4)(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
       '@kitware/vtk.js': 36.4.1(autoprefixer@10.6.1(postcss@8.5.33))(wslink@2.5.0)
       '@types/d3-array': 3.2.1
       '@types/d3-interpolate': 3.0.4
