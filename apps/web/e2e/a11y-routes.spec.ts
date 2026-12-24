@@ -228,7 +228,7 @@ for (const language of LANGUAGES) {
         page.locator('[data-guide="data-patient"]'),
       );
       await visit(page, `${base}/workspace?item=${patient}`, page.locator('[data-guide="rail"]'));
-      // The side bar's panel of what is open, and the work column's answers.
+      // The side bar's panels of what is open and of the answers.
       await openPanel(page, "info");
       await expectNoViolations(page);
       await openPanel(page, "answers");
