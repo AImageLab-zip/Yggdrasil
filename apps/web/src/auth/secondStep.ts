@@ -7,14 +7,10 @@ import {
   startAuthentication,
 } from "@simplewebauthn/browser";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
-import { RpcError } from "@yggdrasil/plugin-api/rpc";
 import { ApiError, api, type Me, type Schemas, unwrap } from "../api/client.ts";
 import { keysProof } from "../crypto/keys.ts";
 import { addPasskey } from "../crypto/passkeys.ts";
 import { meQuery, passkeysQuery } from "./session.ts";
-
-/** `projectsQuery`'s (`projects/data.ts`, which this must not load on the sign-in page). */
-const projectsQueryKey = ["projects"];
 
 export type SecondStepNeeded = Schemas["SecondStepResult"];
 export type MySecondStep = Schemas["MySecondStep"];
@@ -30,11 +26,6 @@ export const secondStepQuery = queryOptions({
 /** Whether the app asks this account to turn the second step on: an admin who has not. */
 export function asksSecondStep(me: Me): boolean {
   return !!me.secondStep && !me.secondStep.on && !!me.secondStep.due;
-}
-
-/** Whether the second step is on with nothing but the mailbox behind it (`ProveSecondStep.tsx`). */
-export function mustProveSecondStep(me: Me): boolean {
-  return !!me.secondStep?.unproven && !!me.secondStep.due;
 }
 
 /** How long "Later", on the sign-in page or in the app's notice, keeps that notice away. */
@@ -77,14 +68,11 @@ export async function settleSecondStep(
   { secondStep }: TurnedOn,
 ): Promise<void> {
   queryClient.setQueryData(secondStepQuery.queryKey, secondStep);
-  const { on, due, required, unproven, byKeys, withheld } = secondStep;
-  const before = queryClient.getQueryData<Me | null>(meQuery.queryKey)?.secondStep?.withheld;
+  const { on, due, required } = secondStep;
   queryClient.setQueryData(meQuery.queryKey, (me: Me | null | undefined) =>
-    me ? { ...me, secondStep: { on, due: due ?? null, required, unproven, byKeys, withheld } } : me,
+    me ? { ...me, secondStep: { on, due: due ?? null, required } } : me,
   );
   await queryClient.invalidateQueries({ queryKey: passkeysQuery.queryKey });
-  // What an admin may do in each project came or went with it.
-  if (before !== withheld) await queryClient.invalidateQueries({ queryKey: projectsQueryKey });
 }
 
 /**
@@ -101,18 +89,6 @@ export async function usePasskeyAsSecondStep(
   if (!assertion) await addPasskey(queryClient, userId);
   const body = { assertion, keysProof: await keysProof(queryClient, userId) };
   return unwrap(await api.POST("/v1/me/second-step/passkey", { body }));
-}
-
-/** Shows that the second step is the person's own: with the keys open here, and `proof` of it now. */
-export async function proveSecondStep(
-  queryClient: QueryClient,
-  userId: string,
-  proof: StepUpProof,
-): Promise<TurnedOn> {
-  const signature = await keysProof(queryClient, userId);
-  if (!signature) throw new RpcError("locked", "the account's keys are locked");
-  const body = { ...proof, keysProof: signature };
-  return unwrap(await api.POST("/v1/me/second-step/prove", { body }));
 }
 
 export async function startAuthenticator(): Promise<AuthenticatorSetup> {

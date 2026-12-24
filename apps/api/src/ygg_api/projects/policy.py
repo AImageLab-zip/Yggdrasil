@@ -31,8 +31,8 @@ def needs_confirmation(state: LogState, user: User) -> bool:
     but the mailbox stands behind them (``users.keys_vouched``): an email code is then all it took
     to start over, so without this whoever took an admin's mailbox would be an admin of the project
     at once. An admin whose second sign-in step was on, and was passed by the session that started
-    over, is let back in at once (``auth.assurance``). So are annotators and viewers, and everyone
-    at their first invitation, whatever the role."""
+    over, is let back in at once (``assurance.vouches``). So are annotators and viewers, and
+    everyone at their first invitation, whatever the role."""
     member = state.members.get(str(user.id))
     return (
         state.server_is_admin()

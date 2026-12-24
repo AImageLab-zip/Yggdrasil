@@ -123,7 +123,8 @@ class User(IdMixin, TimestampMixin, Base):
     second_step_due: Mapped[datetime | None] = _ts(nullable=True)
     """From when this admin cannot go on without one; null for everybody else."""
     second_step_proven: Mapped[bool] = mapped_column(server_default=false(), default=False)
-    """Whether more than the mailbox stands behind it (``auth.assurance``)."""
+    """Unused since 24 December 2026: a step that is on counts. The release before still reads it
+    while an upgrade runs (``deploy/upgrade.sh``), so a later migration drops it."""
     totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     """The authenticator app's secret, encrypted under a key derived from the server's pepper."""
     totp_counter: Mapped[int | None] = mapped_column(BigInteger)

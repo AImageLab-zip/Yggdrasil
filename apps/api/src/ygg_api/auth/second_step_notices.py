@@ -1,6 +1,6 @@
 """The emails about how an account is protected: its second sign-in step turned on, changed,
-confirmed, reset or turned off, a recovery code used, a passkey added or removed. Whoever took the
-mailbox reads them too, but so does its owner."""
+reset or turned off, a recovery code used, a passkey added or removed. Whoever took the mailbox
+reads them too, but so does its owner."""
 
 import html
 import logging
@@ -20,8 +20,6 @@ from ygg_api.settings import get_settings
 Kind = Literal[
     "on",
     "changed",
-    "proven",
-    "confirmed",
     "reset",
     "off",
     "recovery-code",
@@ -40,13 +38,6 @@ TEXTS = catalog(
             "changed.subject": "Second sign-in step changed",
             "changed.body": "Your Yggdrasil account got another authenticator app or new recovery "
             "codes, {when}. The earlier ones no longer work.",
-            "proven.subject": "Second sign-in step confirmed",
-            "proven.body": "The second sign-in step of your Yggdrasil account was confirmed with "
-            "your keys, {when}. It has new recovery codes: the earlier ones no longer work. Your "
-            "other browsers were signed out.",
-            "confirmed.subject": "Second sign-in step confirmed",
-            "confirmed.body": "An operator confirmed that the second sign-in step of your "
-            "Yggdrasil account is yours, {when}.",
             "passkey-added.subject": "Passkey added",
             "passkey-added.body": "A passkey was added to your Yggdrasil account, {when}: {names}. "
             "It signs in without an emailed code.",
@@ -79,13 +70,6 @@ TEXTS = catalog(
             "changed.subject": "Secondo passaggio di accesso cambiato",
             "changed.body": "Il tuo account Yggdrasil ha un'altra app di autenticazione o nuovi "
             "codici di recupero dal {when}. Quelli di prima non funzionano più.",
-            "proven.subject": "Secondo passaggio di accesso confermato",
-            "proven.body": "Il secondo passaggio di accesso del tuo account Yggdrasil è stato "
-            "confermato con le tue chiavi il {when}. Ha nuovi codici di recupero: quelli di prima "
-            "non funzionano più. Gli altri tuoi browser sono stati disconnessi.",
-            "confirmed.subject": "Secondo passaggio di accesso confermato",
-            "confirmed.body": "Un gestore ha confermato che il secondo passaggio di accesso del "
-            "tuo account Yggdrasil è tuo, il {when}.",
             "passkey-added.subject": "Passkey aggiunta",
             "passkey-added.body": "Una passkey è stata aggiunta al tuo account Yggdrasil il "
             "{when}: {names}. Permette di accedere senza un codice via email.",

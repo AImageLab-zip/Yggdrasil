@@ -54,7 +54,7 @@ async def list_admissions(auth: CurrentAuth, db: Session) -> list[PendingAdmissi
     result: list[PendingAdmissions] = []
     needed = {Permission.MEMBERS_MANAGE, Permission.USAGE_READ}
     for project, membership in rows.all():
-        if not needed <= member_permissions(membership, auth.user):
+        if not needed <= member_permissions(membership):
             continue
         if not needed <= STATUS_ALLOWS[project.status]:
             continue

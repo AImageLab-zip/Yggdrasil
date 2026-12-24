@@ -57,8 +57,7 @@ const convertible = (project: Project): boolean =>
   !project.serverAdmin &&
   project.epoch > 0 &&
   project.status !== "suspended" &&
-  project.membership?.role === "admin" &&
-  !project.membership.heldBack;
+  project.membership?.role === "admin";
 
 /** Whether the user lets people into the project: it has a key, and they manage its members. */
 const manages = (project: Project): boolean =>

@@ -284,15 +284,13 @@ CurrentAuth = Annotated[Auth, Depends(_signed_in)]
 
 SettingUpAuth = Annotated[Auth, Depends(_setting_up)]
 """Any valid session, that of an admin who has to turn the second step on first included: only for
-the routes that takes, those of the account's own keys (unlocked, they vouch for it) and those that
-say who is signed in and where: nothing of a project."""
+the routes that takes, those of the account's own keys (unlocked, they keep the passkeys that open
+them) and those that say who is signed in and where: nothing of a project."""
 
 
 async def _superadmin(auth: CurrentAuth) -> Auth:
     if not auth.user.is_superadmin:
         raise ProblemError(403, "forbidden", "Only superadmins may do this.")
-    if not assurance.acts_as_superadmin(auth.user):
-        raise assurance.proof_required()
     return auth
 
 

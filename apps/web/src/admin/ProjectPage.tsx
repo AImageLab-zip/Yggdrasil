@@ -462,16 +462,10 @@ const backMessages = defineMessages({
   done: { id: "admin.project.letBackInDone", defaultMessage: "Back in. They are emailed." },
 });
 
-const stepMessage = defineMessage<{ date: string }>({
-  id: "admin.project.secondStepUnproven",
-  defaultMessage: "Second sign-in step on since {date}, to be confirmed",
-});
-
 /**
  * An admin of a server-encrypted project who started over, whom the superadmin lets back in with
  * one press (`policy.needs_confirmation` in the API, which also says when their second sign-in step
- * makes this needless). It says nothing about a second step they, or somebody with their mailbox,
- * turned on: that one is confirmed on their own page.
+ * makes this needless).
  */
 function LetBackIn({
   projectId,
@@ -584,19 +578,6 @@ function Members({ project }: { project: AdminProjectDetail }) {
                     <Badge tone={member.state === "awaiting_key" ? "warn" : "neutral"}>
                       <FormattedMessage {...membershipStates[member.state]} />
                     </Badge>
-                  )}
-                  {member.secondStepUnproven && (
-                    <Link
-                      to="/admin/users/$userId"
-                      params={{ userId: member.userId }}
-                      className="mt-1 block max-w-56 min-w-44 rounded-control text-xs whitespace-normal text-warn-fg underline underline-offset-2 outline-none focus-visible:focus-ring"
-                      data-guide="console-step-unproven"
-                    >
-                      <FormattedMessage
-                        {...stepMessage}
-                        values={{ date: formatDateTime(intl, member.secondStepUnproven, "date") }}
-                      />
-                    </Link>
                   )}
                 </Cell>
                 <Cell>

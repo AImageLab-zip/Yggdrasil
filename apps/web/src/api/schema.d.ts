@@ -692,9 +692,9 @@ export interface paths {
          * Confirm Admin
          * @description Let an admin of a server-encrypted project who started over back in, once the superadmin
          *     made sure it was them: an email code was all it took to start over, since their second sign-in
-         *     step was not on, or was turned on without their keys (``policy.needs_confirmation``). Never for
-         *     oneself (409 `own-account`: another superadmin, or `ygg-admin confirm-admin`), nor in an
-         *     end-to-end encrypted project (409 `project-not-open`).
+         *     step was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another
+         *     superadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409
+         *     `project-not-open`).
          */
         post: operations["admin_confirm_admin"];
         delete?: never;
@@ -1010,30 +1010,6 @@ export interface paths {
          *     them in unless `removePasskeys` removes them too.
          */
         post: operations["admin_reset_user_identity"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/users/{user_id}/second-step/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm User Second Step
-         * @description Say that a person's second sign-in step, turned on with nothing but their mailbox behind it,
-         *     is theirs, once the superadmin made sure of them (409 `nothing-to-confirm` for a proven one or
-         *     none). Needs the caller's own step-up; audited and emailed to the person. Never the caller's
-         *     own (409 `own-account`): they open their keys, or another superadmin or `ygg-admin
-         *     confirm-second-step` does it.
-         */
-        post: operations["admin_confirm_user_second_step"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2075,29 +2051,6 @@ export interface paths {
          *     shows them: they could be anybody's who had the mailbox, and the email names them.
          */
         post: operations["me_use_passkeys"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/second-step/prove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Prove Second Step
-         * @description Show that the second step is the account's owner's, where it was turned on with nothing more
-         *     than the mailbox (``assurance``): with the account's keys (403 `keys-proof-invalid`), and what
-         *     passes the step now. Whatever was not shown goes, as when it is turned on, and the recovery
-         *     codes are new. Changes nothing once it is proven.
-         */
-        post: operations["me_prove_second_step"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4309,29 +4262,6 @@ export interface paths {
         patch: operations["members_update_member"];
         trace?: never;
     };
-    "/v1/projects/{project_id}/members/{user_id}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm Admin Step
-         * @description Say that another admin of the project is who they say, where their second sign-in step was
-         *     turned on with nothing but their mailbox behind it and their time is over (`heldBackSince`; 409
-         *     `nothing-to-confirm` for anybody else): they act as an admin of this project again. Their other
-         *     projects ask their own admins, or a superadmin asks for all.
-         */
-        post: operations["members_confirm_admin_step"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/projects/{project_id}/members/{user_id}/key": {
         parameters: {
             query?: never;
@@ -5599,12 +5529,6 @@ export interface components {
             needsConfirmation: boolean;
             /** Role */
             role: string;
-            /**
-             * Secondstepunproven
-             * @description When their second sign-in step was turned on, while nothing but the mailbox stands behind it:
-             *     letting them back in does not confirm it (`POST /v1/admin/users/{id}/second-step/confirm`).
-             */
-            secondStepUnproven?: string | null;
             /** Siteid */
             siteId: string | null;
             state: components["schemas"]["MembershipState"];
@@ -6084,13 +6008,6 @@ export interface components {
              * @description An admin without it has to turn it on by then.
              */
             secondStepDue?: string | null;
-            /**
-             * Secondstepunproven
-             * @description When it was turned on, while nothing but the mailbox stands behind it: a superadmin who made
-             *     sure of the person confirms it (`POST …/second-step/confirm`). An admin whose time is over has
-             *     none of an admin's powers until then.
-             */
-            secondStepUnproven?: string | null;
             status: components["schemas"]["UserStatus"];
             /** Termsacceptedat */
             termsAcceptedAt?: string | null;
@@ -6174,13 +6091,6 @@ export interface components {
              * @description An admin without it has to turn it on by then.
              */
             secondStepDue?: string | null;
-            /**
-             * Secondstepunproven
-             * @description When it was turned on, while nothing but the mailbox stands behind it: a superadmin who made
-             *     sure of the person confirms it (`POST …/second-step/confirm`). An admin whose time is over has
-             *     none of an admin's powers until then.
-             */
-            secondStepUnproven?: string | null;
             /**
              * Sessions
              * @description Sign-in history, newest first: open sessions and those ended in the last 30 days.
@@ -10428,13 +10338,6 @@ export interface components {
              */
             givenName: string | null;
             /**
-             * Heldbacksince
-             * @description An admin whose powers wait for another admin (this list's reader) or a superadmin to say it
-             *     is them: when they turned on the second sign-in step that nothing but their mailbox stands
-             *     behind. `POST …/members/{userId}/confirm` takes it back.
-             */
-            heldBackSince?: string | null;
-            /**
              * Invitationid
              * @description The invitation that admitted or will admit the member; absent for the creator.
              */
@@ -10626,14 +10529,6 @@ export interface components {
         MyMembership: {
             flags: components["schemas"]["MemberFlags"];
             /**
-             * Heldback
-             * @description An admin's powers wait: the caller's second sign-in step was turned on without their keys,
-             *     and their time is over. Until they prove it, or another admin or a superadmin confirms them,
-             *     `permissions` are those another role can have.
-             * @default false
-             */
-            heldBack: boolean;
-            /**
              * Permissions
              * @description What the role and flags allow, before the project's status gates them.
              */
@@ -10647,13 +10542,6 @@ export interface components {
         MySecondStep: {
             /** Authenticator */
             authenticator: boolean;
-            /**
-             * Bykeys
-             * @description The account has keys that prove it; without, or once they were replaced with an emailed code,
-             *     only a person can.
-             * @default false
-             */
-            byKeys: boolean;
             /**
              * Due
              * @description Off, and this admin has to turn it on by then; null for everybody else.
@@ -10681,19 +10569,6 @@ export interface components {
             required: boolean;
             /** Since */
             since: string | null;
-            /**
-             * Unproven
-             * @description On, but turned on with nothing more than the mailbox: `POST /v1/me/second-step/prove`.
-             * @default false
-             */
-            unproven: boolean;
-            /**
-             * Withheld
-             * @description Unproven, and an admin's time is over: what only admins may do waits (403
-             *     `second-step-unproven`) until it is proven or a person confirms it.
-             * @default false
-             */
-            withheld: boolean;
         };
         /** NewBrowserSignOut */
         NewBrowserSignOut: {
@@ -11748,12 +11623,6 @@ export interface components {
              */
             drafts?: number | null;
             /**
-             * Heldback
-             * @description Admins whose powers here wait until another admin says it is them (`heldBackSince` of the
-             *     members), by name, or address where they gave none.
-             */
-            heldBack?: string[] | null;
-            /**
              * Projectid
              * Format: uuid
              */
@@ -12182,24 +12051,6 @@ export interface components {
         ProposalRuns: {
             /** Processors */
             processors: components["schemas"]["ProcessorRuns"][];
-        };
-        /** ProveSecondStep */
-        ProveSecondStep: {
-            /**
-             * @description Or an assertion by one of the caller's passkeys, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options`.
-             */
-            assertion?: components["schemas"]["PasskeyAssertion"] | null;
-            /**
-             * Code
-             * @description What the authenticator app shows now; not a recovery code.
-             */
-            code?: string | null;
-            /**
-             * Keysproof
-             * @description As `KeysProof` has it: the account's keys are open.
-             */
-            keysProof: string;
         };
         /**
          * Provenance
@@ -13051,26 +12902,6 @@ export interface components {
              */
             token: string;
         };
-        /** SecondStepConfirmation */
-        SecondStepConfirmation: {
-            /**
-             * @description A fresh assertion by the caller's own passkey, over a challenge from
-             *     `POST /v1/me/passkeys/confirm/options` (403 `confirmation-required` without this or `code`).
-             */
-            assertion?: components["schemas"]["PasskeyAssertion"] | null;
-            /**
-             * Code
-             * @description Instead, a code from the caller's authenticator app.
-             */
-            code?: string | null;
-            /**
-             * Since
-             * Format: date-time
-             * @description Their `secondStepUnproven` as the Console showed it: one turned on after the superadmin made
-             *     sure of the person is not confirmed by the same press (409 `second-step-changed`).
-             */
-            since: string;
-        };
         /** SecondStepOn */
         SecondStepOn: {
             /**
@@ -13133,13 +12964,6 @@ export interface components {
          */
         SecondStepState: {
             /**
-             * Bykeys
-             * @description The account has keys that prove it; without, or once they were replaced with an emailed code,
-             *     only a person can.
-             * @default false
-             */
-            byKeys: boolean;
-            /**
              * Due
              * @description Off, and this admin has to turn it on by then; null for everybody else.
              */
@@ -13152,19 +12976,6 @@ export interface components {
              * @default false
              */
             required: boolean;
-            /**
-             * Unproven
-             * @description On, but turned on with nothing more than the mailbox: `POST /v1/me/second-step/prove`.
-             * @default false
-             */
-            unproven: boolean;
-            /**
-             * Withheld
-             * @description Unproven, and an admin's time is over: what only admins may do waits (403
-             *     `second-step-unproven`) until it is proven or a person confirms it.
-             * @default false
-             */
-            withheld: boolean;
         };
         /** SecretOut */
         SecretOut: {
@@ -14054,16 +13865,6 @@ export interface components {
              * @constant
              */
             status: "submitted";
-        };
-        /** StepConfirmation */
-        StepConfirmation: {
-            /**
-             * Since
-             * Format: date-time
-             * @description Their `heldBackSince` as it was shown: a second step turned on after the admin made sure of
-             *     the person is not confirmed by the same press.
-             */
-            since: string;
         };
         /**
          * StepUp
@@ -17238,50 +17039,6 @@ export interface operations {
             };
         };
     };
-    admin_confirm_user_second_step: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SecondStepConfirmation"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminUserDetail"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     admin_reset_user_second_step: {
         parameters: {
             query?: never;
@@ -19440,48 +19197,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UsePasskey"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SecondStepOn"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    me_prove_second_step: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProveSecondStep"];
             };
         };
         responses: {
@@ -24434,51 +24149,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MemberUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberOut"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    members_confirm_admin_step: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: string;
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StepConfirmation"];
             };
         };
         responses: {
