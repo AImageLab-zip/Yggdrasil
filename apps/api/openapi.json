@@ -5134,7 +5134,7 @@
         "additionalProperties": false,
         "properties": {
           "annotations": {
-            "description": "The caller's dismissed proposals, live ones only.",
+            "description": "The caller's dismissed proposals and ground truth, live ones only.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -34357,7 +34357,7 @@
     },
     "/v1/projects/{project_id}/proposal-dismissals": {
       "get": {
-        "description": "The proposals the caller dismissed.",
+        "description": "The proposals and the ground truth the caller dismissed.",
         "operationId": "annotations_list_dismissed",
         "parameters": [
           {
@@ -34465,7 +34465,7 @@
     },
     "/v1/projects/{project_id}/proposal-dismissals/{annotation_id}": {
       "delete": {
-        "description": "Bring a dismissed proposal back; one not dismissed changes nothing.",
+        "description": "Bring a dismissed annotation back; one not dismissed changes nothing.",
         "operationId": "annotations_bring_back",
         "parameters": [
           {
@@ -34520,7 +34520,7 @@
         ]
       },
       "put": {
-        "description": "Dismiss a processor's proposal the caller sees; dismissing it again changes nothing.",
+        "description": "Dismiss a processor's proposal, or ground truth of a task the caller may annotate, that\nthey see; dismissing it again changes nothing.",
         "operationId": "annotations_dismiss",
         "parameters": [
           {
