@@ -37,6 +37,8 @@ I file sono riconosciuti dai primi byte quando il formato ha una firma, quindi l
 
 I file più grandi di quanto il browser possa de-identificare in memoria sono rifiutati come troppo grandi.
 
+Il visualizzatore apre un volume NIfTI o NRRD di al massimo 2 GB di voxel non compressi: 1024 × 1024 × 1000 voxel a 16 bit. I numeri interi a 16 bit, con pendenza e intercetta intere, occupano metà della memoria di quelli frazionari.
+
 ## Modalità
 
 Una modalità è un plugin: dice quali formati accetta e, per DICOM, quali valori di Modality (0008,0060). Un file DICOM di una Modality che nessuna modalità del progetto accetta è escluso e nominato. La CBCT è conservata come TC.

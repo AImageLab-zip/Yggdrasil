@@ -37,6 +37,8 @@ Files are recognised by their first bytes where the format has a signature, so t
 
 Files larger than the browser can de-identify in memory are refused as too large.
 
+The viewer opens a NIfTI or NRRD volume of at most 2 GB of voxels, uncompressed: 1024 × 1024 × 1000 voxels of 16 bits. Whole numbers of 16 bits, with a whole slope and intercept, take half the memory of fractional ones.
+
 ## Modalities
 
 A modality is a plugin: it says which formats it takes and, for DICOM, which Modality (0008,0060) values. A DICOM file of a Modality no modality of the project takes is left out and named. CBCT is stored as CT.

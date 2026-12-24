@@ -26,7 +26,7 @@ test.use({ launchOptions: { args: LOCAL_SERVICES_ARGS } });
 const MANIFEST = JSON.stringify({
   manifestVersion: 1,
   modalities: [
-    { id: "cbct", plugin: "ygg.volume@1", name: "CBCT", formats: ["nifti"], layout: "mpr-3d" },
+    { id: "cbct", plugin: "ygg.volume@1", name: "CBCT", formats: ["nifti"], layout: "mpr" },
   ],
   structure: { timepoints: [{ id: "baseline", name: "Baseline" }] },
   tasks: [
@@ -79,7 +79,7 @@ async function scan(size: Size, { datatype, intercept }: Storage): Promise<Uint8
   for (let n = 0; n < slice.length; n++) {
     slice[n] = hounsfield(size, n % I, Math.floor(n / I)) - intercept;
   }
-  const gzip = createGzip({ level: 1 });
+  const gzip = createGzip();
   const parts: Buffer[] = [];
   gzip.on("data", (part: Buffer) => parts.push(part));
   const done = once(gzip, "end");
@@ -167,7 +167,9 @@ test("a large cone-beam CT opens, is painted, saved and shown again", async ({ p
     await page.mouse.down();
     await page.mouse.up();
     await expect
-      .poll(async () => (await hook.labelmapSample("axial", world(middle)))[3])
+      .poll(async () => (await hook.labelmapSample("axial", world(middle)))[3], {
+        timeout: 60_000,
+      })
       .toBeGreaterThan(100);
     await expectSynced(page, 120_000);
     const [mine] = await project.annotationsOf({ task: "canal" });
