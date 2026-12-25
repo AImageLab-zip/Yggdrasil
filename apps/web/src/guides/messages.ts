@@ -1347,7 +1347,7 @@ const generated = defineMessages({
   "guide.workspace.worklist": {
     id: "guide.workspace.worklist",
     defaultMessage:
-      "The worklist opens from here ({key}): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it; the list then closes. Its pin keeps it open beside the tasks. Drag its edge to resize it.",
+      "This shows or hides the worklist ({key}): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
   },
   "guide.workspace.viewer": {
     id: "guide.workspace.viewer",
@@ -1401,7 +1401,12 @@ const generated = defineMessages({
   "guide.workspace.tasks": {
     id: "guide.workspace.tasks",
     defaultMessage:
-      "The tasks of the open item, always here: read-only in View, yours to answer in Annotate. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+      "The tasks of the open item, in the worklist's place. One cell per task, filled once it is done. Answers are saved as you go, on this device first.",
+  },
+  "guide.workspace.answers": {
+    id: "guide.workspace.answers",
+    defaultMessage:
+      "Answers shows the open item's tasks, read-only: what you answered, and the proposals and imported answers you can start from.",
   },
   "guide.workspace.readOnly": {
     id: "guide.workspace.readOnly",
@@ -1411,7 +1416,7 @@ const generated = defineMessages({
   "guide.workspace.annotate": {
     id: "guide.workspace.annotate",
     defaultMessage:
-      "Annotate (Shift+A) to answer: the tasks become yours to change, in the same place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
+      "Annotate (Shift+A) to answer: the open item's tasks take the worklist's place, the task's tools join the toolbar, and a video holds its frame. Answers save as you work.",
   },
   "guide.workspace.exitAnnotate": {
     id: "guide.workspace.exitAnnotate",
@@ -1440,7 +1445,7 @@ const generated = defineMessages({
   "guide.workspace.rail": {
     id: "guide.workspace.rail",
     defaultMessage:
-      "The side bar opens a panel beside the images: what is open, the opinions, the guidelines and the history. Press an icon again to close it.",
+      "The side bar opens a panel beside the images: what is open, your answers, the opinions, the guidelines and the history. Press an icon again to close it.",
   },
   "guide.workspace.guidelines": {
     id: "guide.workspace.guidelines",

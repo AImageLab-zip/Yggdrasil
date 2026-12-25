@@ -19,7 +19,7 @@ const messages = defineMessages({
   noStudies: { id: "workspace.noStudies", defaultMessage: "No studies for this patient yet." },
   noImages: {
     id: "workspace.noImages",
-    defaultMessage: "No images here. The tasks are in the task panel.",
+    defaultMessage: "No images here. The tasks show in annotation mode.",
   },
 });
 

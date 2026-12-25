@@ -228,7 +228,7 @@ for (const language of LANGUAGES) {
         page.locator('[data-guide="data-patient"]'),
       );
       await visit(page, `${base}/workspace?item=${patient}`, page.locator('[data-guide="rail"]'));
-      // The side bar's panel of what is open, and the work column's answers.
+      // The side bar's panels of what is open and of the answers.
       await openPanel(page, "info");
       await expectNoViolations(page);
       await openPanel(page, "answers");
@@ -445,12 +445,12 @@ test("keyboard only: sign in, unlock, open the workspace, answer and submit", as
   await expect(next).toBeVisible({ timeout: 30_000 });
   await tabTo(page, next);
   await page.keyboard.press("Enter");
-  // The work column shows the item's tasks, with nothing to open first.
-  const grade = page.locator('[data-guide="task-grade"]');
-  await expect(grade).toBeVisible({ timeout: 30_000 });
-  // Shift+A enters annotation mode, where answers change.
+  await expect(page.locator('[data-guide="workspace-patient"]')).toHaveText("KEY-001");
+  // Shift+A enters annotation mode, where answers change: the item's tasks show at once.
   await page.keyboard.press("Shift+A");
   await expect(page.locator('[data-guide="workspace"][data-annotating]')).toBeVisible();
+  const grade = page.locator('[data-guide="task-grade"]');
+  await expect(grade).toBeVisible({ timeout: 30_000 });
   // Number keys pick options of the active task.
   await tabTo(page, grade.getByRole("radio", { name: "Low grade" }));
   await page.keyboard.press("ArrowDown");

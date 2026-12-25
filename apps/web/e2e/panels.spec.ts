@@ -218,7 +218,7 @@ test("panels resize, close giving the viewer their space, and never stretch the 
   await test.step("dragging an edge gives the viewer's width to the panel, and back", async () => {
     const before = await widthOf(viewer);
     await drag(page, worklistEdge, 120);
-    await expect(worklistEdge).toHaveAttribute("aria-valuenow", "424");
+    await expect(worklistEdge).toHaveAttribute("aria-valuenow", "440");
     expect(await widthOf(viewer)).toBeCloseTo(before - 120, 0);
     await notStretched(page);
     await drag(page, tasksEdge, 100);
@@ -228,7 +228,7 @@ test("panels resize, close giving the viewer their space, and never stretch the 
     await page.reload();
     await unlockHere(page);
     await openPanel(page, "info");
-    await expect(worklistEdge).toHaveAttribute("aria-valuenow", "424");
+    await expect(worklistEdge).toHaveAttribute("aria-valuenow", "440");
     await expect(tasksEdge).toHaveAttribute("aria-valuenow", "256");
   });
 

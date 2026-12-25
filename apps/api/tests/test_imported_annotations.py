@@ -143,6 +143,58 @@ async def test_an_import_is_no_reading(lab: Lab) -> None:  # noqa: F811
     assert await finding_progress(lab) == (1, 2)
 
 
+async def test_a_reader_deletes_an_imported_shape_for_themself(lab: Lab) -> None:  # noqa: F811
+    tree = await lab.tree()
+    series = tree.series[0]
+    source = (await imported(lab, series))["id"]
+    url = f"{lab.url}/proposal-dismissals"
+    reader, other = lab.annotator.http, lab.other.http
+
+    assert (await reader.put(f"{url}/{source}")).status_code == 204
+    assert (await reader.put(f"{url}/{source}")).status_code == 204
+    assert (await reader.get(url)).json() == {"annotations": [source]}
+    # Theirs alone: the others keep it, and the import itself does not change.
+    assert (await other.get(url)).json() == {"annotations": []}
+    assert [item["id"] for item in await listed(lab, other, series)] == [source]
+    [row] = await listed(lab, reader, series)
+    assert (row["status"], row["deletedAt"], row["revision"]) == ("submitted", None, 1)
+    # Removing it answers nothing: the item still waits for the reader.
+    assert await finding_progress(lab) == (0, 0)
+    own = await lab.create(reader, "finding", "series", series, status="submitted")
+    assert own.status_code == 201, own.text
+    assert await finding_progress(lab) == (0, 1)
+    # A reader's own annotation is deleted, not dismissed.
+    refused = await other.put(f"{url}/{own.json()['id']}")
+    assert (refused.status_code, problem_type(refused)) == (422, "not-a-proposal")
+
+    assert (await reader.delete(f"{url}/{source}")).status_code == 204
+    assert (await reader.get(url)).json() == {"annotations": []}
+
+
+async def test_only_a_reader_of_the_item_deletes_an_imported_shape(
+    lab: Lab,  # noqa: F811
+) -> None:
+    published = await lab.publish(3, tasks_with(assignment="assigned"))
+    assert published.status_code == 201, published.text
+    tree = await lab.tree()
+    series = tree.series[0]
+    source = (await imported(lab, series, version=3))["id"]
+    url = f"{lab.url}/proposal-dismissals/{source}"
+    assigned = await lab.admin.put(
+        f"{lab.url}/assignments/finding", json={"userIds": [str(lab.annotator.id)]}
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert (await lab.annotator.http.put(url)).status_code == 204
+    refused = await lab.other.http.put(url)
+    assert (refused.status_code, problem_type(refused)) == (403, "not-assigned")
+
+    # Hidden from annotators, it is not there to delete either.
+    published = await lab.publish(4, tasks_with(importedVisibility="never"))
+    assert published.status_code == 201, published.text
+    hidden = await lab.other.http.put(url)
+    assert (hidden.status_code, problem_type(hidden)) == (404, "not-found")
+
+
 async def test_annotators_see_imports_as_the_task_says(lab: Lab) -> None:  # noqa: F811
     # Not independent and unset: always shown.
     tree = await lab.tree()

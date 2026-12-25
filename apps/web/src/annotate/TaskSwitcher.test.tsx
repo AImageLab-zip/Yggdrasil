@@ -34,7 +34,7 @@ function renderSwitcher(current: TaskPage | undefined, pages: readonly TaskPage[
 
 const cells = () => [...document.querySelectorAll<HTMLElement>('[data-guide="task-steps"] i')];
 
-describe("the work column's header", () => {
+describe("the header over the tasks", () => {
   it("shows one cell per task: filled when done, the current one ringed", () => {
     renderSwitcher(PAGES[1]);
     expect(cells().map((cell) => [cell.dataset.done, cell.dataset.current])).toEqual([

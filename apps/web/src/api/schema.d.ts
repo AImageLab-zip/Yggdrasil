@@ -4408,7 +4408,7 @@ export interface paths {
         };
         /**
          * List Dismissed
-         * @description The proposals the caller dismissed.
+         * @description The proposals and the ground truth the caller dismissed.
          */
         get: operations["annotations_list_dismissed"];
         put?: never;
@@ -4449,13 +4449,14 @@ export interface paths {
         get?: never;
         /**
          * Dismiss
-         * @description Dismiss a processor's proposal the caller sees; dismissing it again changes nothing.
+         * @description Dismiss a processor's proposal, or ground truth of a task the caller may annotate, that
+         *     they see; dismissing it again changes nothing.
          */
         put: operations["annotations_dismiss"];
         post?: never;
         /**
          * Bring Back
-         * @description Bring a dismissed proposal back; one not dismissed changes nothing.
+         * @description Bring a dismissed annotation back; one not dismissed changes nothing.
          */
         delete: operations["annotations_bring_back"];
         options?: never;
@@ -7476,7 +7477,7 @@ export interface components {
         Dismissed: {
             /**
              * Annotations
-             * @description The caller's dismissed proposals, live ones only.
+             * @description The caller's dismissed proposals and ground truth, live ones only.
              */
             annotations: string[];
         };

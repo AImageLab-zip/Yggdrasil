@@ -49,6 +49,7 @@ import {
   FolderOpen,
   History,
   Info,
+  ListChecks,
   MessagesSquare,
 } from "lucide-react";
 import {
@@ -77,6 +78,7 @@ import { useAiAssist } from "../annotate/assist.ts";
 import { apiBackend, syncIo } from "../annotate/backend.ts";
 import { calibrationOf, storeCalibration } from "../annotate/calibration.ts";
 import { DictationContext, useDictationHost } from "../annotate/dictation.ts";
+import { useDismissedProposals } from "../annotate/dismissed.ts";
 import { MAGNETIC_KEY, NEXT_KEY } from "../annotate/keys.ts";
 import { useLabelColours } from "../annotate/labelColours.ts";
 import { type LabelmapIo, labelmapSelector, useWorkspaceLabelmaps } from "../annotate/labelmaps.ts";
@@ -252,6 +254,7 @@ const messages = defineMessages({
 /** The side bar's items (spec §12). */
 const railMessages = defineMessages({
   info: { id: "workspace.rail.info", defaultMessage: "Item details" },
+  answers: { id: "workspace.rail.answers", defaultMessage: "Answers" },
   opinions: { id: "workspace.rail.opinions", defaultMessage: "Opinions" },
   guidelines: { id: "workspace.rail.guidelines", defaultMessage: "Guidelines" },
   history: { id: "workspace.rail.history", defaultMessage: "History" },
@@ -1441,6 +1444,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     registry,
     colours,
     annotations: annotations.data,
+    dismissed: useDismissedProposals(project.id),
     userId,
     opinions: mode === "opinions",
     canWrite: annotating,
@@ -1971,26 +1975,24 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }, [item]);
   // Nothing open, and the worklist is the way to open something.
   const noItem = item === undefined || (index.data !== undefined && !located.patient);
-  // The work column: the open item's tasks, for a member with answers of their own to give. It
-  // stands ready while the next item is looked up, so nothing moves when the item opens.
-  // (While the manifest and the index load too: an address that names an item opens with its
-  // column in place, rather than with a worklist that leaves a moment later.)
+  // The work column: annotation mode's, with the open item's tasks. It stands ready while the next
+  // item is looked up, which opens in annotation mode. (While the manifest and the index load too:
+  // an address in annotation mode opens with its column in place, rather than with a worklist that
+  // leaves a moment later.)
   const hasWork =
-    canWrite && (manifest === undefined || manifest.tasks.length > 0) && (!noItem || entering);
-  // A run plays with its steps in the work column, where the item's tasks are otherwise: the list
-  // of runs gives the image its room back (the run's "All runs" brings it again). Without a work
-  // column the run's steps take the list's place in the side bar.
+    canWrite &&
+    (manifest === undefined || manifest.tasks.length > 0) &&
+    (entering || (annotating && !noItem));
   const openReplay = (file: ReplayFile | null, autoplay = true) => {
     replayAutoplay.current =
       file !== null &&
       autoplay &&
       !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
     setReplayFile(file);
-    if (file && hasWork) setRailOpen(null);
   };
 
-  // The side bar (spec §12): what is open, and outside annotation mode the readers' opinions and
-  // the history; the guidelines when the tasks have some.
+  // The side bar (spec §12): what is open, and outside annotation mode the reader's own answers,
+  // the readers' opinions and the history; the guidelines when the tasks have some.
   const railItems = useMemo((): RailItem[] => {
     const items: RailItem[] = [
       {
@@ -2003,7 +2005,17 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     ];
     if (!manifest) return items;
     if (!annotating) {
-      // The reader's own answers are the work column's; the readers', under Opinions.
+      // The reader's own answers, with what processors and imports gave the item: a member who may
+      // not annotate has none, and reads the readers' under Opinions.
+      if (canWrite && !noItem && manifest.tasks.length > 0) {
+        items.push({
+          id: "answers",
+          icon: ListChecks,
+          label: intl.formatMessage(railMessages.answers),
+          keys: "shift+n",
+          "data-guide": "rail-answers",
+        });
+      }
       if (decides || !canWrite || seesOpinions(project, manifest)) {
         items.push({
           id: "opinions",
@@ -2041,7 +2053,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       });
     }
     return items;
-  }, [intl, manifest, annotating, project, decides, visitor, canWrite, replays.length]);
+  }, [intl, manifest, annotating, project, decides, visitor, canWrite, noItem, replays.length]);
   const railShown = railItems.some(({ id }) => id === railOpen) ? railOpen : null;
 
   let worklist: ReactNode;
@@ -2218,94 +2230,71 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       rail={{ items: railItems, open: railShown, onOpenChange: setRailOpen }}
                       onNotice={(notice) => toasts.add(notice, { timeout: 10_000 })}
                       taskPanel={
-                        <>
-                          {replay.status === "ready" && hasWork && (
-                            <ReplayRun
-                              replay={replay}
-                              caseName={located.patient?.meta.pseudonym}
-                              onRuns={() => setRailOpen("replay")}
-                              onClose={() => openReplay(null)}
-                            />
-                          )}
-                          {/* Hidden, not unmounted, while a run plays in its place: what the tasks
-                              hold goes on. */}
-                          <div
-                            className={replay.status === "ready" && hasWork ? "hidden" : "contents"}
-                          >
-                            <TaskPanel
-                              project={project}
-                              userId={userId}
+                        <TaskPanel
+                          project={project}
+                          userId={userId}
+                          manifest={manifest}
+                          registry={registry}
+                          item={open}
+                          taskPage={taskPage}
+                          onTaskPage={onTaskPage}
+                          summary={
+                            <ItemSummary
+                              projectId={project.id}
+                              located={located}
+                              entries={entries}
+                              index={index.data}
                               manifest={manifest}
-                              registry={registry}
-                              item={open}
-                              taskPage={taskPage}
-                              onTaskPage={onTaskPage}
-                              summary={
-                                <ItemSummary
-                                  projectId={project.id}
-                                  located={located}
-                                  entries={entries}
-                                  index={index.data}
-                                  manifest={manifest}
-                                  siteName={(id) =>
-                                    sites.data?.find((site) => site.id === id)?.name
-                                  }
-                                />
-                              }
-                              session={session}
-                              sync={sync}
-                              unsaved={unsaved}
-                              mode={mode}
-                              onModeChange={setPanelMode}
-                              onOpenItem={openItem}
-                              seriesWithTasks={seriesWithTasks}
-                              annotating={annotating}
-                              leave={leaveHooks}
-                              onAsset={(id) =>
-                                void navigate({ search: { item, asset: id, volume } })
-                              }
-                              shapes={shapes}
-                              area={area}
-                              others={others}
-                              labelmaps={labelmaps}
-                              media={media}
-                              signal={signals.services}
-                              timeAxis={timeAxis}
-                              previewing={preview?.id ?? null}
-                              onPreview={(id, states) => setPreview(id ? { id, states } : null)}
-                              {...(canWrite && !visitor && manifest !== undefined && !noItem
-                                ? {
-                                    nextItem: (
-                                      hidden: boolean,
-                                      submits: boolean,
-                                      missing: number,
-                                    ) => (
-                                      <NextItemButton
-                                        projectId={project.id}
-                                        session={session}
-                                        {...queue}
-                                        leave={leaveItem}
-                                        primary
-                                        hidden={hidden}
-                                        submits={submits}
-                                        missing={missing}
-                                        {...(item !== undefined && { current: item })}
-                                        onReturn={openItem}
-                                      />
-                                    ),
-                                    footerStatus: (
-                                      <SyncLine
-                                        session={session}
-                                        masks={labelmaps.store}
-                                        sync={sync}
-                                        unsaved={unsaved}
-                                      />
-                                    ),
-                                  }
-                                : {})}
+                              siteName={(id) => sites.data?.find((site) => site.id === id)?.name}
                             />
-                          </div>
-                        </>
+                          }
+                          session={session}
+                          sync={sync}
+                          unsaved={unsaved}
+                          mode={mode}
+                          onModeChange={setPanelMode}
+                          onOpenItem={openItem}
+                          seriesWithTasks={seriesWithTasks}
+                          annotating={annotating}
+                          leave={leaveHooks}
+                          onRefused={() => setRailOpen("answers")}
+                          onAsset={(id) => void navigate({ search: { item, asset: id, volume } })}
+                          shapes={shapes}
+                          area={area}
+                          others={others}
+                          labelmaps={labelmaps}
+                          media={media}
+                          signal={signals.services}
+                          timeAxis={timeAxis}
+                          previewing={preview?.id ?? null}
+                          onPreview={(id, states) => setPreview(id ? { id, states } : null)}
+                          {...(canWrite && !visitor && manifest !== undefined && !noItem
+                            ? {
+                                nextItem: (hidden: boolean, submits: boolean, missing: number) => (
+                                  <NextItemButton
+                                    projectId={project.id}
+                                    session={session}
+                                    {...queue}
+                                    leave={leaveItem}
+                                    primary
+                                    hidden={hidden}
+                                    submits={submits}
+                                    missing={missing}
+                                    {...(item !== undefined && { current: item })}
+                                    onReturn={openItem}
+                                  />
+                                ),
+                                footerStatus: (
+                                  <SyncLine
+                                    session={session}
+                                    masks={labelmaps.store}
+                                    sync={sync}
+                                    unsaved={unsaved}
+                                  />
+                                ),
+                              }
+                            : {})}
+                        />
                       }
                       // Cleared on another item, or, in annotation mode, when the session ends.
                       undoScope={annotating ? "annotating" : (item ?? "")}
@@ -2352,7 +2341,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       )}
                       {replays.length > 0 && !annotating && (
                         <RailPanel id="replay">
-                          {replay.status === "ready" && !hasWork ? (
+                          {replay.status === "ready" ? (
                             <ReplayRun
                               replay={replay}
                               caseName={located.patient?.meta.pseudonym}

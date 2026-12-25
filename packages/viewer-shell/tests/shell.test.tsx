@@ -244,12 +244,12 @@ describe("WorkspaceShell", () => {
     localStorage.clear();
     renderShell(<Shell />);
     const edge = screen.getByRole("separator", { name: "Worklist width" });
-    expect(edge.getAttribute("aria-valuenow")).toBe("304");
+    expect(edge.getAttribute("aria-valuenow")).toBe("320");
     expect(edge.getAttribute("aria-controls")).toBe(zone("workspace-worklist")?.id);
     edge.focus();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
-    expect(edge.getAttribute("aria-valuenow")).toBe("336");
-    expect(zone("worklist-place")?.style.width).toBe("336px");
+    expect(edge.getAttribute("aria-valuenow")).toBe("352");
+    expect(zone("worklist-place")?.style.width).toBe("352px");
     await userEvent.keyboard("{End}");
     expect(edge.getAttribute("aria-valuenow")).toBe(edge.getAttribute("aria-valuemax"));
     await userEvent.keyboard("{Home}");
@@ -344,31 +344,79 @@ describe("WorkspaceShell", () => {
     expect(zone("workspace")?.dataset.annotating).toBeUndefined();
   });
 
-  test("the work column keeps its place in view and annotation mode", async () => {
-    function Page() {
-      const [active, setActive] = useState(false);
-      return <Shell work annotate={{ active, onChange: setActive }} />;
+  /** A page whose worklist picks items, in view mode unless `active`. */
+  function Browsing() {
+    const [active, setActive] = useState(false);
+    function Picker() {
+      const { dismissPanels, keepWorklist } = useShell();
+      return (
+        <>
+          <Button onPress={dismissPanels}>Open P-0001</Button>
+          <Button onPress={keepWorklist}>Unfold P-0002</Button>
+        </>
+      );
     }
-    renderShell(<Page />);
-    const column = () => screen.getByRole("complementary", { name: "Tasks" });
-    expect(column().textContent).toContain("No tasks.");
-    const place = zone("task-panel-place") as HTMLElement;
-    const width = place.style.width;
-    // It comes before the toolbar and the viewer, at the start.
-    const order = (node: Element | null) =>
-      node ? place.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
-    expect(order(zone("viewer-toolbar"))).toBeTruthy();
-    expect(order(zone("workspace-viewer"))).toBeTruthy();
-    await userEvent.click(screen.getByRole("radio", { name: "Annotate" }));
-    expect(zone("task-panel-place")).toBe(place);
-    expect(place.hidden).toBe(false);
-    expect(place.style.width).toBe(width);
-    await userEvent.click(screen.getByRole("radio", { name: "View" }));
-    expect(place.hidden).toBe(false);
+    const [picker] = useState(() => <Picker />);
+    return <Shell annotate={{ active, onChange: setActive }} worklist={picker} />;
+  }
+
+  test("view mode: the worklist stays while items are picked, until the reader hides it", async () => {
+    const { unmount } = renderShell(<Browsing />);
+    const place = () => zone("worklist-place") as HTMLElement;
+    // Docked, with no work column and nothing to pin it to.
+    expect(place().dataset.pinned).toBe("true");
+    expect(screen.queryByRole("complementary", { name: "Tasks" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep the worklist open" })).toBeNull();
+    // Picks, Escape and presses elsewhere leave it, and the focus, where they are.
+    for (const name of ["Unfold P-0002", "Open P-0001"]) {
+      const row = screen.getByRole("button", { name });
+      await userEvent.click(row);
+      expect(place().hidden).toBe(false);
+      expect(document.activeElement).toBe(row);
+    }
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Point" }));
+    expect(place().hidden).toBe(false);
+    // Its close button hides it, and the focus goes to the toggle.
+    await userEvent.click(screen.getByRole("button", { name: "Close the worklist" }));
+    expect(place().hidden).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show the worklist" }));
+    // The choice is this browser's: the next visit opens without it, and its key shows it again.
+    unmount();
+    renderShell(<Browsing />);
+    expect(place().hidden).toBe(true);
+    await userEvent.keyboard("t");
+    expect(place().hidden).toBe(false);
+    expect(localStorage.getItem("ygg-workspace-worklist")).toBe("shown");
     await expectNoAxeViolations();
   });
 
-  test("the worklist is a drawer that closes on a pick, unless pinned", async () => {
+  test("View | Annotate swaps the worklist for the tasks, in one place and at one width", async () => {
+    renderShell(<Browsing />);
+    const list = zone("worklist-place") as HTMLElement;
+    const tasks = zone("task-panel-place") as HTMLElement;
+    const edge = screen.getByRole("separator", { name: "Worklist width" });
+    edge.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    const width = list.style.width;
+    expect([list.hidden, tasks.hidden]).toEqual([false, true]);
+    // A row of the list has the focus as the list goes: the focus moves to the mode switch.
+    screen.getByRole("button", { name: "Open P-0001" }).focus();
+    await userEvent.keyboard("{Shift>}A{/Shift}");
+    expect([list.hidden, tasks.hidden]).toEqual([true, false]);
+    expect(tasks.style.width).toBe(width);
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Annotate" }));
+    // A drawer opened over the tasks is annotation mode's: the next visit there starts without it.
+    await userEvent.keyboard("t");
+    expect(list.dataset.pinned).toBeUndefined();
+    await userEvent.click(screen.getByRole("radio", { name: "View" }));
+    expect([list.hidden, tasks.hidden]).toEqual([false, true]);
+    expect(list.style.width).toBe(width);
+    await userEvent.click(screen.getByRole("radio", { name: "Annotate" }));
+    expect([list.hidden, tasks.hidden]).toEqual([true, false]);
+  });
+
+  test("beside the tasks the worklist is a drawer that closes on a pick, unless pinned", async () => {
     function Picker() {
       const { dismissPanels, keepWorklist } = useShell();
       return (
@@ -513,24 +561,45 @@ describe("WorkspaceShell", () => {
     expect(zone("focus-status")?.textContent).toBe("All changes synced");
   });
 
-  test("with nothing open the worklist is docked; its pin takes the choice for what opens", async () => {
+  test("with nothing open the worklist is docked, and stays in view mode on the pick", async () => {
+    // Hidden on the last visit: with nothing open it shows all the same, and picking keeps it.
+    localStorage.setItem("ygg-workspace-worklist", "hidden");
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Shell
+          needsItem={!open}
+          worklist={<Button onPress={() => setOpen(true)}>Open P-0001</Button>}
+        />
+      );
+    }
+    renderShell(<Page />);
+    // No way to close it: there is nothing else to show.
+    expect(zone("worklist-place")?.dataset.pinned).toBe("true");
+    expect(screen.getByRole("button", { name: "Hide the worklist" }).ariaDisabled).toBe("true");
+    expect(screen.queryByRole("button", { name: "Close the worklist" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open P-0001" }));
+    expect(zone("worklist-place")?.hidden).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Hide the worklist" }));
+    expect(zone("worklist-place")?.hidden).toBe(true);
+  });
+
+  test("annotating with nothing open, the worklist's pin takes the choice for what opens", async () => {
     function Page() {
       const [open, setOpen] = useState(false);
       return (
         <Shell
           needsItem={!open}
           work={open}
+          annotate={{ active: true, onChange: () => {} }}
           worklist={<Button onPress={() => setOpen(true)}>Open P-0001</Button>}
         />
       );
     }
     const { unmount } = renderShell(<Page />);
-    // Docked whatever the choice, and no way to close it: there is nothing else to show.
-    expect(zone("worklist-place")?.dataset.pinned).toBe("true");
-    expect(screen.getByRole("button", { name: "Hide the worklist" }).ariaDisabled).toBe("true");
     const pin = () => screen.getByRole("button", { name: "Keep the worklist open" });
     expect(pin().getAttribute("aria-pressed")).toBe("false");
-    // Not pinned: once an item is open, it gives its place to the image.
+    // Not pinned: once an item is open, it gives its place to the tasks.
     await userEvent.click(screen.getByRole("button", { name: "Open P-0001" }));
     expect(zone("worklist-place")?.hidden).toBe(true);
     unmount();
@@ -685,11 +754,13 @@ describe("WorkspaceShell", () => {
     await userEvent.click(within(worklist).getByRole("button", { name: "Open P-0001" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
-    const tasks = screen.getByRole("dialog", { name: "Tasks" });
-    expect(tasks.textContent).toContain("No tasks.");
-    // The plugin's side panel follows the task panel into the sheet.
-    expect(within(tasks).getByRole("region", { name: "Point list" })).toBeDefined();
+    // View mode has no task panel: the sheet is the side bar's, the open item's details.
+    expect(screen.queryByRole("button", { name: "Tasks" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Item details" }));
+    const details = screen.getByRole("dialog", { name: "Item details" });
+    expect(details.textContent).toContain("No tasks.");
+    // The plugin's side panel follows into the sheet.
+    expect(within(details).getByRole("region", { name: "Point list" })).toBeDefined();
     await act(async () => {
       await userEvent.keyboard("{Escape}");
     });

@@ -108,8 +108,8 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
   const player = page.locator('[data-guide="replay-player"]');
   const run = page.locator('[data-guide="replay-run"]');
   const clock = player.locator('[data-guide="replay-clock"]');
-  await test.step("the run opens in the work column and the player, on its first step", async () => {
-    // The list gives the image its room back; the run's steps take the tasks' place.
+  await test.step("the run opens in the side bar and the player, on its first step", async () => {
+    // The run's steps take the list's place.
     await expect(page.locator('[data-guide="replay-list"]')).toHaveCount(0);
     await expect(run.locator('[data-guide="replay-run-model"]')).toHaveText("synthetic-model");
     await expect(run.locator('[data-guide="replay-step"]')).toHaveCount(15);
@@ -137,7 +137,7 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
       .toBe(await player.locator('[data-guide="replay-doing"]').innerText());
   });
 
-  await test.step("a step of the work column jumps there: a commit shows over the image", async () => {
+  await test.step("a step of the run jumps there: a commit shows over the image", async () => {
     await run.getByRole("button", { name: /Commits liver/ }).click();
     await expect(clock).toContainText("Step 8 of 15");
     await expect(run.locator('[aria-current="step"]')).toContainText("Good.");
@@ -169,13 +169,13 @@ test("an agent's replay plays over its series, read-only", async ({ page }) => {
     await expectNoViolations(page);
   });
 
-  await test.step("closing the replay gives the viewer and the tasks back", async () => {
+  await test.step("closing the replay gives the viewer and the list of runs back", async () => {
     await player.getByRole("button", { name: "Close replay" }).click();
     await expect(player).toHaveCount(0);
     // …and the focus, lost with the player, on the side bar's Replay.
     await expect(page.locator('[data-guide="rail-replay"]')).toBeFocused();
     await expect(run).toHaveCount(0);
-    await expect(page.locator('[data-guide="task-panel"]')).toBeVisible();
+    await expect(page.locator('[data-guide="replay-list"]')).toBeVisible();
     await expect(viewer).toHaveAttribute("data-state", "ready");
   });
   expect(await leaks(page)).toEqual([]);

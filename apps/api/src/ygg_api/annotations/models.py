@@ -429,8 +429,9 @@ class ProposalOffer(TimestampMixin, Base):
 
 class ProposalDismissal(Base):
     """A member dismissed a processor's proposal (spec §6): it leaves their task panel, and the
-    processor's statistics count it as a reader who disagreed. Plaintext metadata (spec §4); the
-    member brings it back by deleting the row."""
+    processor's statistics count it as a reader who disagreed. Or they removed ground truth (an
+    imported annotation) from their own answer. Plaintext metadata (spec §4); the member brings
+    it back by deleting the row."""
 
     __tablename__ = "proposal_dismissals"
     __table_args__ = (Index("ix_proposal_dismissals_project_id_user_id", "project_id", "user_id"),)

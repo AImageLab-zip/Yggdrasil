@@ -21,9 +21,10 @@ export interface PanelBounds {
   max: number;
 }
 
+/** The worklist as a drawer (over the whole work column, at first), or pinned beside it. */
 export const WORKLIST_WIDTH: PanelBounds = {
   key: "ygg-workspace-worklist-width",
-  initial: 304,
+  initial: 320,
   min: 208,
   max: 480,
 };
@@ -35,8 +36,11 @@ export const RAIL_PANEL_WIDTH: PanelBounds = {
   max: 640,
 };
 
-/** The work column (the task panel), at the start in view and annotation mode alike. */
-export const ANNOTATE_WIDTH: PanelBounds = {
+/**
+ * What docks at the start edge: the worklist in view mode, the work column (the task panel) in
+ * annotation mode. One width, so the image keeps its place as the one takes the other's.
+ */
+export const START_WIDTH: PanelBounds = {
   key: "ygg-workspace-annotate-width",
   initial: 320,
   min: 288,
@@ -101,7 +105,9 @@ export function useStoredChoice<T extends string>(
   return [choice, choose];
 }
 
-/** Where the reader's choice of the worklist pinned open or not is kept. */
+/** Where the reader's choice of the worklist shown or hidden in view mode is kept. */
+export const WORKLIST_KEY = "ygg-workspace-worklist";
+/** Where their choice of the worklist pinned open beside the work column or not is kept. */
 export const WORKLIST_PIN_KEY = "ygg-workspace-worklist-pin";
 
 export interface PanelHandleProps {

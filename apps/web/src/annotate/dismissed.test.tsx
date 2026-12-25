@@ -6,6 +6,7 @@ import { useDismissedProposals } from "./dismissed.ts";
 
 const calls: { method: string; path: string; id?: string }[] = [];
 let kept: string[] | null = [];
+let refuse = false;
 
 // The server keeps the reader's dismissals (`kept`), or refuses to (null: a visitor).
 vi.mock("../api/client.ts", async (original) => {
@@ -16,7 +17,7 @@ vi.mock("../api/client.ts", async (original) => {
     (method: string) =>
     (path: string, { params }: { params: { path: { annotation_id: string } } }) => {
       calls.push({ method, path, id: params.path.annotation_id });
-      return reply(kept !== null);
+      return reply(kept !== null && !refuse);
     };
   return {
     ...actual,
@@ -57,6 +58,27 @@ describe("dismissed proposals", () => {
         id: "a",
       },
     ]);
+  });
+
+  it("sends an undo after its deletion, and forgets a refused change", async () => {
+    kept = [];
+    calls.length = 0;
+    const { result } = renderHook(() => useDismissedProposals("r"), { wrapper });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    act(() => {
+      result.current.set("d", true);
+      result.current.set("e", true);
+    });
+    await waitFor(() => expect(calls.filter(({ method }) => method === "PUT")).toHaveLength(2));
+    act(() => result.current.set("d", false));
+    expect([...result.current.ids]).toEqual(["e"]);
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ method: "DELETE", id: "d" }));
+    // The list was readable, the change is not allowed (another reader's item).
+    refuse = true;
+    act(() => result.current.set("f", true));
+    expect(result.current.ids.has("f")).toBe(true);
+    await waitFor(() => expect(result.current.ids.has("f")).toBe(false));
+    refuse = false;
   });
 
   it("last for the page's life where the server keeps none", async () => {

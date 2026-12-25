@@ -4,7 +4,7 @@
  * what the agent is talking about: which model it is and what it does now, what it says (one line
  * at a time), the run as a track of its steps (each commit marked in its object's colour, the
  * steps to come dimmed), the run's own time and the speed. At the end: what the run committed and
- * what to watch next. The run's steps, to read and jump to, are in the work column
+ * what to watch next. The run's steps, to read and jump to, are in the side bar
  * (`ReplayRun.tsx`).
  */
 import type { VolumeGeometry } from "@yggdrasil/specs";
