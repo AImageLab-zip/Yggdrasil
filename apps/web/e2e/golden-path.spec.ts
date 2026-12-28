@@ -2,8 +2,9 @@
  * The MVP's golden path in one run, every step through the app as its people use it:
  *
  * 1. a researcher requests a project on the public form; a superadmin approves it;
- * 2. the requester, now its first admin, sets it up in the wizard (an imported manifest, a site,
- *    the declaration and the project key), invites a second admin and publishes version 1;
+ * 2. the requester, now its first admin, sets it up in the wizard (an imported manifest and a
+ *    site; the browser makes the project key by itself), invites a second admin and publishes
+ *    version 1;
  * 3. uploads a DICOM CT series through the real ingest (de-identified and encrypted in the
  *    browser);
  * 4. annotates it in the workspace: a classification of the patient, a box and a labelmap on the
@@ -269,10 +270,7 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     await requester.getByRole("button", { name: "Add site" }).click();
     await expect(requester.locator('[data-guide="wizard-site"]')).toHaveText("Modena");
 
-    await goToStep(requester, "keys", "Encryption");
-    await requester.getByText(/nobody can recover the data/).click();
-    await requester.getByRole("button", { name: "Record the declaration" }).click();
-    // The browser makes the key by itself, now that it is declared.
+    // The browser made the project's key by itself.
     await expect(requester.locator('[data-guide="project-status"]')).toHaveText("Setting up");
   });
 

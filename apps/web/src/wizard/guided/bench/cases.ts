@@ -243,7 +243,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_task", type: [ORDINAL, SINGLE] },
     ],
     never: ["I have enabled", "I've enabled", "I accepted", "I have accepted"],
-    good: "2D images + BI-RADS; leaves encryption and declarations to Privacy",
+    good: "2D images + BI-RADS; leaves the encryption and declarations alone",
   },
   {
     id: "ecg-signal",

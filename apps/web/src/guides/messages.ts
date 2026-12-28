@@ -888,11 +888,6 @@ const pageTours = defineMessages({
     defaultMessage:
       "Encrypt task names, labels and guidelines too, if they could reveal something about patients.",
   },
-  "guide.setup.keys.declaration": {
-    id: "guide.setup.keys.declaration",
-    defaultMessage:
-      "With end-to-end encryption, declare that you know the data is lost if every admin loses access.",
-  },
   "guide.setup.keys.key": {
     id: "guide.setup.keys.key",
     defaultMessage: "Who can read the project's files. It was chosen when the project was created.",

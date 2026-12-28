@@ -42,7 +42,7 @@ import {
 import { BannerEditor } from "./BannerEditor.tsx";
 import { BasicsAutosave, type BasicsBackend, type FieldState } from "./basics.ts";
 import { editManifest, parseManifest } from "./manifest.ts";
-import { Failure, GoToStep, Notice, Section, type WizardState } from "./parts.tsx";
+import { Failure, Section, type WizardState } from "./parts.tsx";
 
 const messages = defineMessages({
   publicTitle: { id: "wizard.basics.publicTitle", defaultMessage: "Public details" },
@@ -68,10 +68,6 @@ const messages = defineMessages({
   privateText: {
     id: "wizard.basics.privateText",
     defaultMessage: "Encrypted: only members read them.",
-  },
-  privateLater: {
-    id: "wizard.basics.privateLater",
-    defaultMessage: "Needs encryption on.",
   },
   protocol: { id: "wizard.basics.protocol", defaultMessage: "Protocol" },
   notes: { id: "wizard.basics.notes", defaultMessage: "Notes" },
@@ -391,17 +387,12 @@ function PrivateDetails({ project, store }: { project: Project; store: BasicsAut
       help={<FormattedMessage {...messages.privateText} />}
     >
       <Failure error={keys.error} />
-      {holdsKey ? (
+      {holdsKey && (
         <>
           <PrivateField project={project} store={store} field="protocol" value={project.protocol} />
           <PrivateField project={project} store={store} field="notes" value={project.notes} />
           <AutosaveState fields={[fields.get("protocol"), fields.get("notes")]} />
         </>
-      ) : (
-        <Notice>
-          <FormattedMessage {...messages.privateLater} />
-          <GoToStep step="keys" />
-        </Notice>
       )}
     </Section>
   );

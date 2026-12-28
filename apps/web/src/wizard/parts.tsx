@@ -61,8 +61,6 @@ export interface WizardState {
   readonly startEditing: () => void;
   /** Forgets the next version's draft. */
   readonly discardEdits: () => void;
-  /** No declaration is awaited (`useDeclaration`). */
-  readonly declared: boolean;
 }
 
 export const stepMessages = defineMessages({

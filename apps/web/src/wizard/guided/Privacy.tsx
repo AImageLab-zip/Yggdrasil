@@ -1,10 +1,8 @@
 /**
  * The Privacy decision: what version 1 needs outside the tasks, one part at a time. The public
- * title and summary, the sites, the declaration and the encryption are the full editor's own
- * pieces (`BasicsStep.tsx`, `KeysStep.tsx`): the same autosave, the same audit record. The
- * encryption was chosen when the project was created: only an end-to-end encrypted project, whose
- * key this browser makes, has a part for it and one for its declaration. Retention and the ethics reference go into the manifest
- * through `set_settings`.
+ * title and summary and the sites are the full editor's own pieces (`BasicsStep.tsx`): the same
+ * autosave, the same audit record. Retention and the ethics reference go into the manifest through
+ * `set_settings`. The encryption is no part: it was chosen when the project was created.
  */
 import { Button, cn, NumberField, TextField } from "@yggdrasil/ui";
 import { useState } from "react";
@@ -12,7 +10,6 @@ import { defineMessages, type MessageDescriptor, useIntl } from "react-intl";
 import { registry } from "../../plugins.ts";
 import { PublicDetails, Sites, useBasicsAutosave } from "../BasicsStep.tsx";
 import { parseManifest } from "../canonical.ts";
-import { Declaration, ProjectKey } from "../KeysStep.tsx";
 import { applyOperation } from "../operations.ts";
 import { Section, type WizardState } from "../parts.tsx";
 import { DecisionMark } from "./Decisions.tsx";
@@ -20,13 +17,11 @@ import { type PrivacyFacts, type PrivacyPart, privacyMissing } from "./decisions
 
 type Part = PrivacyPart | "retention";
 
-const PARTS: readonly Part[] = ["title", "sites", "declaration", "encryption", "retention"];
+const PARTS: readonly Part[] = ["title", "sites", "retention"];
 
 const partNames: Readonly<Record<Part, MessageDescriptor>> = defineMessages({
   title: { id: "guided.privacy.title", defaultMessage: "Title" },
   sites: { id: "guided.privacy.sites", defaultMessage: "Sites" },
-  declaration: { id: "guided.privacy.declaration", defaultMessage: "Declaration" },
-  encryption: { id: "guided.privacy.encryption", defaultMessage: "Encryption" },
   retention: { id: "guided.privacy.retention", defaultMessage: "Retention" },
 });
 
@@ -98,19 +93,14 @@ export function Privacy({ wizard, facts }: { wizard: WizardState; facts: Privacy
   const store = useBasicsAutosave(wizard.project.id);
   const missing = privacyMissing(facts);
   const [part, setPart] = useState<Part>(() => missing[0] ?? "retention");
-  const parts = PARTS.filter(
-    (candidate) =>
-      (candidate !== "declaration" && candidate !== "encryption") ||
-      wizard.project.encryption === "e2e",
-  );
-  const index = parts.indexOf(part);
+  const index = PARTS.indexOf(part);
   const done = (candidate: Part) =>
     candidate === "retention" ? false : !missing.includes(candidate as PrivacyPart);
   return (
     <div className="@container flex flex-col gap-3" data-guide="guided-privacy">
       <nav aria-label={intl.formatMessage(messages.parts)}>
-        <ol className="grid grid-cols-3 gap-1 @[30rem]:grid-cols-5">
-          {parts.map((candidate) => {
+        <ol className="grid grid-cols-3 gap-1">
+          {PARTS.map((candidate) => {
             const name = intl.formatMessage(partNames[candidate]);
             return (
               <li key={candidate} className="flex">
@@ -137,18 +127,16 @@ export function Privacy({ wizard, facts }: { wizard: WizardState; facts: Privacy
       </nav>
       {part === "title" && <PublicDetails project={wizard.project} store={store} />}
       {part === "sites" && <Sites project={wizard.project} />}
-      {part === "declaration" && <Declaration wizard={wizard} />}
-      {part === "encryption" && <ProjectKey wizard={wizard} />}
       {part === "retention" && <Settings wizard={wizard} />}
       <div className="flex gap-2">
         {index > 0 && (
-          <Button variant="ghost" onPress={() => setPart(parts[index - 1] ?? "title")}>
+          <Button variant="ghost" onPress={() => setPart(PARTS[index - 1] ?? "title")}>
             {intl.formatMessage(messages.back)}
           </Button>
         )}
-        {index < parts.length - 1 && (
+        {index < PARTS.length - 1 && (
           <Button
-            onPress={() => setPart(parts[index + 1] ?? "retention")}
+            onPress={() => setPart(PARTS[index + 1] ?? "retention")}
             data-guide="guided-privacy-next"
           >
             {intl.formatMessage(messages.next)}

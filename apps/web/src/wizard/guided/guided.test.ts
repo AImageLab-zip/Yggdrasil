@@ -43,8 +43,8 @@ import {
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
 const operations = { registry };
-const UNDECIDED: PrivacyFacts = { titled: true, sites: 0, declared: false, keyed: false };
-const DECIDED: PrivacyFacts = { titled: true, sites: 1, declared: true, keyed: true };
+const UNDECIDED: PrivacyFacts = { titled: true, sites: 0 };
+const DECIDED: PrivacyFacts = { titled: true, sites: 1 };
 
 interface State {
   entries: readonly LogEntry[];

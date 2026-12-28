@@ -10,14 +10,6 @@
       ]
     },
     {
-      "anchor": "wizard-declaration",
-      "body": [
-        {
-          "message": "guide.setup.keys.declaration"
-        }
-      ]
-    },
-    {
       "anchor": "wizard-project-key",
       "body": [
         {

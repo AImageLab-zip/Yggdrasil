@@ -5,6 +5,7 @@ import { IntlProvider } from "react-intl";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { messages } from "../i18n/index.ts";
 import type { Project } from "../projects/data.ts";
+import { KeyMaker } from "./KeyMaker.tsx";
 import { KeysStep } from "./KeysStep.tsx";
 import type { WizardState } from "./parts.tsx";
 
@@ -55,14 +56,14 @@ vi.mock("../crypto/keys.ts", async (original) => {
   };
 });
 
-function show(project: Partial<Project>, declared: boolean) {
+function show(project: Partial<Project>) {
   const wizard = {
-    project: { id: "p1", epoch: 0, membership: { permissions: [] }, ...project },
-    declared,
+    project: { id: "p1", epoch: 0, status: "shell", membership: { permissions: [] }, ...project },
   } as unknown as WizardState;
   render(
     <QueryClientProvider client={new QueryClient()}>
       <IntlProvider locale="en" messages={messages}>
+        <KeyMaker project={wizard.project} />
         <KeysStep wizard={wizard} />
       </IntlProvider>
     </QueryClientProvider>,
@@ -74,48 +75,47 @@ afterEach(() => {
   Object.assign(server, { posted: [], keyed: [], refuse: false });
 });
 
-describe("the encryption step", () => {
-  test("offers no choice and nothing to turn on, in either kind", async () => {
+const epochs = () => server.posted.filter(({ path }) => path.endsWith("/epochs"));
+
+describe("a project's encryption in its setup", () => {
+  test("asks nothing, in either kind", () => {
     for (const encryption of ["server", "e2e"] as const) {
-      show({ encryption }, false);
-      expect(screen.queryByRole("radio")).toBeNull();
-      expect(screen.queryByRole("button", { name: /turn on/i })).toBeNull();
+      show({ encryption });
+      for (const role of ["radio", "checkbox", "button"]) {
+        expect(screen.queryByRole(role)).toBeNull();
+      }
+      expect(document.body.textContent).not.toMatch(/declar/i);
       cleanup();
     }
   });
 
-  test("a server-encrypted project declares nothing", async () => {
-    show({ encryption: "server", epoch: 1 }, true);
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/recover the data|declar/i);
+  test("the key is made by itself as the setup opens, with nothing shown", async () => {
+    show({ encryption: "e2e" });
+    await waitFor(() => expect(epochs()).toHaveLength(1));
+    expect(server.keyed).toEqual(["e2e"]);
+    // The epoch alone: no declaration is sent.
+    expect(server.posted).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
-  test("an end-to-end encrypted project declares that its data can be lost, and nothing else", async () => {
-    show({ encryption: "e2e" }, false);
-    const [box, ...others] = screen.getAllByRole("checkbox");
-    expect(others).toEqual([]);
-    if (box) await userEvent.click(box);
-    await userEvent.click(screen.getByRole("button", { name: "Record the declaration" }));
-    await waitFor(() => expect(server.posted).toHaveLength(1));
-    expect(server.posted[0]?.body).toEqual({ unrecoverableData: true });
-  });
-
-  test("an end-to-end encrypted project's key is made by itself, after the declaration", async () => {
-    show({ encryption: "e2e" }, false);
-    expect(document.body.textContent).toMatch(/The operator cannot, and cannot recover them/);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+  test("no key is made for a project that is past its start, or set aside", async () => {
+    for (const status of ["active", "archived", "suspended"] as const) {
+      show({ encryption: "e2e", status });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      cleanup();
+    }
     expect(server.keyed).toEqual([]);
-    cleanup();
-    show({ encryption: "e2e" }, true);
-    await waitFor(() => expect(server.keyed).toEqual(["e2e"]));
   });
 
-  test("says so when the history is not this browser's, and makes no key", async () => {
+  test("a failure says why, and Try again makes the key", async () => {
     server.refuse = true;
-    show({ encryption: "e2e" }, true);
+    show({ encryption: "e2e" });
     expect((await screen.findByRole("alert")).textContent).toMatch(/not started by your browser/);
     expect(server.posted).toEqual([]);
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    server.refuse = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(epochs()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });

@@ -9,8 +9,8 @@ system prompt and tools and calls the provider, as for the other purposes.
   Undo) or not (inferred: a proposal the person accepts), and the conversation acts `ask_question`
   and `say`. They are generated from the browser's own definitions (`guide_tools.json`, written by
   `make gen` from `apps/web/src/wizard/guided/guideTools.ts`), so both sides agree. The project
-  settings (`set_settings`) are not among them: the Privacy decision, like the encryption mode and
-  the declarations, is the person's own, and `check_tools` refuses a conversation in which an
+  settings (`set_settings`) are not among them: the Privacy decision, like the encryption
+  mode, is the person's own, and `check_tools` refuses a conversation in which an
   operation outside this list was carried out.
 - **Changing** has a prompt of its own, over the same rules on marking and on what is never said,
   and the same tools but `say`, which can name the screens where what this conversation does not
@@ -124,9 +124,9 @@ screen then asks about models and privacy itself.
 
 Rules:
 {_TYPES}\
-- Privacy is not yours: never propose or discuss choosing the encryption mode, \
-the sites, retention or the ethics reference. If asked, say in one sentence that the Privacy \
-decision on this screen covers them.
+- Privacy is not yours: never propose or discuss the encryption, the sites, retention or the \
+ethics reference. If asked, say in one sentence that the Privacy decision on this screen covers \
+them or, for the encryption, that it was chosen when the project was created.
 - Your only subject is defining this project. Decline anything else in one sentence and return \
 to the project.
 {_PATIENTS}"""

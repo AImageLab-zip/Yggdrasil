@@ -172,7 +172,8 @@ def policy_of(state: LogState | None) -> MemberHeld:
 
 
 def declares_loss(project: Project) -> bool:
-    """Whether its admins must declare that the data is lost if they all lose access."""
+    """Whether an app from before 28 December 2026 has its admins declare that the data is lost if
+    they all lose access (the deprecated `POST …/declarations`)."""
     return project.encryption is Encryption.E2E
 
 
