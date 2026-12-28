@@ -141,10 +141,7 @@ const condition: InputSchema = { type: "object", additionalProperties: true };
 /** The reading plans, one vocabulary (`canonical-encodings.md`). */
 export type ReadingPlan =
   | { readonly kind: "one-reader" }
-  | { readonly kind: "n-independent"; readonly n: number }
-  | { readonly kind: "everyone" }
-  | { readonly kind: "overlap"; readonly percent: number }
-  | { readonly kind: "by-site"; readonly n: number };
+  | { readonly kind: "n-independent"; readonly n: number };
 
 // --- Inputs -------------------------------------------------------------------------------------
 
@@ -677,7 +674,6 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
         task.config = { labels: task.config?.labels ?? [] };
         if (task.correction && !input.type.startsWith("ygg.segmentation.")) {
           delete task.correction;
-          if (task.split) delete task.split.correctors;
           said.push("correction stage removed");
         }
         said.push(`now ${input.type}`);
@@ -838,15 +834,14 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
 
   set_reading_plan: op<"set_reading_plan">({
     description:
-      "Who reads each item of a task: `one-reader`; `n-independent` (n readers each, balanced); `everyone`; `overlap` (percent of items read twice); `by-site` (n readers among the item's site's annotators). With `correction`, a correction stage follows the readers (not for geometry or region tasks).",
+      "Who reads each item of a task: `one-reader`; `n-independent` (n readers each). With `correction`, a correction stage follows the readers (not for geometry or region tasks).",
     input: object(
       {
         task: id,
         plan: object(
           {
-            kind: { enum: ["one-reader", "n-independent", "everyone", "overlap", "by-site"] },
+            kind: { enum: ["one-reader", "n-independent"] },
             n: int(1, 20),
-            percent: int(1, 100),
           },
           ["kind"],
         ),
@@ -858,39 +853,16 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
       const found = findTask(draft, input.task);
       if (!found) return refuse("/input/task", "unknown-ref", `No task "${input.task}".`);
       const [task] = found;
-      const plan = input.plan as ReadingPlan & { n?: number; percent?: number };
-      if ((plan.kind === "n-independent" || plan.kind === "by-site") && plan.n === undefined) {
+      const plan = input.plan as ReadingPlan & { n?: number };
+      if (plan.kind === "n-independent" && plan.n === undefined) {
         return refuse("/input/plan/n", "required", "Say how many readers each item takes.");
-      }
-      if (plan.kind === "overlap" && plan.percent === undefined) {
-        return refuse("/input/plan/percent", "required", "Say what per cent is read twice.");
       }
       // One encoding per plan (canonical-encodings.md); the rest of the workflow stays.
       delete task.readers;
-      delete task.split;
-      let said: string;
-      switch (plan.kind) {
-        case "one-reader":
-          said = "one reader per item";
-          break;
-        case "n-independent":
-          task.readers = plan.n;
-          task.split = { design: "balanced" };
-          said = `${plan.n} independent readers per item, loads balanced`;
-          break;
-        case "everyone":
-          task.split = { design: "everyone" };
-          said = "every annotator reads every item";
-          break;
-        case "overlap":
-          task.split = { design: "overlap", overlap: plan.percent };
-          said = `${plan.percent}% of the items read twice, the rest once`;
-          break;
-        case "by-site":
-          task.readers = plan.n;
-          task.split = { design: "site" };
-          said = `${plan.n} readers per item among its site's annotators`;
-          break;
+      let said = "one reader per item";
+      if (plan.kind === "n-independent") {
+        task.readers = plan.n;
+        said = `${plan.n} independent readers per item`;
       }
       if (input.correction !== undefined) {
         setOrDelete(task, "correction", input.correction || undefined);

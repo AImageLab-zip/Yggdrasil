@@ -101,16 +101,6 @@ const m = defineMessages({
     defaultMessage:
       "Each item is read by {n, plural, one {# reader} other {# readers}}, independently.",
   },
-  everyone: { id: "guided.describe.everyone", defaultMessage: "Every reader reads every item." },
-  overlap: {
-    id: "guided.describe.overlap",
-    defaultMessage: "{percent, number, ::percent} of the items are read twice, the rest once.",
-  },
-  bySite: {
-    id: "guided.describe.bySite",
-    defaultMessage:
-      "Each item is read by {n, plural, one {# reader} other {# readers}} of its own site.",
-  },
   forTasks: { id: "guided.describe.forTasks", defaultMessage: "For {tasks}: {sentence}" },
   correction: {
     id: "guided.describe.correction",
@@ -292,14 +282,7 @@ export function describeManifest(
   // How each item is read: one sentence when every task is read alike.
   const read = draft.tasks.filter((task) => task.level !== "region");
   const planOf = (task: DraftTask): string => {
-    const design = (task.split as { design?: string; overlap?: number } | undefined)?.design;
-    if (design === "everyone") return formatValues(intl, m.everyone);
-    if (design === "overlap") {
-      const percent = (task.split as { overlap?: number }).overlap ?? 0;
-      return formatValues(intl, m.overlap, { percent: percent / 100 });
-    }
     const n = task.readers ?? 1;
-    if (design === "site") return formatValues(intl, m.bySite, { n });
     return n > 1 ? formatValues(intl, m.nReaders, { n }) : formatValues(intl, m.oneReader);
   };
   const plans = new Map<string, DraftTask[]>();

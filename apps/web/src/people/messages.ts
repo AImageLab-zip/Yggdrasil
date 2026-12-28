@@ -41,6 +41,11 @@ export const messages = defineMessages({
   viewPeople: { id: "members.view.people", defaultMessage: "People" },
   viewReaders: { id: "members.view.readers", defaultMessage: "Readers" },
   viewRequests: { id: "members.view.requests", defaultMessage: "Requests" },
+  readersFolders: {
+    id: "members.readers.folders",
+    defaultMessage: "Who reads which patients is set in the project's folders.",
+  },
+  openFolders: { id: "members.readers.openFolders", defaultMessage: "Open the folders" },
   readersNone: {
     id: "members.readers.none",
     defaultMessage: "No task assigns readers. Assign them in Settings, Tasks.",
@@ -129,6 +134,7 @@ export const messages = defineMessages({
   roleSaved: { id: "members.roleSaved", defaultMessage: "Role changed" },
   promote: { id: "members.promote", defaultMessage: "Make admin" },
   demote: { id: "members.demote", defaultMessage: "Remove admin role" },
+  makeViewer: { id: "members.makeViewer", defaultMessage: "Make viewer" },
   removed: { id: "members.removed", defaultMessage: "Removed" },
   revoked: { id: "members.revoked", defaultMessage: "Invitation revoked" },
   keyShared: { id: "members.keyShared", defaultMessage: "Access granted" },

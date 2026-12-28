@@ -277,6 +277,24 @@
       "nonce": "da7b1811d1bfd47da5f515e5c9e85ee8b31d6c51aab5960a",
       "plaintext": "7b226576656e7473223a5b7b2274797065223a22756e646f227d5d7d",
       "sealed": "02da7b1811d1bfd47da5f515e5c9e85ee8b31d6c51aab5960a6a3dc7dbcbd4df933c1e52255cdc33d8dcca9861d95911f4424a2301fb19afc31b1e91ef861e93d297e72cb2"
+    },
+    {
+      "name": "folder",
+      "key": "997d9f786d6f68f9df48b77f49cd45b63ce4a51f5088840110e96d7c15b22a44",
+      "type": "entity-meta",
+      "objectId": "0190f8a6-7000-7000-8000-000000000001",
+      "revision": 1,
+      "context": {
+        "type": "entity-meta",
+        "projectId": "0190f8a5-3000-7000-8000-000000000001",
+        "kind": "folder",
+        "parentId": null
+      },
+      "contextBytes": "0190f8a530007000800000000000000106666f6c646572",
+      "aad": "59474731020b656e746974792d6d6574610190f8a67000700080000000000000010000000117322429e63111d31518a4abdfd5b2d5ac24517cadcc408acc75e861f678a06f",
+      "nonce": "9875e2c8f5376644bed6e0fbcffcb5faab1940ff97d37e9c",
+      "plaintext": "7b226b696e64223a22666f6c646572222c226e616d65223a2242617463682031227d",
+      "sealed": "029875e2c8f5376644bed6e0fbcffcb5faab1940ff97d37e9c5bb223f3c773ca7dc7f194e1e2576cd1a840e9be3041e1cbca304bf90ead6a73c150f4fe6420b9bfad098e805ac3b1e26ba6"
     }
   ],
   "negative": [

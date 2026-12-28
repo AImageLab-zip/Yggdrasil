@@ -7,7 +7,8 @@ import { lib } from "./sodium.ts";
 import { uuidToBytes } from "./uuid.ts";
 
 // Context-bound small objects, version 2 (specs/ygg1 §4.1, YGG1 1.1; job and export parameters
-// bound to their job and export since YGG1 1.2; process log batches since YGG1 1.9).
+// bound to their job and export since YGG1 1.2; process log batches since YGG1 1.9; folders
+// since YGG1 1.18).
 
 export const BOUND_OBJECT_VERSION = 2;
 
@@ -39,8 +40,11 @@ export type BoundContext =
   | {
       readonly type: "entity-meta";
       readonly projectId: string;
-      readonly kind: EntityKind;
-      /** The patient of a study, the study of a series, the series of an asset; null for a patient. */
+      readonly kind: EntityKind | "folder";
+      /**
+       * The patient of a study, the study of a series, the series of an asset; null for a patient
+       * and a folder.
+       */
       readonly parentId: string | null;
     }
   | {
@@ -120,8 +124,8 @@ const PROJECT_TEXT: readonly string[] = [
   "export-parameters",
   "export-link",
 ];
-const ENTITY_KINDS: readonly string[] = ["patient", "study", "series", "asset"];
-const TARGET_KINDS: readonly string[] = [...ENTITY_KINDS, "annotation"];
+const ENTITY_KINDS: readonly string[] = ["patient", "study", "series", "asset", "folder"];
+const TARGET_KINDS: readonly string[] = ["patient", "study", "series", "asset", "annotation"];
 const TASK_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[1-9][0-9]{0,9}$/;
 const MAX_U32 = 0xffff_ffff;
 const DESTINATION = /^[a-z0-9-]{1,32}$/;
@@ -137,9 +141,9 @@ export function encodeBoundContext(context: BoundContext): Uint8Array<ArrayBuffe
   switch (context.type) {
     case "entity-meta": {
       if (!ENTITY_KINDS.includes(context.kind)) throw invalidArgument("bad entity kind");
-      const isPatient = context.kind === "patient";
-      if (isPatient !== (context.parentId === null)) {
-        throw invalidArgument("a patient has no parent; every other row has one");
+      const isTop = context.kind === "patient" || context.kind === "folder";
+      if (isTop !== (context.parentId === null)) {
+        throw invalidArgument("a patient and a folder have no parent; every other row has one");
       }
       const parent = context.parentId === null ? new Uint8Array() : uuidToBytes(context.parentId);
       return concat(project, label(context.kind), parent);

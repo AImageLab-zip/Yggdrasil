@@ -26,7 +26,7 @@ const manifest = (labels: readonly string[], readers?: number) =>
         level: "series",
         modality: "ct",
         config: { labels: labels.map((id) => ({ id, name: id.toUpperCase() })) },
-        ...(readers && { readers, split: { design: "balanced" } }),
+        ...(readers && { readers }),
       },
     ],
   });

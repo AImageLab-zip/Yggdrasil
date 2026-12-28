@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 
 from ygg_api import __version__, db, health, jobs, telemetry
 from ygg_api.annotations import activity as annotation_activity
-from ygg_api.annotations import assignments, dismissals, process_log, progress, split
+from ygg_api.annotations import assignments, dismissals, folder_routes, process_log, progress
 from ygg_api.annotations import routes as annotations
 from ygg_api.annotations import sessions as annotation_sessions
 from ygg_api.auth import (
@@ -160,7 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         annotations.router,
         dismissals.router,
         assignments.router,
-        split.router,
+        folder_routes.router,
         annotation_sessions.router,
         process_log.router,
         registration.router,

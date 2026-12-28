@@ -168,6 +168,7 @@ export async function refreshMembers(queryClient: QueryClient, projectId: string
     queryClient.invalidateQueries({ queryKey: invitationsQuery.queryKey }),
     queryClient.invalidateQueries({ queryKey: projectKeysQuery(projectId).queryKey }),
     queryClient.invalidateQueries({ queryKey: [...KEYED, projectId, "review"] }),
+    queryClient.invalidateQueries({ queryKey: [...KEYED, projectId, "folders"] }),
     queryClient.invalidateQueries({ queryKey: ADMISSIONS_KEY }),
   ]);
 }

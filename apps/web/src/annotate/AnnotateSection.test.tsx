@@ -12,6 +12,7 @@ import { PointerValue, ShownValues } from "@yggdrasil/viewer-shell";
 import { useSyncExternalStore } from "react";
 import { IntlProvider } from "react-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api as client } from "../api/client.ts";
 import type { FieldContext } from "../fields/check.ts";
 import { messages } from "../i18n/index.ts";
 import { AnnotateSection, type TaskStatus } from "./AnnotateSection.tsx";
@@ -33,6 +34,7 @@ import { shapeTasks, type WorkspaceShapes } from "./shapes.ts";
 import { type Section, slotsOf } from "./tasks.ts";
 
 afterEach(cleanup);
+afterEach(() => vi.restoreAllMocks());
 
 const registry = new PluginRegistry();
 for (const type of [...classificationTypes, ...geometryTypes, ...valueTypes])
@@ -639,6 +641,11 @@ describe("AnnotateSection", () => {
   });
 
   it("in a correction stage, lists the readers' annotations for another annotator to correct", async () => {
+    // The patient is in no folder with names.
+    vi.spyOn(client, "GET").mockResolvedValue({
+      data: { items: [] },
+      response: new Response(),
+    } as never);
     const api = backend();
     const session = new AnnotationSession(api);
     const corrected: Section = {
@@ -664,7 +671,7 @@ describe("AnnotateSection", () => {
     const { leaveMode } = renderSection(session, { annotations: [reading], section: corrected });
     const user = userEvent.setup();
 
-    const list = screen.getByText("To correct").closest("section");
+    const list = (await screen.findByText("To correct")).closest("section");
     const item = (list as HTMLElement).querySelector("li") as HTMLElement;
     expect(within(item).getByText("Reader 1")).toBeTruthy();
     await expectNoAxeViolations();

@@ -196,7 +196,7 @@ async def test_known_answers_are_admins_and_hidden_from_annotators(lab: Lab) -> 
         reading["id"],
     }
 
-    # An admin who is one of the task's assignees reads; a split does not stop known answers.
+    # An admin who is one of the task's assignees reads (folders: `test_folders.py`).
     await publish_v3(lab, 4, readers=1, knownAnswers=True, assignment="assigned")
     admin_id = str(lab.data.ring.setup.admin_id)
     assigned = await lab.admin.put(
@@ -206,12 +206,6 @@ async def test_known_answers_are_admins_and_hidden_from_annotators(lab: Lab) -> 
     other = (await lab.tree()).series[0]
     read = await lab.annotate(lab.admin, "finding", "series", other, version=4)
     assert "reference" not in read
-    await publish_v3(
-        lab, 5, readers=1, knownAnswers=True, split={"design": "balanced"}, independent=True
-    )
-    split_series = (await lab.tree()).series[0]
-    made = await lab.annotate(lab.admin, "finding", "series", split_series, version=5)
-    assert made["reference"] is True
 
 
 async def test_a_confidence_task_is_bound_like_the_task_it_rates(lab: Lab) -> None:  # noqa: F811

@@ -363,20 +363,9 @@ describe("each operation writes exactly its encoding", () => {
       return rest;
     };
     expect(plan({ plan: { kind: "one-reader" } })).toEqual({});
-    expect(plan({ plan: { kind: "n-independent", n: 3 } })).toEqual({
+    expect(plan({ plan: { kind: "n-independent", n: 3 }, correction: true })).toEqual({
       readers: 3,
-      split: { design: "balanced" },
-    });
-    expect(plan({ plan: { kind: "everyone" }, correction: true })).toEqual({
-      split: { design: "everyone" },
       correction: true,
-    });
-    expect(plan({ plan: { kind: "overlap", percent: 20 } })).toEqual({
-      split: { design: "overlap", overlap: 20 },
-    });
-    expect(plan({ plan: { kind: "by-site", n: 2 } })).toEqual({
-      readers: 2,
-      split: { design: "site" },
     });
     // Correction is not for geometry tasks: refused, the draft unchanged.
     const boxes = run(start, [
@@ -633,7 +622,7 @@ describe("operations", () => {
       { type: "ygg.classification.single@1", name: "Side", items: ["Left", "Right"] },
     ]).manifest;
     const steps: [OperationName, unknown][] = [
-      ["set_reading_plan", { task: "side", plan: { kind: "overlap", percent: 10 } }],
+      ["set_reading_plan", { task: "side", plan: { kind: "n-independent", n: 2 } }],
       ["update_task", { task: "side", name: "Laterality", required: true, guideline: "G." }],
       ["set_show_if", { task: "side", condition: null }],
       ["set_timepoints", { names: ["Baseline"] }],
@@ -728,13 +717,7 @@ describe("operations", () => {
             "set_reading_plan",
             {
               task,
-              plan: pick([
-                { kind: "one-reader" },
-                { kind: "n-independent", n: 2 },
-                { kind: "everyone" },
-                { kind: "overlap", percent: 15 },
-                { kind: "by-site", n: 3 },
-              ]),
+              plan: pick([{ kind: "one-reader" }, { kind: "n-independent", n: 2 }]),
               correction: random() < 0.3,
             },
           ],

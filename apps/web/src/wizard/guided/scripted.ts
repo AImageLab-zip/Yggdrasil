@@ -184,18 +184,6 @@ export const PLANS: readonly {
     label: "plan.two",
     help: "plan.two.help",
   },
-  {
-    id: "everyone",
-    plan: { kind: "everyone" },
-    label: "plan.everyone",
-    help: "plan.everyone.help",
-  },
-  {
-    id: "share",
-    plan: { kind: "overlap", percent: 20 },
-    label: "plan.share",
-    help: "plan.share.help",
-  },
 ];
 
 const say = (m: GuidedMessageKey, v?: Record<string, string | number>): Say =>
@@ -209,7 +197,6 @@ interface DraftShape {
     level?: string;
     modality?: string;
     readers?: number;
-    split?: unknown;
     correction?: boolean;
     name?: unknown;
     config?: { labels?: { id: string; name?: unknown }[] };
@@ -265,9 +252,7 @@ function readTasks(draft: DraftShape) {
 
 /** Whether the draft already says how its tasks are read (a template, the full editor). */
 export function readingSet(text: string): boolean {
-  return shape(text).tasks.some(
-    (task) => task.readers !== undefined || task.split !== undefined || task.correction === true,
-  );
+  return shape(text).tasks.some((task) => task.readers !== undefined || task.correction === true);
 }
 
 /** The tasks a correction stage fits after several readers: outlines (masks). */
@@ -637,7 +622,7 @@ export function planOperations(planId: string, text: string): ProposedOperation[
  */
 export function correctionOperations(planId: string, text: string): ProposedOperation[] {
   const plan = PLANS.find((candidate) => candidate.id === planId)?.plan;
-  if (!plan || plan.kind === "one-reader" || plan.kind === "overlap") return [];
+  if (!plan || plan.kind === "one-reader") return [];
   return correctable(shape(text)).map((task) => ({
     name: "set_reading_plan",
     input: { task: task.id, plan, correction: true },

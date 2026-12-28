@@ -19,7 +19,7 @@ An export's parameters are the plaintext of its `bound-export-parameters` small 
 | `snapshot` | Since contracts 1.22.0: the dataset snapshot the export packages, as the admin's client verified its signed statement (specs/ygg1 §6.4): `id`, `name`, `created`, `signer`, `manifestVersion`, `consensus` and `statementSha256`. Absent for an export of a selection. |
 | `trackFrames` | Since contracts 1.47.0: shape tables (§7) also list tracked shapes on the video frames between and after their keyframes. Absent or false: keyframes only. A worker that predates it refuses it as an unknown parameter, so clients send it only when true. |
 | `internal` | Since contracts 1.82.0: `true` for a release made for the project's own work: nobody checked its data for what identifies a person, and `manifest.json` says so (§4). Absent otherwise. A worker that predates it refuses it as an unknown parameter, so such an archive is never written without the mark. |
-| `texts` | Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and their guidelines when the admin includes the protocol. A worker cannot open manifest text itself (it holds no epoch secret); a name it is not given appears as its ID. |
+| `texts` | Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and their guidelines when the admin includes the protocol. A worker cannot open manifest text itself (it holds no epoch secret); a name it is not given appears as its ID. Since contracts 1.84.0 also the names of the project's folders of patients, by folder ID (§13); a worker that predates them ignores them. |
 
 The **inputs** are what the admin's client selected and granted: patients, studies, series and assets, and annotations by task, label and status with the derived assets they reference (labels live inside encrypted bodies, so the client filters them); since 1.37.0 also, when the admin includes it, the batches of the readers' process log (`annotation-log`, §12). The worker exports exactly the inputs; `tasks` and `statuses` describe the selection in the manifest and the card. An export of a snapshot takes the snapshot's objects, and its annotations at the revisions the snapshot names, which may be older than their current ones: the annotation documents (§5) are those revisions'.
 
@@ -35,6 +35,7 @@ Objects are assigned to parts by a pure function of the ordered inputs and the l
 manifest.json                                  export manifest (§4), part 1
 dataset-card.md, dataset-card.json             dataset card (§6), part 1
 project/manifest-v{n}.json                     the project manifest versions used, part 1
+project/folders.json                           the exported patients' folders and who reads them (§13), part 1
 data/{patient}/patient.json                    a patient's metadata
 data/{patient}/{study}/study.json
 data/{patient}/{study}/{series}/series.json    with the series' modality plugin and de-identification receipt
@@ -44,6 +45,7 @@ annotations/{task id}/{annotation id}.json     an annotation (§5)
 annotations/assets/{asset id}{suffix}          a file annotations reference (a mask), and its .json metadata when it has some
 tables/tasks/{task id}.{csv,jsonl,parquet}     a task's answers or shapes (§7), part 1
 tables/clinical-form.{csv,jsonl,parquet}       the exported patients' clinical form answers (§7), part 1
+tables/patient-folders.{csv,jsonl,parquet}     the exported patients' folders (§13), part 1
 labelmaps/{task id}/{annotation id}.nii.gz     a labelmap restricted to the selected labels (§8)
 labelmaps/{task id}/{annotation id}.json       its sidecar
 frames/{task id}/{target id}/{reader}/{frame}.png    a video frame's mask, as an image sequence (§9)
@@ -246,3 +248,26 @@ Since 1.37.0. When the inputs hold batches of the readers' process log (kind `an
 Both are listed in `manifest.json` with the role `process-log`.
 
 A worker opens each batch as an `annotation-log` small object (YGG1 1.9 §4.1) with the input's `session`, `seq` and `id`, and MUST fail the export when one does not open or does not validate, or when its `session` or `seq` differ from the input's. An event that names an item (`item`) whose patient the export does not hold is left out, so the log says nothing of what was not exported; events without an item (the device, active and idle time, tools, undo and redo) are kept. Without such inputs neither file is written.
+
+## 13. Folders of patients
+
+Since contracts 1.84.0. When the project divides its patients in folders (spec §6) and an exported patient is in one, part 1 holds **`project/folders.json`** (`role` `metadata`):
+
+```json
+{
+  "folders": [
+    {
+      "id": "<folder id>",
+      "name": "Batch 1",
+      "readers": [{ "id": "urn:uuid:<user id>", "type": "Person" }],
+      "patients": ["<patient id>"]
+    }
+  ]
+}
+```
+
+`folders` lists the folders that hold an exported patient, in the project's order; `patients` the exported patients of each, by ID, and patients in no folder are in none. `readers` are the people who read all of it, named as an annotation's `creator` is (§5); an empty list means that every reader could. `name` comes from the parameters' `texts` and is `null` when the admin's client could not read it.
+
+With a table format, **`tables/patient-folders`** has a row per exported patient: `patient`, `pseudonym`, `folder` (its ID), `folder.name` and `folder.readers` (a JSON list of user IDs, as the task tables' `reader`), the last three empty for a patient in no folder. Neither file exists when no exported patient is in a folder.
+
+Both say where the patients are when the worker takes the export, not when they were read: an annotation's own `creator` says who made it. No other file or table changes, and a worker that predates folders writes the archive without them.

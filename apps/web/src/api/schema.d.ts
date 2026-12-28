@@ -3026,9 +3026,9 @@ export interface paths {
         };
         /**
          * Get Stages
-         * @description The caller's stage on each item of the split tasks with a correction stage: whether they
-         *     read it or correct it, so the workspace offers the readers' annotations to correct only to
-         *     whom the server lets correct them (spec §6).
+         * @description On the items of folders with names, for the tasks with a correction stage: whether the
+         *     caller reads or corrects them, so the workspace offers the readers' annotations to correct
+         *     only to whom the server lets correct them (spec §6).
          */
         get: operations["annotations_get_stages"];
         put?: never;
@@ -3072,9 +3072,10 @@ export interface paths {
         /**
          * Get Work
          * @description The caller's own work per task and target, for the worklist's status marks and filter
-         *     (spec §12): open work as the queue has it, their annotations' status, their assignments,
-         *     and on tasks that are not independent how many other members worked on each target.
-         *     Plaintext columns only (spec §4); other readers' answers are never involved.
+         *     (spec §12): open work as the queue has it, their annotations' status, and on tasks that are
+         *     not independent how many other members worked on each target; and per patient who reads it
+         *     and who has finished. Plaintext columns only (spec §4); other readers' answers are never
+         *     involved.
          */
         get: operations["annotations_get_work"];
         put?: never;
@@ -3706,6 +3707,115 @@ export interface paths {
          * @description Queue a draft for its worker; its inputs are fixed from now on.
          */
         post: operations["exports_start_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folders
+         * @description The project's folders in order, the names on each, and how far the reading is over the
+         *     patients the caller may see: who has finished how many, never what they answered.
+         */
+        get: operations["data_list_folders"];
+        put?: never;
+        /**
+         * Create Folder
+         * @description Create an empty folder without names, last in the order; a retry with the same ID returns
+         *     the first one (200).
+         */
+        post: operations["data_create_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/folders/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Patients
+         * @description Move patients into a folder, or out of any. Annotations stay as they are, their authors'.
+         */
+        post: operations["data_move_patients"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/folders/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Folders
+         * @description Put the project's folders in the order given, which names each of them once (409
+         *     `folders-changed` otherwise).
+         */
+        put: operations["data_order_folders"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/folders/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Folder
+         * @description Delete a folder. Its patients go to no folder; none is deleted.
+         */
+        delete: operations["data_delete_folder"];
+        options?: never;
+        head?: never;
+        /** Rename Folder */
+        patch: operations["data_rename_folder"];
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/folders/{folder_id}/readers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Folder Readers
+         * @description Put names on a folder (the list replaces the previous one; empty opens it to every
+         *     reader). Each must be an active or invited member who annotates.
+         */
+        put: operations["data_set_folder_readers"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4867,27 +4977,6 @@ export interface paths {
          * @description Seal a draft with the statement its admin signed; it is fixed from then on.
          */
         post: operations["snapshots_seal_snapshot"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/projects/{project_id}/splits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Splits
-         * @description How the current manifest's split tasks share their items among annotators: for a member
-         *     limited to a site, that site's items only (audit SEC-08).
-         */
-        get: operations["annotations_list_splits"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6569,7 +6658,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
+        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
         /**
          * AuditEventOut
          * @description One audit event, with the hashes that chain it.
@@ -7668,6 +7757,11 @@ export interface components {
              */
             derivedFrom?: string | null;
             /**
+             * Folder
+             * @description The folder a patient is in (plaintext, spec §4), in an export's inputs only.
+             */
+            folder?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -8628,6 +8722,111 @@ export interface components {
             githubIssueUrl?: string | null;
             status?: components["schemas"]["FeedbackStatus"] | null;
         };
+        /** FolderIn */
+        FolderIn: {
+            /** @description The folder's name (`entity-meta-v1`, kind `folder`). */
+            encMeta: components["schemas"]["EncMeta"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** FolderOrder */
+        FolderOrder: {
+            /**
+             * Folderids
+             * @description Every folder of the project, in the order wanted.
+             */
+            folderIds: string[];
+        };
+        /** FolderOut */
+        FolderOut: {
+            /**
+             * Done
+             * @description Patients whose items all have the readings they need.
+             */
+            done: number;
+            encMeta: components["schemas"]["EncMeta"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Patients */
+            patients: number;
+            /**
+             * Readers
+             * @description The names on it; empty: open to every reader.
+             */
+            readers: components["schemas"]["FolderReading"][];
+            /**
+             * Total
+             * @description Patients with something to read.
+             */
+            total: number;
+        };
+        /** FolderPerson */
+        FolderPerson: {
+            /**
+             * Name
+             * @description Their profile name; null for an account without one.
+             */
+            name: string | null;
+            /**
+             * Userid
+             * Format: uuid
+             */
+            userId: string;
+        };
+        /** FolderReaders */
+        FolderReaders: {
+            /**
+             * Userids
+             * @description The names on the folder from now on (the list replaces the previous one); none: open to
+             *     every reader.
+             */
+            userIds: string[];
+        };
+        /** FolderReading */
+        FolderReading: {
+            /**
+             * Done
+             * @description Patients of the folder they finished: nothing in them waits for this reader any more.
+             */
+            done: number;
+            /**
+             * Total
+             * @description Patients of the folder with something for them to read.
+             */
+            total: number;
+            /**
+             * Userid
+             * Format: uuid
+             */
+            userId: string;
+        };
+        /** FolderUpdate */
+        FolderUpdate: {
+            encMeta: components["schemas"]["EncMeta"];
+        };
+        /** Folders */
+        Folders: {
+            /**
+             * Items
+             * @description In the project's order. A member limited to a site gets the folders that hold a patient
+             *     of that site, that name them, or that are empty; one who may upload, every folder.
+             */
+            items: components["schemas"]["FolderOut"][];
+            /** @description The patients in no folder, open to every reader. */
+            noFolder: components["schemas"]["PatientsRead"];
+            /**
+             * People
+             * @description The names on the folders listed, and whoever else submitted a reading of a patient the
+             *     caller may see: `GET …/annotations/work` says by ID who has read which.
+             */
+            people: components["schemas"]["FolderPerson"][];
+        };
         /** GrantedKey */
         GrantedKey: {
             /** Epoch */
@@ -8982,21 +9181,15 @@ export interface components {
         ItemStage: {
             /**
              * Corrects
-             * @description Whether the caller may correct the item once its readers have all submitted: no reader of
-             *     it and, when the split assigns correctors, one of them.
+             * @description Whether the caller may correct the item once its readers have all submitted: they are no
+             *     name on its patient's folder.
              */
             corrects: boolean;
             /**
              * Readers
-             * @description How many readers the split gives the item: each of them submits before it is corrected.
+             * @description How many readers the folder gives the item: each of them submits before it is corrected.
              */
             readers: number;
-            /**
-             * Stage
-             * @description What the split makes the caller on this item: one of its readers, one of its assigned
-             *     correctors (`split.correctors`), or neither.
-             */
-            stage: ("reader" | "corrector") | null;
             /**
              * Targetid
              * Format: uuid
@@ -9004,7 +9197,7 @@ export interface components {
             targetId: string;
             /**
              * Task
-             * @description A task of the current manifest with a split and a correction stage.
+             * @description A task of the current manifest with a correction stage that folders apply to.
              */
             task: string;
         };
@@ -9012,8 +9205,9 @@ export interface components {
         ItemStages: {
             /**
              * Items
-             * @description Per task with a split and a correction stage and per target asked for in the caller's
-             *     scope at the task's level and modality entry.
+             * @description Per task with a correction stage and per target asked for, in the caller's scope at the
+             *     task's level and modality entry, whose patient is in a folder with names. Any other item
+             *     waits for the task's `readers`, and its correctors are those who did not read it.
              */
             items: components["schemas"]["ItemStage"][];
         };
@@ -9466,6 +9660,19 @@ export interface components {
             /** X25519 */
             x25519: string;
         };
+        /** LeaseFolder */
+        LeaseFolder: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Readers
+             * @description The members whose names are on it (spec §6); none: open to every reader.
+             */
+            readers: string[];
+        };
         /**
          * LeaseOut
          * @description `urn:ygg:schema:processor:api:lease:1`.
@@ -9521,6 +9728,12 @@ export interface components {
         };
         /** LeaseProject */
         LeaseProject: {
+            /**
+             * Folders
+             * @description The folders of patients, in their order, with their readers; absent without folders. Their
+             *     names are encrypted: the admin's client gives them with the parameters' `texts`.
+             */
+            folders?: components["schemas"]["LeaseFolder"][] | null;
             /**
              * Sites
              * @description The project's sites (ID and display name, plaintext, spec §4), for the dataset card's
@@ -10272,6 +10485,24 @@ export interface components {
             /** Pending */
             pending: boolean;
         };
+        /** MovePatients */
+        MovePatients: {
+            /**
+             * Folderid
+             * @description Where they go; null: to no folder.
+             */
+            folderId: string | null;
+            /** Patientids */
+            patientIds: string[];
+        };
+        /** Moved */
+        Moved: {
+            /**
+             * Moved
+             * @description How many patients changed folder.
+             */
+            moved: number;
+        };
         /** MultipartSlot */
         MultipartSlot: {
             /**
@@ -10776,6 +11007,12 @@ export interface components {
             /** @description Pseudonym code, demographics, clinical form values. */
             encMeta: components["schemas"]["EncMeta"];
             /**
+             * Folderid
+             * @description The folder it goes into, of this project; null for none. Later moves are
+             *     `POST …/folders/move`'s.
+             */
+            folderId?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -10804,6 +11041,11 @@ export interface components {
             deletedAt: string | null;
             encMeta: components["schemas"]["EncMeta"];
             /**
+             * Folderid
+             * @description The folder it is in; absent for none, and for a demo project's visitors.
+             */
+            folderId?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -10829,6 +11071,33 @@ export interface components {
              */
             next: string | null;
         };
+        /** PatientRead */
+        PatientRead: {
+            /**
+             * Patientid
+             * Format: uuid
+             */
+            patientId: string;
+            /**
+             * Readers
+             * @description The names on the patient's folder with something to read in it, and whoever else
+             *     submitted a reading there.
+             */
+            readers: components["schemas"]["PatientReader"][];
+        };
+        /** PatientReader */
+        PatientReader: {
+            /**
+             * Done
+             * @description Whether they finished the patient: nothing in it waits for them any more.
+             */
+            done: boolean;
+            /**
+             * Userid
+             * Format: uuid
+             */
+            userId: string;
+        };
         /**
          * PatientUpdate
          * @description Members present are replaced.
@@ -10839,6 +11108,24 @@ export interface components {
                 [key: string]: boolean;
             } | null;
             encMeta?: components["schemas"]["EncMeta"] | null;
+        };
+        /**
+         * PatientsRead
+         * @description Patients the caller may see, and how far their reading is.
+         */
+        PatientsRead: {
+            /**
+             * Done
+             * @description Patients whose items all have the readings they need.
+             */
+            done: number;
+            /** Patients */
+            patients: number;
+            /**
+             * Total
+             * @description Patients with something to read.
+             */
+            total: number;
         };
         /**
          * Payload
@@ -12050,25 +12337,6 @@ export interface components {
             submitted: number;
             /** Tasks */
             tasks: components["schemas"]["ReaderTask"][];
-        };
-        /** ReaderLoad */
-        ReaderLoad: {
-            /**
-             * Done
-             * @description Of those, the items with the reader's submitted annotation (the corrector's submitted
-             *     correction).
-             */
-            done: number;
-            /**
-             * Items
-             * @description Items the split gives the reader (or corrector).
-             */
-            items: number;
-            /**
-             * Userid
-             * Format: uuid
-             */
-            userId: string;
         };
         /** ReaderTask */
         ReaderTask: {
@@ -13492,14 +13760,6 @@ export interface components {
              */
             statement: components["schemas"]["SignedStatement"];
         };
-        /** Splits */
-        Splits: {
-            /**
-             * Items
-             * @description Every task of the current manifest with a split.
-             */
-            items: components["schemas"]["TaskSplitOut"][];
-        };
         /**
          * StartOver
          * @description A new identity and bundle for an account that lost every way to unlock its keys.
@@ -13861,8 +14121,9 @@ export interface components {
             byStatus: components["schemas"]["StatusCounts"];
             /**
              * Completed
-             * @description Targets with at least `readers` members' submitted annotations (with a split, one of each
-             *     of the item's readers) and, for a task with a correction stage, a submitted correction.
+             * @description Targets with at least `readers` members' submitted annotations (on a patient whose folder
+             *     has names, one of each of those) and, for a task with a correction stage, a submitted
+             *     correction.
              *     Since 1.65.0 processors' outputs taken as they are (`autoAccept`) no longer count, as in the
              *     queue: they show in `byStatus`.
              */
@@ -13882,26 +14143,6 @@ export interface components {
              *     place.
              */
             targets: number | null;
-            /**
-             * Task
-             * @description The task's ID in the current manifest.
-             */
-            task: string;
-        };
-        /** TaskSplitOut */
-        TaskSplitOut: {
-            /**
-             * Correctors
-             * @description With the split's `correctors`: the items each corrector corrects.
-             */
-            correctors: components["schemas"]["ReaderLoad"][];
-            /**
-             * Items
-             * @description Items of the task with at least one reader.
-             */
-            items: number;
-            /** Readers */
-            readers: components["schemas"]["ReaderLoad"][];
             /**
              * Task
              * @description The task's ID in the current manifest.
@@ -14265,6 +14506,12 @@ export interface components {
              */
             others: boolean;
             /**
+             * Patients
+             * @description Who reads each patient and who has finished it, on independent tasks too: never what they
+             *     answered. Patients without a name or a reading are left out.
+             */
+            patients: components["schemas"]["PatientRead"][];
+            /**
              * Truncated
              * @description More rows than `WORK_LIMIT`: the list is cut.
              */
@@ -14272,12 +14519,6 @@ export interface components {
         };
         /** WorkItem */
         WorkItem: {
-            /**
-             * Assigned
-             * @description Present (true) when a split names the caller among the target's readers or correctors.
-             * @default false
-             */
-            assigned: boolean;
             /**
              * Others
              * @description Since 1.65.0, on tasks that are not independent (`independent: false`) only: how many
@@ -14302,7 +14543,7 @@ export interface components {
              * Status
              * @description `todo` when the queue still offers the target to the caller for this task; else the
              *     caller's own annotations of it: `draft` when one of them is a draft, else `submitted`; null
-             *     for a target only assigned to them.
+             *     for a target only other members worked on.
              */
             status: ("todo" | "draft" | "submitted") | null;
             /** Studyid */
@@ -22593,6 +22834,312 @@ export interface operations {
             };
         };
     };
+    data_list_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Folders"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_create_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderIn"];
+            };
+        };
+        responses: {
+            /** @description Already created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_move_patients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovePatients"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moved"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_order_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_delete_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_rename_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    data_set_folder_readers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderReaders"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     projects_post_genesis: {
         parameters: {
             query?: never;
@@ -25814,46 +26361,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SnapshotOut"];
-                };
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    annotations_list_splits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Splits"];
                 };
             };
             /** @description Client error */

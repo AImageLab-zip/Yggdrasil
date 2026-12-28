@@ -16,6 +16,7 @@ export type ObjectKind =
   | "study"
   | "series"
   | "asset"
+  | "folder"
   | "annotation"
   | "job-log"
   | "manifest-text"
@@ -33,6 +34,7 @@ const WRITERS: Readonly<Record<ObjectKind, readonly Writer[]>> = {
   // A processor's series is a derived series (YGG1 1.8): its metadata is sealed and signed.
   series: ["member", "processor"],
   asset: ["member", "processor"],
+  folder: ["member"],
   annotation: ["member", "processor"],
   "job-log": ["processor"],
   "manifest-text": ["member"],

@@ -96,9 +96,22 @@ When the project binds a transcription processor to a free-text task, the task s
 
 The processor receives your voice and none of the project's data, and declares that it keeps no audio. By default only the text is kept; a task set to keep recordings stores each dictation's recording, encrypted, with your answer, where you can play it back, and exports it.
 
+## Folders
+
+In a project with **folders**, the worklist shows yours first, open, each with how many of its patients you have finished. **Next item** stays in your folders and in what is open to every reader. Under **Other folders** you can open anybody's patients and look; **Annotate** then says whose folder it is and takes no answer. Each patient says who has already read it ("Read by Marco"), never what they answered.
+
+### Dividing the work (project admins)
+
+Folders say who reads which patients. Without any, every reader may read every patient, first come, first served.
+
+- **The people on a folder read all of it**, and nobody else annotates there. A folder without people is open to every reader, and so are the patients in no folder. Tasks with assigned people (the **People** page) keep them, whatever the folder.
+- **Data → Folders** shows every folder with its people and how many patients each has finished. **New folder** makes an empty one; pick a folder in the table to see its patients, tick some and **Move to folder**.
+- **Divide patients** shares the patients in no folder, or those you ticked, evenly and at random: one folder for each reader you choose, or a number of folders. To measure agreement, say how many patients two people read: they get a folder of their own. The result shows before anything is made.
+- Moving a patient, changing readers or deleting a folder never deletes an answer. When the last person leaves a folder it opens to every reader: the page says so before.
+
 ## Correction and opinions
 
-A task can add a **correction stage**. Its readers first answer each item on their own; once every reader of an item has submitted, the task's other annotators find the item in **Next item**, and the task lists **Readers' annotations to correct**. Start from one with **Use this answer** (**Start from this** for a mask), correct it, or keep it unchanged to confirm it: your annotation is the correction, and the latest correction is the task's value on the item. Readers do not correct their own items. When the task splits its items, it can also assign **correctors per item**: then only an item's assigned correctors find it and correct it.
+A task can add a **correction stage**. Its readers first answer each item on their own; once every reader of an item has submitted, the task's other annotators find the item in **Next item**, and the task lists **Readers' annotations to correct**. Start from one with **Use this answer** (**Start from this** for a mask), correct it, or keep it unchanged to confirm it: your annotation is the correction, and the latest correction is the task's value on the item. Readers do not correct their own items.
 
 A task can instead be open to **community correction**, for fixing a dataset together: everyone sees everyone's work, and the task lists **Others' work**, the other annotators' submitted answers, shapes and masks. **Use** one to start from it and improve it: you get your own copy, and theirs stays as it is. In the worklist, items others have worked on say how many (**2 others**), and the status filter offers **Annotated by others** and **Not annotated by anyone**.
 

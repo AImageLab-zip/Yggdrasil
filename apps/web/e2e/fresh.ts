@@ -637,7 +637,10 @@ export class FreshProject {
   /** A new row's metadata, bound to its kind and parent (null for a patient). */
   private async meta(
     objectId: string,
-    document: { readonly kind: "patient" | "study" | "series" | "asset" } & Record<string, unknown>,
+    document: { readonly kind: "patient" | "study" | "series" | "asset" | "folder" } & Record<
+      string,
+      unknown
+    >,
     parentId: string | null,
   ) {
     const context = { type: "entity-meta", projectId: this.id, kind: document.kind, parentId };
@@ -647,6 +650,40 @@ export class FreshProject {
       keyMode: "derived" as const,
       revision: 0,
     };
+  }
+
+  /** A folder of `patients` that `readers` read. Returns its ID. */
+  async folder(
+    name: string,
+    readers: readonly Account[],
+    patients: readonly string[],
+  ): Promise<string> {
+    const { api } = this.admin.session;
+    const id = uuidv7();
+    const encMeta = await this.meta(id, { kind: "folder", name }, null);
+    ok(
+      await api.POST("/v1/projects/{project_id}/folders", {
+        params: this.params,
+        body: { id, encMeta },
+      }),
+      `creating folder ${name}`,
+    );
+    ok(
+      await api.PUT("/v1/projects/{project_id}/folders/{folder_id}/readers", {
+        params: { path: { ...this.params.path, folder_id: id } },
+        body: { userIds: readers.map((reader) => reader.userId) },
+      }),
+      `the readers of folder ${name}`,
+    );
+    if (patients.length === 0) return id;
+    ok(
+      await api.POST("/v1/projects/{project_id}/folders/move", {
+        params: this.params,
+        body: { folderId: id, patientIds: [...patients] },
+      }),
+      `the patients of folder ${name}`,
+    );
+    return id;
   }
 
   /**

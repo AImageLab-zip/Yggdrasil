@@ -245,7 +245,7 @@
         },
         "required": { "type": "boolean", "default": false },
         "readers": {
-          "description": "Independent readers per item. Each reader keeps their own annotation.",
+          "description": "Independent readers per item. Each reader keeps their own annotation. Ignored, unless `assignment` is `assigned`, for a patient in a folder with names: each of those reads all of it (spec §6).",
           "type": "integer",
           "minimum": 1,
           "maximum": 20,
@@ -257,7 +257,7 @@
           "default": "none"
         },
         "correction": {
-          "description": "Since 1.36.0: a second stage after the readers' independent annotation. Once each reader of an item has submitted, the task's other annotators (not among the item's readers) see the readers' annotations and save a corrected annotation derived from them, or confirm one unchanged; the task's value on the item is then its latest correction. With a split's `correctors` (since 1.42.0), only the correctors the split gives an item correct it. Not for region-level tasks or geometry types.",
+          "description": "Since 1.36.0: a second stage after the readers' independent annotation. Once each reader of an item has submitted, the task's other annotators (not among the item's readers) see the readers' annotations and save a corrected annotation derived from them, or confirm one unchanged; the task's value on the item is then its latest correction. Not for region-level tasks or geometry types.",
           "type": "boolean",
           "default": false
         },
@@ -267,7 +267,7 @@
           "default": "open"
         },
         "split": {
-          "description": "How the task's items are split among its annotators (since 1.35.0): the server gives each item its readers, stored as item assignments, and offers it to them alone. The annotators are the task's assignees when `assignment` is `assigned`, else every active member with the annotator role. `everyone`: every annotator reads every item (`readers` is ignored); `balanced`: each item takes `readers` annotators, loads differing by at most one; `overlap`: `overlap` per cent of the items take two readers and the rest one (`readers` is ignored); `site`: as `balanced`, among the annotators scoped to the item's site (those of every site for a site none is scoped to). Items are ordered and ties broken by hashes of `seed`, so the same items and annotators give the same split. Absent: any annotator takes an item until it has `readers`. Not for region-level tasks.",
+          "description": "Deprecated since 1.83.0 and ignored: the automatic split of a task's items among its annotators gave way to folders of patients, which are the project's and no part of the manifest (spec §6).",
           "type": "object",
           "properties": {
             "design": { "enum": ["everyone", "balanced", "overlap", "site"] },
@@ -285,7 +285,7 @@
               "default": 0
             },
             "correctors": {
-              "description": "Since 1.42.0, with `correction`: correctors per item, assigned like the readers. The server gives each item this many of the task's annotators who do not read it, loads differing by at most one (for `site`, among those of the item's site), and only they correct it and see its readers' annotations to correct. Absent: any annotator of the task who does not read the item corrects it, first come, first served. Not with `everyone`, where every annotator reads every item.",
+              "description": "Correctors per item (since 1.42.0).",
               "type": "integer",
               "minimum": 1,
               "maximum": 20

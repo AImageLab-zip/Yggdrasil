@@ -28,6 +28,8 @@ interface Entry {
 }
 
 export interface PatientEntry extends Entry {
+  /** The folder it is in; absent for none. */
+  readonly folderId?: string;
   readonly completion: Readonly<Record<string, boolean>>;
   readonly meta: PatientMeta;
 }
@@ -219,7 +221,12 @@ export class ProjectIndex {
       };
       // `openRows` checked that each document's kind is the requested one.
       if (kind === "patient" && "completion" in row && result.meta.kind === "patient") {
-        this.patients.set(row.id, { ...base, completion: row.completion, meta: result.meta });
+        this.patients.set(row.id, {
+          ...base,
+          ...(row.folderId && { folderId: row.folderId }),
+          completion: row.completion,
+          meta: result.meta,
+        });
       } else if (kind === "study" && "patientId" in row && result.meta.kind === "study") {
         this.studies.set(row.id, {
           ...base,

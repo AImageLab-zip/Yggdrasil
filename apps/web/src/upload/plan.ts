@@ -96,6 +96,8 @@ export interface PlanPatient {
    * and a rescan leaves its series with it, wherever their files would put them.
    */
   readonly settled?: boolean;
+  /** The folder a new patient is made in (`folders.ts`), fixed when the upload starts. */
+  readonly folderId?: string;
 }
 
 export type PlanProblemCode =
@@ -221,6 +223,7 @@ export function planFromScan(
       form: kept?.form ?? {},
       formEdited: kept?.formEdited ?? false,
       ...(kept?.settled ? { settled: true } : {}),
+      ...(kept?.folderId ? { folderId: kept.folderId } : {}),
       studies: [...studies].map(([studyKey, items], i): PlanStudy => {
         const keptStudy = keptStudies.get(studyKey);
         const timepoint = keptStudy ? keptStudy.timepoint : timepoints[i];

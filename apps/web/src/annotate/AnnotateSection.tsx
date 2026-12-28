@@ -336,11 +336,11 @@ export function AnnotateSection({
   onTasks,
 }: AnnotateSectionProps) {
   const intl = useIntl();
-  // Split tasks with a correction stage: the server says who corrects this item.
-  const splitCorrection = section.tasks.some((task) => task.correction && task.split);
+  // In a folder with names, the server says who corrects this item.
+  const corrected = section.tasks.some((task) => task.correction);
   const stages = useQuery({
     ...itemStagesQuery(projectId, section.target.id),
-    enabled: splitCorrection && (canWrite || viewing),
+    enabled: corrected && (canWrite || viewing),
   });
   const stageOf = (task: Task, targetId: string) =>
     stages.data?.find((stage) => stage.task === task.id && stage.targetId === targetId);
@@ -717,10 +717,10 @@ export function AnnotateSection({
           isActive ? "border-line-strong" : "border-line",
         );
 
-  /** The line on a task other people annotate: who it is for. */
+  /** The line on a task other people annotate: who it is for (a folder's names: `TaskPanel`). */
   const assignedNote = (task: Task) => {
     const to = canWrite || viewing ? assignedTo(task) : undefined;
-    return to
+    return to && to !== "folder"
       ? intl.formatMessage(to === "people" ? messages.forPeople : messages.forNobody)
       : undefined;
   };
@@ -736,7 +736,7 @@ export function AnnotateSection({
   ): ReactNode => {
     const state = slots.get(key);
     const note = assignedNote(task);
-    const mine = canWrite && !note;
+    const mine = canWrite && !assignedTo(task);
     const writable = mine && !!state && editable(state);
     const hasKeys = registry.annotationType(task.type)?.numberKeys !== undefined;
     // The question the digits answer: it shows its keys, on a tint.
@@ -829,14 +829,18 @@ export function AnnotateSection({
           <Proposals
             projectId={projectId}
             task={task}
-            proposals={correctable(
-              annotations,
-              task,
-              targetId,
-              userId,
-              undefined,
-              stageOf(task, targetId),
-            )}
+            proposals={
+              task.correction && stages.isLoading
+                ? []
+                : correctable(
+                    annotations,
+                    task,
+                    targetId,
+                    userId,
+                    undefined,
+                    stageOf(task, targetId),
+                  )
+            }
             registry={registry}
             withBodies
             correcting
@@ -962,7 +966,7 @@ export function AnnotateSection({
             );
           }
           const note = assignedNote(task);
-          const mine = canWrite && !note;
+          const mine = canWrite && !assignedTo(task);
           const entry = shapes.tasks.get(task.id);
           if (entry) {
             return (
@@ -1054,7 +1058,7 @@ export function AnnotateSection({
                 ? []
                 : processorProposals(annotations, task.id, section.target.id, frame);
             const readings =
-              frame === null
+              frame === null || (task.correction && stages.isLoading)
                 ? []
                 : correctable(
                     annotations,

@@ -236,9 +236,9 @@ export function jobFrames(
 /**
  * The readers' submitted annotations of `task` on `targetId` that `userId` corrects (spec §6):
  * none unless the task has a correction stage, the reader holds no reading of their own there
- * (readers read, the others correct) and every reader the task asks for has submitted. A task
- * with a split asks the server (`stage`, `itemStagesQuery`): none until it answers, none when
- * its split makes the reader no corrector of the item, and the item's own readers to wait for.
+ * (readers read, the others correct) and every reader the task asks for has submitted. In a
+ * folder with names the server says so (`stage`, `itemStagesQuery`): those are the item's
+ * readers, each of them to wait for, and none of them corrects it.
  * The server shows them only then, and refuses a correction otherwise.
  */
 export function correctable(
@@ -251,7 +251,7 @@ export function correctable(
 ): OpenedAnnotation[] {
   if (derivesAny(task)) return othersWork(annotations, task, targetId, userId, frame);
   if (!task.correction) return [];
-  if (task.split && (stage === undefined || !stage.corrects || stage.readers === 0)) return [];
+  if (stage && (!stage.corrects || stage.readers === 0)) return [];
   const here = annotations.filter(
     ({ row }) =>
       row.deletedAt === null &&
@@ -267,7 +267,7 @@ export function correctable(
   if (here.some(({ row }) => row.provenance.actor.id === userId)) return [];
   const readings = here.filter(({ row }) => row.status === "submitted");
   const readers = new Set(readings.map(({ row }) => row.provenance.actor.id));
-  const needed = task.split && stage ? stage.readers : (task.readers ?? 1);
+  const needed = stage?.readers ?? task.readers ?? 1;
   return readers.size >= needed ? readings : [];
 }
 

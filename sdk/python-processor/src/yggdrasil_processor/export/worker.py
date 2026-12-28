@@ -321,6 +321,8 @@ class _Plan:
     """Assets exporters will read, with the input before each (to fetch it again)."""
     patient_ids: set[str] = field(default_factory=set)
     """The exported patients: the process log keeps only their items' events (§12)."""
+    patient_folders: dict[str, str] = field(default_factory=dict)
+    """The folder of each exported patient that is in one (§13)."""
     logs: list[_LogBatch] = field(default_factory=list)
     """The process log's batches, by session and place (§12)."""
     spool_tables: bool = False
@@ -830,6 +832,8 @@ class _Export:
                 exporter.entity(self.view, entity_info)
         if kind == "patient":
             plan.patient_ids.add(str(obj["id"]))
+            if obj.get("folder"):
+                plan.patient_folders[str(obj["id"])] = str(obj["folder"])
             plan.sites[str(obj.get("site") or "")] += 1
             if plan.spool_tables:
                 found = meta.get("form")
@@ -1513,6 +1517,8 @@ class _Export:
         form = self.form_table(plan)
         if form is not None:
             found.append(form)
+        if plan.patient_folders:
+            found.append(self.folder_table(plan))
         return found
 
     def option_names(self, plan: _Plan, task_id: str, fields: str) -> dict[str, str]:
@@ -1719,6 +1725,45 @@ class _Export:
 
         return Table("tables/clinical-form", columns, rows)
 
+    def folders(self, plan: _Plan) -> list[dict[str, Any]]:
+        """The folders that hold exported patients (§13), in the project's order: the readers as
+        the lease names them, the name as the admin's client opened it (None otherwise)."""
+        used = set(plan.patient_folders.values())
+        given = (self.lease.get("project") or {}).get("folders") or []
+        return [
+            {
+                "id": str(folder["id"]),
+                "name": plan.params.texts.get(str(folder["id"])),
+                "readers": [str(user) for user in folder.get("readers") or []],
+            }
+            for folder in given
+            if isinstance(folder, dict) and str(folder.get("id")) in used
+        ]
+
+    def folder_table(self, plan: _Plan) -> Table:
+        folders = {folder["id"]: folder for folder in self.folders(plan)}
+        columns = [
+            Column("patient", "string"),
+            Column("pseudonym", "string"),
+            Column("folder", "string"),
+            Column("folder.name", "string"),
+            Column("folder.readers", "json"),
+        ]
+
+        def rows() -> Iterator[dict[str, Any]]:
+            for record in plan.patients:
+                folder_id = plan.patient_folders.get(record["id"])
+                folder = folders.get(folder_id or "")
+                yield {
+                    "patient": record["id"],
+                    "pseudonym": record["pseudonym"],
+                    "folder": folder_id,
+                    "folder.name": folder["name"] if folder else None,
+                    "folder.readers": folder["readers"] if folder else None,
+                }
+
+        return Table("tables/patient-folders", columns, rows)
+
     def site_names(self) -> dict[str, str]:
         given = (self.lease.get("project") or {}).get("sites") or []
         return {str(site["id"]): str(site["name"]) for site in given if isinstance(site, dict)}
@@ -1854,6 +1899,26 @@ class _Export:
             path = f"project/manifest-v{version}.json"
             size, digest = stream.add(path, dumps(plan.manifests[version]))
             records.add(path, 1, size, digest, "project-manifest")
+        if plan.patient_folders:
+            held: dict[str, list[str]] = {}
+            for patient in sorted(plan.patient_folders):
+                held.setdefault(plan.patient_folders[patient], []).append(patient)
+            document = {
+                "folders": [
+                    {
+                        "id": folder["id"],
+                        "name": folder["name"],
+                        "readers": [
+                            {"id": f"urn:uuid:{user}", "type": "Person"}
+                            for user in folder["readers"]
+                        ],
+                        "patients": held[folder["id"]],
+                    }
+                    for folder in self.folders(plan)
+                ]
+            }
+            size, digest = stream.add("project/folders.json", dumps(document))
+            records.add("project/folders.json", 1, size, digest, "metadata")
         await sink.pump()
         for table in self.tables(plan):
             for extension in plan.table_formats:

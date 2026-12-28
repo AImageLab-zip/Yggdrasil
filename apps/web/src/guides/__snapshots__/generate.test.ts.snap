@@ -10,6 +10,7 @@ exports[`the brain-tumour-mri template > generates the upload tour > upload brai
 exports[`the brain-tumour-mri template > generates the workspace tour > workspace brain-tumour-mri 1`] = `
 [
   "toggle-worklist | This shows or hides the worklist (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  "worklist-tree (in worklist-folders) | The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
   "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
@@ -53,6 +54,7 @@ exports[`the dental-cbct template > generates the upload tour > upload dental-cb
 exports[`the dental-cbct template > generates the workspace tour > workspace dental-cbct 1`] = `
 [
   "toggle-worklist | This shows or hides the worklist (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  "worklist-tree (in worklist-folders) | The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
   "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
@@ -99,6 +101,7 @@ exports[`the dermatology-photo template > generates the upload tour > upload der
 exports[`the dermatology-photo template > generates the workspace tour > workspace dermatology-photo 1`] = `
 [
   "toggle-worklist | This shows or hides the worklist (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  "worklist-tree (in worklist-folders) | The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
   "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
@@ -136,6 +139,7 @@ exports[`the forms-only template > generates the upload tour > upload forms-only
 exports[`the forms-only template > generates the workspace tour > workspace forms-only 1`] = `
 [
   "toggle-worklist | This shows or hides the worklist (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  "worklist-tree (in worklist-folders) | The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
   "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",
@@ -172,6 +176,7 @@ exports[`the surgical-phase-recognition template > generates the upload tour > u
 exports[`the surgical-phase-recognition template > generates the workspace tour > workspace surgical-phase-recognition 1`] = `
 [
   "toggle-worklist | This shows or hides the worklist (T): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  "worklist-tree (in worklist-folders) | The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   "workspace-viewer | The open item's images, under the toolbar. ? lists every key.",
   "viewer-toolbar | The toolbar: undo and redo, the tools that move through the image, the current task's tools in annotation mode and, at its end, Layout, Image (the window presets, Invert, the image details), Overlays and Reset the view. Point at a tool to see its name and key.",
   "stack-picture | Crop, mirror or rotate this picture for every reader. The stored image is unchanged and shapes keep their place on it.",

@@ -9,7 +9,8 @@
   task's interactive tools there, unless the task keeps them (`tools` `kept`, since 1.53.0), which
   changes nothing here.
 - **Known answers** (`knownAnswers`): an admin's annotation of such a task, unless the admin is
-  one of the task's assignees, is a known answer (`Annotation.reference`), flagged when it is
+  one of the item's readers (an assignee of the task, a name on the patient's folder), is a known
+  answer (`Annotation.reference`), flagged when it is
   created. It is no reader's and annotators never see it.
 - **Self-rated confidence** (`confidenceOf`): a task of its own, an ordinal scale bound like the
   task it rates; the manifest rules check it (`projects.manifests`) and nothing else here differs.
@@ -32,7 +33,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, String, cast, func, literal, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ygg_api.annotations import assignments, correction, tasks
+from ygg_api.annotations import assignments, correction, folders, tasks
 from ygg_api.annotations.models import SECOND_READING, Annotation, AnnotationStatus
 from ygg_api.errors import ProblemError
 from ygg_api.projects.authz import ProjectAccess, Role
@@ -182,12 +183,17 @@ def known_answers(task: tasks.Json | None) -> bool:
 
 
 async def gives_known_answer(
-    db: AsyncSession, access: ProjectAccess, task: tasks.Json | None, user_id: uuid.UUID
+    db: AsyncSession,
+    access: ProjectAccess,
+    task: tasks.Json | None,
+    patient_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> bool:
-    """Whether a new annotation of ``task`` by the caller is a known answer: the task takes
-    known answers and the caller is an admin who is not one of its assignees."""
+    """Whether a new annotation of ``task`` on an item of ``patient_id`` by the caller is a known
+    answer: the task takes known answers and the caller is an admin who is not one of its
+    assignees nor, on an open task, a name on the patient's folder."""
     if task is None or not known_answers(task) or access.membership.role != Role.ADMIN:
         return False
-    if not assignments.assigned_task(task):
-        return True
+    if folders.applies(task):
+        return not await db.scalar(select(folders.reads(patient_id, user_id)))
     return user_id not in await assignments.assignees(db, access.project.id, task["id"])

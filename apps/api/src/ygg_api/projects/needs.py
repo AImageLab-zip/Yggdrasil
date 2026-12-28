@@ -14,7 +14,7 @@ where someone waits.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,7 +22,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ygg_api.annotations import tasks
+from ygg_api.annotations import folders, tasks
 from ygg_api.annotations.models import (
     FIRST_READING,
     Annotation,
@@ -132,12 +132,16 @@ async def _consensus(
     db: AsyncSession, scope: Scope, document: tasks.Json | None
 ) -> tuple[int, uuid.UUID | None]:
     """Items waiting for a consensus over the multi-reader tasks, as the consensus card counts
-    them: at least `readers` readers' submitted annotations and no live consensus. Corrections,
-    known answers and second readings are no opinions."""
+    them: at least `readers` readers' submitted annotations (on a patient whose folder has names,
+    those of each) and no live consensus. Corrections, known answers and second readings are no
+    opinions."""
     count, first = 0, None
+    names = await folders.names_by_patient(db, scope.project.id)
+    shared = any(len(users) > 1 for users in names.values())
     for task in tasks.tasks_of(document).values():
         readers = int(task.get("readers", 1))
-        if readers < 2:
+        by_folder = names if folders.applies(task) else {}
+        if readers < 2 and not (by_folder and shared):
             continue
         rows = (
             await db.execute(
@@ -146,6 +150,7 @@ async def _consensus(
                         Annotation.id,
                         Annotation.target_kind,
                         Annotation.target_id,
+                        Annotation.patient_id,
                         Annotation.frame,
                         Annotation.status,
                         Annotation.consensus,
@@ -164,23 +169,27 @@ async def _consensus(
         ).all()
         if len(rows) > CONSENSUS_ROWS:
             continue
-        waiting = _waiting(rows, readers)
+        waiting = _waiting(rows, readers, by_folder)
         count += len(waiting)
         if first is None and waiting:
             first = _item(*waiting[0])
     return count, first
 
 
-def _waiting(rows: Sequence[Any], readers: int) -> list[tuple[TargetKind, uuid.UUID]]:
+def _waiting(
+    rows: Sequence[Any], readers: int, names: Mapping[uuid.UUID, frozenset[uuid.UUID]]
+) -> list[tuple[TargetKind, uuid.UUID]]:
     """The targets (per frame) of ``rows`` with enough submitting readers and no consensus, in
     the order of their first opinion."""
     decided: set[tuple[uuid.UUID, int | None]] = set()
     submitted: dict[tuple[uuid.UUID, int | None], set[str]] = {}
     kinds: dict[tuple[uuid.UUID, int | None], TargetKind] = {}
+    patients: dict[tuple[uuid.UUID, int | None], uuid.UUID] = {}
     for (
         _id,
         kind,
         target,
+        patient,
         frame,
         status,
         consensus,
@@ -196,13 +205,18 @@ def _waiting(rows: Sequence[Any], readers: int) -> list[tuple[TargetKind, uuid.U
         if correction or reference or reading != FIRST_READING or status not in OPINIONS:
             continue
         kinds.setdefault(key, kind)
+        patients[key] = patient
         if status == AnnotationStatus.SUBMITTED:
             submitted.setdefault(key, set()).add(reader)
-    return [
-        (kinds[key], key[0])
-        for key in kinds
-        if key not in decided and len(submitted.get(key, ())) >= readers
-    ]
+
+    def enough(key: tuple[uuid.UUID, int | None]) -> bool:
+        opinions = submitted.get(key, set())
+        named = names.get(patients[key])
+        if named is None:
+            return 2 <= readers <= len(opinions)
+        return len(named) > 1 and {str(user) for user in named} <= opinions
+
+    return [(kinds[key], key[0]) for key in kinds if key not in decided and enough(key)]
 
 
 @router.get("")

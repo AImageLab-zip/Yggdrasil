@@ -16,14 +16,6 @@
           "message": "guide.setup.members.admins"
         }
       ]
-    },
-    {
-      "anchor": "split-preview",
-      "body": [
-        {
-          "message": "guide.setup.members.split"
-        }
-      ]
     }
   ]
 }

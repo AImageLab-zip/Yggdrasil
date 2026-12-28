@@ -66,7 +66,7 @@ import {
 } from "./keys.ts";
 import { Terminal } from "./output.ts";
 import { buildPlan, mergeMapping, type PlanPatient } from "./plan.ts";
-import { Project, ProjectError } from "./project.ts";
+import { type FolderEntry, Project, ProjectError } from "./project.ts";
 import { runUpload, UploadRun } from "./run.ts";
 import { UploadState } from "./state.ts";
 
@@ -86,6 +86,8 @@ Usage:
 
 Upload options:
   --site <name>        the site to upload to (needed when you may upload to several)
+  --folder <name>      the folder new patients go into, made if missing (admins); patients
+                       already in the project keep theirs. Every member sees its name
   --mapping <file>     the mapping file: real patient IDs and their pseudonyms (real_id,pseudonym)
   --assign <prefix>    give patients the mapping file lacks new pseudonyms (<prefix>0001, …)
                        and add them to the mapping file before uploading
@@ -149,6 +151,7 @@ const OPTIONS = {
   email: { type: "string" },
   project: { type: "string" },
   site: { type: "string" },
+  folder: { type: "string" },
   mapping: { type: "string" },
   assign: { type: "string" },
   // Accepted and ignored: flagged series upload by default since 27 Nov 2026 (scripts keep it).
@@ -349,6 +352,28 @@ function pickSite(
   throw new UsageError(`Name the site with --site: ${sites.map((s) => s.name).join(", ")}.`);
 }
 
+/**
+ * The folder called `wanted`: its ID, or none when it is to be made, which an admin may.
+ */
+export function pickFolder(
+  wanted: string,
+  folders: readonly FolderEntry[],
+  mayCreate: boolean,
+): { readonly name: string; readonly id?: string } {
+  const name = wanted.trim();
+  if (!name || name.length > 200) {
+    throw new UsageError("--folder takes a name of 1 to 200 characters.");
+  }
+  const found = folders.find((folder) => folder.name === name);
+  if (found) return { name, id: found.id };
+  if (mayCreate) return { name };
+  const names = folders.flatMap((folder) => folder.name ?? []);
+  throw new UsageError(
+    `No folder ${name}, and only the project's admins make folders. ` +
+      (names.length > 0 ? `Folders: ${names.join(", ")}.` : "The project has none."),
+  );
+}
+
 /** Why a file is left out, by its code (`RejectCode`, or the host's own; the web review says the same). */
 const REJECT_REASONS: Readonly<Record<string, string>> = {
   format: "not of a format this project takes",
@@ -409,6 +434,14 @@ async function upload(folder: string | undefined, values: Values, out: Terminal)
   const host = new IngestHost(manifest.modalities);
   if (!host.acceptsFiles) throw new UsageError("This project's modalities take no files.");
   const site = pickSite(project.summary.membership, await project.sites(), values.site);
+  const target =
+    values.folder === undefined
+      ? undefined
+      : pickFolder(
+          values.folder,
+          await project.folders(),
+          project.summary.membership?.permissions.includes("manifest.edit") === true,
+        );
 
   out.info(`Reading ${root} …`);
   const files = await listFiles(root);
@@ -508,6 +541,16 @@ async function upload(folder: string | undefined, values: Values, out: Terminal)
     out.info("Nothing to upload.");
     return 0;
   }
+  const fresh = patients.filter((patient) => !index.byPseudonym(patient.pseudonym)).length;
+  if (target) {
+    const kept = patients.length - fresh;
+    out.info(
+      `Folder ${target.name}${target.id ? "" : " (new)"}: ${plural(fresh, "new patient")}.` +
+        (kept > 0
+          ? ` ${plural(kept, "patient")} already in the project ${kept === 1 ? "stays" : "stay"} where ${kept === 1 ? "it is" : "they are"}.`
+          : ""),
+    );
+  }
   if (values["dry-run"]) {
     for (const patient of patients) {
       out.info(`  ${patient.pseudonym}: ${plural(patient.studies.length, "study", "studies")}`);
@@ -546,6 +589,8 @@ async function upload(folder: string | undefined, values: Values, out: Terminal)
   }
 
   const uidSecret = await project.deidSecret();
+  const folderId =
+    target && fresh > 0 ? (target.id ?? (await project.createFolder(target.name))) : undefined;
   const run = kept ? UploadRun.restore(kept.run) : new UploadRun();
   const timepointsKept = patients.flatMap((patient) =>
     patient.studies.map((study) => [`${patient.key}/${study.key}`, study.timepoint ?? ""] as const),
@@ -577,6 +622,7 @@ async function upload(folder: string | undefined, values: Values, out: Terminal)
       {
         project,
         siteId: site.id,
+        ...(folderId && { folderId }),
         entries: new Map(manifest.modalities.map((entry) => [entry.id, entry])),
         ...(manifest.structure ? { structure: manifest.structure } : {}),
         index,

@@ -35,11 +35,8 @@ One intent vocabulary for who reads each item of a task:
 
 | Plan | Members written | Why |
 | --- | --- | --- |
-| `one-reader` | none (`readers` and `split` absent: any annotator, until one has read it) | The default; a single annotator project needs nothing else. |
-| `n-independent` (n) | `readers: n`, `split: { design: "balanced" }` | The server gives each item exactly n readers with loads differing by at most one, so every item gets its n readings and statistics compare the same number of readers per item. Without a split, an item read by fewer than n before the annotators stop has a gap. |
-| `everyone` | `split: { design: "everyone" }` | Every annotator reads every item (inter-reader studies); `readers` is ignored there, so it is left out. |
-| `overlap` (percent) | `split: { design: "overlap", overlap: percent }` | A share read twice for agreement, the rest once; `readers` is ignored there. |
-| `by-site` (n) | `readers: n`, `split: { design: "site" }` | As `n-independent`, among the annotators of the item's site. |
+| `one-reader` | none (`readers` absent: any annotator, until one has read it) | The default; a single annotator project needs nothing else. |
+| `n-independent` (n) | `readers: n` | Any annotator takes an item until n have read it. Who reads which patients is said by the project's folders, not by the manifest. |
 | with correction | `correction: true` | A second stage after the readers. Not for geometry or region tasks (the schema refuses it), so the operation refuses it there. |
 
 Independence (`independent`) keeps its default (true: readers see each other's work only after submitting their own), and `assignment` stays `open` unless an admin assigns annotators in the People step; the task that draws an area to annotate starts `assigned` (above).
@@ -47,5 +44,6 @@ Independence (`independent`) keeps its default (true: readers see each other's w
 ## Not written by new drafts
 
 - `review` of a task (deprecated since 1.36.0, ignored): correction replaced it.
+- `split` of a task (deprecated since 1.83.0, ignored): folders of patients replaced it, which are no part of the manifest.
 - The manifest's `processors` (since 1.63.0 the project's pipeline holds the processor steps). A draft of a project with no pipeline yet keeps the ones it is given (an imported file, an older published version) until the pipeline takes them over; the guided setup and the draft operations never add any.
 - Members that only restate a default: `readers: 1`, `required: false`, `correction: false`, `autoAccept: false`, `assignment: "open"`, `independent: true`, `knownAnswers: false`, empty lists.

@@ -64,7 +64,7 @@ export interface DraftTask extends DraftField {
   /** When annotators see the task's imported annotations (contracts 1.66.0); absent: by independence. */
   importedVisibility?: Task["importedVisibility"];
   consensus?: ConsensusRule;
-  /** How items are split among the annotators. */
+  /** Deprecated and ignored since contracts 1.83.0: a tidied draft has none. */
   split?: Task["split"];
   /** Annotation frame rate on videos. */
   frameRate?: number;

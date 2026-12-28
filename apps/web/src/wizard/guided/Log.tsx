@@ -77,7 +77,6 @@ const messages = defineMessages({
   entryName: { id: "guided.edit.entryName", defaultMessage: "Name readers see" },
   plan: { id: "guided.edit.plan", defaultMessage: "Who reads each item" },
   readers: { id: "guided.edit.readers", defaultMessage: "Readers per item" },
-  percent: { id: "guided.edit.percent", defaultMessage: "Share read twice (%)" },
   correction: { id: "guided.edit.correction", defaultMessage: "Then a correction stage" },
 });
 
@@ -87,9 +86,6 @@ const planNames: Readonly<Record<ReadingPlan["kind"], MessageDescriptor>> = defi
     id: "guided.edit.plan.several",
     defaultMessage: "Several readers per item, independently",
   },
-  everyone: { id: "guided.edit.plan.everyone", defaultMessage: "Every reader reads every item" },
-  overlap: { id: "guided.edit.plan.overlap", defaultMessage: "A share read twice" },
-  "by-site": { id: "guided.edit.plan.bySite", defaultMessage: "Readers from the item's own site" },
 });
 
 const notChanged = defineMessage<{ title: string }>({
@@ -165,17 +161,11 @@ function ProposalEditor({
   const plan = input.plan as ReadingPlan | undefined;
   const [kind, setKind] = useState<ReadingPlan["kind"]>(plan?.kind ?? "one-reader");
   const [n, setN] = useState(plan && "n" in plan ? plan.n : 2);
-  const [percent, setPercent] = useState(plan && "percent" in plan ? plan.percent : 20);
   const [correction, setCorrection] = useState(input.correction === true);
   if (!first) return null;
   const apply = () => {
     if (first.name === "set_reading_plan") {
-      const next: ReadingPlan =
-        kind === "n-independent" || kind === "by-site"
-          ? { kind, n }
-          : kind === "overlap"
-            ? { kind, percent }
-            : { kind };
+      const next: ReadingPlan = kind === "n-independent" ? { kind, n } : { kind };
       onApply(
         operations.map((op) => ({
           name: op.name,
@@ -222,15 +212,6 @@ function ProposalEditor({
             minValue={2}
             maxValue={20}
             onChange={(value) => setN(Number.isNaN(value) ? 2 : value)}
-          />
-        )}
-        {kind === "overlap" && (
-          <NumberField
-            label={intl.formatMessage(messages.percent)}
-            value={percent}
-            minValue={1}
-            maxValue={100}
-            onChange={(value) => setPercent(Number.isNaN(value) ? 20 : value)}
           />
         )}
         <Checkbox isSelected={correction} onChange={setCorrection}>

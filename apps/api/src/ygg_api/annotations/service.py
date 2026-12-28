@@ -139,6 +139,8 @@ class Placement:
     """The modality entry of the target's series."""
     task_id: str | None = None
     """For an annotation target, its task."""
+    author_id: uuid.UUID | None = None
+    """For an annotation target, the member who wrote it."""
 
 
 @dataclass(frozen=True)
@@ -240,6 +242,7 @@ async def _place(db: AsyncSession, scope: Scope, target: Target) -> Placement | 
                 region.asset_id,
                 modality=modality,
                 task_id=region.task_id,
+                author_id=region.author_user_id,
             )
 
 

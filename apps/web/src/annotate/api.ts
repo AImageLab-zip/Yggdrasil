@@ -282,9 +282,8 @@ export async function nextItem(
 }
 
 /**
- * The caller's stage on item `targetId` of each split task with a correction stage (reader,
- * assigned corrector or neither, and how many readers the split gives it), as the server decides
- * who corrects it.
+ * For item `targetId` of a folder with names, per task with a correction stage: whether the
+ * caller corrects it, and how many readers the folder gives it. Empty for any other item.
  */
 export const itemStagesQuery = (projectId: string, targetId: string) =>
   queryOptions({

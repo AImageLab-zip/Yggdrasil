@@ -211,9 +211,7 @@ export function TaskPanelPreview({
                   />
                 )}
                 {task.correction === true && (
-                  <CorrectionPreview
-                    readers={task.split?.design === "overlap" ? 1 : Math.min(task.readers ?? 1, 20)}
-                  />
+                  <CorrectionPreview readers={Math.min(task.readers ?? 1, 20)} />
                 )}
                 <GuidelineCards
                   task={task as unknown as Task}

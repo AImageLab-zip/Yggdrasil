@@ -108,9 +108,9 @@ export type Condition = ConditionEq | ConditionIn | ConditionAnd | ConditionOr |
  */
 export type Ed25519Signature = string;
 /**
- * Plaintext of a patient, study, series or asset row's `enc_meta` (spec §4): an `entity-meta` small object under the row's object key (specs/ygg1). Uploaders write it; the index, viewers and processors read it. `kind` matches the row's table. A patient's date shift is not stored here: clients derive it from the `deid-uid` project secret and the patient ID.
+ * Plaintext of a patient, study, series, asset or (since 1.83.0) folder row's `enc_meta` (spec §4): an `entity-meta` small object under the row's object key (specs/ygg1). Uploaders write it; the index, viewers and processors read it. `kind` matches the row's table. A patient's date shift is not stored here: clients derive it from the `deid-uid` project secret and the patient ID.
  */
-export type EntityMeta = PatientMeta | StudyMeta | SeriesMeta | AssetMeta;
+export type EntityMeta = PatientMeta | StudyMeta | SeriesMeta | AssetMeta | FolderMeta;
 /**
  * Structure of a physiological signal recording (since 1.17.0: ECG, EEG and other waveforms in EDF, BDF, WFDB or DICOM waveform files), read from its file at ingest. One series is one recording. Times are seconds from the recording's first sample, as `ygg.signal.*` annotations give them. A WFDB record is a series of its header (`role` `header`, which describes the recording) and the signal files it names (`role` `data`, each with its `file` name only). Viewers read samples from the files themselves.
  */
@@ -1588,6 +1588,13 @@ export interface SignalDataFile {
   file: SignalFileName;
 }
 /**
+ * Since 1.83.0: a folder of patients (spec §6).
+ */
+export interface FolderMeta {
+  kind: "folder";
+  name: string;
+}
+/**
  * Where a derived series came from (since 1.28.0).
  */
 export interface SeriesDerivation {
@@ -1780,10 +1787,18 @@ export interface ExportProject {
    * The project's sites, for the dataset card's patients per site.
    */
   sites?: ExportSite[];
+  /**
+   * The project's folders of patients, in their order (since 1.84.0), each with the members who read it; none: open to every reader. Their names are encrypted, so the parameters' `texts` give them, by folder ID. Absent without folders.
+   */
+  folders?: ExportFolder[];
 }
 export interface ExportSite {
   id: Uuid;
   name: string;
+}
+export interface ExportFolder {
+  id: Uuid;
+  readers: Uuid[];
 }
 /**
  * `POST /v1/processors/{processorId}/exports/{exportId}:complete`: the export is `ready`, its expiry fixed. Answered with the export.
@@ -1915,6 +1930,10 @@ export interface EntityObject {
    * The site the row belongs to (plaintext, spec §4). Added for export workers' dataset cards, which count patients per site.
    */
   site?: Uuid;
+  /**
+   * The folder a patient is in (plaintext, spec §4), in an export's inputs only (since 1.84.0): export workers record it (`export/native-v1.md` §13). Absent for a patient in no folder.
+   */
+  folder?: Uuid;
   /**
    * A series' de-identification receipt (plaintext, spec §4). Added for export workers' dataset cards; absent for patients and studies, and for series without one.
    */
@@ -2260,7 +2279,7 @@ export interface Task {
   };
   required?: boolean;
   /**
-   * Independent readers per item. Each reader keeps their own annotation.
+   * Independent readers per item. Each reader keeps their own annotation. Ignored, unless `assignment` is `assigned`, for a patient in a folder with names: each of those reads all of it (spec §6).
    */
   readers?: number;
   /**
@@ -2268,7 +2287,7 @@ export interface Task {
    */
   review?: "none" | "reviewer" | "adjudicator";
   /**
-   * Since 1.36.0: a second stage after the readers' independent annotation. Once each reader of an item has submitted, the task's other annotators (not among the item's readers) see the readers' annotations and save a corrected annotation derived from them, or confirm one unchanged; the task's value on the item is then its latest correction. With a split's `correctors` (since 1.42.0), only the correctors the split gives an item correct it. Not for region-level tasks or geometry types.
+   * Since 1.36.0: a second stage after the readers' independent annotation. Once each reader of an item has submitted, the task's other annotators (not among the item's readers) see the readers' annotations and save a corrected annotation derived from them, or confirm one unchanged; the task's value on the item is then its latest correction. Not for region-level tasks or geometry types.
    */
   correction?: boolean;
   /**
@@ -2276,7 +2295,7 @@ export interface Task {
    */
   assignment?: "open" | "assigned";
   /**
-   * How the task's items are split among its annotators (since 1.35.0): the server gives each item its readers, stored as item assignments, and offers it to them alone. The annotators are the task's assignees when `assignment` is `assigned`, else every active member with the annotator role. `everyone`: every annotator reads every item (`readers` is ignored); `balanced`: each item takes `readers` annotators, loads differing by at most one; `overlap`: `overlap` per cent of the items take two readers and the rest one (`readers` is ignored); `site`: as `balanced`, among the annotators scoped to the item's site (those of every site for a site none is scoped to). Items are ordered and ties broken by hashes of `seed`, so the same items and annotators give the same split. Absent: any annotator takes an item until it has `readers`. Not for region-level tasks.
+   * Deprecated since 1.83.0 and ignored: the automatic split of a task's items among its annotators gave way to folders of patients, which are the project's and no part of the manifest (spec §6).
    */
   split?: {
     design: "everyone" | "balanced" | "overlap" | "site";
@@ -2289,7 +2308,7 @@ export interface Task {
      */
     seed?: number;
     /**
-     * Since 1.42.0, with `correction`: correctors per item, assigned like the readers. The server gives each item this many of the task's annotators who do not read it, loads differing by at most one (for `site`, among those of the item's site), and only they correct it and see its readers' annotations to correct. Absent: any annotator of the task who does not read the item corrects it, first come, first served. Not with `everyone`, where every annotator reads every item.
+     * Correctors per item (since 1.42.0).
      */
     correctors?: number;
   };
@@ -2798,7 +2817,7 @@ export interface ExportManifestFile {
   size: number;
   sha256: Sha256;
   /**
-   * `original`: a de-identified original; `derived`: a file an annotation references (a mask); `metadata`: an entity's decrypted metadata; `annotation`: an annotation document; `project-manifest`; `dataset-card`; `table`: a table of answers or shapes (native-v1 §7); `labelmap`: a NIfTI labelmap restricted to the selected labels, or its sidecar (§8), and a video frame's mask as a PNG (§9); `geojson`: a reader's shapes on a whole-slide image (§10, since 1.13.0); `exporter`: a file an exporter plugin wrote under its format's folder, such as DICOM SEG or a dataset layout (§11, since 1.23.0); `process-log`: the readers' process log or its schema (§12, since 1.37.0).
+   * `original`: a de-identified original; `derived`: a file an annotation references (a mask); `metadata`: an entity's decrypted metadata, or the folders of the exported patients (§13, since 1.84.0); `annotation`: an annotation document; `project-manifest`; `dataset-card`; `table`: a table of answers or shapes (native-v1 §7); `labelmap`: a NIfTI labelmap restricted to the selected labels, or its sidecar (§8), and a video frame's mask as a PNG (§9); `geojson`: a reader's shapes on a whole-slide image (§10, since 1.13.0); `exporter`: a file an exporter plugin wrote under its format's folder, such as DICOM SEG or a dataset layout (§11, since 1.23.0); `process-log`: the readers' process log or its schema (§12, since 1.37.0).
    */
   role:
     | "original"
@@ -2849,7 +2868,7 @@ export interface ExportParameters {
   card?: ExportCardText;
   snapshot?: ExportSnapshot;
   /**
-   * Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and, when the admin includes the protocol, their guidelines. The worker uses them in the tables and the dataset card; a text it is not given appears as its ID.
+   * Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and, when the admin includes the protocol, their guidelines. The worker uses them in the tables and the dataset card; a text it is not given appears as its ID. Since 1.84.0 also the names of the project's folders of patients, by folder ID (native-v1 §13).
    */
   texts?: {
     [k: string]: string | undefined;

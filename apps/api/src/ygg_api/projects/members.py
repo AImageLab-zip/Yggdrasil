@@ -30,6 +30,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
+from ygg_api.annotations import folders
 from ygg_api.auth import ratelimit
 from ygg_api.auth.keys import PublicKeys, fingerprint
 from ygg_api.auth.models import User
@@ -499,6 +500,7 @@ async def change_role(
     state = await log.append(db, project, body, record)
     membership.role = _role(record)
     membership.record_seq = record.seq
+    await folders.take_off(db, membership, actor_id=auth.user.id)
     await audit.append(
         db,
         audit.AuditAction.MEMBER_ROLE,
@@ -589,6 +591,7 @@ async def remove(
         await notices.notify(db, project.id, membership.user_id, "removed")
     membership.state = MembershipState.REMOVED
     membership.record_seq = record.seq
+    await folders.take_off(db, membership, actor_id=auth.user.id)
     await db.execute(
         delete(KeyWrap).where(
             KeyWrap.project_id == project.id, KeyWrap.recipient_id == membership.user_id

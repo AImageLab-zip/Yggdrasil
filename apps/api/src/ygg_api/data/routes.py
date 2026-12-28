@@ -21,7 +21,7 @@ from ygg_api.annotations import service as annotations
 from ygg_api.annotations import tasks
 from ygg_api.annotations.models import Annotation
 from ygg_api.auth.sessions import CurrentAuth
-from ygg_api.data.models import Asset, EncryptedRow, Patient, Series, Study
+from ygg_api.data.models import Asset, EncryptedRow, Folder, Patient, Series, Study
 from ygg_api.data.rows import (
     Cursor,
     EncMeta,
@@ -82,6 +82,9 @@ class PatientIn(ApiModel):
     enc_meta: EncMeta
     """Pseudonym code, demographics, clinical form values."""
     completion: Completion = Field(default_factory=dict)
+    folder_id: uuid.UUID | None = None
+    """The folder it goes into, of this project; null for none. Later moves are
+    `POST …/folders/move`'s."""
 
 
 class PatientUpdate(ApiModel):
@@ -93,10 +96,16 @@ class PatientUpdate(ApiModel):
 
 class PatientOut(RowOut):
     completion: dict[str, bool]
+    folder_id: Annotated[uuid.UUID | None, Field(exclude_if=is_none)] = None
+    """The folder it is in; absent for none, and for a demo project's visitors."""
 
     @classmethod
-    def of(cls, row: Patient) -> PatientOut:
-        return cls(**cls.fields(row), completion=row.completion)
+    def of(cls, row: Patient, access: ProjectAccess) -> PatientOut:
+        return cls(
+            **cls.fields(row),
+            completion=row.completion,
+            folder_id=None if access.visitor else row.folder_id,
+        )
 
 
 class StudyIn(ApiModel):
@@ -327,15 +336,24 @@ async def create_patient(
     access.check_site(body.site_id)
     if found := await existing(db, Patient, access, body.id, site_id=body.site_id):
         response.status_code = 200
-        return PatientOut.of(found)
+        return PatientOut.of(found, access)
     site = await db.get(Site, body.site_id)
     if site is None or site.project_id != access.project.id:
         raise ProblemError(422, "unknown-site", "The project has no such site.")
+    if body.folder_id is not None:
+        folder = await db.get(Folder, body.folder_id)
+        if folder is None or folder.project_id != access.project.id:
+            raise ProblemError(422, "unknown-folder", "The project has no such folder.")
     row = Patient(
-        id=body.id, project_id=access.project.id, site_id=body.site_id, completion=body.completion
+        id=body.id,
+        project_id=access.project.id,
+        site_id=body.site_id,
+        completion=body.completion,
+        folder_id=body.folder_id,
     )
     body.enc_meta.store(row, access.project)
-    return PatientOut.of(await _created(db, response, row, audit.AuditAction.PATIENT_CREATE, auth))
+    created = await _created(db, response, row, audit.AuditAction.PATIENT_CREATE, auth)
+    return PatientOut.of(created, access)
 
 
 @router.get("/patients")
@@ -348,12 +366,12 @@ async def list_patients(
 ) -> PatientPage:
     """The patients the caller may see, in `(updatedAt, id)` order."""
     rows, next_ = await page(db, scoped(Patient, access), Patient, updated_since, cursor, limit)
-    return PatientPage(items=[PatientOut.of(row) for row in rows], next=next_)
+    return PatientPage(items=[PatientOut.of(row, access) for row in rows], next=next_)
 
 
 @router.get("/patients/{patient_id}")
 async def get_patient(patient_id: uuid.UUID, access: Reader, db: Session) -> PatientOut:
-    return PatientOut.of(await get_visible(db, Patient, access, patient_id, what="patient"))
+    return PatientOut.of(await get_visible(db, Patient, access, patient_id, what="patient"), access)
 
 
 @router.patch("/patients/{patient_id}")
@@ -368,7 +386,7 @@ async def update_patient(
     await _record(db, audit.AuditAction.PATIENT_UPDATE, auth, row)
     await db.commit()
     await db.refresh(row)
-    return PatientOut.of(row)
+    return PatientOut.of(row, access)
 
 
 @router.delete("/patients/{patient_id}", status_code=204)

@@ -128,18 +128,52 @@ const pageTours = defineMessages({
   },
   "guide.members.readersTab": {
     id: "guide.members.readersTab",
-    defaultMessage:
-      "Readers: who annotates the tasks that assign their readers, and how split tasks share their items.",
+    defaultMessage: "Readers: who annotates the tasks that assign their readers.",
   },
   "guide.members.assignments": {
     id: "guide.members.assignments",
     defaultMessage:
       "Tasks that only the people assigned annotate: tick who annotates each one. Changes apply at once.",
   },
-  "guide.members.split": {
-    id: "guide.members.split",
+  "guide.data.views": {
+    id: "guide.data.views",
+    defaultMessage: "Folders: who reads which patients. Patients: every patient, with its images.",
+  },
+  "guide.data.list": {
+    id: "guide.data.list",
     defaultMessage:
-      "Tasks that split their items: how many items each reader has, and how many they finished.",
+      "Every patient you may see. Search by pseudonym, and pick one to see its studies and series.",
+  },
+  "guide.data.patient": {
+    id: "guide.data.patient",
+    defaultMessage: "The picked patient's series. Pick one to open it in the workspace.",
+  },
+  "guide.data.continue": {
+    id: "guide.data.continue",
+    defaultMessage: "Opens the next item of your queue, ready to annotate.",
+  },
+  "guide.folders.table": {
+    id: "guide.folders.table",
+    defaultMessage:
+      "The people on a folder read every patient in it, and nobody else annotates there. A folder without people is open to every reader. The bars show how many patients each reader has finished.",
+  },
+  "guide.folders.divide": {
+    id: "guide.folders.divide",
+    defaultMessage:
+      "Shares the patients in no folder evenly: one folder for each reader, or a number of folders. Some patients can go to two people, to measure agreement. You see the result before anything is made.",
+  },
+  "guide.folders.new": {
+    id: "guide.folders.new",
+    defaultMessage: "An empty folder. Move patients into it and put people on it.",
+  },
+  "guide.folders.readers": {
+    id: "guide.folders.readers",
+    defaultMessage:
+      "Who reads the folder. Changing it, or moving a patient, never deletes an answer.",
+  },
+  "guide.folders.patients": {
+    id: "guide.folders.patients",
+    defaultMessage: "The patients of the folder picked in the table. Tick some to move them.",
   },
   "guide.members.confirm": {
     id: "guide.members.confirm",
@@ -958,11 +992,6 @@ const pageTours = defineMessages({
     id: "guide.setup.tasks.workflow",
     defaultMessage: "Readers per item, the correction stage and whether the task is required.",
   },
-  "guide.setup.tasks.split": {
-    id: "guide.setup.tasks.split",
-    defaultMessage:
-      "How items are split: everyone reads every item, a number of readers per item, one reader with a share read twice, or readers from the item's site. The seed fixes who reads what.",
-  },
   "guide.setup.tasks.research": {
     id: "guide.setup.tasks.research",
     defaultMessage:
@@ -1000,11 +1029,6 @@ const pageTours = defineMessages({
     id: "guide.setup.members.admins",
     defaultMessage:
       "Invite people. An end-to-end encrypted project needs a second admin: with one, the data is lost if that admin loses access.",
-  },
-  "guide.setup.members.split": {
-    id: "guide.setup.members.split",
-    defaultMessage:
-      "Split tasks: the share of the items each reader would read, and the agreement statistics the design allows.",
   },
   "guide.setup.guides.intro": {
     id: "guide.setup.guides.intro",
@@ -1125,6 +1149,11 @@ const pageTours = defineMessages({
     id: "guide.whatsNew.correction",
     defaultMessage:
       "New: answers are no longer accepted or rejected. A task can add a correction stage: once an item's readers submit, another annotator starts from their answers and corrects them, and the latest correction is the task's value. Processors' proposals are corrected the same way.",
+  },
+  "guide.whatsNew.folders": {
+    id: "guide.whatsNew.folders",
+    defaultMessage:
+      "New: folders divide the work. The people on a folder read all of its patients; the others can look. Project admins make them on the Data page, under Folders. The worklist shows your folders first, and who has already read each patient.",
   },
   "guide.whatsNew.statistics": {
     id: "guide.whatsNew.statistics",
@@ -1366,6 +1395,11 @@ const generated = defineMessages({
     id: "guide.workspace.worklist",
     defaultMessage:
       "This shows or hides the worklist ({key}): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  },
+  "guide.workspace.folders": {
+    id: "guide.workspace.folders",
+    defaultMessage:
+      "The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   },
   "guide.workspace.viewer": {
     id: "guide.workspace.viewer",

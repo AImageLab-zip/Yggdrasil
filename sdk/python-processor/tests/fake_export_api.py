@@ -67,6 +67,8 @@ class FakeExportApi(FakeApi):
     )
     sites: list[dict[str, str]] = field(default_factory=list)
     """The project's sites, as leases name them."""
+    folders: list[dict[str, Any]] = field(default_factory=list)
+    """Its folders of patients, as leases name them."""
     current_manifest: dict[str, Any] | None = None
     """The current manifest (version 3), in place of the processor fake's."""
 
@@ -372,7 +374,12 @@ class FakeExportApi(FakeApi):
             "totals": state["totals"],
             "progress": state["progress"],
             "limits": dict(self.part_limits),
-            "project": {"slug": "fake", "title": "Fake project", "sites": self.sites},
+            "project": {
+                "slug": "fake",
+                "title": "Fake project",
+                "sites": self.sites,
+                **({"folders": self.folders} if self.folders else {}),
+            },
         }
         if state["statement"] is not None:
             lease["statement"] = state["statement"]

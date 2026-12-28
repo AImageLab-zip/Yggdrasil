@@ -16,6 +16,7 @@ import {
 import {
   type BoundRef,
   boundAad,
+  type EntityKind,
   encodeBoundContext,
   sealBoundObjectWithNonce,
 } from "../src/bound.ts";
@@ -71,6 +72,7 @@ const ids = {
   exportParameters: "0190f8a6-5000-7000-8000-000000000002",
   session: "0190f8a6-6000-7000-8000-000000000001",
   logBatch: "0190f8a6-6000-7000-8000-000000000002",
+  folder: "0190f8a6-7000-7000-8000-000000000001",
   other: "0190f8a6-ffff-7000-8000-000000000001",
   otherProject: "0190f8a6-ffff-7000-8000-000000000002",
 };
@@ -113,7 +115,7 @@ function boundObject(
     sealed: toHex(sealed),
   });
 }
-const meta = (kind: "patient" | "study" | "series" | "asset", parentId: string | null) =>
+const meta = (kind: EntityKind | "folder", parentId: string | null) =>
   ({ type: "entity-meta", projectId: project, kind, parentId }) as const;
 
 boundObject(
@@ -225,6 +227,13 @@ boundObject(
     revision: 0,
   },
   '{"events":[{"type":"undo"}]}',
+);
+
+// YGG1 1.18: a folder of patients, which has no parent, as a patient (§4.1).
+boundObject(
+  "folder",
+  { context: meta("folder", null), objectId: ids.folder, revision: 1 },
+  '{"kind":"folder","name":"Batch 1"}',
 );
 
 const study = boundSealed.get("study") ?? new Uint8Array();
@@ -698,6 +707,7 @@ const kinds: ObjectKind[] = [
   "study",
   "series",
   "asset",
+  "folder",
   "annotation",
   "job-log",
   "manifest-text",
