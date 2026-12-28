@@ -3080,6 +3080,7 @@ formats = [
     { name = "highdicom" },
     { name = "nibabel" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "pydicom" },
 ]
 import = [
@@ -3115,6 +3116,7 @@ requires-dist = [
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.27" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.27" },
+    { name = "pillow", marker = "extra == 'formats'", specifier = ">=10" },
     { name = "pillow", marker = "extra == 'import'", specifier = ">=10" },
     { name = "pyarrow", marker = "extra == 'parquet'", specifier = ">=21" },
     { name = "pydicom", marker = "extra == 'formats'", specifier = ">=3.0" },

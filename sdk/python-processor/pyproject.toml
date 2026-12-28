@@ -63,6 +63,8 @@ formats = [
     "highdicom>=0.26",
     "nibabel>=5.3",
     "numpy>=1.26",
+    # Pictures with covered parts are written again (specs/annotation/covers-v1.md).
+    "pillow>=10",
     "pydicom>=3.0",
 ]
 

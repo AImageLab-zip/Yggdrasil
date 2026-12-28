@@ -289,6 +289,11 @@ class OutputAnnotation:
 Targetable = Entity | Asset | Annotation | Mapping[str, str]
 
 
+COVERS_REF = "ygg.covers@1"
+"""The task ref of covers, boxes that suggest what an export should black out: no manifest
+defines the task (specs/annotation/covers-v1.md)."""
+
+
 def missing_labels(
     descriptor: Mapping[str, Any],
     manifest: Mapping[str, Any],
@@ -307,6 +312,8 @@ def missing_labels(
         ref = bound.get(str(output.get("id")))
         if not declared or ref is None:
             continue
+        if ref == COVERS_REF:
+            continue  # A cover's label has no meaning (specs/annotation/covers-v1.md §2).
         task_id = ref.rsplit("@", 1)[0]
         config = tasks.get(task_id, {}).get("config", {})
         have = {label.get("id") for label in config.get("labels", [])}
