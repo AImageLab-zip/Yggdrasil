@@ -87,7 +87,7 @@ const pageTours = defineMessages({
   "guide.project.pages": {
     id: "guide.project.pages",
     defaultMessage:
-      "The project's pages your role may open, in the menu: Workspace, Upload, People, Processors, Statistics, Releases and Settings. The menu stays on every page of the project.",
+      "The project's pages your role may open, in the menu: Workspace, Data, People, Processors, Statistics, Releases and Settings. The menu stays on every page of the project.",
   },
   "guide.project.figures": {
     id: "guide.project.figures",
@@ -147,6 +147,10 @@ const pageTours = defineMessages({
   "guide.data.patient": {
     id: "guide.data.patient",
     defaultMessage: "The picked patient's series. Pick one to open it in the workspace.",
+  },
+  "guide.data.upload": {
+    id: "guide.data.upload",
+    defaultMessage: "Adds images to the project: new patients, or more of those there are.",
   },
   "guide.data.continue": {
     id: "guide.data.continue",
@@ -1158,7 +1162,7 @@ const pageTours = defineMessages({
   "guide.whatsNew.folders": {
     id: "guide.whatsNew.folders",
     defaultMessage:
-      "New: folders divide the work. The people on a folder read all of its patients; the others can look. Project admins make them on the Data page, under Folders. The worklist shows your folders first, and who has already read each patient.",
+      "New: folders divide the work. The people on a folder read all of its patients; the others can look. Project admins make them in Data, in the project's menu, under Folders. The worklist shows your folders first, and who has already read each patient.",
   },
   "guide.whatsNew.statistics": {
     id: "guide.whatsNew.statistics",
