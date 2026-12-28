@@ -36,7 +36,7 @@ export function PlaceLinks({
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-guide="guided-places">
       {places.map((place) => {
-        const step = place === "details" ? "basics" : place === "encryption" ? "keys" : undefined;
+        const step = place === "details" ? "basics" : undefined;
         return (
           <li key={place}>
             {place === "people" && (

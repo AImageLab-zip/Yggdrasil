@@ -46,6 +46,7 @@ import {
   sitesQuery,
 } from "../projects/data.ts";
 import { DataCheck, InternalMark } from "../projects/dataCheck.tsx";
+import { type Encryption, useEncryption } from "../projects/encryption.ts";
 import { verifiedTaskTypes } from "../projects/published.ts";
 import {
   type CheckedSnapshot,
@@ -68,6 +69,7 @@ import {
   exportsQuery,
   exportWorkersQuery,
   operatorRuns,
+  ownWorkerQuery,
   type Purpose,
   type WorkerCheck,
   workerCheckQuery,
@@ -135,6 +137,11 @@ const messages = defineMessages({
   noWorker: {
     id: "export.new.noWorker",
     defaultMessage: "Register an export worker first.",
+  },
+  unavailable: {
+    id: "export.new.unavailable",
+    defaultMessage:
+      "Releases are not available right now: ask this server's administrator to turn them on.",
   },
   worker: { id: "export.new.worker", defaultMessage: "Export worker" },
   loadingIndex: { id: "export.new.loadingIndex", defaultMessage: "Decrypting index…" },
@@ -268,6 +275,10 @@ const messages = defineMessages({
   draftMismatch: {
     id: "export.new.draftMismatch",
     defaultMessage: "Draft names a different worker or destination. Nothing shared; delete it.",
+  },
+  draftMismatchServer: {
+    id: "export.new.draftMismatchServer",
+    defaultMessage: "The draft is not the one started here. Nothing shared; delete it.",
   },
   delete: { id: "export.new.delete", defaultMessage: "Delete it" },
 });
@@ -421,12 +432,16 @@ function taskInfoOf(manifest: Manifest | undefined): TaskInfo[] {
 
 /**
  * The export workers new exports may use: active, not stale, descriptor verified. Of the hosting
- * server's, the latest registration: an earlier one only finishes its releases.
+ * server's, the latest registration: an earlier one only finishes its releases. A server-encrypted
+ * project uses no other: an institution's worker registered there only finishes its own too.
  */
-export function usableWorkers(workers: readonly ExportWorker[]): ExportWorker[] {
+export function usableWorkers(
+  workers: readonly ExportWorker[],
+  encryption: Encryption,
+): ExportWorker[] {
   const usable = workers.filter((w) => w.status === "active" && !w.stale);
   const own = usable.findLast((w) => w.deployment === "bundled");
-  return usable.filter((w) => w.deployment !== "bundled" || w === own);
+  return usable.filter((w) => w === own || (encryption === "e2e" && w.deployment !== "bundled"));
 }
 
 const registeredOnMessage = defineMessage<{ name: string; date: string }>({
@@ -437,6 +452,11 @@ const registeredOnMessage = defineMessage<{ name: string; date: string }>({
 const optionsSummary = defineMessage<{ worker: string; formats: string; days: number }>({
   id: "export.new.optionsSummary",
   defaultMessage: "{worker} · {formats} · {days, plural, one {# day} other {# days}}",
+});
+
+const optionsSummaryServer = defineMessage<{ formats: string; days: number }>({
+  id: "export.new.optionsSummaryServer",
+  defaultMessage: "{formats} · {days, plural, one {# day} other {# days}}",
 });
 
 function addDays(days: number): Date {
@@ -823,6 +843,7 @@ export function Disclosure({
   days,
   protectLink = false,
   internal = false,
+  encryption,
 }: {
   worker: ExportWorker;
   /** The worker's descriptor checked against its signed record (`workerCheckQuery`). */
@@ -833,6 +854,8 @@ export function Disclosure({
   protectLink?: boolean;
   /** An internal release: its link opens only for members. */
   internal?: boolean;
+  /** Who decrypts it is said only where the server does not hold the project's key anyway. */
+  encryption: Encryption;
 }) {
   const intl = useIntl();
   const date = formatDateTime(intl, addDays(days), "long");
@@ -855,11 +878,13 @@ export function Disclosure({
         <p className="font-semibold">
           <FormattedMessage {...messages.disclosure} />
         </p>
-        <p data-guide="export-disclosure-decrypts">
-          {bundled
-            ? intl.formatMessage(messages.decryptsBundled)
-            : intl.formatMessage(decryptsExternal, { name })}
-        </p>
+        {encryption === "e2e" && (
+          <p data-guide="export-disclosure-decrypts">
+            {bundled
+              ? intl.formatMessage(messages.decryptsBundled)
+              : intl.formatMessage(decryptsExternal, { name })}
+          </p>
+        )}
         <p data-guide="export-disclosure-stored">
           {destination === "host"
             ? intl.formatMessage(storedOnHost, { date })
@@ -946,6 +971,10 @@ export function NewExport({
 }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
+  const encryption = useEncryption(project);
+  const served = encryption === "server";
+  /** Whether the installation's exporter runs, which a server-encrypted project's releases use. */
+  const exporter = useQuery({ ...ownWorkerQuery(project.id), enabled: served });
   const workers = useQuery(exportWorkersQuery(project.id));
   const index = useQuery(projectIndexQuery(project.id));
   const sites = useQuery(sitesQuery(project.id));
@@ -997,7 +1026,7 @@ export function NewExport({
   }, [again, loaded]);
 
   const update = (change: Partial<ExportForm>) => setForm((current) => ({ ...current, ...change }));
-  const usable = usableWorkers(workers.data ?? []);
+  const usable = usableWorkers(workers.data ?? [], encryption);
   const worker = usable.find((w) => w.id === form.worker) ?? usable[0];
   const check = useQuery({
     queryKey: [
@@ -1257,20 +1286,7 @@ export function NewExport({
           };
 
   // Nothing to edit before the device draft is read: it would overwrite the edits.
-  if (workers.isPending || !loaded) return null;
-  if (usable.length === 0) {
-    return (
-      <Section
-        title={<FormattedMessage {...messages.title} />}
-        guide="export-new"
-        headingRef={heading}
-      >
-        <p className="text-sm text-fg-muted" data-guide="export-no-worker">
-          <FormattedMessage {...messages.noWorker} />
-        </p>
-      </Section>
-    );
-  }
+  if (workers.isPending || !loaded || (served && exporter.isPending)) return null;
   if (created) {
     return (
       <Section
@@ -1282,7 +1298,28 @@ export function NewExport({
       </Section>
     );
   }
+  const unavailable = served && exporter.data !== true && !busy;
+  if (usable.length === 0 || unavailable) {
+    return (
+      <Section
+        title={<FormattedMessage {...messages.title} />}
+        guide="export-new"
+        headingRef={heading}
+      >
+        <p className="text-sm text-fg-muted" data-guide="export-no-worker">
+          <FormattedMessage {...(served ? messages.unavailable : messages.noWorker)} />
+        </p>
+      </Section>
+    );
+  }
 
+  const formatNames = intl.formatList(
+    formats.map((format) => {
+      const name = formatName(format);
+      return name ? intl.formatMessage(name) : format;
+    }),
+    { type: "unit" },
+  );
   return (
     <Section
       title={<FormattedMessage {...messages.title} />}
@@ -1328,7 +1365,7 @@ export function NewExport({
           {(start.error ?? resume.error ?? discard.error) && (
             <p role="alert" className="text-sm text-error-fg">
               {(start.error ?? resume.error) instanceof DraftMismatch
-                ? intl.formatMessage(messages.draftMismatch)
+                ? intl.formatMessage(served ? messages.draftMismatchServer : messages.draftMismatch)
                 : errorMessage(intl, start.error ?? resume.error ?? discard.error)}
             </p>
           )}
@@ -1524,41 +1561,41 @@ export function NewExport({
       <Group
         title={<FormattedMessage {...messages.options} />}
         guide="export-options"
-        summary={intl.formatMessage(optionsSummary, {
-          worker: worker ? workerDescriptorOf(worker).name : "–",
-          formats: intl.formatList(
-            formats.map((format) => {
-              const name = formatName(format);
-              return name ? intl.formatMessage(name) : format;
-            }),
-            { type: "unit" },
-          ),
-          days: form.days,
-        })}
+        summary={
+          served
+            ? intl.formatMessage(optionsSummaryServer, { formats: formatNames, days: form.days })
+            : intl.formatMessage(optionsSummary, {
+                worker: worker ? workerDescriptorOf(worker).name : "–",
+                formats: formatNames,
+                days: form.days,
+              })
+        }
       >
-        <Select
-          label={intl.formatMessage(messages.worker)}
-          selectedKey={worker?.id ?? null}
-          onSelectionChange={(key) => typeof key === "string" && update({ worker: key })}
-          data-guide="export-worker-select"
-        >
-          {usable.map((w) => {
-            const name = workerDescriptorOf(w).name;
-            // Told apart by when they were registered, only when two share a name.
-            const twin = usable.some((o) => o.id !== w.id && workerDescriptorOf(o).name === name);
-            const label = twin
-              ? intl.formatMessage(registeredOnMessage, {
-                  name,
-                  date: formatDateTime(intl, w.created),
-                })
-              : name;
-            return (
-              <SelectItem key={w.id} id={w.id} textValue={label}>
-                {label}
-              </SelectItem>
-            );
-          })}
-        </Select>
+        {!served && (
+          <Select
+            label={intl.formatMessage(messages.worker)}
+            selectedKey={worker?.id ?? null}
+            onSelectionChange={(key) => typeof key === "string" && update({ worker: key })}
+            data-guide="export-worker-select"
+          >
+            {usable.map((w) => {
+              const name = workerDescriptorOf(w).name;
+              // Told apart by when they were registered, only when two share a name.
+              const twin = usable.some((o) => o.id !== w.id && workerDescriptorOf(o).name === name);
+              const label = twin
+                ? intl.formatMessage(registeredOnMessage, {
+                    name,
+                    date: formatDateTime(intl, w.created),
+                  })
+                : name;
+              return (
+                <SelectItem key={w.id} id={w.id} textValue={label}>
+                  {label}
+                </SelectItem>
+              );
+            })}
+          </Select>
+        )}
 
         {descriptor && (
           <CheckboxGroup
@@ -1645,7 +1682,7 @@ export function NewExport({
       {/* Outside the folded options, so it shows while they are closed. */}
       {check.data && check.data.status !== "verified" && (
         <p role="alert" className="text-sm text-error-fg">
-          <FormattedMessage {...messages.unverified} />
+          <FormattedMessage {...(served ? messages.unavailable : messages.unverified)} />
         </p>
       )}
 
@@ -1709,6 +1746,7 @@ export function NewExport({
           days={form.days}
           protectLink={form.protectLink}
           internal={purpose === "internal"}
+          encryption={encryption}
         />
       )}
     </Section>

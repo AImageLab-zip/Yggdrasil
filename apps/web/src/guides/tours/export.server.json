@@ -1,0 +1,77 @@
+{
+  "id": "export.server",
+  "steps": [
+    {
+      "anchor": "export-page",
+      "body": [
+        {
+          "message": "guide.export.server.page"
+        }
+      ]
+    },
+    {
+      "anchor": "releases-views",
+      "body": [
+        {
+          "message": "guide.releases.views"
+        }
+      ]
+    },
+    {
+      "anchor": "export-source",
+      "body": [
+        {
+          "message": "guide.export.source"
+        }
+      ]
+    },
+    {
+      "anchor": "export-selection",
+      "body": [
+        {
+          "message": "guide.export.selection"
+        }
+      ]
+    },
+    {
+      "anchor": "export-annotations",
+      "body": [
+        {
+          "message": "guide.export.annotations"
+        }
+      ]
+    },
+    {
+      "anchor": "export-options",
+      "body": [
+        {
+          "message": "guide.export.options"
+        }
+      ]
+    },
+    {
+      "anchor": "export-disclosure",
+      "body": [
+        {
+          "message": "guide.export.server.disclosure"
+        }
+      ]
+    },
+    {
+      "anchor": "export-confirm",
+      "body": [
+        {
+          "message": "guide.export.server.confirm"
+        }
+      ]
+    },
+    {
+      "anchor": "export-list",
+      "body": [
+        {
+          "message": "guide.export.list"
+        }
+      ]
+    }
+  ]
+}

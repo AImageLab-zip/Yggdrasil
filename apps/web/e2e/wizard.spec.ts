@@ -78,18 +78,13 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   await expect(preview).toHaveText("First pseudonym at Bologna: STUDY-BOLOGNA-001");
   await expectNoViolations(page);
 
-  await goToStep(page, "keys", "Encryption");
-  await expect(page.locator('[data-guide="project-encryption-note"]')).toContainText(
-    "The operator cannot, and cannot recover them.",
-  );
-  await expect(page.locator('[data-guide="wizard-keys"]').getByRole("checkbox")).toHaveCount(0);
-  await expectNoViolations(page);
+  // The badge alone says the encryption, and only a server-encrypted project can be a demo.
+  await expect(page.locator('[data-guide="wizard-demo"]')).toHaveCount(0);
   await expect(page.locator('[data-guide="project-encryption"]').first()).toHaveText(
     "E2E encrypted",
   );
 
   // The protocol is encrypted under epoch 1.
-  await goToStep(page, "basics", "Basics");
   const protocol = page.locator('[data-guide="wizard-protocol"]');
   await protocol.getByRole("textbox", { name: "Protocol" }).fill("Enrol adults with COPD.");
   // It saves as it is typed: there is no Save button.
@@ -176,12 +171,10 @@ test("a server-encrypted project is ready at once: nothing to turn on", async ({
   const project = await FreshProject.createShell("open", "server");
   const page = await openWizard(browser, project);
   await expect(page.locator('[data-guide="project-status"]')).toHaveText("Active");
-  await goToStep(page, "keys", "Encryption");
-  await expect(page.locator('[data-guide="project-encryption-note"]')).toContainText(
-    "This server holds the key, so its operator can read them.",
+  await expect(page.locator('[data-guide="project-encryption"]').first()).toHaveText(
+    "Server encrypted",
   );
-  await expect(page.getByRole("radio")).toHaveCount(0);
-  await expectNoViolations(page);
+  await expect(page.locator('[data-guide="wizard-step-keys"]')).toHaveCount(0);
   // The log is the server's, and names its key before the project has one.
   const log = (await (await page.request.get(`/v1/projects/${project.id}/log`)).json()) as {
     type: string;
@@ -205,7 +198,9 @@ test("a server-encrypted project is ready at once: nothing to turn on", async ({
   await expect(checklist.getByRole("listitem")).toHaveCount(2);
   await expect(checklist).not.toContainText(/encryption|admin/i);
   await expectNoViolations(page);
-  await page.goBack();
+  // A link to the former Encryption step lands on Basics.
+  await page.goto(`/projects/${project.id}/setup?step=keys`);
+  await expect(page.getByRole("heading", { level: 2, name: "Basics" })).toBeVisible();
   // An open project may become a demo project (spec §9), once its admin checked what it shows.
   const demo = /Demo: anyone with a demo account/;
   await expect(page.getByRole("checkbox", { name: demo })).not.toBeChecked();

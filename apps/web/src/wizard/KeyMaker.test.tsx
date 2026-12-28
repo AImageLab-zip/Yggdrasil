@@ -6,8 +6,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { messages } from "../i18n/index.ts";
 import type { Project } from "../projects/data.ts";
 import { KeyMaker } from "./KeyMaker.tsx";
-import { KeysStep } from "./KeysStep.tsx";
-import type { WizardState } from "./parts.tsx";
 
 const server = vi.hoisted(() => ({
   posted: [] as { path: string; body: unknown }[],
@@ -57,14 +55,11 @@ vi.mock("../crypto/keys.ts", async (original) => {
 });
 
 function show(project: Partial<Project>) {
-  const wizard = {
-    project: { id: "p1", epoch: 0, status: "shell", membership: { permissions: [] }, ...project },
-  } as unknown as WizardState;
+  const shell = { id: "p1", epoch: 0, status: "shell", ...project } as Project;
   render(
     <QueryClientProvider client={new QueryClient()}>
       <IntlProvider locale="en" messages={messages}>
-        <KeyMaker project={wizard.project} />
-        <KeysStep wizard={wizard} />
+        <KeyMaker project={shell} />
       </IntlProvider>
     </QueryClientProvider>,
   );

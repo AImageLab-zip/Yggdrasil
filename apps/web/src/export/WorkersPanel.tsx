@@ -1,10 +1,11 @@
 /**
- * The project's export workers (spec §14, architecture §18): the hosting server's worker, which
+ * An end-to-end encrypted project's export workers (spec §14, architecture §18): the hosting server's worker, which
  * an admin registers in one action after reading what it means (the operator can see the data
  * while it is packaged), or a worker an institution runs, registered from its descriptor file and
  * public keys. Both sign a `processor` record in the crypto worker after showing what is signed.
  * New tokens (institution-run only: the hosting server's worker uses its instance token),
- * revocation and removal work as for processors.
+ * revocation and removal work as for processors. A server-encrypted project has no such panel: its
+ * releases use the hosting server's worker, registered by itself (`ownWorkerQuery`).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, cn, Dialog, EmptyState, Modal, TextArea } from "@yggdrasil/ui";
@@ -35,7 +36,6 @@ import {
   exportWorkersQuery,
   isDescriptorProblem,
   operatorRuns,
-  ownWorkerQuery,
   type ParsedWorkerDescriptor,
   parseWorkerDescriptor,
   recordPreview,
@@ -747,10 +747,6 @@ export function WorkersPanel({ project, className }: { project: Project; classNa
   const [action, setAction] = useState<Action | null>(null);
   const permissions = project.membership?.permissions ?? [];
   const canManage = permissions.includes("processors.manage");
-  useQuery({
-    ...ownWorkerQuery(project.id),
-    enabled: canManage && permissions.includes("data.export"),
-  });
   const canRemove = project.status === "active" && permissions.includes("members.manage");
   const list = workers.data ?? [];
   const bundledKeys = bundled.data?.publicKeys.x25519;

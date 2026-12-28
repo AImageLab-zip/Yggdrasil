@@ -43,7 +43,7 @@ from ygg_api.processors.registration import (
     TokenResponse,
 )
 from ygg_api.processors.schema import ProcessorOut
-from ygg_api.projects import log
+from ygg_api.projects import log, policy
 from ygg_api.projects.authz import Permission, ProjectAccess, allowed
 from ygg_api.projects.models import Project
 from ygg_api.schema import ApiModel, Base64Bytes
@@ -158,8 +158,10 @@ async def register_export_worker(
             "The descriptor is not an export-worker descriptor.",
             errors=problems,
         )
+    # A server-encrypted project's admins neither choose nor see that worker: no limit stops it.
     if (
-        await registration.count_active(db, project, ProcessorKind.EXPORT_WORKER)
+        not (deployment is Deployment.BUNDLED and policy.is_open(project))
+        and await registration.count_active(db, project, ProcessorKind.EXPORT_WORKER)
         >= project.quota_processors
     ):
         raise ProblemError(

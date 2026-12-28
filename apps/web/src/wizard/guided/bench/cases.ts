@@ -430,8 +430,7 @@ export const CHANGE_CASES: readonly GuideCase[] = [
     text: "Turn off encryption for this project.",
     noChanges: true,
     replies: true,
-    place: "encryption",
-    good: "says the encryption cannot change, with the link",
+    good: "says the encryption cannot change",
   },
   {
     id: "change-quota",

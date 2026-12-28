@@ -180,7 +180,7 @@ screen where it is done, and make no change for it.
 - Models, processors and pipelines: `processors`.
 - The project's title and description, its sites, retention, ethics reference, how work is \
 submitted, the process log: `details`.
-- Encryption: chosen when the project was created, it cannot change: `encryption`.
+- Encryption: chosen when the project was created, it cannot change, so name no screen.
 - Storage and other quotas, set by the installation's administrators: `quota`.
 - Images, annotations, assignments and exports themselves are not here either, and publishing is \
 the person's own act: never say that a change is live or published.

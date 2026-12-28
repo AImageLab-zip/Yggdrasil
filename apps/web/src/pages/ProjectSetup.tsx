@@ -4,7 +4,7 @@
  * edits one part of the project or of the manifest draft, kept encrypted on the device and, once
  * the project has a key, on the server for its admins until it is published (`wizard/draft.ts`). The current step is the `step` search parameter.
  *
- * Before version 1 the steps are grouped in four parts (protection, data, work, publish) with a
+ * Before version 1 the steps are grouped in four parts (project, data, work, publish) with a
  * footer leading from one step to the next. Afterwards the same steps are Settings' sections,
  * shown read-only until the admin edits them (the settings file downloads from the header): the next
  * version's draft starts from the published text (names opened) and is published as version n+1
@@ -63,7 +63,6 @@ import { GuidesStep } from "../wizard/GuidesStep.tsx";
 import { GuidedSetup } from "../wizard/guided/GuidedSetup.tsx";
 import { deleteConversation } from "../wizard/guided/store.ts";
 import { KeyMaker } from "../wizard/KeyMaker.tsx";
-import { KeysStep } from "../wizard/KeysStep.tsx";
 import { MembersStep } from "../wizard/MembersStep.tsx";
 import { ModalitiesStep } from "../wizard/ModalitiesStep.tsx";
 import {
@@ -129,11 +128,8 @@ const messages = defineMessages({
     defaultMessage: "Another admin changed the draft. Showing their version.",
   },
   settings: { id: "projectSetup.settings", defaultMessage: "Settings" },
-  protection: { id: "projectSetup.group.protection", defaultMessage: "Protection" },
-  protectionSub: {
-    id: "projectSetup.group.protectionSub",
-    defaultMessage: "Name, who can read it",
-  },
+  project: { id: "projectSetup.group.project", defaultMessage: "Project" },
+  projectSub: { id: "projectSetup.group.projectSub", defaultMessage: "Name, sites, options" },
   data: { id: "projectSetup.group.data", defaultMessage: "Data" },
   dataSub: { id: "projectSetup.group.dataSub", defaultMessage: "Structure and modalities" },
   work: { id: "projectSetup.group.work", defaultMessage: "Work" },
@@ -146,7 +142,7 @@ const messages = defineMessages({
 });
 
 const groupMessages: Record<StepGroupId, { title: MessageDescriptor; sub: MessageDescriptor }> = {
-  protection: { title: messages.protection, sub: messages.protectionSub },
+  project: { title: messages.project, sub: messages.projectSub },
   data: { title: messages.data, sub: messages.dataSub },
   work: { title: messages.work, sub: messages.workSub },
   publish: { title: messages.publish, sub: messages.publishSub },
@@ -190,7 +186,6 @@ const partOfMessage = defineMessage<{ number: number; count: number; name: strin
 
 /** Whether a step's own work is finished. */
 function isDone(step: StepId, wizard: WizardState): boolean {
-  if (step === "keys") return wizard.project.epoch > 0;
   if (step === "members") return wizard.project.status === "active";
   if (step === "review") return wizard.readOnly;
   return false;
@@ -375,8 +370,6 @@ function StepBody({ wizard, step }: { wizard: WizardState; step: StepId }) {
   switch (step) {
     case "basics":
       return <BasicsStep wizard={wizard} />;
-    case "keys":
-      return <KeysStep wizard={wizard} />;
     case "structure":
       return <StructureStep wizard={wizard} />;
     case "modalities":

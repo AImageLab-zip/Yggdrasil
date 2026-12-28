@@ -7,7 +7,7 @@ related_targets: []
 
 # Guided project creation
 
-- **Scope:** the first-run setup of a project (no published version yet), in the app. It sits in front of the existing 8-step settings editor, which stays as "the full editor".
+- **Scope:** the first-run setup of a project (no published version yet), in the app. It sits in front of the existing 7-step settings editor, which stays as "the full editor".
 - **Mode:** Operate.
 - **Audience:** a researcher or clinician who was just allowed to create a project. They know their study; they do not know the platform's vocabulary or everything it can do.
 - **Job:** say what the project is in their own words, be asked only what is still open, see what their readers will see, accept each decision, and create the project.
