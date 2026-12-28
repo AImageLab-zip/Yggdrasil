@@ -65,6 +65,8 @@ from ygg_api.annotations import service as annotations
 from ygg_api.annotations.models import Annotation, AnnotationRevision, RevisionStatus
 from ygg_api.auth import ratelimit
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
+from ygg_api.covers.checks import remove_covers, reopen
+from ygg_api.covers.models import Cover
 from ygg_api.data.models import (
     PROJECT_ROLES,
     Asset,
@@ -432,6 +434,8 @@ async def count_in_series(db: AsyncSession, row: Asset, sign: int) -> None:
     """Count a complete asset in (or out of) its series, unless it is derived."""
     if row.role is not AssetRole.SOURCE:
         return
+    if sign > 0:
+        await reopen(db, row.series_id)
     await db.execute(
         update(Series)
         .where(Series.id == row.series_id)
@@ -820,6 +824,7 @@ async def delete_asset(
     # Taken after the project lock, so the purge waits for URLs issued while this waited.
     row.deleted_at = await locked_now(db)
     await annotations.tombstone(db, Annotation.asset_id == row.id, at=row.deleted_at)
+    await remove_covers(db, row.deleted_at, Cover.target_id == row.id)
     if access.project.banner_asset_id == row.id:
         access.project.banner_asset_id = None
     await audit.append(

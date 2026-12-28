@@ -41,7 +41,7 @@ from ygg_api.annotations import migration as annotation_migration
 from ygg_api.annotations import tasks
 from ygg_api.annotations.migration import Migration
 from ygg_api.annotations.models import Annotation
-from ygg_api.annotations.tasks import MASK_PREFIX, TIMED_SPACE
+from ygg_api.annotations.tasks import COVERS_TASK, MASK_PREFIX, TIMED_SPACE
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Session, locked_now
 from ygg_api.errors import InvalidParam, ProblemError
@@ -438,6 +438,11 @@ def rule_problems(
         add(_unique(modality.get("sequences", []), ["modalities", index, "sequences"], "sequence"))
     add(_unique(timepoints, ["structure", "timepoints"], "timepoint"))
     add(_unique(tasks, ["tasks"], "task"))
+    add(
+        _problem(["tasks", index, "id"], f"{COVERS_TASK} is not a task's ID.", "reserved-id")
+        for index, task in enumerate(tasks)
+        if task["id"] == COVERS_TASK
+    )
     add(_unique(form, ["structure", "clinicalForm"], "form field"))
     add(_unique(processors, ["processors"], "processor entry"))
     for index, task in enumerate(tasks):
@@ -499,7 +504,7 @@ def rule_problems(
                 add([_problem([*path, "timepoints", t_index], "No such timepoint.", "unknown-ref")])
     for index, processor in enumerate(processors):
         for o_index, output in enumerate(processor.get("outputs", [])):
-            if "task" in output and output["task"] not in by_id:
+            if "task" in output and output["task"] not in {*by_id, COVERS_TASK}:
                 path = ["processors", index, "outputs", o_index, "task"]
                 add([_problem(path, "No such task.", "unknown-ref")])
             # A series output names the modality entry of its derived series (1.28.0).

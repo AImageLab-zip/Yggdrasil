@@ -42,6 +42,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For model developers
 
+- **Boxes over names can go to the pictures instead of a task.** Bind a box output of your processor to `ygg.covers` in the pipeline step: its boxes become suggestions to cover a part of the picture, which a person takes or dismisses. They are no annotations, and count nowhere in the study. Your code does not change; if the output declares labels, rebuild the processor with this SDK. The project must have turned the mode on (`anonymize` in its settings; the app's page for it comes next).
 - **A plugin says how it reads in the project set-up** (plugin API 1.19.0): `card`, with a short title, how readers do it, what data comes out and an optional drawing. A plugin without one is listed too, by its name and description.
 - **A processor can read annotations only if there are any.** Mark an input `"optional": true` in the descriptor and the processor also runs on items that have none; on upload it does not wait for them. Descriptors without the field work as before.
 
@@ -49,6 +50,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For admins and operators
 
+- **Update your own export worker** if you run one: releases of pictures with covered parts need it (contracts 1.85.0). One from before refuses them, rather than show what was covered. It holds a covered file in memory: one of more than 1 GiB of pixels stops its release.
 - **The data is checked when it is shared.** Setting a project up no longer asks to declare that its data is anonymized: a server-encrypted project has nothing to declare, and one that waited for it can be published. Whoever creates a release to share, or shows data to the visitors of a public demo, ticks one statement that they checked it for names, dates, labels and faces. The release shows who checked it and when, and the audit log keeps it. Releases made before are unchanged.
 - **A release says first what it is for:** to share with others, with that statement, or for your own work, without it. An internal one is marked "Internal, not checked: may contain personal data" in the list, on its download page and in the archive's `manifest.json`. To share it later, make it anew. An export worker your institution runs has to be updated before it packages internal releases.
 - **An internal release opens only for members of its project,** signed in, who may see everything in it. Its link shows anyone else nothing, links made before included. A member limited to one site cannot open one. The audit log names who downloaded it. For curl, the download page gives a command for each part. Links of releases to share work as before.

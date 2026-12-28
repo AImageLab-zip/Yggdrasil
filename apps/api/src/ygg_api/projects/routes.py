@@ -166,6 +166,10 @@ class ProjectOut(ApiModel):
     """A demo project (spec §9): every demo account may view it without being a member."""
     public_tasks: list[str]
     """The manifest task IDs whose annotations a demo project shows its visitors (spec §9)."""
+    anonymize: bool
+    """Whether annotators have the Anonymize mode (spec §7), to cover parts of the pictures."""
+    check_first: bool
+    """Whether a picture must be checked in that mode before it is annotated."""
     banner_asset_id: uuid.UUID | None
     """The project's banner image (spec §4): an encrypted asset of role `banner`, the project's;
     null for none, when clients draw a generated one."""
@@ -209,6 +213,8 @@ class ProjectOut(ApiModel):
             server_admin=project.server_admin_at is not None,
             demo=project.demo,
             public_tasks=list(project.public_tasks),
+            anonymize=project.anonymize,
+            check_first=project.check_first,
             banner_asset_id=project.banner_asset_id,
             protocol=_text(project.protocol),
             # Internal notes are members' only.
@@ -557,13 +563,35 @@ class UpdateProject(ApiModel):
     summary: Summary | None = None
     protocol: EncryptedText | None = None
     notes: EncryptedText | None = None
+    anonymize: bool | None = None
+    """Turns the Anonymize mode on or off (spec §7). Boxes drawn stay, and exports apply them."""
+    check_first: bool | None = None
+    """With the mode on: readers get a picture only once somebody checked it."""
 
     @model_validator(mode="after")
     def _plain_fields_not_null(self) -> Self:
-        for name in ("title", "summary"):
+        for name in ("title", "summary", "anonymize", "check_first"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
+
+
+def _set_anonymize(project: Project, body: UpdateProject) -> None:
+    anonymize = project.anonymize if body.anonymize is None else body.anonymize
+    if anonymize and not project.anonymize and project.demo:
+        raise ProblemError(
+            409,
+            "project-demo",
+            "Visitors of a demo project get the pictures as they are: covering them would hide "
+            "nothing.",
+        )
+    if body.check_first and not anonymize:
+        raise ProblemError(
+            422, "anonymize-off", "Pictures can be checked first only with the Anonymize mode on."
+        )
+    # Turning the mode off ends "checked first": nobody could check a picture any more.
+    first = project.check_first if body.check_first is None else body.check_first
+    project.anonymize, project.check_first = anonymize, first and anonymize
 
 
 @router.patch("/{project_id}")
@@ -580,6 +608,8 @@ async def update_project(
         project.title = body.title
     if "summary" in changed and body.summary is not None:
         project.summary = body.summary
+    if "anonymize" in changed or "check_first" in changed:
+        _set_anonymize(project, body)
     if "protocol" in changed:
         project.protocol = _store(body.protocol, project)
     if "notes" in changed:

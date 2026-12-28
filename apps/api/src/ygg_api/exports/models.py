@@ -23,6 +23,7 @@ from sqlalchemy import (
     LargeBinary,
     SmallInteger,
     String,
+    false,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -90,6 +91,17 @@ class ExportInputKind(StrEnum):
     ANNOTATION = "annotation"
     ANNOTATION_LOG = "annotation-log"
     """A batch of the process log (contracts 1.37.0)."""
+    COVER = "cover"
+    """A box over a part of a picture, which the worker blacks out (contracts 1.85.0)."""
+
+
+class ExportCovers(StrEnum):
+    """What a release does with the covered parts of its pictures (spec §7)."""
+
+    APPLY = "apply"
+    """Black in the archive."""
+    LEAVE = "leave"
+    """The pictures as they are: internal releases only."""
 
 
 class Export(IdMixin, TimestampMixin, Base):
@@ -98,6 +110,8 @@ class Export(IdMixin, TimestampMixin, Base):
         one_of("status", ExportStatus),
         one_of("destination", Destination),
         one_of("purpose", ExportPurpose),
+        one_of("covers", ExportCovers),
+        CheckConstraint("covers <> 'leave' OR purpose = 'internal'", name="covers_left"),
         CheckConstraint("days BETWEEN 1 AND 30", name="days"),
         CheckConstraint(
             "status NOT IN ('claimed', 'running', 'uploading') "
@@ -171,6 +185,16 @@ class Export(IdMixin, TimestampMixin, Base):
     """The version of the statement that its data was checked for anything identifying a person
     (`projects.sharing`), made by its creator as they created it; null for an internal one, and
     for exports from before it was asked."""
+    looked_through: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """To share it, its creator chose to look through its pictures in the Anonymize mode rather
+    than state that the data is anonymous (spec §7). `pictures_checked` says how far that went."""
+    covers: Mapped[ExportCovers | None] = mapped_column(enum_column(ExportCovers))
+    """What it does with covered parts; null for exports from before there were any."""
+    pictures: Mapped[int | None]
+    """The pictures among its inputs when it started, and"""
+    pictures_checked: Mapped[int | None]
+    """how many of them a person had checked by then. Null before the start, and for exports from
+    before pictures were checked."""
     downloads: Mapped[int] = mapped_column(default=0)
     """Requests through the link that were redirected to a part."""
     location: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -252,7 +276,9 @@ class ExportInput(Base):
     __tablename__ = "export_inputs"
     __table_args__ = (
         one_of("kind", ExportInputKind),
-        CheckConstraint("(kind = 'annotation') = (revision IS NOT NULL)", name="revision"),
+        CheckConstraint(
+            "(kind IN ('annotation', 'cover')) = (revision IS NOT NULL)", name="revision"
+        ),
     )
 
     export_id: Mapped[uuid.UUID] = mapped_column(
@@ -261,7 +287,7 @@ class ExportInput(Base):
     object_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     kind: Mapped[ExportInputKind] = mapped_column(enum_column(ExportInputKind))
     revision: Mapped[int | None]
-    """The annotation revision the export reads (annotations only)."""
+    """The revision the export reads (annotations and covers only)."""
     epoch: Mapped[int]
     """The epoch of the object's key, which the grant binds."""
     grant: Mapped[bytes] = mapped_column(LargeBinary)

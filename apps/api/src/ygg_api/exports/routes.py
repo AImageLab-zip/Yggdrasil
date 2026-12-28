@@ -38,7 +38,10 @@ from ygg_api import audit
 from ygg_api.annotations import service as annotation_service
 from ygg_api.annotations.models import Annotation, AnnotationLogBatch, AnnotationRevision
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
-from ygg_api.data.models import Asset, AssetState, Patient, Series, Study
+from ygg_api.covers import service as covers
+from ygg_api.covers.checks import is_picture
+from ygg_api.covers.models import Cover, PictureCheck
+from ygg_api.data.models import Asset, AssetRole, AssetState, Patient, Series, Study
 from ygg_api.db import Session
 from ygg_api.errors import InvalidParam, ProblemError
 from ygg_api.exports import instance
@@ -47,6 +50,7 @@ from ygg_api.exports.models import (
     UNFINISHED,
     Destination,
     Export,
+    ExportCovers,
     ExportInput,
     ExportInputKind,
     ExportPart,
@@ -99,6 +103,13 @@ class ExportCreateRequest(ApiModel):
     """Required to share (422 `data-check-required`): the version of the text by which the admin
     states that the data holds nothing that identifies a person (spec §7; currently 1). Not kept
     for an `internal` release."""
+    looked_through: bool | None = None
+    """The other way to share: instead of stating it, the admin looks through the release's
+    pictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).
+    Nothing refuses a release whose pictures are not all checked: `pictures` says how many are."""
+    covers: ExportCovers | None = None
+    """What happens to the covered parts of the pictures: `apply` (also when
+    absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless `purpose` is `internal`)."""
     statement: SignedStatement
     """The export statement the admin signed (YGG1 1.3 §6.3; review finding R1-H1): this ID,
     worker, destination, days and parameters. The export worker verifies it against the signed
@@ -110,7 +121,7 @@ class ExportInputIn(ApiModel):
     kind: ExportInputKind
     id: uuid.UUID
     revision: Annotated[int, Field(ge=1)] | None = None
-    """For annotations (required): the current revision, whose payload the admin's client
+    """For annotations and covers (required): the current revision, whose payload the admin's client
     verified; for an export of a snapshot, the revision the snapshot names."""
     epoch: Epoch
     """The epoch of the object's key, which the grant binds."""
@@ -140,6 +151,12 @@ class PartOut(ApiModel):
     size: int
     sha256: str
     """Lowercase hexadecimal, as the worker stated it."""
+
+
+class PictureCounts(ApiModel):
+    total: int
+    checked: int
+    """Those somebody had checked in the Anonymize mode when the release started."""
 
 
 class ExportOut(ApiModel):
@@ -185,7 +202,14 @@ class ExportOut(ApiModel):
     """What it is for; null for exports from before it was asked."""
     data_check: int | None
     """The version of the statement that its data was checked (`createdBy` made it, at `created`);
-    null for an internal release, and for exports from before it was asked."""
+    null for an internal release, one whose pictures were looked through instead, and for exports
+    from before it was asked."""
+    looked_through: bool
+    """Shared after looking through its pictures, without that statement."""
+    covers: ExportCovers | None
+    """What it does with covered parts; null for exports from before there were any."""
+    pictures: PictureCounts | None
+    """Its pictures, and how many were checked; null for a draft, and for exports from before."""
 
     @classmethod
     def of(cls, row: Export, parts: list[ExportPart] | None = None) -> ExportOut:
@@ -225,6 +249,11 @@ class ExportOut(ApiModel):
             snapshot=row.snapshot_id,
             purpose=row.purpose,
             data_check=row.data_check,
+            looked_through=row.looked_through,
+            covers=row.covers,
+            pictures=None
+            if row.pictures is None or row.pictures_checked is None
+            else PictureCounts(total=row.pictures, checked=row.pictures_checked),
         )
 
 
@@ -311,9 +340,24 @@ async def create_export(
 ) -> ExportOut:
     """Create a draft export for one of the project's export workers."""
     internal = body.purpose is ExportPurpose.INTERNAL
-    stated = body.data_check if body.purpose is ExportPurpose.SHARING else None
-    data_check = None if internal else require_check(stated)
     project = access.project
+    looked = body.purpose is ExportPurpose.SHARING and body.looked_through is True
+    if looked and not project.anonymize:
+        raise _problem(
+            422,
+            "anonymize-off",
+            "The project has not turned on the mode in which pictures are looked through.",
+            ["/body/lookedThrough"],
+        )
+    stated = body.data_check if body.purpose is ExportPurpose.SHARING else None
+    data_check = None if internal or (looked and stated is None) else require_check(stated)
+    if body.covers is ExportCovers.LEAVE and not internal:
+        raise _problem(
+            422,
+            "covers-left",
+            "Only an internal release may show the covered parts of its pictures.",
+            ["/body/covers"],
+        )
     worker = await db.scalar(
         select(Processor).where(Processor.id == body.worker, Processor.project_id == project.id)
     )
@@ -374,6 +418,8 @@ async def create_export(
         snapshot_id=body.snapshot,
         purpose=body.purpose,
         data_check=data_check,
+        looked_through=looked,
+        covers=body.covers or ExportCovers.APPLY,
         title=body.title.model_dump(mode="json", by_alias=True) if body.title else None,
     )
     db.add(row)
@@ -384,7 +430,7 @@ async def create_export(
         actor_id=auth.user.id,
         object_id=row.id,
         project_id=project.id,
-        note="internal" if internal else check_note(data_check),
+        note=_create_note(body, data_check),
     )
     if row.operator_visible:
         await audit.append(
@@ -397,6 +443,16 @@ async def create_export(
     await db.commit()
     await db.refresh(row)
     return ExportOut.of(row)
+
+
+def _create_note(body: ExportCreateRequest, data_check: int | None) -> str | None:
+    """What the audit keeps of the choice: internal (and whether covered parts show), the
+    statement, or the look through the pictures."""
+    if body.purpose is ExportPurpose.INTERNAL:
+        return (
+            "internal, covered parts visible" if body.covers is ExportCovers.LEAVE else "internal"
+        )
+    return check_note(data_check) or "looked-through"
 
 
 async def _check_statement(
@@ -443,6 +499,9 @@ async def _check_statement(
         )
 
 
+REVISED = frozenset({ExportInputKind.ANNOTATION, ExportInputKind.COVER})
+"""Inputs that name the revision they export."""
+
 type Located = tuple[int, int, int | None]
 """What the server knows of an object: the epoch of its key, its ciphertext size (assets; 0
 otherwise) and, for annotations, its current revision."""
@@ -465,9 +524,14 @@ async def locate(
                 Asset.id.in_(ids),
                 Asset.deleted_at.is_(None),
                 Asset.state == AssetState.COMPLETE,
+                # A small copy of a picture, which no cover reaches.
+                Asset.role != AssetRole.THUMBNAIL,
             )
         )
         return {row_id: (epoch, size, None) for row_id, epoch, size in rows}
+    if kind is ExportInputKind.COVER:
+        live = await covers.locate(db, project_id, ids)
+        return {row_id: (epoch, 0, revision) for row_id, (epoch, revision) in live.items()}
     if kind is ExportInputKind.ANNOTATION_LOG:
         batches = await db.execute(
             select(AnnotationLogBatch.id, AnnotationLogBatch.epoch).where(
@@ -543,13 +607,13 @@ async def add_inputs(
     revisions = [
         f"/body/inputs/{index}/revision"
         for index, item in enumerate(inputs)
-        if (item.kind is ExportInputKind.ANNOTATION) != (item.revision is not None)
+        if (item.kind in REVISED) != (item.revision is not None)
     ]
     if revisions:
         raise _problem(
             422,
             "invalid-revision",
-            "Annotations name the revision they export; other objects name none.",
+            "Annotations and covers name the revision they export; other objects name none.",
             revisions,
         )
 
@@ -581,7 +645,7 @@ async def add_inputs(
         raise _problem(
             409,
             "stale-revision",
-            "Export an annotation's current revision; it was revised since you read it.",
+            "Export the current revision; it was revised since you read it.",
             stale_revision,
         )
     if stale := [
@@ -658,7 +722,8 @@ async def _snapshot_entries(
     if outside := [
         f"/body/inputs/{index}/id"
         for index, item in enumerate(inputs)
-        if item.kind is not ExportInputKind.ANNOTATION_LOG
+        # The process log and covers are no snapshot's: covers are applied as they are now.
+        if item.kind not in (ExportInputKind.ANNOTATION_LOG, ExportInputKind.COVER)
         and (
             (entry := entries.get(item.id)) is None
             or (entry.kind.value, entry.revision) != (item.kind.value, item.revision)
@@ -701,6 +766,57 @@ async def _missing_derived_assets(db: AsyncSession, export_id: uuid.UUID) -> lis
     return list(rows)
 
 
+async def _check_covers(db: AsyncSession, export: Export) -> None:
+    """Every box on an exported file is among the inputs, as it is now, or none when the release
+    leaves the pictures as they are. Without this an app from before covers, or a page open since
+    before the last box was drawn, would release a covered name (spec §7)."""
+    files = select(ExportInput.object_id).where(
+        ExportInput.export_id == export.id, ExportInput.kind == ExportInputKind.ASSET
+    )
+    boxes = await db.execute(
+        select(Cover.id, Cover.revision).where(
+            covers.applied(export.project_id), covers.on_assets(files)
+        )
+    )
+    wanted = {cover_id: revision for cover_id, revision in boxes}
+    listed = await db.execute(
+        select(ExportInput.object_id, ExportInput.revision).where(
+            ExportInput.export_id == export.id, ExportInput.kind == ExportInputKind.COVER
+        )
+    )
+    given = {cover_id: revision for cover_id, revision in listed}
+    if export.covers is ExportCovers.LEAVE:
+        wanted = {}
+    if given != wanted:
+        raise ProblemError(
+            409,
+            "covers-changed",
+            f"{len(wanted)} boxes cover parts of these pictures now, and the release has "
+            f"{len(given)}, or not as they are now. Read them again and make the release anew; if "
+            "the page does not, reload it.",
+        )
+
+
+async def _count_pictures(db: AsyncSession, export: Export) -> None:
+    """How many pictures the release holds, and how many somebody checked by now."""
+    held = (
+        select(Asset.series_id)
+        .join(ExportInput, ExportInput.object_id == Asset.id)
+        .where(
+            ExportInput.export_id == export.id,
+            ExportInput.kind == ExportInputKind.ASSET,
+            Asset.role == AssetRole.SOURCE,
+        )
+    )
+    counted = await db.execute(
+        select(func.count(Series.id), func.count(PictureCheck.series_id))
+        .outerjoin(PictureCheck, PictureCheck.series_id == Series.id)
+        .where(Series.id.in_(held), is_picture())
+    )
+    for pictures, checked in counted:
+        export.pictures, export.pictures_checked = pictures, checked
+
+
 @router.post("/{export_id}:start")
 async def start_export(
     export_id: uuid.UUID,
@@ -729,6 +845,8 @@ async def start_export(
             + ", ".join(str(asset_id) for asset_id in missing[:5])
             + ("…" if len(missing) > 5 else "."),
         )
+    await _check_covers(db, export)
+    await _count_pictures(db, export)
     active = await db.scalar(
         select(func.count())
         .select_from(Export)

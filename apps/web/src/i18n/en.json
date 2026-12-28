@@ -5500,6 +5500,7 @@
   "wizard.problem.pluginId": "The plugin does not offer this ID or annotation type.",
   "wizard.problem.processorsMoved": "Processors are set in the project's pipeline now. Remove them here.",
   "wizard.problem.regionOf": "Choose the task whose regions this task describes.",
+  "wizard.problem.reservedId": "The platform uses this ID itself. Choose another.",
   "wizard.problem.server": "Refused by the server: {detail}",
   "wizard.problem.showIfCycle": "Show-if conditions depend on each other in a cycle.",
   "wizard.problem.showIfSelf": "A condition cannot refer to its own item.",

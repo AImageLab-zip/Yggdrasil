@@ -3118,6 +3118,15 @@
           "folder.delete",
           "folder.readers",
           "folder.move",
+          "cover.create",
+          "cover.revise",
+          "cover.remove",
+          "cover.suggest",
+          "cover.answer",
+          "cover.dismiss",
+          "cover.replace",
+          "picture.check",
+          "picture.uncheck",
           "processor.register",
           "processor.wrap",
           "processor.token",
@@ -3724,6 +3733,80 @@
         "title": "CheckManifest",
         "type": "object"
       },
+      "CheckProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "description": "Folders (and no folder) that hold a picture the caller may see.",
+            "items": {
+              "$ref": "#/components/schemas/FolderChecks"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Checks"
+          }
+        },
+        "required": [
+          "total",
+          "folders"
+        ],
+        "title": "CheckProgress",
+        "type": "object"
+      },
+      "Checked": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "format": "uuid",
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ],
+        "title": "Checked",
+        "type": "object"
+      },
+      "Checks": {
+        "additionalProperties": false,
+        "properties": {
+          "patients": {
+            "description": "Patients with a picture.",
+            "title": "Patients",
+            "type": "integer"
+          },
+          "patientsChecked": {
+            "description": "Those whose pictures are all checked.",
+            "title": "Patientschecked",
+            "type": "integer"
+          },
+          "pictures": {
+            "title": "Pictures",
+            "type": "integer"
+          },
+          "picturesChecked": {
+            "title": "Pictureschecked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pictures",
+          "picturesChecked",
+          "patients",
+          "patientsChecked"
+        ],
+        "title": "Checks",
+        "type": "object"
+      },
       "ClaimResponse": {
         "additionalProperties": false,
         "description": "`urn:ygg:schema:processor:api:claim-registrations-response:1`.",
@@ -4283,6 +4366,262 @@
         ],
         "title": "Counters",
         "type": "object"
+      },
+      "CoverIn": {
+        "additionalProperties": false,
+        "properties": {
+          "derivedFrom": {
+            "description": "The suggestions it takes: they stop waiting.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Derivedfrom",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/CoverPayload"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target",
+            "description": "The picture's file, or a volume's series."
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "payload"
+        ],
+        "title": "CoverIn",
+        "type": "object"
+      },
+      "CoverObject": {
+        "additionalProperties": false,
+        "description": "A cover among an export's inputs (contracts 1.85.0): the lease schema's `CoverObject`.",
+        "properties": {
+          "envelope": {
+            "$ref": "#/components/schemas/Envelope"
+          },
+          "key": {
+            "$ref": "#/components/schemas/KeyAccess"
+          },
+          "kind": {
+            "const": "cover",
+            "default": "cover",
+            "title": "Kind",
+            "type": "string"
+          },
+          "payload": {
+            "contentEncoding": "base64",
+            "title": "Payload",
+            "type": "string"
+          },
+          "signedBy": {
+            "$ref": "#/components/schemas/MemberSignature"
+          }
+        },
+        "required": [
+          "envelope",
+          "payload",
+          "key",
+          "signedBy"
+        ],
+        "title": "CoverObject",
+        "type": "object"
+      },
+      "CoverOut": {
+        "additionalProperties": false,
+        "description": "A cover or a suggestion at its current revision, in an annotation envelope's words.",
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "deletedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on removed ones, which only lists with `updatedSince` return.",
+            "title": "Deletedat"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "modified": {
+            "format": "date-time",
+            "title": "Modified",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/Payload"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "seriesId": {
+            "format": "uuid",
+            "title": "Seriesid",
+            "type": "string"
+          },
+          "siteId": {
+            "format": "uuid",
+            "title": "Siteid",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CoverStatus",
+            "description": "`submitted`: covered by a person. A processor's: `proposal` waits, `accepted` was taken,\n`rejected` was dismissed."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "siteId",
+          "seriesId",
+          "task",
+          "type",
+          "target",
+          "status",
+          "revision",
+          "provenance",
+          "created",
+          "modified",
+          "payload",
+          "updatedAt",
+          "deletedAt"
+        ],
+        "title": "CoverOut",
+        "type": "object"
+      },
+      "CoverPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CoverOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "title": "CoverPage",
+        "type": "object"
+      },
+      "CoverPayload": {
+        "additionalProperties": false,
+        "description": "A cover's sealed box: an annotation revision's payload (covers-v1 \u00a72), signed by the member\n(YGG1 \u00a76.5) for the task ref `ygg.covers@1`.",
+        "properties": {
+          "enc": {
+            "contentEncoding": "base64",
+            "title": "Enc",
+            "type": "string"
+          },
+          "epoch": {
+            "minimum": 1.0,
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "signedBy": {
+            "$ref": "#/components/schemas/MemberSignature"
+          }
+        },
+        "required": [
+          "enc",
+          "epoch",
+          "signedBy"
+        ],
+        "title": "CoverPayload",
+        "type": "object"
+      },
+      "CoverRevisionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "derivedFrom": {
+            "description": "As in the revision before.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Derivedfrom",
+            "type": "array"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/CoverPayload"
+          },
+          "revision": {
+            "description": "The current one + 1.",
+            "minimum": 2.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "payload"
+        ],
+        "title": "CoverRevisionIn",
+        "type": "object"
+      },
+      "CoverStatus": {
+        "description": "An annotation envelope's words for the state of a cover (covers-v1 \u00a71).",
+        "enum": [
+          "submitted",
+          "proposal",
+          "accepted",
+          "rejected"
+        ],
+        "title": "CoverStatus",
+        "type": "string"
       },
       "CreateProject": {
         "additionalProperties": false,
@@ -5888,9 +6227,29 @@
         "title": "ExportCompleteRequest",
         "type": "object"
       },
+      "ExportCovers": {
+        "description": "What a release does with the covered parts of its pictures (spec \u00a77).",
+        "enum": [
+          "apply",
+          "leave"
+        ],
+        "title": "ExportCovers",
+        "type": "string"
+      },
       "ExportCreateRequest": {
         "additionalProperties": false,
         "properties": {
+          "covers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportCovers"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What happens to the covered parts of the pictures: `apply` (also when\nabsent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless `purpose` is `internal`)."
+          },
           "dataCheck": {
             "anyOf": [
               {
@@ -5921,6 +6280,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "lookedThrough": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The other way to share: instead of stating it, the admin looks through the release's\npictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).\nNothing refuses a release whose pictures are not all checked: `pictures` says how many are.",
+            "title": "Lookedthrough"
           },
           "parameters": {
             "$ref": "#/components/schemas/GrantedPayload",
@@ -5985,6 +6356,17 @@
       "ExportDetail": {
         "additionalProperties": false,
         "properties": {
+          "covers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportCovers"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it does with covered parts; null for exports from before there were any."
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -6004,7 +6386,7 @@
                 "type": "null"
               }
             ],
-            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for an internal release, and for exports from before it was asked.",
+            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for an internal release, one whose pictures were looked through instead, and for exports\nfrom before it was asked.",
             "title": "Datacheck"
           },
           "days": {
@@ -6086,6 +6468,11 @@
             ],
             "description": "`worker` destination: the sealed, signed note of where the worker stored the archive."
           },
+          "lookedThrough": {
+            "description": "Shared after looking through its pictures, without that statement.",
+            "title": "Lookedthrough",
+            "type": "boolean"
+          },
           "next": {
             "anyOf": [
               {
@@ -6114,6 +6501,17 @@
             },
             "title": "Parts",
             "type": "array"
+          },
+          "pictures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PictureCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its pictures, and how many were checked; null for a draft, and for exports from before."
           },
           "progress": {
             "$ref": "#/components/schemas/ygg_api__exports__routes__Counters",
@@ -6263,6 +6661,9 @@
           "snapshot",
           "purpose",
           "dataCheck",
+          "lookedThrough",
+          "covers",
+          "pictures",
           "parameters",
           "error",
           "location",
@@ -6394,7 +6795,7 @@
                 "type": "null"
               }
             ],
-            "description": "For annotations (required): the current revision, whose payload the admin's client\nverified; for an export of a snapshot, the revision the snapshot names.",
+            "description": "For annotations and covers (required): the current revision, whose payload the admin's client\nverified; for an export of a snapshot, the revision the snapshot names.",
             "title": "Revision"
           }
         },
@@ -6414,7 +6815,8 @@
           "series",
           "asset",
           "annotation",
-          "annotation-log"
+          "annotation-log",
+          "cover"
         ],
         "title": "ExportInputKind",
         "type": "string"
@@ -6480,6 +6882,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/AnnotationLogObject"
+                },
+                {
+                  "$ref": "#/components/schemas/CoverObject"
                 }
               ]
             },
@@ -6632,6 +7037,17 @@
         "additionalProperties": false,
         "description": "An export as admins list it.",
         "properties": {
+          "covers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportCovers"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it does with covered parts; null for exports from before there were any."
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -6651,7 +7067,7 @@
                 "type": "null"
               }
             ],
-            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for an internal release, and for exports from before it was asked.",
+            "description": "The version of the statement that its data was checked (`createdBy` made it, at `created`);\nnull for an internal release, one whose pictures were looked through instead, and for exports\nfrom before it was asked.",
             "title": "Datacheck"
           },
           "days": {
@@ -6703,6 +7119,11 @@
             "title": "Linkprotected",
             "type": "boolean"
           },
+          "lookedThrough": {
+            "description": "Shared after looking through its pictures, without that statement.",
+            "title": "Lookedthrough",
+            "type": "boolean"
+          },
           "operatorVisible": {
             "description": "Whether the hosting server's worker packages it: the operator can see the data.",
             "title": "Operatorvisible",
@@ -6715,6 +7136,17 @@
             },
             "title": "Parts",
             "type": "array"
+          },
+          "pictures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PictureCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its pictures, and how many were checked; null for a draft, and for exports from before."
           },
           "progress": {
             "$ref": "#/components/schemas/ygg_api__exports__routes__Counters",
@@ -6852,7 +7284,10 @@
           "title",
           "snapshot",
           "purpose",
-          "dataCheck"
+          "dataCheck",
+          "lookedThrough",
+          "covers",
+          "pictures"
         ],
         "title": "ExportOut",
         "type": "object"
@@ -7567,6 +8002,51 @@
           }
         },
         "title": "FeedbackUpdate",
+        "type": "object"
+      },
+      "FolderChecks": {
+        "additionalProperties": false,
+        "properties": {
+          "folderId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the patients in no folder.",
+            "title": "Folderid"
+          },
+          "patients": {
+            "description": "Patients with a picture.",
+            "title": "Patients",
+            "type": "integer"
+          },
+          "patientsChecked": {
+            "description": "Those whose pictures are all checked.",
+            "title": "Patientschecked",
+            "type": "integer"
+          },
+          "pictures": {
+            "title": "Pictures",
+            "type": "integer"
+          },
+          "picturesChecked": {
+            "title": "Pictureschecked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pictures",
+          "picturesChecked",
+          "patients",
+          "patientsChecked",
+          "folderId"
+        ],
+        "title": "FolderChecks",
         "type": "object"
       },
       "FolderIn": {
@@ -12485,6 +12965,123 @@
         "title": "Permission",
         "type": "string"
       },
+      "Picture": {
+        "additionalProperties": false,
+        "description": "A series with pixels, and what has been done to anonymize it.",
+        "properties": {
+          "checked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Checked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who said that nothing else needs hiding, and when; null: to check."
+          },
+          "covers": {
+            "description": "Parts people covered.",
+            "title": "Covers",
+            "type": "integer"
+          },
+          "folderId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folderid"
+          },
+          "patientId": {
+            "format": "uuid",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "seriesId": {
+            "format": "uuid",
+            "title": "Seriesid",
+            "type": "string"
+          },
+          "studyId": {
+            "format": "uuid",
+            "title": "Studyid",
+            "type": "string"
+          },
+          "suggestions": {
+            "description": "Processors' boxes that wait for a person.",
+            "title": "Suggestions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seriesId",
+          "studyId",
+          "patientId",
+          "folderId",
+          "checked",
+          "covers",
+          "suggestions"
+        ],
+        "title": "Picture",
+        "type": "object"
+      },
+      "PictureCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "Those somebody had checked in the Anonymize mode when the release started.",
+            "title": "Checked",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "checked"
+        ],
+        "title": "PictureCounts",
+        "type": "object"
+      },
+      "PicturePage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Patient by patient, in the worklist's order.",
+            "items": {
+              "$ref": "#/components/schemas/Picture"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `after` for the next page; null on the last.",
+            "title": "Next"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "title": "PicturePage",
+        "type": "object"
+      },
       "Pipeline": {
         "additionalProperties": false,
         "properties": {
@@ -13260,6 +13857,11 @@
       "ProjectOut": {
         "additionalProperties": false,
         "properties": {
+          "anonymize": {
+            "description": "Whether annotators have the Anonymize mode (spec \u00a77), to cover parts of the pictures.",
+            "title": "Anonymize",
+            "type": "boolean"
+          },
           "bannerAssetId": {
             "anyOf": [
               {
@@ -13284,6 +13886,11 @@
             ],
             "description": "For the project's admins: plaintext history of what was asked for (a request's own\nproject fields, or what a superadmin wrote creating it), to start the setup from; null when\nthere is none, and for everyone else.",
             "title": "Brief"
+          },
+          "checkFirst": {
+            "description": "Whether a picture must be checked in that mode before it is annotated.",
+            "title": "Checkfirst",
+            "type": "boolean"
           },
           "createdAt": {
             "format": "date-time",
@@ -13443,6 +14050,8 @@
           "serverAdmin",
           "demo",
           "publicTasks",
+          "anonymize",
+          "checkFirst",
           "bannerAssetId",
           "protocol",
           "notes",
@@ -18505,6 +19114,30 @@
         "additionalProperties": false,
         "description": "Members present are changed; `protocol` or `notes` set to null are removed.",
         "properties": {
+          "anonymize": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Turns the Anonymize mode on or off (spec \u00a77). Boxes drawn stay, and exports apply them.",
+            "title": "Anonymize"
+          },
+          "checkFirst": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the mode on: readers get a picture only once somebody checked it.",
+            "title": "Checkfirst"
+          },
           "notes": {
             "anyOf": [
               {
@@ -30491,6 +31124,765 @@
         "summary": "List Project Events",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers": {
+      "get": {
+        "description": "Covers and suggestions, of the project or of one picture, in `(updatedAt, id)` order.",
+        "operationId": "covers_list_covers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seriesId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seriesid"
+            }
+          },
+          {
+            "description": "`next` of the previous page, to continue from it.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next` of the previous page, to continue from it.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows changed at or after this time, tombstones included. Older than the instance's sync horizon (deleted rows are kept for a limited time): 410 `sync-expired`; list everything again without it.",
+            "in": "query",
+            "name": "updatedSince",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Rows changed at or after this time, tombstones included. Older than the instance's sync horizon (deleted rows are kept for a limited time): 410 `sync-expired`; list everything again without it.",
+              "title": "Updatedsince"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "List Covers",
+        "tags": [
+          "covers"
+        ]
+      },
+      "post": {
+        "description": "Cover a part of a picture; a retry returns it (200). It says nothing about the rest of the\npicture, which stays as it was, to check or checked.",
+        "operationId": "covers_create_cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Already created"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Create Cover",
+        "tags": [
+          "covers"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers/pictures": {
+      "get": {
+        "description": "The pictures the caller may see, patient by patient, each to check or checked. With\n`state=to-check`, `after` and `limit=1` it answers the next one to look at.",
+        "operationId": "covers_list_pictures",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only pictures in this state.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "to-check",
+                    "checked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only pictures in this state.",
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folderId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folderid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "patientId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patientid"
+            }
+          },
+          {
+            "description": "Pictures after this one (a series ID), in any state.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pictures after this one (a series ID), in any state.",
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicturePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "List Pictures",
+        "tags": [
+          "covers"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers/pictures/{series_id}/checked": {
+      "delete": {
+        "description": "Put a picture back to check.",
+        "operationId": "covers_uncheck_picture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Uncheck Picture",
+        "tags": [
+          "covers"
+        ]
+      },
+      "put": {
+        "description": "\"Nothing else to hide\": the picture is checked, by the caller, now. One already checked\nkeeps who checked it first.",
+        "operationId": "covers_check_picture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Check Picture",
+        "tags": [
+          "covers"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers/progress": {
+      "get": {
+        "description": "How many pictures and patients are checked, in all and per folder.",
+        "operationId": "covers_check_progress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckProgress"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Check Progress",
+        "tags": [
+          "covers"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers/{cover_id}": {
+      "delete": {
+        "description": "Remove a box: who drew it, or an admin. The suggestions it took wait again.",
+        "operationId": "covers_remove_cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cover_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cover Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Remove Cover",
+        "tags": [
+          "covers"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers/{cover_id}/dismissed": {
+      "delete": {
+        "description": "Let a dismissed suggestion wait again.",
+        "operationId": "covers_restore_suggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cover_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cover Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Restore Suggestion",
+        "tags": [
+          "covers"
+        ]
+      },
+      "put": {
+        "description": "Say that a processor's box hides nothing that needs it, for everybody.",
+        "operationId": "covers_dismiss_suggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cover_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cover Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Dismiss Suggestion",
+        "tags": [
+          "covers"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/covers/{cover_id}/revisions": {
+      "post": {
+        "description": "Move or resize a box, or change the slices or frames it holds for. Only who drew it.",
+        "operationId": "covers_revise_cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cover_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cover Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverRevisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Already added"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Revise Cover",
+        "tags": [
+          "covers"
         ]
       }
     },

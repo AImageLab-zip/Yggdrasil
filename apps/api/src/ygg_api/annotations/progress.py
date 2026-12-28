@@ -22,6 +22,9 @@ and progress counts one complete once each of them submitted an annotation of it
 **The area to annotate** (manifest `within`): an item of a task limited to an area is not ready,
 and not offered, until its area is submitted (`area_ready`). Progress counts it all the same.
 
+**Pictures checked first** (the project's `check_first`, `ygg_api.covers.checks`): an item is not
+offered while one of its pictures waits to be checked for names. Progress counts it all the same.
+
 **Hidden repeat items** (manifest `repeat`, `ygg_api.annotations.research`): an item the task
 repeats comes back to each reader who submitted their reading of it, as a second reading
 (`reading` 2), once they have read `after` other items of the task since: such a due repeat comes
@@ -83,6 +86,7 @@ from ygg_api.annotations.models import (
 )
 from ygg_api.annotations.service import Scope, Target, in_scope
 from ygg_api.auth.sessions import CurrentAuth
+from ygg_api.covers.checks import unchecked
 from ygg_api.data.models import Asset, AssetRole, AssetState, Patient, Series, Study
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
@@ -680,6 +684,10 @@ def _open_query(
     )
     if "within" in task:
         query = query.where(area_ready(project.id, task, candidates.c.target))
+    if project.check_first:
+        query = query.where(
+            ~unchecked(project.id, candidates.c.patient, candidates.c.study, candidates.c.series)
+        )
     to_read: ColumnElement[bool] = readers < int(task.get("readers", 1))
     if folders.applies(task):
         # A folder's names read its patients, each of them all of it.

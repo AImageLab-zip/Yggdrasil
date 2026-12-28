@@ -5500,6 +5500,7 @@
   "wizard.problem.pluginId": "Il plugin non offre questo ID o tipo di annotazione.",
   "wizard.problem.processorsMoved": "I processori ora si impostano nel flusso del progetto. Rimuovili da qui.",
   "wizard.problem.regionOf": "Scegli l'attività di cui questa attività descrive le regioni.",
+  "wizard.problem.reservedId": "Questo ID è riservato alla piattaforma. Scegline un altro.",
   "wizard.problem.server": "Rifiutato dal server: {detail}",
   "wizard.problem.showIfCycle": "Le condizioni di visualizzazione dipendono l’una dall’altra in un ciclo.",
   "wizard.problem.showIfSelf": "Una condizione non può riferirsi al proprio elemento.",

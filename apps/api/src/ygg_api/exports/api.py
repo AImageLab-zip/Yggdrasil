@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api import audit
 from ygg_api.annotations.models import AnnotationLogBatch, AnnotationSession, current_status
 from ygg_api.auth.sessions import AppSettings
+from ygg_api.covers.service import CoverObject, export_objects
 from ygg_api.data.models import Folder, FolderReader
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
@@ -169,7 +170,7 @@ class AnnotationLogObject(ApiModel):
 class ExportInputsPage(ApiModel):
     """`urn:ygg:schema:export:api:inputs-page:1`."""
 
-    objects: list[InputObject | AnnotationLogObject]
+    objects: list[InputObject | AnnotationLogObject | CoverObject]
     next: Annotated[uuid.UUID | None, Field(exclude_if=is_none)] = None
 
 
@@ -433,11 +434,13 @@ async def list_export_inputs(
             if status is not None
         }
     logs = [row for row in rows if row.kind is ExportInputKind.ANNOTATION_LOG]
-    objects: list[InputObject | AnnotationLogObject] = list(
+    boxes = [row for row in rows if row.kind is ExportInputKind.COVER]
+    apart = (ExportInputKind.ANNOTATION_LOG, ExportInputKind.COVER)
+    objects: list[InputObject | AnnotationLogObject | CoverObject] = list(
         await input_objects(
             db,
             caller.project,
-            [row for row in rows if row.kind is not ExportInputKind.ANNOTATION_LOG],
+            [row for row in rows if row.kind not in apart],
             storage,
             settings,
             statuses=statuses,
@@ -445,6 +448,9 @@ async def list_export_inputs(
         )
     )
     objects.extend(await _log_objects(db, caller.project.id, logs))
+    objects.extend(
+        await export_objects(db, caller.project.id, {row.object_id: row for row in boxes})
+    )
     return ExportInputsPage(objects=objects, next=rows[-1].object_id if more else None)
 
 

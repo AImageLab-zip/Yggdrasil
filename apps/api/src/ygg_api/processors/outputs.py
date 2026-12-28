@@ -22,6 +22,9 @@ annotation results. Every route takes the job's lease, like the rest of the proc
   A `submitted` result stays and blocks a second result of a one-per-reader task
   (`annotation-exists`).
 
+- **Covers** (`specs/annotation/covers-v1.md`): boxes posted to the reserved task `ygg.covers` are
+  no annotations but suggestions to black out a part of a picture (`ygg_api.covers`).
+
 Everything is sealed to the current epoch (`epoch-mismatch` otherwise), recorded among the job's
 outputs and audited.
 """
@@ -46,6 +49,8 @@ from ygg_api.annotations.models import (
     TargetKind,
 )
 from ygg_api.auth.sessions import AppSettings
+from ygg_api.covers import service as covers
+from ygg_api.covers.models import Cover, CoverRevision
 from ygg_api.data import assets
 from ygg_api.data.models import Asset, AssetRole, AssetState, KeyMode, Series
 from ygg_api.data.rows import MAX_ENC_META_BYTES
@@ -865,6 +870,63 @@ async def _supersede(
         await _audit(db, audit.AuditAction.ANNOTATION_DELETE, caller, annotation_id, job.site_id)
 
 
+async def _suggest(
+    db: AsyncSession,
+    project: Project,
+    caller: Caller,
+    job: Job,
+    item: ResultAnnotation,
+    pointer: str,
+) -> Cover:
+    """Stores a box posted to the reserved task `ygg.covers` as a suggestion to cover a part of
+    a picture (specs/annotation/covers-v1.md §3): it waits for a person, and is no annotation."""
+    if not project.anonymize:
+        raise ProblemError(
+            409, "anonymize-off", "This project has not turned on anonymizing its pictures."
+        )
+    if item.task != tasks.COVERS_REF or item.type != tasks.COVERS_TYPE:
+        raise _invalid_output(
+            f"{pointer}/task", f"Covers are {tasks.COVERS_TYPE} of {tasks.COVERS_REF}."
+        )
+    if item.assets or item.derived_from or item.frame is not None:
+        raise _invalid_output(pointer, "A cover is a box alone: no assets, sources or `frame`.")
+    await _output_target(db, project, job, item.target, f"{pointer}/target")
+    target = service.Target(kind=item.target.kind, id=item.target.id)
+    written = await db.scalars(
+        select(JobOutput.object_id).where(
+            JobOutput.job_id == job.id, JobOutput.lease_id == job.lease_id
+        )
+    )
+    for gone in await covers.supersede(
+        db, project, caller.processor.entry_id, job.run_tag or b"", target, set(written)
+    ):
+        await covers.record(db, audit.AuditAction.COVER_REPLACE, caller.processor.id, gone)
+    try:
+        return await covers.insert(
+            db,
+            service.Scope(project, job.site_id),
+            cover_id=item.id,
+            target=target,
+            payload=service.Payload(
+                enc=item.payload.ciphertext,
+                epoch=item.payload.epoch,
+                key_mode=KeyMode.SEALED,
+                sealed_key=item.payload.sealed_key,
+                signature=item.payload.signature,
+                statement_hash=job.statement_hash,
+            ),
+            method=Method(item.method),
+            derived_from=[],
+            processor=caller.processor.entry_id,
+            processor_version=str(caller.processor.descriptor["version"]),
+            job_id=job.id,
+            parameters_hash=bytes.fromhex(item.parameters_hash),
+            run=job.run_tag or b"",
+        )
+    except ProblemError as exc:
+        raise _rebased(exc, pointer) from None
+
+
 @router.post("/results")
 async def post_results(
     job_id: uuid.UUID, body: ResultsRequest, caller: ProcessorCaller, db: Session
@@ -902,11 +964,38 @@ async def post_results(
             continue
         if item.id in requested:
             raise ProblemError(409, "id-taken", "Another object uses this ID.")
+        task_id, _ = tasks.parse_ref(item.task)
+        suggested = await db.get(Cover, item.id)
+        if suggested is not None:
+            first = await db.get(CoverRevision, (item.id, 1))
+            if (
+                suggested.project_id != project.id
+                or first is None
+                or first.job_id != job.id
+                or first.payload != item.payload.ciphertext
+            ):
+                raise ProblemError(409, "id-taken", "Another object uses this ID.")
+            written.append(item.id)
+            continue
         if item.payload.epoch != project.epoch:
             raise epoch_mismatch()
-        task_id, _ = tasks.parse_ref(item.task)
         if task_id not in bound:
             raise _invalid_output(f"{pointer}/task", "The task is not among the lease's outputs.")
+        if task_id == tasks.COVERS_TASK:
+            cover = await _suggest(db, project, caller, job, item, pointer)
+            db.add(
+                JobOutput(
+                    job_id=job.id,
+                    object_id=cover.id,
+                    kind=OutputKind.COVER,
+                    target_kind=item.target.kind,
+                    target_id=item.target.id,
+                    lease_id=body.lease,
+                )
+            )
+            await covers.record(db, audit.AuditAction.COVER_SUGGEST, processor.id, cover)
+            written.append(cover.id)
+            continue
         await _output_target(db, project, job, item.target, f"{pointer}/target")
         for asset_index, asset_id in enumerate(item.assets or []):
             output = requested.get(asset_id)
@@ -991,4 +1080,7 @@ async def post_results(
         .where(Annotation.id.in_(written))
     )
     envelopes = {annotation.id: envelope(annotation, revision) for annotation, revision in rows}
+    suggestions = list(await db.scalars(select(Cover).where(Cover.id.in_(written))))
+    current = await covers.revisions(db, suggestions)
+    envelopes |= {row.id: covers.envelope(row, current[row.id]) for row in suggestions}
     return ResultsResponse(annotations=[envelopes[annotation_id] for annotation_id in written])

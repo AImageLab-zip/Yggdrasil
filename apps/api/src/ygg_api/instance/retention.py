@@ -41,6 +41,7 @@ from ygg_api import audit, jobs
 from ygg_api.annotations.models import Annotation
 from ygg_api.annotations.service import named_assets
 from ygg_api.auth.models import AccountTier, Session, User, UserStatus
+from ygg_api.covers.models import Cover
 from ygg_api.data.models import Asset, Patient, Series, Study
 from ygg_api.instance.models import ProjectRequest, RequestStatus
 from ygg_api.projects.models import JoinRequest, Membership
@@ -86,6 +87,7 @@ async def purge_tombstones(db: AsyncSession, cutoff: datetime) -> Purged:
             )
         )
     )
+    await db.execute(delete(Cover).where(Cover.deleted_at.is_not(None), Cover.deleted_at < cutoff))
     named = named_assets()
     assets = _count(
         await db.execute(
