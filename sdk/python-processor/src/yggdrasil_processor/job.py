@@ -751,8 +751,8 @@ class Job:
                     "or add_frame_mask, which map them"
                 )
             return dict(body)
-        if not kind.startswith(_LABELLED_TYPES):
-            return dict(body)
+        if not kind.startswith(_LABELLED_TYPES) or self.output_tasks.get(output) == COVERS_REF:
+            return dict(body)  # A cover's label has no meaning, and no task defines it.
 
         def to(label: Any) -> Any:
             return mapping.get(label, label) if isinstance(label, str) else label
