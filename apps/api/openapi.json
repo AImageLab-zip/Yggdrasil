@@ -5499,6 +5499,19 @@
             "description": "A derived series' source (contracts 1.28.0), which its metadata repeats, signed.",
             "title": "Derivedfrom"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder a patient is in (plaintext, spec \u00a74), in an export's inputs only.",
+            "title": "Folder"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -9316,6 +9329,31 @@
         "title": "KeysIn",
         "type": "object"
       },
+      "LeaseFolder": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "readers": {
+            "description": "The members whose names are on it (spec \u00a76); none: open to every reader.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Readers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "readers"
+        ],
+        "title": "LeaseFolder",
+        "type": "object"
+      },
       "LeaseOut": {
         "additionalProperties": false,
         "description": "`urn:ygg:schema:processor:api:lease:1`.",
@@ -9425,6 +9463,21 @@
       "LeaseProject": {
         "additionalProperties": false,
         "properties": {
+          "folders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeaseFolder"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folders of patients, in their order, with their readers; absent without folders. Their\nnames are encrypted: the admin's client gives them with the parameters' `texts`.",
+            "title": "Folders"
+          },
           "sites": {
             "description": "The project's sites (ID and display name, plaintext, spec \u00a74), for the dataset card's\ncounts per site.",
             "items": {

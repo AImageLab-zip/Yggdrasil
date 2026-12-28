@@ -9,6 +9,7 @@
  * nothing.
  */
 import { onLock } from "../crypto/keys.ts";
+import type { FolderChoice } from "./folders.ts";
 import type { UploadFile } from "./ingest.ts";
 import type { Mapping } from "./mapping.ts";
 import type { PlanPatient } from "./plan.ts";
@@ -19,6 +20,7 @@ export interface InterruptedUpload {
   readonly siteId: string | undefined;
   readonly patients: readonly PlanPatient[];
   readonly mapping: Mapping;
+  readonly folder: FolderChoice;
   /** The run so far, without plaintext; undefined when the upload had not started. */
   readonly run: UploadRun | undefined;
 }

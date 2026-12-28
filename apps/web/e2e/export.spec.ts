@@ -301,6 +301,7 @@ test("export: a server-encrypted project releases without a word of export worke
   await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
   await waitForStatus(project, await newestExport(project), "ready");
   await expect(page.locator('[data-guide="export-page"]')).not.toContainText(/worker/i);
+  await expect(page.locator('[data-guide="export-operator-visible"]')).toHaveCount(0);
 });
 
 test("export: choose, disclose, start, download signed out, revoke and expire", async ({

@@ -91,7 +91,7 @@
           "size": { "type": "integer", "minimum": 0 },
           "sha256": { "$ref": "urn:ygg:schema:common:1#/$defs/sha256" },
           "role": {
-            "description": "`original`: a de-identified original; `derived`: a file an annotation references (a mask); `metadata`: an entity's decrypted metadata; `annotation`: an annotation document; `project-manifest`; `dataset-card`; `table`: a table of answers or shapes (native-v1 §7); `labelmap`: a NIfTI labelmap restricted to the selected labels, or its sidecar (§8), and a video frame's mask as a PNG (§9); `geojson`: a reader's shapes on a whole-slide image (§10, since 1.13.0); `exporter`: a file an exporter plugin wrote under its format's folder, such as DICOM SEG or a dataset layout (§11, since 1.23.0); `process-log`: the readers' process log or its schema (§12, since 1.37.0).",
+            "description": "`original`: a de-identified original; `derived`: a file an annotation references (a mask); `metadata`: an entity's decrypted metadata, or the folders of the exported patients (§13, since 1.84.0); `annotation`: an annotation document; `project-manifest`; `dataset-card`; `table`: a table of answers or shapes (native-v1 §7); `labelmap`: a NIfTI labelmap restricted to the selected labels, or its sidecar (§8), and a video frame's mask as a PNG (§9); `geojson`: a reader's shapes on a whole-slide image (§10, since 1.13.0); `exporter`: a file an exporter plugin wrote under its format's folder, such as DICOM SEG or a dataset layout (§11, since 1.23.0); `process-log`: the readers' process log or its schema (§12, since 1.37.0).",
             "enum": [
               "original",
               "derived",

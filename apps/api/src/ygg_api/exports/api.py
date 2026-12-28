@@ -16,6 +16,7 @@ Exports run while the project is `active`, `read-only` or `archived`.
 import asyncio
 import time
 import uuid
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -27,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api import audit
 from ygg_api.annotations.models import AnnotationLogBatch, AnnotationSession, current_status
 from ygg_api.auth.sessions import AppSettings
+from ygg_api.data.models import Folder, FolderReader
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.exports import instance
@@ -106,12 +108,21 @@ class LeaseSite(ApiModel):
     name: str
 
 
+class LeaseFolder(ApiModel):
+    id: uuid.UUID
+    readers: list[uuid.UUID]
+    """The members whose names are on it (spec §6); none: open to every reader."""
+
+
 class LeaseProject(ApiModel):
     slug: str
     title: str
     sites: list[LeaseSite]
     """The project's sites (ID and display name, plaintext, spec §4), for the dataset card's
     counts per site."""
+    folders: Annotated[list[LeaseFolder] | None, Field(exclude_if=is_none)] = None
+    """The folders of patients, in their order, with their readers; absent without folders. Their
+    names are encrypted: the admin's client gives them with the parameters' `texts`."""
 
 
 class ExportLease(ApiModel):
@@ -212,6 +223,7 @@ def _lease_out(
     settings: Settings,
     parts: list[ExportPart],
     sites: list[Site],
+    folders: list[LeaseFolder],
 ) -> ExportLease:
     if export.lease_id is None or export.lease_expires_at is None:
         raise RuntimeError("A leased export without its lease")
@@ -245,6 +257,7 @@ def _lease_out(
             slug=project.slug,
             title=project.title,
             sites=[LeaseSite(id=site.id, name=site.name) for site in sites],
+            folders=folders or None,
         ),
     )
 
@@ -300,8 +313,24 @@ async def lease(
     sites = list(
         await db.scalars(select(Site).where(Site.project_id == project.id).order_by(Site.id))
     )
+    readers: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    for folder_id, user_id in await db.execute(
+        select(FolderReader.folder_id, FolderReader.user_id)
+        .join(Folder, Folder.id == FolderReader.folder_id)
+        .where(Folder.project_id == project.id)
+        .order_by(FolderReader.user_id)
+    ):
+        readers[folder_id].append(user_id)
+    folders = [
+        LeaseFolder(id=folder_id, readers=readers[folder_id])
+        for folder_id in await db.scalars(
+            select(Folder.id)
+            .where(Folder.project_id == project.id)
+            .order_by(Folder.position, Folder.id)
+        )
+    ]
     await db.commit()
-    return _lease_out(export, project, settings, parts, sites)
+    return _lease_out(export, project, settings, parts, sites, folders)
 
 
 @router.post(
@@ -412,6 +441,7 @@ async def list_export_inputs(
             storage,
             settings,
             statuses=statuses,
+            folders=True,
         )
     )
     objects.extend(await _log_objects(db, caller.project.id, logs))

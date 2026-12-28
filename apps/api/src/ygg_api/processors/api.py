@@ -331,6 +331,8 @@ class EntityObject(ApiModel):
     """The patient of a study, the study of a series."""
     site: Annotated[uuid.UUID | None, Field(exclude_if=is_none)] = None
     """The site the row belongs to (plaintext, spec §4): the dataset card counts per site."""
+    folder: Annotated[uuid.UUID | None, Field(exclude_if=is_none)] = None
+    """The folder a patient is in (plaintext, spec §4), in an export's inputs only."""
     modality: Annotated[str | None, Field(exclude_if=is_none)] = None
     """The modality plugin of a series."""
     deid_receipt: Annotated[dict[str, Any] | None, Field(exclude_if=is_none)] = None
@@ -613,12 +615,14 @@ async def input_objects(
     settings: Settings,
     *,
     statuses: Mapping[uuid.UUID, AnnotationStatus] | None = None,
+    folders: bool = False,
 ) -> list[InputObject]:
     """Those of ``inputs`` that still exist, with their ciphertext, key access and, for assets,
     a presigned GET; grouped by kind, each kind in ID order. Jobs and exports share it.
 
     With ``statuses`` (an export of a snapshot), the annotations it names are read even
-    as tombstones, each with that status in its envelope: what the snapshot froze."""
+    as tombstones, each with that status in its envelope: what the snapshot froze. With
+    ``folders`` (an export) each patient names its folder."""
     given = {item.object_id: item for item in inputs}
     by_kind: dict[InputKind, list[uuid.UUID]] = defaultdict(list)
     for item in given.values():
@@ -656,6 +660,7 @@ async def input_objects(
                     id=row.id,
                     parent=parent,
                     site=row.site_id,
+                    folder=row.folder_id if folders and isinstance(row, Patient) else None,
                     modality=row.plugin if isinstance(row, Series) else None,
                     deid_receipt=row.deid_receipt if isinstance(row, Series) else None,
                     meta=row.enc_meta,

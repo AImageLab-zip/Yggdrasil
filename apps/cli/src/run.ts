@@ -228,6 +228,8 @@ export interface RunEvents {
 export interface RunDeps {
   readonly project: Project;
   readonly siteId: string;
+  /** The folder of the patients it makes. */
+  readonly folderId?: string;
   readonly entries: ReadonlyMap<string, ManifestModality>;
   readonly structure?: Structure;
   readonly index: ProjectIndex;
@@ -399,7 +401,12 @@ export async function runUpload(
             return unwrap(
               await api.POST("/v1/projects/{project_id}/patients", {
                 ...path,
-                body: { id, siteId, encMeta: project.sealMeta(id, meta, null) },
+                body: {
+                  id,
+                  siteId,
+                  encMeta: project.sealMeta(id, meta, null),
+                  ...(deps.folderId && { folderId: deps.folderId }),
+                },
               }),
             );
           });

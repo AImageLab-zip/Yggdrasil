@@ -675,6 +675,7 @@ export class FreshProject {
       }),
       `the readers of folder ${name}`,
     );
+    if (patients.length === 0) return id;
     ok(
       await api.POST("/v1/projects/{project_id}/folders/move", {
         params: this.params,

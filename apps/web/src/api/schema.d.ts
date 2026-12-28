@@ -7757,6 +7757,11 @@ export interface components {
              */
             derivedFrom?: string | null;
             /**
+             * Folder
+             * @description The folder a patient is in (plaintext, spec §4), in an export's inputs only.
+             */
+            folder?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -9655,6 +9660,19 @@ export interface components {
             /** X25519 */
             x25519: string;
         };
+        /** LeaseFolder */
+        LeaseFolder: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Readers
+             * @description The members whose names are on it (spec §6); none: open to every reader.
+             */
+            readers: string[];
+        };
         /**
          * LeaseOut
          * @description `urn:ygg:schema:processor:api:lease:1`.
@@ -9710,6 +9728,12 @@ export interface components {
         };
         /** LeaseProject */
         LeaseProject: {
+            /**
+             * Folders
+             * @description The folders of patients, in their order, with their readers; absent without folders. Their
+             *     names are encrypted: the admin's client gives them with the parameters' `texts`.
+             */
+            folders?: components["schemas"]["LeaseFolder"][] | null;
             /**
              * Sites
              * @description The project's sites (ID and display name, plaintext, spec §4), for the dataset card's

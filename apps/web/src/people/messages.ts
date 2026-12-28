@@ -134,6 +134,7 @@ export const messages = defineMessages({
   roleSaved: { id: "members.roleSaved", defaultMessage: "Role changed" },
   promote: { id: "members.promote", defaultMessage: "Make admin" },
   demote: { id: "members.demote", defaultMessage: "Remove admin role" },
+  makeViewer: { id: "members.makeViewer", defaultMessage: "Make viewer" },
   removed: { id: "members.removed", defaultMessage: "Removed" },
   revoked: { id: "members.revoked", defaultMessage: "Invitation revoked" },
   keyShared: { id: "members.keyShared", defaultMessage: "Access granted" },
