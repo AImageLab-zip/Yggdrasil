@@ -7,7 +7,14 @@
 import type { PatientEntry, ProjectIndex } from "../data/projectIndex.ts";
 import { type Folder, kindOf } from "../folders/model.ts";
 import type { RowWork } from "./work.ts";
-import { firstSeriesOf, folderSections, itemsInOrder, locate, worklistTree } from "./worklist.ts";
+import {
+  firstSeriesOf,
+  folderSections,
+  itemsInOrder,
+  locate,
+  studyToOpen,
+  worklistTree,
+} from "./worklist.ts";
 
 interface Shown {
   readonly index: ProjectIndex;
@@ -50,9 +57,18 @@ export function firstOwnItem(
   return undefined;
 }
 
-/** The first patient with images, as the worklist lists them; undefined when none has any. */
-export function firstPatient(shown: Shown): string | undefined {
-  return patientsInOrder(shown).find(
-    ({ id }) => firstSeriesOf(shown.index, { patientId: id }) !== undefined,
-  )?.id;
+/**
+ * What to open of the first patient with images, as the worklist lists them: their study (the one
+ * with work left for the member first), laid out in its grid, or its series when that is all it
+ * holds; undefined when no patient has any.
+ */
+export function firstToSee(shown: Shown, work: ReadonlyMap<string, RowWork>): string | undefined {
+  const { index } = shown;
+  const patient = patientsInOrder(shown).find(
+    ({ id }) => firstSeriesOf(index, { patientId: id }) !== undefined,
+  );
+  const study = patient && studyToOpen(index, patient.id, (id) => work.get(id));
+  if (study === undefined) return undefined;
+  const [only, ...others] = index.seriesOf(study);
+  return only && others.length === 0 ? only.id : study;
 }
