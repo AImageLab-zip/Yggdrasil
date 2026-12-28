@@ -12,6 +12,7 @@ import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { projectQuery } from "../projects/data.ts";
+import { useEncryption } from "../projects/encryption.ts";
 import { usePublishedManifest } from "../projects/manifest.ts";
 import { NotFoundInLayout } from "../shell/RouteStates.tsx";
 import { StatisticsView } from "../stats/StatisticsView.tsx";
@@ -75,8 +76,10 @@ function Page({ projectId }: { projectId: string }) {
 }
 
 export function StatisticsPage() {
-  usePageGuide(TOURS.statistics);
   const { projectId } = route.useParams();
+  const project = useQuery(projectQuery(projectId));
+  const encryption = useEncryption(project.data ?? { id: projectId, encryption: "e2e" });
+  usePageGuide(encryption === "server" ? TOURS["statistics.server"] : TOURS.statistics);
   return (
     <div className="mx-auto flex w-full frame:h-full max-w-[120rem] flex-col gap-3">
       <Page projectId={projectId} />

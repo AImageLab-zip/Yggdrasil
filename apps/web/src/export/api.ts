@@ -392,25 +392,22 @@ export async function registerWorker(
 
 /**
  * What keeps the hosting server's worker registered in an open project (`ownWorkerQuery`): whether
- * to register it, as announced now, and which of its earlier registrations to end. An admin who
- * revoked it is not overruled, and a registration with a release under way waits: the worker
- * packages it under the descriptor that registration signed.
+ * to register it, as announced now, and which of its earlier registrations to end. A registration
+ * with a release under way waits: the worker packages it under the descriptor that registration
+ * signed. One revoked before, when people still could, does not count: nobody chooses here.
  */
 export function ownWorkerPlan(
   bundled: Pick<BundledWorker, "descriptorBytes">,
   workers: readonly ExportWorker[],
   exports: readonly Pick<ExportRow, "worker" | "status">[],
 ): { readonly register: boolean; readonly revoke: readonly string[] } {
-  const own = workers.filter((w) => w.deployment === "bundled");
-  const active = own.filter((w) => w.status === "active");
+  const active = workers.filter((w) => w.deployment === "bundled" && w.status === "active");
   const isCurrent = (w: ExportWorker) => !w.stale && w.descriptorBytes === bundled.descriptorBytes;
   const busy = new Set(
     exports.filter((e) => e.status === "draft" || UNFINISHED.has(e.status)).map((e) => e.worker),
   );
-  const register = !own.some(isCurrent) && (own.length === 0 || active.length > 0);
-  if (!register && !active.some(isCurrent)) return { register, revoke: [] };
   return {
-    register,
+    register: !active.some(isCurrent),
     revoke: active.filter((w) => !isCurrent(w) && !busy.has(w.id)).map((w) => w.id),
   };
 }
@@ -419,28 +416,31 @@ export function ownWorkerPlan(
  * In an open project, registers the hosting server's worker by itself, once an admin opens the
  * releases: the server reads the project's data anyway, so there is nothing to decide. Only on the
  * word of the verified log, never the server's `open` flag; an end-to-end encrypted project's
- * admins register it after reading that the operator sees what it packages.
+ * admins register it after reading that the operator sees what it packages. Answers whether that
+ * worker is running, and asks again every minute, so a new release follows a stop, new keys or an
+ * upgrade while the page stays open.
  */
 export const ownWorkerQuery = (projectId: string) =>
   queryOptions({
     queryKey: [...KEYED, projectId, "own-export-worker"],
-    queryFn: async ({ client }): Promise<null> => {
+    queryFn: async ({ client }): Promise<boolean> => {
       const { log } = await client.fetchQuery(projectKeysQuery(projectId));
-      if (!log || log.alert !== null || !log.open) return null;
+      if (!log || log.alert !== null || !log.open) return false;
       const bundled = await client.fetchQuery({ ...bundledWorkerQuery, staleTime: 0 });
-      if (!bundled) return null;
+      if (!bundled) return false;
       const workers = await client.fetchQuery({ ...exportWorkersQuery(projectId), staleTime: 0 });
       const { items } = await client.fetchQuery(exportsQuery(projectId));
       const { register, revoke } = ownWorkerPlan(bundled, workers, items);
       if (register) {
         const registration = await bundledRegistration(bundled);
-        if (isDescriptorProblem(registration)) return null;
+        if (isDescriptorProblem(registration)) return false;
         await registerWorker(client, projectId, registration);
       }
       for (const id of revoke) await revokeWorker(client, projectId, id);
-      return null;
+      return bundled.live;
     },
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: 1,
   });
 
