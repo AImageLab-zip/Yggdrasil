@@ -189,7 +189,7 @@ export function AnonymizePanel({
     previous
       ? {
           id: "anonymize.previous",
-          keys: "arrowup",
+          keys: "shift+arrowup",
           label: intl.formatMessage(messages.previousPatient),
           group,
           run: () => previous(),
@@ -200,7 +200,7 @@ export function AnonymizePanel({
     next
       ? {
           id: "anonymize.next",
-          keys: "arrowdown",
+          keys: "shift+arrowdown",
           label: intl.formatMessage(messages.nextPatient),
           group,
           run: () => next(),

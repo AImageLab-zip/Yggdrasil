@@ -2286,7 +2286,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                             )
                           }
                           next={
-                            adjudicating && !annotating ? (
+                            adjudicating && !annotating && !anonymizing ? (
                               <AdjudicateButton
                                 order={adjudicationOrder}
                                 current={item}
@@ -2296,9 +2296,9 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                                 }}
                               />
                             ) : canWrite && !visitor && manifest ? (
-                              annotating && !noItem ? (
-                                // In annotation mode "Next item" is the task panel's last step:
-                                // the bar keeps its place, so nothing beside it moves.
+                              (annotating || anonymizing) && !noItem ? (
+                                // In these modes what comes next is the panel's last step: the bar
+                                // keeps its place, so nothing beside it moves.
                                 <NextItemPlace />
                               ) : (
                                 <NextItemButton
