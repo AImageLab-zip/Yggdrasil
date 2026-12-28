@@ -6248,7 +6248,7 @@
                 "type": "null"
               }
             ],
-            "description": "What happens to the covered parts of the pictures: `apply` (also when\nabsent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless `purpose` is `internal`)."
+            "description": "What happens to the covered parts of the pictures: `apply` (also when\nabsent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless\n`purpose` is `internal`)."
           },
           "dataCheck": {
             "anyOf": [

@@ -8265,7 +8265,8 @@ export interface components {
         ExportCreateRequest: {
             /**
              * @description What happens to the covered parts of the pictures: `apply` (also when
-             *     absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless `purpose` is `internal`).
+             *     absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless
+             *     `purpose` is `internal`).
              */
             covers?: components["schemas"]["ExportCovers"] | null;
             /**

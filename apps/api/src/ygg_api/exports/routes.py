@@ -109,7 +109,8 @@ class ExportCreateRequest(ApiModel):
     Nothing refuses a release whose pictures are not all checked: `pictures` says how many are."""
     covers: ExportCovers | None = None
     """What happens to the covered parts of the pictures: `apply` (also when
-    absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless `purpose` is `internal`)."""
+    absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless
+    `purpose` is `internal`)."""
     statement: SignedStatement
     """The export statement the admin signed (YGG1 1.3 §6.3; review finding R1-H1): this ID,
     worker, destination, days and parameters. The export worker verifies it against the signed
