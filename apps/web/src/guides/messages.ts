@@ -128,18 +128,12 @@ const pageTours = defineMessages({
   },
   "guide.members.readersTab": {
     id: "guide.members.readersTab",
-    defaultMessage:
-      "Readers: who annotates the tasks that assign their readers, and how split tasks share their items.",
+    defaultMessage: "Readers: who annotates the tasks that assign their readers.",
   },
   "guide.members.assignments": {
     id: "guide.members.assignments",
     defaultMessage:
       "Tasks that only the people assigned annotate: tick who annotates each one. Changes apply at once.",
-  },
-  "guide.members.split": {
-    id: "guide.members.split",
-    defaultMessage:
-      "Tasks that split their items: how many items each reader has, and how many they finished.",
   },
   "guide.members.confirm": {
     id: "guide.members.confirm",
@@ -962,11 +956,6 @@ const pageTours = defineMessages({
     id: "guide.setup.tasks.workflow",
     defaultMessage: "Readers per item, the correction stage and whether the task is required.",
   },
-  "guide.setup.tasks.split": {
-    id: "guide.setup.tasks.split",
-    defaultMessage:
-      "How items are split: everyone reads every item, a number of readers per item, one reader with a share read twice, or readers from the item's site. The seed fixes who reads what.",
-  },
   "guide.setup.tasks.research": {
     id: "guide.setup.tasks.research",
     defaultMessage:
@@ -1004,11 +993,6 @@ const pageTours = defineMessages({
     id: "guide.setup.members.admins",
     defaultMessage:
       "Invite people. An end-to-end encrypted project needs a second admin: with one, the data is lost if that admin loses access.",
-  },
-  "guide.setup.members.split": {
-    id: "guide.setup.members.split",
-    defaultMessage:
-      "Split tasks: the share of the items each reader would read, and the agreement statistics the design allows.",
   },
   "guide.setup.guides.intro": {
     id: "guide.setup.guides.intro",

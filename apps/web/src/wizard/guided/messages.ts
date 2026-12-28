@@ -282,16 +282,6 @@ export const GUIDED_MESSAGES = defineMessages({
     id: "guided.say.plan.two.help",
     defaultMessage: "Each item twice, so you can measure agreement.",
   },
-  "plan.everyone": { id: "guided.say.plan.everyone", defaultMessage: "Everyone" },
-  "plan.everyone.help": {
-    id: "guided.say.plan.everyone.help",
-    defaultMessage: "Every reader reads every item.",
-  },
-  "plan.share": { id: "guided.say.plan.share", defaultMessage: "A share read twice" },
-  "plan.share.help": {
-    id: "guided.say.plan.share.help",
-    defaultMessage: "20% read by two, the rest by one.",
-  },
   "reason.correction": {
     id: "guided.say.reason.correction",
     defaultMessage:

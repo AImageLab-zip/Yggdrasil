@@ -30,15 +30,6 @@ const m = defineMessages({
     id: "guided.op.n",
     defaultMessage: "{n, plural, one {# reader} other {# readers}} per item, independently",
   },
-  everyone: { id: "guided.op.everyone", defaultMessage: "every reader reads every item" },
-  overlap: {
-    id: "guided.op.overlap",
-    defaultMessage: "{percent}% of the items read twice, the rest once",
-  },
-  bySite: {
-    id: "guided.op.bySite",
-    defaultMessage: "{n, plural, one {# reader} other {# readers}} per item, from its own site",
-  },
   appliesTo: { id: "guided.op.appliesTo", defaultMessage: "For {tasks}." },
   retention: {
     id: "guided.op.retention",
@@ -130,12 +121,6 @@ export function planWords(plan: ReadingPlan, intl: IntlShape): string {
       return formatValues(intl, m.one);
     case "n-independent":
       return formatValues(intl, m.n, { n: plan.n });
-    case "everyone":
-      return formatValues(intl, m.everyone);
-    case "overlap":
-      return formatValues(intl, m.overlap, { percent: plan.percent });
-    case "by-site":
-      return formatValues(intl, m.bySite, { n: plan.n });
   }
 }
 

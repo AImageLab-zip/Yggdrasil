@@ -336,11 +336,11 @@ export function AnnotateSection({
   onTasks,
 }: AnnotateSectionProps) {
   const intl = useIntl();
-  // Split tasks with a correction stage: the server says who corrects this item.
-  const splitCorrection = section.tasks.some((task) => task.correction && task.split);
+  // In a folder with names, the server says who corrects this item.
+  const corrected = section.tasks.some((task) => task.correction);
   const stages = useQuery({
     ...itemStagesQuery(projectId, section.target.id),
-    enabled: splitCorrection && (canWrite || viewing),
+    enabled: corrected && (canWrite || viewing),
   });
   const stageOf = (task: Task, targetId: string) =>
     stages.data?.find((stage) => stage.task === task.id && stage.targetId === targetId);
@@ -829,14 +829,18 @@ export function AnnotateSection({
           <Proposals
             projectId={projectId}
             task={task}
-            proposals={correctable(
-              annotations,
-              task,
-              targetId,
-              userId,
-              undefined,
-              stageOf(task, targetId),
-            )}
+            proposals={
+              task.correction && stages.isLoading
+                ? []
+                : correctable(
+                    annotations,
+                    task,
+                    targetId,
+                    userId,
+                    undefined,
+                    stageOf(task, targetId),
+                  )
+            }
             registry={registry}
             withBodies
             correcting
@@ -1054,7 +1058,7 @@ export function AnnotateSection({
                 ? []
                 : processorProposals(annotations, task.id, section.target.id, frame);
             const readings =
-              frame === null
+              frame === null || (task.correction && stages.isLoading)
                 ? []
                 : correctable(
                     annotations,

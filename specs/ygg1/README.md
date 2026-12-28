@@ -1,6 +1,6 @@
 # YGG1 encryption format
 
-Status: version 1.17 (no passkeys), on version 1.16 (the server as an admin of open projects), version 1.15 (what former admins signed, and restored open projects), version 1.14 (pipelines and server-started jobs), version 1.13 (data passwords), version 1.12 (processor claims), version 1.11 (the server admits members of open projects), version 1.10 (open projects), version 1.9 (process log, contracts release 1.37.0), version 1.8 (derived series, contracts release 1.28.0), version 1.7 (contracts release 1.24.0), version 1.6 (contracts release 1.22.0), version 1.5 (contracts release 1.10.0), version 1.4 (contracts release 1.5.0), version 1.3 (G2 review round 1, contracts release 1.4.0), version 1.2 (G2 pre-review, contracts release 1.3.0), version 1.1 (`specs-v1.1.0`) and version 1 frozen at gate G1 (`specs-v1.0.0`); contracts release 1.2.0 added small-object types (labelmap and review drafts, §10.5 and §10.6; the export types of §4) without changing any layout. Part 1 (§1–§9) covers data encryption: object keys, the asset container, small objects and HPKE key sealing. Part 2 (§10–§16) covers key management: identity keys, key bundles, project epochs and the wrap chain, the signed project log and safety codes.
+Status: version 1.18 (folders, contracts release 1.83.0), on version 1.17 (no passkeys), version 1.16 (the server as an admin of open projects), version 1.15 (what former admins signed, and restored open projects), version 1.14 (pipelines and server-started jobs), version 1.13 (data passwords), version 1.12 (processor claims), version 1.11 (the server admits members of open projects), version 1.10 (open projects), version 1.9 (process log, contracts release 1.37.0), version 1.8 (derived series, contracts release 1.28.0), version 1.7 (contracts release 1.24.0), version 1.6 (contracts release 1.22.0), version 1.5 (contracts release 1.10.0), version 1.4 (contracts release 1.5.0), version 1.3 (G2 review round 1, contracts release 1.4.0), version 1.2 (G2 pre-review, contracts release 1.3.0), version 1.1 (`specs-v1.1.0`) and version 1 frozen at gate G1 (`specs-v1.0.0`); contracts release 1.2.0 added small-object types (labelmap and review drafts, §10.5 and §10.6; the export types of §4) without changing any layout. Part 1 (§1–§9) covers data encryption: object keys, the asset container, small objects and HPKE key sealing. Part 2 (§10–§16) covers key management: identity keys, key bundles, project epochs and the wrap chain, the signed project log and safety codes.
 
 **Version 1.1** stops the operator from forging, moving or rolling back encrypted content, and binds a processor's keys and outputs to the real project (internal review findings M2 and H2). It adds, without changing any version 1 layout:
 
@@ -78,6 +78,8 @@ A reader of an earlier version refuses what these rules accept and accepts nothi
 
 **Version 1.17** (owner decision of 24 December 2026: no passkeys) withdraws the `passkey-prf` slot kind (§11.2): its slot key and the small-object type `key-slot-passkey-prf` are gone, and no client makes or opens one. Keys unlock with the data password (`password` slots), on trusted devices (`device` slots) and by another device's approval (§11.6). Nothing else changes: a slot stored before is still encoded and signed as part of the stored keys (§11.5), until a client or the server's upgrade removes it, which the reference server does only for accounts that have a data password.
 
+**Version 1.18** (owner decision of 28 December 2026: folders of patients) adds, without changing any layout, the entity kind **`folder`** (§2.3, §4.1): the `enc_meta` of a folder row, its name, written by members and bound, like a patient's, to the project alone. A folder is no annotation, job or statement target.
+
 Reference implementations: `packages/crypto` (TypeScript) and `yggdrasil_processor.crypto` in `sdk/python-processor` (Python). The Python SDK implements what a processor needs: all of part 1 (version 1.1 included), and from part 2 the signed log (§13–§14) with its trust anchors, epoch secrets and the wrap chain (§12); it also verifies bundle updates (§11.5) for the server, and signs records (`sign_record`) for the server's `escrow-admission` (1.11); it signs processor claims and verifies them for the server (1.12). Test vectors: [`vectors/`](vectors), described in §9, §9.1 and §16.
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -137,6 +139,7 @@ Every object has one writer, which its row records in plaintext (spec §4: the a
 | `asset` (container and `enc_meta`) | members (source assets) | `derived` |
 | `asset` (container) | processors (derived assets) | `sealed` |
 | `asset` (container and `enc_meta`) | processors (the assets of a derived series, 1.8) | `sealed` |
+| `folder` (its `enc_meta`, 1.18) | members | `derived` |
 | `annotation` (a revision's payload) | members | `derived` |
 | `annotation` (a revision's payload) | processors | `sealed` |
 | `job-log` (log lines and failure details; an export's too) | processors (export workers included) | `sealed` |
@@ -221,7 +224,7 @@ A = "YGG1" ‖ u8(len(type)) ‖ type ‖ objectId ‖ u32be(revision)
 
 | `type` | Holds | Object ID |
 | --- | --- | --- |
-| `entity-meta` | `enc_meta` of a patient, study, series or asset | the row's ID |
+| `entity-meta` | `enc_meta` of a patient, study, series, asset or folder (1.18) | the row's ID |
 | `annotation-payload` | an annotation revision's payload (`urn:ygg:schema:annotation:payload:1`) | the annotation ID; `revision` from the envelope |
 | `manifest-text` | an encrypted manifest `Name` or `Text` field (specs/README.md) | the field's `id` |
 | `audit-reason` | the free-text reason of an audit event | the `id` of its `EncryptedText` |
@@ -263,7 +266,7 @@ A₂ = "YGG1" ‖ u8(2) ‖ u8(len(type)) ‖ type ‖ objectId ‖ u32be(revisi
 
 | `type` | `context` |
 | --- | --- |
-| `entity-meta` | `projectId ‖ u8(len(kind)) ‖ kind ‖ parentId`. `kind` is `patient`, `study`, `series` or `asset` (ASCII); `parentId` is the patient's ID for a study, the study's for a series, the series' for an asset (for an attachment filed under a study or a patient, specs 1.8.0: that study's or patient's; for an example image of a label guideline, which belongs to the project, specs 1.20.0: the project's ID), and empty for a patient. |
+| `entity-meta` | `projectId ‖ u8(len(kind)) ‖ kind ‖ parentId`. `kind` is `patient`, `study`, `series`, `asset` or `folder` (ASCII); `parentId` is the patient's ID for a study, the study's for a series, the series' for an asset (for an attachment filed under a study or a patient, specs 1.8.0: that study's or patient's; for an example image of a label guideline, which belongs to the project, specs 1.20.0: the project's ID), and empty for a patient and a folder. |
 | `annotation-payload` | `projectId ‖ u8(len(targetKind)) ‖ targetKind ‖ targetId ‖ u8(len(task)) ‖ task`. `targetKind` is `patient`, `study`, `series`, `asset` or `annotation` (a region's parent annotation); `task` is the revision's task ref `<task id>@<manifest version>` (specs/README.md) in ASCII, the version from 1 to 2³²−1. |
 | `job-log` | `projectId ‖ jobId`: the job the line or failure details belong to; for an export's failure details or archive location, the export ID. |
 | `bound-job-parameters` (1.2) | `projectId ‖ jobId`: the job the parameters are for (§4.2). |

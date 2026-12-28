@@ -40,7 +40,8 @@ import {
 } from "@yggdrasil/crypto";
 import { type AnnotationPayload, type EntityMeta, validate } from "@yggdrasil/specs";
 
-export type RowKind = EntityMeta["kind"];
+/** The rows of the hierarchy; a folder is none of them. */
+export type RowKind = Exclude<EntityMeta["kind"], "folder">;
 
 /** What identifies an object's key: a row's ID with the epoch and key mode of its `enc_meta`. */
 export interface ObjectKeyRef {

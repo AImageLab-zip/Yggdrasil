@@ -103,16 +103,11 @@ export function startOverLoses(entries: readonly LogEntry[], text: string): bool
 interface TaskShape {
   id: string;
   readers?: number;
-  split?: { design?: string; overlap?: number };
   correction?: boolean;
 }
 
 /** A task's reading plan, in `set_reading_plan`'s vocabulary. */
 export function planOfTask(task: TaskShape): ReadingPlan {
-  const design = task.split?.design;
-  if (design === "everyone") return { kind: "everyone" };
-  if (design === "overlap") return { kind: "overlap", percent: task.split?.overlap ?? 1 };
-  if (design === "site") return { kind: "by-site", n: task.readers ?? 1 };
   if ((task.readers ?? 1) > 1) return { kind: "n-independent", n: task.readers ?? 2 };
   return { kind: "one-reader" };
 }

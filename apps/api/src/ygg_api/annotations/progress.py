@@ -13,13 +13,11 @@ includes them.
 
 **Corrections** (manifest `correction`, `ygg_api.annotations.correction`): once an item's readers
 have all submitted, the queue offers it to the task's other annotators until it has a correction,
-and progress counts it complete once it has a submitted one. A split that assigns correctors
-(`split.correctors`) offers it to each of the item's correctors instead, and progress counts it
-complete once each of them submitted a correction.
+and progress counts it complete once it has a submitted one.
 
-**Split tasks** (manifest `split`, `ygg_api.annotations.split`) give each item its own readers:
-the queue offers an item of such a task only to them, and progress counts it complete once each
-of them submitted an annotation of it.
+**Folders** (`ygg_api.annotations.folders`): the names on a patient's folder are the readers of
+its items, for every task without assigned members: the queue offers those items to them alone,
+and progress counts one complete once each of them submitted an annotation of it.
 
 **The area to annotate** (manifest `within`): an item of a task limited to an area is not ready,
 and not offered, until its area is submitted (`area_ready`). Progress counts it all the same.
@@ -49,6 +47,7 @@ import base64
 import binascii
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Literal, NamedTuple
 
@@ -73,7 +72,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import Uuid
 
-from ygg_api.annotations import assignments, correction, research, split, tasks
+from ygg_api.annotations import assignments, correction, folders, research, tasks
 from ygg_api.annotations.independence import area_shapes
 from ygg_api.annotations.models import (
     FIRST_READING,
@@ -114,8 +113,9 @@ class TaskProgress(ApiModel):
     annotations of its `regionOf` task written by members. Null for a task the manifest cannot
     place."""
     completed: int
-    """Targets with at least `readers` members' submitted annotations (with a split, one of each
-    of the item's readers) and, for a task with a correction stage, a submitted correction.
+    """Targets with at least `readers` members' submitted annotations (on a patient whose folder
+    has names, one of each of those) and, for a task with a correction stage, a submitted
+    correction.
     Since 1.65.0 processors' outputs taken as they are (`autoAccept`) no longer count, as in the
     queue: they show in `byStatus`."""
     by_status: StatusCounts
@@ -155,22 +155,20 @@ class Next(ApiModel):
 
 class ItemStage(ApiModel):
     task: str
-    """A task of the current manifest with a split and a correction stage."""
+    """A task of the current manifest with a correction stage that folders apply to."""
     target_id: uuid.UUID
-    stage: Literal["reader", "corrector"] | None
-    """What the split makes the caller on this item: one of its readers, one of its assigned
-    correctors (`split.correctors`), or neither."""
     corrects: bool
-    """Whether the caller may correct the item once its readers have all submitted: no reader of
-    it and, when the split assigns correctors, one of them."""
+    """Whether the caller may correct the item once its readers have all submitted: they are no
+    name on its patient's folder."""
     readers: int
-    """How many readers the split gives the item: each of them submits before it is corrected."""
+    """How many readers the folder gives the item: each of them submits before it is corrected."""
 
 
 class ItemStages(ApiModel):
     items: list[ItemStage]
-    """Per task with a split and a correction stage and per target asked for in the caller's
-    scope at the task's level and modality entry."""
+    """Per task with a correction stage and per target asked for, in the caller's scope at the
+    task's level and modality entry, whose patient is in a folder with names. Any other item
+    waits for the task's `readers`, and its correctors are those who did not read it."""
 
 
 # --- Targets of a level -----------------------------------------------------------------------
@@ -365,12 +363,15 @@ async def progress(
         if task["level"] == "region" and targets is not None:
             # Answers on annotations that count: not on a processor's proposal.
             done = done.where(Annotation.target_id.in_(select(targets.subquery().c.target)))
+        by_folder = targets is not None and folders.applies(task) and task["level"] != "region"
+        if by_folder:
+            done = done.where(~folders.named(Annotation.patient_id))
         if correction.corrected(task) and targets is not None:
             completed = await _corrected(db, project, task, targets)
-        elif split.split_of(task) is not None and targets is not None:
-            completed = await _split_completed(db, project, task, targets)
         else:
             completed = int(await db.scalar(select(func.count()).select_from(done.subquery())) or 0)
+            if by_folder and targets is not None:
+                completed += await _named_completed(db, project, task, targets)
         result.append(
             TaskProgress(
                 task=task["id"],
@@ -389,10 +390,7 @@ async def progress(
 async def _corrected(
     db: AsyncSession, project: Project, task: tasks.Json, targets: Select[Any]
 ) -> int:
-    """Items of a task with a correction stage in ``targets`` with a submitted correction (with
-    assigned correctors, one of each of the item's correctors)."""
-    if split.correctors_of(task):
-        return await _assigned_completed(db, project, task, targets, split.CORRECTOR)
+    """Items of a task with a correction stage in ``targets`` with a submitted correction."""
     live = targets.subquery()
     query = select(func.count()).where(
         exists().where(
@@ -407,50 +405,17 @@ async def _corrected(
     return int(await db.scalar(query.select_from(live)) or 0)
 
 
-async def _split_completed(
+async def _named_completed(
     db: AsyncSession, project: Project, task: tasks.Json, targets: Select[Any]
 ) -> int:
-    """Items of a split task in ``targets`` whose every reader submitted an annotation of it,
-    as the stored split has it."""
-    return await _assigned_completed(db, project, task, targets, split.READER)
-
-
-async def _assigned_completed(
-    db: AsyncSession, project: Project, task: tasks.Json, targets: Select[Any], stage: str
-) -> int:
-    """Items of a split task in ``targets`` whose every annotator of ``stage`` (`reader`, or
-    `corrector`) submitted an annotation (a correction) of it, as the stored split has it."""
+    """Items in ``targets`` of patients whose folder has names, with a submitted reading of
+    ``task`` by each of those."""
     live = targets.subquery()
-    reader = split.ItemAssignment
-    did = (
-        exists()
-        .where(
-            Annotation.project_id == reader.project_id,
-            Annotation.task_id == reader.task_id,
-            Annotation.target_id == reader.target_id,
-            Annotation.author_user_id == reader.user_id,
-            Annotation.deleted_at.is_(None),
-            Annotation.consensus.is_(None),
-            Annotation.dataset.is_(None),
-            Annotation.correction.is_(stage == split.CORRECTOR),
-            Annotation.reference.is_(False),
-            Annotation.reading == FIRST_READING,
-            Annotation.status == DONE,
-        )
-        .correlate(reader)
+    query = select(func.count()).where(
+        folders.named(live.c.patient),
+        correction.readings_complete(project.id, task, live.c.target, live.c.patient),
     )
-    per_item = (
-        select(reader.target_id)
-        .where(
-            reader.project_id == project.id,
-            reader.task_id == task["id"],
-            reader.stage == stage,
-            reader.target_id.in_(select(live.c.target)),
-        )
-        .group_by(reader.target_id)
-        .having(func.count() == func.count().filter(did))
-    )
-    return int(await db.scalar(select(func.count()).select_from(per_item.subquery())) or 0)
+    return int(await db.scalar(query.select_from(live)) or 0)
 
 
 # --- Queue ------------------------------------------------------------------------------------
@@ -531,7 +496,6 @@ async def next_item(
     scope = Scope(project, site)
     cursor = cursor or Cursor()
     document = await tasks.manifest(db, project.id, project.manifest_version or 0)
-    await split.ensure_all(db, project, document)
     allowed_tasks: list[tasks.Json] = []
     for task in tasks.tasks_of(document).values():
         if not assignments.assigned_task(task) or await assignments.may_annotate(
@@ -626,6 +590,8 @@ async def _next_repeat(
                 Annotation.status == DONE,
             ),
         )
+        if folders.applies(task):
+            query = query.where(_open_to(candidates.c.patient, user_id))
         if gap:
             later = (
                 select(func.count(func.distinct(other.target_id)))
@@ -672,6 +638,11 @@ def area_ready(project_id: uuid.UUID, task: tasks.Json, target_id: Any) -> Colum
     )
 
 
+def _open_to(patient: Any, user_id: uuid.UUID) -> ColumnElement[bool]:
+    """Whether ``user_id`` may read ``patient``: its folder names them, or nobody."""
+    return or_(~folders.named(patient), folders.reads(patient, user_id))
+
+
 def _open_query(
     project: Project,
     scope: Scope,
@@ -707,36 +678,23 @@ def _open_query(
     query = select(candidates.c.target, *key).where(
         ~exists().where(on_target, Annotation.author_user_id == user_id)
     )
-    assigned_here = and_(
-        split.ItemAssignment.project_id == project.id,
-        split.ItemAssignment.task_id == task["id"],
-        split.ItemAssignment.target_id == candidates.c.target,
-        split.ItemAssignment.user_id == user_id,
-    )
     if "within" in task:
         query = query.where(area_ready(project.id, task, candidates.c.target))
-    reads_it = exists().where(assigned_here, split.ItemAssignment.stage == split.READER)
-    to_read: ColumnElement[bool]
-    if split.split_of(task) is not None:
-        # The split names the item's readers: the caller must be one of them.
-        to_read = reads_it
-    else:
-        to_read = readers < int(task.get("readers", 1))
+    to_read: ColumnElement[bool] = readers < int(task.get("readers", 1))
+    if folders.applies(task):
+        # A folder's names read its patients, each of them all of it.
+        reads_it = folders.reads(candidates.c.patient, user_id)
+        to_read = or_(reads_it, and_(~folders.named(candidates.c.patient), to_read))
     if correction.corrected(task):
         # Or, once its readings are complete, a corrector: no reader, and no correction yet.
-        to_correct = correction.readings_complete(project.id, task, candidates.c.target)
-        if split.correctors_of(task):
-            # Assigned correctors: each of the item's, whoever corrected it already.
-            to_correct = and_(
-                to_correct,
-                exists().where(assigned_here, split.ItemAssignment.stage == split.CORRECTOR),
-            )
-        else:
-            to_correct = and_(
-                to_correct, ~exists().where(on_target, Annotation.correction.is_(True))
-            )
-            if split.split_of(task) is not None:
-                to_correct = and_(to_correct, ~reads_it)
+        to_correct = and_(
+            correction.readings_complete(
+                project.id, task, candidates.c.target, candidates.c.patient
+            ),
+            ~exists().where(on_target, Annotation.correction.is_(True)),
+        )
+        if folders.applies(task):
+            to_correct = and_(to_correct, ~reads_it)
         query = query.where(or_(to_read, to_correct))
     else:
         query = query.where(to_read)
@@ -857,9 +815,10 @@ class WorkItem(ApiModel):
     status: Literal["todo", "draft", "submitted"] | None
     """`todo` when the queue still offers the target to the caller for this task; else the
     caller's own annotations of it: `draft` when one of them is a draft, else `submitted`; null
-    for a target only assigned to them."""
+    for a target only other members worked on."""
     assigned: Annotated[bool, Field(exclude_if=lambda value: not value)] = False
-    """Present (true) when a split names the caller among the target's readers or correctors."""
+    """Present (true) when the patient's folder names the caller and the task is one it applies
+    to (no assigned members)."""
     others: Annotated[int, Field(exclude_if=lambda value: not value)] = 0
     """Since 1.65.0, on tasks that are not independent (`independent: false`) only: how many
     other members hold a live annotation (draft or submitted) of the task on the target. Absent
@@ -868,6 +827,19 @@ class WorkItem(ApiModel):
         None
     )
     """When the latest of those annotations was saved (with `others`)."""
+
+
+class PatientReader(ApiModel):
+    user_id: uuid.UUID
+    done: bool
+    """Whether they finished the patient: nothing in it waits for them any more."""
+
+
+class PatientRead(ApiModel):
+    patient_id: uuid.UUID
+    readers: list[PatientReader]
+    """The names on the patient's folder with something to read in it, and whoever else
+    submitted a reading there."""
 
 
 class Work(ApiModel):
@@ -880,6 +852,9 @@ class Work(ApiModel):
     others: bool = False
     """Since 1.65.0: whether some task of the manifest is not independent, so that the items
     say how many other members worked on them (`WorkItem.others`)."""
+    patients: list[PatientRead]
+    """Who reads each patient and who has finished it, on independent tasks too: never what they
+    answered. Patients without a name or a reading are left out."""
 
 
 def _ids(
@@ -897,12 +872,11 @@ async def work(
 ) -> Work:
     """The caller's work status per task and target within ``site`` (or every site), from
     plaintext columns only: what the queue still offers them, their own annotations' status and
-    the split's assignments. Other members' annotations only on tasks that are not independent,
-    where they show anyway: how many members and when the latest was saved, no names; on
-    independent tasks nothing beyond what the queue already implies."""
+    whether the patient's folder names them; and per patient who has finished reading it
+    (`readings_of`). Other members' annotations of one item only on tasks that are not
+    independent, where they show anyway: how many members and when the latest was saved."""
     scope = Scope(project, site)
     document = await tasks.manifest(db, project.id, project.manifest_version or 0)
-    await split.ensure_all(db, project, document)
     found: dict[tuple[str, uuid.UUID], WorkItem] = {}
 
     def put(
@@ -1023,38 +997,119 @@ async def work(
             held.others = int(count)
             held.others_saved_at = saved
 
-    # The split's assignments: the caller's targets, with or without work of theirs yet.
-    for task in tasks.tasks_of(document).values():
-        if split.split_of(task) is None:
-            continue
-        targets = targets_of(task["level"], task.get("modality"), scope)
-        if targets is None:
-            continue
-        sub = targets.subquery()
-        rows = await db.execute(
-            select(sub.c.target, sub.c.patient, sub.c.study, sub.c.series)
-            .join(
-                split.ItemAssignment,
-                and_(
-                    split.ItemAssignment.target_id == sub.c.target,
-                    split.ItemAssignment.project_id == project.id,
-                    split.ItemAssignment.task_id == task["id"],
-                    split.ItemAssignment.user_id == user_id,
-                ),
-            )
-            .limit(WORK_LIMIT)
-        )
-        for target_id, patient, study, series in rows:
-            kind = _KINDS[task["level"]]
-            put(task["id"], kind, target_id, _ids(patient, study, series), None)
-            found[(task["id"], target_id)].assigned = True
+    names = await folders.names_by_patient(db, project.id)
+    by_folder = {
+        task["id"]
+        for task in tasks.tasks_of(document).values()
+        if folders.applies(task) and task["level"] != "region"
+    }
+    for item in found.values():
+        item.assigned = item.task in by_folder and user_id in names.get(item.patient_id, ())
+    readings = await readings_of(db, scope)
     items = list(found.values())
     return Work(
         manifest_version=project.manifest_version,
         items=items[:WORK_LIMIT],
         truncated=len(items) > WORK_LIMIT,
         others=bool(open_tasks),
+        patients=[
+            PatientRead(
+                patient_id=patient_id,
+                readers=[
+                    PatientReader(user_id=reader, done=done)
+                    for reader, done in sorted(reading.readers.items())
+                ],
+            )
+            for patient_id, reading in readings.items()
+            if reading.readers
+        ],
     )
+
+
+@dataclass
+class PatientReading:
+    """How far the reading of a patient with something to read is (`readings_of`)."""
+
+    readers: dict[uuid.UUID, bool] = field(default_factory=dict)
+    """The names on its folder with something to read in it, and whoever else submitted a reading
+    there: whether they finished it."""
+    complete: bool = True
+    """Every item has the readings it needs."""
+
+
+async def readings_of(db: AsyncSession, scope: Scope) -> dict[uuid.UUID, PatientReading]:
+    """Per live patient in the scope with an item to read: who has read it. An item is a target
+    the queue offers for a required task (for an optional one, when the manifest requires none)
+    without show-if. A reader finished a patient when each item is either read by them or not
+    theirs to read: one that has its `readers` already, one of a task assigned to others, or one
+    of a folder that does not name them.
+
+    One query per task, whose rows are the distinct sets of readers in each patient."""
+    project = scope.project
+    document = await tasks.manifest(db, project.id, project.manifest_version or 0)
+    asked = [
+        task
+        for task in tasks.tasks_of(document).values()
+        if "showIf" not in task and task["level"] in QUEUE_LEVELS
+    ]
+    asked = [task for task in asked if task.get("required")] or asked
+    names = await folders.names_by_patient(db, project.id)
+    result: dict[uuid.UUID, PatientReading] = {}
+    has_read: dict[uuid.UUID, set[uuid.UUID]] = {}
+    left: dict[uuid.UUID, set[uuid.UUID]] = {}
+    """Per patient, the names with an item still to read."""
+    unfilled: dict[uuid.UUID, list[tuple[set[uuid.UUID], set[uuid.UUID] | None]]] = {}
+    """Per patient, the items that take any reader: who read each, and its task's assignees."""
+    for task in asked:
+        targets = queued_targets(task["level"], task.get("modality"), scope)
+        if targets is None:
+            continue
+        items = targets.subquery()
+        read = (
+            select(
+                Annotation.target_id,
+                func.array_agg(func.distinct(Annotation.author_user_id)).label("users"),
+            )
+            .where(
+                Annotation.project_id == project.id,
+                Annotation.task_id == task["id"],
+                Annotation.deleted_at.is_(None),
+                Annotation.status == DONE,
+                correction.reading(),
+            )
+            .group_by(Annotation.target_id)
+            .subquery()
+        )
+        rows = await db.execute(
+            select(items.c.patient, read.c.users)
+            .outerjoin(read, read.c.target_id == items.c.target)
+            .distinct()
+        )
+        by_folder = folders.applies(task)
+        assignees = None if by_folder else await assignments.assignees(db, project.id, task["id"])
+        for patient_id, users in rows:
+            submitted = set(users or ())
+            reading = result.setdefault(patient_id, PatientReading())
+            has_read.setdefault(patient_id, set()).update(submitted)
+            named = names.get(patient_id) if by_folder else None
+            if named is not None:
+                reading.readers.update(dict.fromkeys(named, True))
+                left.setdefault(patient_id, set()).update(named - submitted)
+                filled = bool(named) and named <= submitted
+            else:
+                filled = len(submitted) >= int(task.get("readers", 1))
+                mine = names.get(patient_id, frozenset()) & (assignees or set())
+                reading.readers.update(dict.fromkeys(mine, True))
+                if not filled:
+                    unfilled.setdefault(patient_id, []).append((submitted, assignees))
+            reading.complete = reading.complete and filled
+    for patient_id, reading in result.items():
+        for user in reading.readers.keys() | has_read[patient_id]:
+            reading.readers[user] = user not in left.get(patient_id, ()) and not any(
+                user not in submitted and (assignees is None or user in assignees)
+                for submitted, assignees in unfilled.get(patient_id, ())
+            )
+    return result
 
 
 QUEUE_COUNT_LIMIT = 10_000
@@ -1070,8 +1125,7 @@ async def queue_left(
 ) -> int:
     """How many items the caller's queue still offers them over the required tasks, as "Next
     item" walks it (`_open_query`, `_region_query`), at most `QUEUE_COUNT_LIMIT`. A target
-    two tasks need counts once. A split's assignments count as last brought up to date (by the
-    worklist or "Next item"): this read writes nothing."""
+    two tasks need counts once."""
     scope = Scope(project, site)
     targets: list[Select[Any]] = []
     for task in tasks.tasks_of(document).values():
@@ -1117,67 +1171,36 @@ async def get_stages(
         Query(description="The items asked about (targets on screen).", max_length=100),
     ],
 ) -> ItemStages:
-    """The caller's stage on each item of the split tasks with a correction stage: whether they
-    read it or correct it, so the workspace offers the readers' annotations to correct only to
-    whom the server lets correct them (spec §6)."""
+    """On the items of folders with names, for the tasks with a correction stage: whether the
+    caller reads or corrects them, so the workspace offers the readers' annotations to correct
+    only to whom the server lets correct them (spec §6)."""
     project = access.project
     scope = Scope(project, access.site_scope)
     document = await tasks.manifest(db, project.id, project.manifest_version or 0)
-    asked = set(target)
+    names = await folders.names_by_patient(db, project.id)
     found: list[ItemStage] = []
-    ensured = False
     for task in tasks.tasks_of(document).values():
-        if split.split_of(task) is None or not correction.corrected(task):
-            continue
-        if tasks.several(task["type"]):
+        if not folders.applies(task) or not correction.corrected(task):
             continue
         targets = targets_of(task["level"], task.get("modality"), scope)
-        if targets is None or not asked:
+        if targets is None or tasks.several(task["type"]):
             continue
         sub = targets.subquery()
-        here = set(await db.scalars(select(sub.c.target).where(sub.c.target.in_(asked))))
-        if not here:
-            continue
-        if not ensured:
-            await split.ensure_all(db, project, document)
-            ensured = True
-        rows = await db.execute(
-            select(
-                split.ItemAssignment.target_id,
-                split.ItemAssignment.user_id,
-                split.ItemAssignment.stage,
-            ).where(
-                split.ItemAssignment.project_id == project.id,
-                split.ItemAssignment.task_id == task["id"],
-                split.ItemAssignment.target_id.in_(here),
-            )
-        )
-        readers: dict[uuid.UUID, int] = {}
-        mine: dict[uuid.UUID, str] = {}
-        for target_id, user_id, stage in rows:
-            if stage == split.READER:
-                readers[target_id] = readers.get(target_id, 0) + 1
-            if user_id == auth.user.id:
-                # A reader of the item is never its corrector too.
-                mine[target_id] = stage if mine.get(target_id) != split.READER else split.READER
-        assigned = split.correctors_of(task) > 0
-        for target_id in sorted(here, key=str):
-            held = mine.get(target_id)
-            found.append(
-                ItemStage(
-                    task=task["id"],
-                    target_id=target_id,
-                    stage="reader"
-                    if held == split.READER
-                    else "corrector"
-                    if held == split.CORRECTOR
-                    else None,
-                    corrects=held != split.READER and (not assigned or held == split.CORRECTOR),
-                    readers=readers.get(target_id, 0),
+        for target_id, patient_id in await db.execute(
+            select(sub.c.target, sub.c.patient)
+            .where(sub.c.target.in_(set(target)))
+            .order_by(sub.c.target)
+        ):
+            readers = names.get(patient_id)
+            if readers is not None:
+                found.append(
+                    ItemStage(
+                        task=task["id"],
+                        target_id=target_id,
+                        corrects=auth.user.id not in readers,
+                        readers=len(readers),
+                    )
                 )
-            )
-    if ensured:
-        await db.commit()
     return ItemStages(items=found)
 
 
@@ -1200,8 +1223,6 @@ async def get_next(
     item = await next_item(
         db, access.project, access.site_scope, auth.user.id, cursor, optional=optional
     )
-    # `next_item` brings split tasks up to date first (`split.ensure`).
-    await db.commit()
     return Next(item=item)
 
 
@@ -1212,10 +1233,8 @@ async def get_work(
     db: Session,
 ) -> Work:
     """The caller's own work per task and target, for the worklist's status marks and filter
-    (spec §12): open work as the queue has it, their annotations' status, their assignments,
-    and on tasks that are not independent how many other members worked on each target.
-    Plaintext columns only (spec §4); other readers' answers are never involved."""
-    result = await work(db, access.project, access.site_scope, auth.user.id)
-    # `work` brings split tasks up to date first (`split.ensure`).
-    await db.commit()
-    return result
+    (spec §12): open work as the queue has it, their annotations' status, whether the patient's
+    folder names them, and on tasks that are not independent how many other members worked on
+    each target; and per patient who has finished reading it. Plaintext columns only (spec §4);
+    other readers' answers are never involved."""
+    return await work(db, access.project, access.site_scope, auth.user.id)

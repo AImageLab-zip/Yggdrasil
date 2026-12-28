@@ -179,10 +179,7 @@ describe("the scripted driver", () => {
     state = await answer(state, { kind: "option", key: "marks.more", option: "done" });
     expect(keyOf(state)).toBe("readers");
     state = await answer(state, { kind: "option", key: "readers", option: "two" });
-    expect(readDraft(state.text).tasks[0]).toMatchObject({
-      readers: 2,
-      split: { design: "balanced" },
-    });
+    expect(readDraft(state.text).tasks[0]).toMatchObject({ readers: 2 });
     // Two readers on an outline: a correction stage is proposed, not applied.
     const [waiting] = pendingProposals(state.entries);
     expect(waiting?.proposal.chosen).toBe(false);
@@ -481,7 +478,7 @@ describe("moves on the log", () => {
     state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
     state = await answer(state, { kind: "option", key: "marks", option: "note" });
     state = await answer(state, { kind: "option", key: "marks.more", option: "done" });
-    state = await answer(state, { kind: "option", key: "readers", option: "everyone" });
+    state = await answer(state, { kind: "option", key: "readers", option: "two" });
     const plan = state.entries.find(
       (entry): entry is ProposalEntry =>
         entry.kind === "proposal" && entry.proposal.decision === "readers",
@@ -489,7 +486,7 @@ describe("moves on the log", () => {
     const reverse = undoOperations(plan as ProposalEntry) ?? [];
     const undone = applyOperations(state.text, reverse, operations);
     expect(undone.applied).toBe(true);
-    expect(readDraft(undone.text).tasks[0]?.split).toBeUndefined();
+    expect(readDraft(undone.text).tasks[0]?.readers).toBeUndefined();
   });
 });
 

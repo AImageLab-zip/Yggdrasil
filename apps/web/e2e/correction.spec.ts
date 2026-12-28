@@ -4,10 +4,10 @@
  * from "Next item", finds the reader's answer under "To correct", starts
  * from it, changes it and submits by leaving: the server stores a correction derived from the
  * reading. The reader is offered nothing to correct, and the admin sees the correction, marked as
- * such, in opinions mode, with no Accept or Reject anywhere. With assigned correctors (the split's
- * `correctors`), only the item's corrector finds the readers' annotations to correct, also on a
- * task that is not independent, where every annotator sees the readings (the server says who
- * corrects the item).
+ * such, in opinions mode, with no Accept or Reject anywhere. In a folder with names,
+ * those are the item's readers: the others find their annotations to correct once each has
+ * answered, also on a task that is not independent, where every annotator sees the readings (the
+ * server says who corrects the item).
  */
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ok } from "../../../scripts/seed/client.ts";
@@ -57,21 +57,10 @@ const MANIFEST = JSON.stringify({
   ],
 });
 
-/** The same task, its items split one reader each, with one assigned corrector per item. */
-const ASSIGNED = JSON.stringify({
-  ...JSON.parse(MANIFEST),
-  tasks: [
-    {
-      ...JSON.parse(MANIFEST).tasks[0],
-      split: { design: "balanced", correctors: 1 },
-    },
-  ],
-});
-
 /** The same, on a task that is not independent: everyone sees the readings. */
-const ASSIGNED_SHOWN = JSON.stringify({
-  ...JSON.parse(ASSIGNED),
-  tasks: [{ ...JSON.parse(ASSIGNED).tasks[0], independent: false }],
+const SHOWN = JSON.stringify({
+  ...JSON.parse(MANIFEST),
+  tasks: [{ ...JSON.parse(MANIFEST).tasks[0], independent: false }],
 });
 
 test.describe.configure({ mode: "serial" });
@@ -193,35 +182,30 @@ test("the reader corrects nothing; the admin sees the correction among the opini
   await admin.context().close();
 });
 
-async function onlyTheCorrector(browser: Browser, manifest: string, slug: string): Promise<void> {
+async function theNamesDoNotCorrect(
+  browser: Browser,
+  manifest: string,
+  slug: string,
+): Promise<void> {
   const created = await FreshProject.createActive(slug, manifest, ["Modena"]);
-  const assigned = created.project;
+  const divided = created.project;
   const siteId = created.sites.get("Modena") ?? "";
-  const { patient } = await assigned.createSeries(siteId, "CORR-002", "ct", "ygg.volume@1");
-  const accounts = [
-    await Account.create(uniqueEmail("first")),
-    await Account.create(uniqueEmail("second")),
-    await Account.create(uniqueEmail("third")),
-  ];
-  for (const account of accounts) await assigned.admit(account, "annotator");
-  const params = { params: { path: { project_id: assigned.id } } };
-  const [split] = ok(
-    await assigned.admin.session.api.GET("/v1/projects/{project_id}/splits", params),
-    "the split",
-  ).items;
-  const byId = (id: string | undefined) => accounts.find((account) => account.userId === id);
-  const itemReader = byId(split?.readers[0]?.userId);
-  const itemCorrector = byId(split?.correctors[0]?.userId);
-  const outsider = accounts.find((a) => a !== itemReader && a !== itemCorrector);
-  if (!itemReader || !itemCorrector || !outsider) throw new Error("no reader or corrector");
-  await assigned.annotate(
-    "grade@1",
-    SINGLE,
-    { kind: "patient", id: patient },
-    { body: { choice: "high" } },
-    [],
-    itemReader,
-  );
+  const { patient } = await divided.createSeries(siteId, "CORR-002", "ct", "ygg.volume@1");
+  const first = await Account.create(uniqueEmail("first"));
+  const second = await Account.create(uniqueEmail("second"));
+  const other = await Account.create(uniqueEmail("other"));
+  for (const account of [first, second, other]) await divided.admit(account, "annotator");
+  await divided.folder("Batch 1", [first, second], [patient]);
+  const read = (account: Account) =>
+    divided.annotate(
+      "grade@1",
+      SINGLE,
+      { kind: "patient", id: patient },
+      { body: { choice: "high" } },
+      [],
+      account,
+    );
+  await read(first);
 
   const open = async (account: Account): Promise<Page> => {
     const page = await (await browser.newContext()).newPage();
@@ -236,30 +220,33 @@ async function onlyTheCorrector(browser: Browser, manifest: string, slug: string
       (response) => response.url().includes("/annotations?") && response.ok(),
       { timeout: 60_000 },
     );
-    await page.goto(annotating(`/projects/${assigned.id}/workspace?item=${patient}`));
+    await page.goto(annotating(`/projects/${divided.id}/workspace?item=${patient}`));
     await unlockHere(page);
     await expect(grade(page)).toBeVisible({ timeout: 30_000 });
     await Promise.all([stages, annotations]);
     return page;
   };
-  const theirs = await open(outsider);
-  await expect(grade(theirs)).toBeVisible();
-  await expect(corrections(theirs)).toHaveCount(0);
-  await theirs.context().close();
+  // One of the folder's two readers has answered: nobody corrects yet, though the task takes one
+  // reader.
+  const early = await open(other);
+  await expect(corrections(early)).toHaveCount(0);
+  await early.context().close();
 
-  const mine = await open(itemCorrector);
+  await read(second);
+  const mine = await open(other);
   const item = corrections(mine).locator('[data-guide="proposal"]');
-  await expect(item).toHaveCount(1, { timeout: 30_000 });
-  await expect(item.locator('[data-guide="field-answer"]')).toHaveText("High");
+  await expect(item).toHaveCount(2, { timeout: 30_000 });
   await mine.context().close();
 }
 
-test("with assigned correctors, only the item's corrector corrects it", async ({ browser }) => {
+test("in a folder with names, the others correct once each of them has read", async ({
+  browser,
+}) => {
   test.setTimeout(240_000);
-  await onlyTheCorrector(browser, ASSIGNED, "assigned-correctors");
+  await theNamesDoNotCorrect(browser, MANIFEST, "folder-names");
 });
 
 test("on a task that is not independent, too", async ({ browser }) => {
   test.setTimeout(240_000);
-  await onlyTheCorrector(browser, ASSIGNED_SHOWN, "correctors-shown");
+  await theNamesDoNotCorrect(browser, SHOWN, "folder-shown");
 });

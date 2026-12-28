@@ -26,7 +26,15 @@ from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from ygg_api.data.models import Asset, AssetRole, EncryptedRow, KeyMode, ScopedRow, Series
+from ygg_api.data.models import (
+    Asset,
+    AssetRole,
+    EncryptedRow,
+    KeyMode,
+    ScopedRow,
+    SealedColumns,
+    Series,
+)
 from ygg_api.errors import InvalidParam, ProblemError
 from ygg_api.projects.authz import ProjectAccess
 from ygg_api.projects.epochs import SealedKey, check_current
@@ -61,7 +69,7 @@ class EncMeta(ApiModel):
         return self
 
     @classmethod
-    def of(cls, row: EncryptedRow) -> EncMeta:
+    def of(cls, row: SealedColumns) -> EncMeta:
         return cls(
             enc=row.enc_meta,
             epoch=row.epoch,
@@ -70,7 +78,9 @@ class EncMeta(ApiModel):
             revision=row.meta_revision,
         )
 
-    def store(self, row: EncryptedRow, project: Project, *, pointer: str = "/body/encMeta") -> None:
+    def store(
+        self, row: SealedColumns, project: Project, *, pointer: str = "/body/encMeta"
+    ) -> None:
         """Write a member's metadata onto ``row``, new (``row.enc_meta`` unset) or existing.
 
         Members derive their keys (422 `invalid-key-mode` for `sealed`, specs/ygg1 §2.3), use

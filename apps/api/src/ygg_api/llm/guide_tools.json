@@ -579,7 +579,7 @@
   },
   {
     "name": "set_reading_plan",
-    "description": "Who reads each item of a task: `one-reader`; `n-independent` (n readers each, balanced); `everyone`; `overlap` (percent of items read twice); `by-site` (n readers among the item's site's annotators). With `correction`, a correction stage follows the readers (not for geometry or region tasks). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "description": "Who reads each item of a task: `one-reader`; `n-independent` (n readers each). With `correction`, a correction stage follows the readers (not for geometry or region tasks). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -594,21 +594,13 @@
             "kind": {
               "enum": [
                 "one-reader",
-                "n-independent",
-                "everyone",
-                "overlap",
-                "by-site"
+                "n-independent"
               ]
             },
             "n": {
               "type": "integer",
               "minimum": 1,
               "maximum": 20
-            },
-            "percent": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
             }
           },
           "required": [

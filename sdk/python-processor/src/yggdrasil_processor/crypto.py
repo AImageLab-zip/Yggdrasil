@@ -663,8 +663,7 @@ _PROJECT_TEXT = frozenset(
         "export-link",
     }
 )
-_ENTITY_KINDS = frozenset({"patient", "study", "series", "asset"})
-_TARGET_KINDS = _ENTITY_KINDS | {"annotation"}
+_ENTITY_KINDS = frozenset({"patient", "study", "series", "asset", "folder"})
 _TASK_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[1-9][0-9]{0,9}")
 _DESTINATION = re.compile(r"[a-z0-9-]{1,32}")
 _SESSION_SENDERS = frozenset({"member", "processor"})
@@ -694,7 +693,7 @@ class BoundContext:
     @classmethod
     def entity_meta(cls, project_id: str, kind: str, parent_id: str | None) -> BoundContext:
         """A row's ``enc_meta``: ``parent_id`` is the patient of a study, the study of a series,
-        the series of an asset, and ``None`` for a patient."""
+        the series of an asset, and ``None`` for a patient or a folder."""
         return cls("entity-meta", project_id, kind=kind, parent_id=parent_id)
 
     @classmethod
@@ -757,8 +756,8 @@ def encode_bound_context(context: BoundContext) -> bytes:
     if context.type == "entity-meta":
         if context.kind not in _ENTITY_KINDS:
             raise _invalid("bad entity kind")
-        if (context.kind == "patient") != (context.parent_id is None):
-            raise _invalid("a patient has no parent; every other row has one")
+        if (context.kind in ("patient", "folder")) != (context.parent_id is None):
+            raise _invalid("a patient and a folder have no parent; every other row has one")
         parent = b"" if context.parent_id is None else _id_bytes(context.parent_id)
         return project + _label_bytes(context.kind) + parent
     if context.type == "annotation-payload":
@@ -1869,6 +1868,7 @@ ObjectKind = Literal[
     "study",
     "series",
     "asset",
+    "folder",
     "annotation",
     "job-log",
     "manifest-text",
@@ -1886,6 +1886,7 @@ _WRITERS: dict[str, frozenset[str]] = {
     # A processor's series is a derived series (YGG1 1.8): its metadata is sealed and signed.
     "series": frozenset({"member", "processor"}),
     "asset": frozenset({"member", "processor"}),
+    "folder": frozenset({"member"}),
     "annotation": frozenset({"member", "processor"}),
     "job-log": frozenset({"processor"}),
     "manifest-text": frozenset({"member"}),

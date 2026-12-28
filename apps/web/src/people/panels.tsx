@@ -1,7 +1,7 @@
 /**
  * The pieces of the People page, which the setup wizard's members step shows too: the "needs you"
  * items (a changed key to confirm with its safety code), the people table with its row menu and
- * dialogs, the roles legend, requests to join a demo project, the readers of assigned and split
+ * dialogs, the roles legend, requests to join a demo project, the readers of assigned
  * tasks.
  */
 import {
@@ -632,7 +632,7 @@ export function MembersPanel({ project }: { project: Project }) {
   );
 }
 
-/** The readers of assigned and split tasks, or why there is nothing to show. */
+/** The readers of assigned tasks, or why there is nothing to show. */
 export function Readers({ project, members }: { project: Project; members: Member[] }) {
   return (
     <div className="flex flex-col gap-4">

@@ -98,7 +98,7 @@ The processor receives your voice and none of the project's data, and declares t
 
 ## Correction and opinions
 
-A task can add a **correction stage**. Its readers first answer each item on their own; once every reader of an item has submitted, the task's other annotators find the item in **Next item**, and the task lists **Readers' annotations to correct**. Start from one with **Use this answer** (**Start from this** for a mask), correct it, or keep it unchanged to confirm it: your annotation is the correction, and the latest correction is the task's value on the item. Readers do not correct their own items. When the task splits its items, it can also assign **correctors per item**: then only an item's assigned correctors find it and correct it.
+A task can add a **correction stage**. Its readers first answer each item on their own; once every reader of an item has submitted, the task's other annotators find the item in **Next item**, and the task lists **Readers' annotations to correct**. Start from one with **Use this answer** (**Start from this** for a mask), correct it, or keep it unchanged to confirm it: your annotation is the correction, and the latest correction is the task's value on the item. Readers do not correct their own items.
 
 A task can instead be open to **community correction**, for fixing a dataset together: everyone sees everyone's work, and the task lists **Others' work**, the other annotators' submitted answers, shapes and masks. **Use** one to start from it and improve it: you get your own copy, and theirs stays as it is. In the worklist, items others have worked on say how many (**2 others**), and the status filter offers **Annotated by others** and **Not annotated by anyone**.
 

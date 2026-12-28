@@ -15,8 +15,7 @@ any other task always.
 
 A task with a correction stage (`correction`) shows the readers' annotations of an item to the
 annotators who are not among its readers once every reader has submitted: they are its
-correctors (spec §6). When the split assigns correctors (`split.correctors`), only the item's
-assigned correctors see them.
+correctors (spec §6).
 
 The area to annotate (manifest `within`) is the task's instruction, not an opinion: every
 annotator sees the submitted shapes of the task that draws it, whatever that task's settings.
@@ -34,7 +33,7 @@ from sqlalchemy import ColumnElement, and_, exists, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from ygg_api.annotations import correction, published, research, split, tasks
+from ygg_api.annotations import correction, folders, published, research, tasks
 from ygg_api.annotations.models import (
     FIRST_READING,
     Annotation,
@@ -83,8 +82,8 @@ def own_or_submitted(user_id: uuid.UUID) -> ColumnElement[bool]:
 
 
 def _corrector(project_id: uuid.UUID, task: tasks.Json, user_id: uuid.UUID) -> ColumnElement[bool]:
-    """``user_id`` is no reader of the annotation's item of ``task`` (with assigned correctors:
-    is one of its correctors) and its readings are complete."""
+    """``user_id`` is no reader of the annotation's item of ``task`` and its readings are
+    complete."""
     mine = aliased(Annotation)
     reads: Any = exists().where(
         mine.task_id == Annotation.task_id,
@@ -96,21 +95,10 @@ def _corrector(project_id: uuid.UUID, task: tasks.Json, user_id: uuid.UUID) -> C
     condition = and_(
         Annotation.task_id == task["id"],
         ~reads,
-        correction.readings_complete(project_id, task, Annotation.target_id),
+        correction.readings_complete(project_id, task, Annotation.target_id, Annotation.patient_id),
     )
-    if split.split_of(task) is not None:
-        reader = split.ItemAssignment
-        assigned = and_(
-            reader.project_id == project_id,
-            reader.task_id == task["id"],
-            reader.target_id == Annotation.target_id,
-            reader.user_id == user_id,
-        )
-        if split.correctors_of(task):
-            # Assigned correctors: only the item's see its readings.
-            condition = and_(condition, exists().where(assigned, reader.stage == split.CORRECTOR))
-        else:
-            condition = and_(condition, ~exists().where(assigned, reader.stage == split.READER))
+    if folders.applies(task):
+        condition = and_(condition, ~folders.reads(Annotation.patient_id, user_id))
     return condition
 
 

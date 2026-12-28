@@ -87,6 +87,30 @@ async def may_annotate(
     return membership is not None and membership.role == Role.ADMIN
 
 
+async def check_annotators(
+    db: AsyncSession, project_id: uuid.UUID, user_ids: list[uuid.UUID]
+) -> None:
+    """Refuses (422 `not-an-annotator`) anyone who is no active or invited member who annotates."""
+    if not user_ids:
+        return
+    members = await db.scalars(
+        select(Membership).where(
+            Membership.project_id == project_id,
+            Membership.user_id.in_(user_ids),
+            Membership.state != MembershipState.REMOVED,
+        )
+    )
+    annotating = {
+        member.user_id
+        for member in members
+        if Permission.ANNOTATIONS_WRITE in permissions_of(member.role, flags_of(member))
+    }
+    if missing := [str(user) for user in user_ids if user not in annotating]:
+        raise ProblemError(
+            422, "not-an-annotator", f"Not members who annotate: {', '.join(missing)}."
+        )
+
+
 class Assignment(ApiModel):
     task: str
     """The task's ID."""
@@ -143,25 +167,7 @@ async def set_assignment(
     if task_id not in tasks.tasks_of(document):
         raise ProblemError(404, "unknown-task", f"The current manifest has no task {task_id!r}.")
     wanted = list(dict.fromkeys(body.user_ids))
-    if wanted:
-        members = await db.scalars(
-            select(Membership).where(
-                Membership.project_id == project.id,
-                Membership.user_id.in_(wanted),
-                Membership.state != MembershipState.REMOVED,
-            )
-        )
-        annotating = {
-            member.user_id
-            for member in members
-            if Permission.ANNOTATIONS_WRITE in permissions_of(member.role, flags_of(member))
-        }
-        if missing := [str(user) for user in wanted if user not in annotating]:
-            raise ProblemError(
-                422,
-                "not-an-annotator",
-                f"Not members who annotate: {', '.join(missing)}.",
-            )
+    await check_annotators(db, project.id, wanted)
     current = await assignees(db, project.id, task_id)
     if current != set(wanted):
         await db.execute(

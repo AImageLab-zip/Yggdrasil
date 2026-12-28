@@ -1,7 +1,7 @@
 /**
  * The manifest normaliser: what the wizard's steps apply after every edit (`tidy`, which binds
  * confidence tasks), the level a task can be annotated at, and the deprecated members new
- * drafts no longer write (a task's `review`, contracts 1.36.0; the manifest's `processors`, which
+ * drafts no longer write (a task's `review`, contracts 1.36.0, and `split`, 1.83.0; the manifest's `processors`, which
  * a project's pipeline holds since 1.63.0). Pure TypeScript without React or the app's plugins:
  * the registry is an argument, so the draft operations (`operations.ts`) and tests use it too.
  *
@@ -29,6 +29,7 @@ export interface NormaliseContext {
 /**
  * What the normaliser changed, at a JSON pointer into the manifest it was given:
  * - `deprecated-review`: a task's `review` (ignored since contracts 1.36.0) dropped;
+ * - `deprecated-split`: a task's `split` (ignored since contracts 1.83.0) dropped;
  * - `deprecated-processors`: the manifest's `processors` dropped (the pipeline holds them);
  * - `video-mask-level`: a mask task on a video entry moved from the series to the asset level;
  * - `task-level`: a task moved between the series and the asset level, to the one it can be
@@ -46,6 +47,7 @@ export interface NormaliseContext {
  */
 export type NormalisationCode =
   | "deprecated-review"
+  | "deprecated-split"
   | "deprecated-processors"
   | "video-mask-level"
   | "task-level"
@@ -131,6 +133,10 @@ export function normalizeManifest(
     if ("review" in task) {
       delete task.review;
       note("deprecated-review", ["tasks", index, "review"]);
+    }
+    if ("split" in task) {
+      delete task.split;
+      note("deprecated-split", ["tasks", index, "split"]);
     }
     const moved = fixTaskLevel(context.registry, draft.modalities, task);
     if (moved) note(moved, ["tasks", index, "level"]);
@@ -285,6 +291,8 @@ export function tidy(draft: Draft): void {
     if (task.readers === 1) delete task.readers;
     // Review gave way to correction (contracts 1.36.0): the field is ignored, so it goes.
     delete task.review;
+    // So is the automatic split, which folders of patients replaced (contracts 1.83.0).
+    delete task.split;
     if (
       task.correction === false ||
       task.level === "region" ||

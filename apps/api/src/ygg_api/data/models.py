@@ -28,6 +28,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     false,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -80,8 +81,8 @@ class ScopedRow(TimestampMixin):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class EncryptedRow(ScopedRow):
-    """Columns every row of the hierarchy has."""
+class SealedColumns:
+    """A row's encrypted metadata and what identifies its key."""
 
     enc_meta: Mapped[bytes] = mapped_column(LargeBinary)
     epoch: Mapped[int]
@@ -91,6 +92,18 @@ class EncryptedRow(ScopedRow):
     meta_revision: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     """The revision `enc_meta` is bound to (YGG1 1.1, specs/ygg1 §4.1; plaintext, spec §4): 0
     when the row is created, +1 on every rewrite. Readers reject one lower than they verified."""
+
+
+class EncryptedRow(SealedColumns, ScopedRow):
+    """Columns every row of the hierarchy has."""
+
+
+def _sealed_checks() -> tuple[Any, ...]:
+    return (
+        one_of("key_mode", KeyMode),
+        CheckConstraint("(key_mode = 'sealed') = (sealed_key IS NOT NULL)", name="sealed_key"),
+        CheckConstraint("meta_revision BETWEEN 0 AND 4294967295", name="meta_revision"),
+    )
 
 
 def _row_args(table: str, parent: tuple[str, str] | None) -> tuple[Any, ...]:
@@ -110,9 +123,7 @@ def _row_args(table: str, parent: tuple[str, str] | None) -> tuple[Any, ...]:
         )
     )
     return (
-        one_of("key_mode", KeyMode),
-        CheckConstraint("(key_mode = 'sealed') = (sealed_key IS NOT NULL)", name="sealed_key"),
-        CheckConstraint("meta_revision BETWEEN 0 AND 4294967295", name="meta_revision"),
+        *_sealed_checks(),
         site_link,
         # Target of the children's composite foreign keys.
         UniqueConstraint("project_id", "site_id", "id", name=f"uq_{table}_project_id_site_id_id"),
@@ -121,11 +132,53 @@ def _row_args(table: str, parent: tuple[str, str] | None) -> tuple[Any, ...]:
     )
 
 
+class Folder(SealedColumns, TimestampMixin, Base):
+    """A folder of patients (spec §6), of any site. `enc_meta`: its name. Who reads it is in
+    `FolderReader`; deleting it leaves its patients in no folder."""
+
+    __tablename__ = "folders"
+    __table_args__ = (
+        *_sealed_checks(),
+        # Target of the patients' composite foreign key.
+        UniqueConstraint("project_id", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    """Its place among the project's folders, from 0."""
+
+
+class FolderReader(Base):
+    """A name on a folder: a member who reads every patient of it. A folder without one is open
+    to every reader (`annotations.folders`)."""
+
+    __tablename__ = "folder_readers"
+
+    folder_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("folders.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Patient(EncryptedRow, Base):
     """A pseudonymous subject. `enc_meta`: pseudonym code, demographics, clinical form values."""
 
     __tablename__ = "patients"
-    __table_args__ = _row_args("patients", None)
+    __table_args__ = (
+        *_row_args("patients", None),
+        ForeignKeyConstraint(
+            ["project_id", "folder_id"],
+            ["folders.project_id", "folders.id"],
+            name="fk_patients_folder",
+        ),
+    )
+
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    """The folder the patient is in; null for none."""
 
     completion: Mapped[dict[str, bool]] = mapped_column(JSONB, default=dict)
     """Completion flags by name (plaintext, spec §4); `docs/architecture.md` §3 defines them."""

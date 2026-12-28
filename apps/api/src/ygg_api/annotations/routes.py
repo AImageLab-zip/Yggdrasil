@@ -23,8 +23,8 @@ one task and target, which `provenance.derivedFrom` names; any admin revises, su
 it. A task whose
 manifest entry says `assignment: "assigned"` takes new annotations only from its assignees
 (`assignments`), and an `independent` task's opinions stay hidden from other annotators until
-they submit their own (`independence`); a task with a `split` takes them on an item only from
-the readers its split gives the item (`split`, 403 `not-a-reader`).
+they submit their own (`independence`); any other task takes them, on a patient whose folder has
+names, only from those (`folders`, 403 `not-a-reader`).
 
 Processors' outputs (`proposal`, or `submitted` when the task takes them as they are) come
 through ``service.insert_processor_result``.
@@ -48,12 +48,12 @@ from ygg_api import audit
 from ygg_api.annotations import (
     assignments,
     correction,
+    folders,
     independence,
     published,
     research,
     service,
     sessions,
-    split,
     tasks,
 )
 from ygg_api.annotations.models import (
@@ -72,6 +72,7 @@ from ygg_api.annotations.service import (
     Author,
     Content,
     Payload,
+    Placement,
     References,
     Scope,
     Target,
@@ -482,12 +483,14 @@ async def _check_assigned(
     access: ProjectAccess,
     task: tasks.Json | None,
     target: Target,
+    placement: Placement,
     user_id: uuid.UUID,
     derived_from: list[uuid.UUID],
     frame: int | None,
 ) -> bool:
     """Checks that the caller may annotate the item; whether the new annotation is a correction
-    (`correction.classify`), which the split's readers do not write."""
+    (`correction.classify`), which the item's readers do not write. Answers on the caller's own
+    shape or mask go with it, whatever folder its patient is in now."""
     project = access.project
     if task is None:
         return False
@@ -495,13 +498,20 @@ async def _check_assigned(
         raise ProblemError(
             403, "not-assigned", "Only the members assigned to this task annotate it."
         )
-    if await correction.classify(db, project, task, target.id, user_id, derived_from, frame):
+    patient_id = placement.patient_id
+    if await correction.classify(
+        db, project, task, target.id, patient_id, user_id, derived_from, frame
+    ):
         return True
-    if split.split_of(task) is not None and not await split.is_reader(
-        db, project, task, target.id, user_id
+    if (
+        folders.applies(task)
+        and placement.author_id != user_id
+        and not await db.scalar(
+            select(or_(~folders.named(patient_id), folders.reads(patient_id, user_id)))
+        )
     ):
         raise ProblemError(
-            403, "not-a-reader", "The task's split gives this item to other annotators."
+            403, "not-a-reader", "This patient is in a folder that other members read."
         )
     return False
 
@@ -630,7 +640,7 @@ async def _import(
     session: AnnotationSession | None,
 ) -> AnnotationOut:
     """Creates an imported annotation: the task must exist in the current manifest (422
-    `unknown-task`); assignments, splits, known answers and correction do not apply, since it is
+    `unknown-task`); assignments, folders, known answers and correction do not apply, since it is
     no reading."""
     task_id, _ = tasks.parse_ref(body.task)
     if await _current_task(db, access, task_id) is None:
@@ -849,8 +859,11 @@ async def create_annotation(
     if body.dataset is not None:
         return await _import(db, access, auth, body, version, session)
     task = await _current_task(db, access, task_id) if body.consensus is None else None
-    # A known answer is no reading: the split and the assignment do not apply to it.
-    reference = await research.gives_known_answer(db, access, task, auth.user.id)
+    placement = await service.locate(db, _scope(access), body.target)
+    # A known answer is no reading: folders and the assignment do not apply to it.
+    reference = await research.gives_known_answer(
+        db, access, task, placement.patient_id, auth.user.id
+    )
     second = body.reading == SECOND_READING
     if second and (body.consensus is not None or reference):
         raise ProblemError(
@@ -873,6 +886,7 @@ async def create_annotation(
             access,
             task,
             body.target,
+            placement,
             auth.user.id,
             body.provenance.derived_from,
             body.frame,

@@ -108,9 +108,9 @@ export type Condition = ConditionEq | ConditionIn | ConditionAnd | ConditionOr |
  */
 export type Ed25519Signature = string;
 /**
- * Plaintext of a patient, study, series or asset row's `enc_meta` (spec §4): an `entity-meta` small object under the row's object key (specs/ygg1). Uploaders write it; the index, viewers and processors read it. `kind` matches the row's table. A patient's date shift is not stored here: clients derive it from the `deid-uid` project secret and the patient ID.
+ * Plaintext of a patient, study, series, asset or (since 1.83.0) folder row's `enc_meta` (spec §4): an `entity-meta` small object under the row's object key (specs/ygg1). Uploaders write it; the index, viewers and processors read it. `kind` matches the row's table. A patient's date shift is not stored here: clients derive it from the `deid-uid` project secret and the patient ID.
  */
-export type EntityMeta = PatientMeta | StudyMeta | SeriesMeta | AssetMeta;
+export type EntityMeta = PatientMeta | StudyMeta | SeriesMeta | AssetMeta | FolderMeta;
 /**
  * Structure of a physiological signal recording (since 1.17.0: ECG, EEG and other waveforms in EDF, BDF, WFDB or DICOM waveform files), read from its file at ingest. One series is one recording. Times are seconds from the recording's first sample, as `ygg.signal.*` annotations give them. A WFDB record is a series of its header (`role` `header`, which describes the recording) and the signal files it names (`role` `data`, each with its `file` name only). Viewers read samples from the files themselves.
  */
@@ -1588,6 +1588,13 @@ export interface SignalDataFile {
   file: SignalFileName;
 }
 /**
+ * Since 1.83.0: a folder of patients (spec §6).
+ */
+export interface FolderMeta {
+  kind: "folder";
+  name: string;
+}
+/**
  * Where a derived series came from (since 1.28.0).
  */
 export interface SeriesDerivation {
@@ -2260,7 +2267,7 @@ export interface Task {
   };
   required?: boolean;
   /**
-   * Independent readers per item. Each reader keeps their own annotation.
+   * Independent readers per item. Each reader keeps their own annotation. Ignored, unless `assignment` is `assigned`, for a patient in a folder with names: each of those reads all of it (spec §6).
    */
   readers?: number;
   /**
@@ -2268,7 +2275,7 @@ export interface Task {
    */
   review?: "none" | "reviewer" | "adjudicator";
   /**
-   * Since 1.36.0: a second stage after the readers' independent annotation. Once each reader of an item has submitted, the task's other annotators (not among the item's readers) see the readers' annotations and save a corrected annotation derived from them, or confirm one unchanged; the task's value on the item is then its latest correction. With a split's `correctors` (since 1.42.0), only the correctors the split gives an item correct it. Not for region-level tasks or geometry types.
+   * Since 1.36.0: a second stage after the readers' independent annotation. Once each reader of an item has submitted, the task's other annotators (not among the item's readers) see the readers' annotations and save a corrected annotation derived from them, or confirm one unchanged; the task's value on the item is then its latest correction. Not for region-level tasks or geometry types.
    */
   correction?: boolean;
   /**
@@ -2276,7 +2283,7 @@ export interface Task {
    */
   assignment?: "open" | "assigned";
   /**
-   * How the task's items are split among its annotators (since 1.35.0): the server gives each item its readers, stored as item assignments, and offers it to them alone. The annotators are the task's assignees when `assignment` is `assigned`, else every active member with the annotator role. `everyone`: every annotator reads every item (`readers` is ignored); `balanced`: each item takes `readers` annotators, loads differing by at most one; `overlap`: `overlap` per cent of the items take two readers and the rest one (`readers` is ignored); `site`: as `balanced`, among the annotators scoped to the item's site (those of every site for a site none is scoped to). Items are ordered and ties broken by hashes of `seed`, so the same items and annotators give the same split. Absent: any annotator takes an item until it has `readers`. Not for region-level tasks.
+   * Deprecated since 1.83.0 and ignored: the automatic split of a task's items among its annotators gave way to folders of patients, which are the project's and no part of the manifest (spec §6).
    */
   split?: {
     design: "everyone" | "balanced" | "overlap" | "site";
@@ -2289,7 +2296,7 @@ export interface Task {
      */
     seed?: number;
     /**
-     * Since 1.42.0, with `correction`: correctors per item, assigned like the readers. The server gives each item this many of the task's annotators who do not read it, loads differing by at most one (for `site`, among those of the item's site), and only they correct it and see its readers' annotations to correct. Absent: any annotator of the task who does not read the item corrects it, first come, first served. Not with `everyone`, where every annotator reads every item.
+     * Correctors per item (since 1.42.0).
      */
     correctors?: number;
   };
