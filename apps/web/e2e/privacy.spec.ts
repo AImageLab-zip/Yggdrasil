@@ -54,6 +54,7 @@ test("a HEIC photo uploads without its metadata and opens", async ({ page }) => 
     await signInWithOtp(page, project.admin.email);
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     const chooser = page.waitForEvent("filechooser");
     await page.locator('[data-guide="upload-choose-files"]').click();

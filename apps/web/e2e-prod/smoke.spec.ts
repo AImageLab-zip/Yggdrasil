@@ -39,6 +39,7 @@ test("a member signs in, uploads a photo and views it, under the production CSP"
     if (request.url().startsWith(smoke.s3Url)) storage.push(request.method());
   });
   await page.getByRole("link", { name: project.title }).click();
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
   await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");

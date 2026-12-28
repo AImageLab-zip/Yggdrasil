@@ -105,6 +105,7 @@ for (const how of ["reload", "crash"] as const) {
     const { email, device } = project.admin;
     await signInWithDevice(page, email, device);
     await page.getByRole("link", { name: project.title }).click();
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await choose(page, paths);
     await expect.poll(() => held.length, { timeout: 60_000 }).toBeGreaterThan(0);
@@ -226,6 +227,7 @@ test("a re-upload without the kept upload goes into the series the server holds"
   const mapping = testInfo.outputPath("mapping.csv");
   writeFileSync(mapping, "real_id,pseudonym\r\nMRN-A,ADO-001\r\n");
   const upload = async (paths: string[]) => {
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     // The mapping file files both uploads under one patient.
     await page.locator('[data-guide="upload-options"] > summary').click();

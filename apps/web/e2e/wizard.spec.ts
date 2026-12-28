@@ -541,7 +541,7 @@ test("a shell shows its setup and members only; other pages say to finish setup 
   await expect(page.getByRole("heading", { level: 1, name: project.title })).toBeVisible();
   await expect(page.locator('[data-guide="project-setup"]')).toBeVisible();
   await expect(page.locator('[data-guide="project-members"]')).toBeVisible();
-  for (const anchor of ["export", "snapshots", "workspace", "upload", "processors"]) {
+  for (const anchor of ["export", "snapshots", "workspace", "data", "processors"]) {
     await expect(page.locator(`[data-guide="project-${anchor}"]`)).toHaveCount(0);
   }
   for (const path of ["export", "workspace", "upload", "statistics"]) {

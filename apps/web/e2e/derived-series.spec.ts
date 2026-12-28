@@ -190,6 +190,7 @@ test("derived series: a processor writes a picture series next to a CT", async (
 
   await test.step("uploading a CT starts its job", async () => {
     await visit(page, `/projects/${project.id}`);
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");

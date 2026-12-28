@@ -131,6 +131,7 @@ async function visit(page: Page, _project: FreshProject, path: string) {
 
 async function uploadPhantom(page: Page, project: FreshProject, paths: string[]) {
   await visit(page, project, `/projects/${project.id}`);
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
   await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");
