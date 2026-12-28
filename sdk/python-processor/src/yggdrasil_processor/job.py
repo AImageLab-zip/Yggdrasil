@@ -477,11 +477,14 @@ class Job:
         return InputLabelmap(read_labelmap(asset.read_bytes(), geometry), labels)
 
     def task(self, output: str) -> dict[str, Any]:
-        """The manifest task an output is bound to."""
+        """The manifest task an output is bound to. For one that suggests what to cover, a
+        stand-in without labels: no manifest defines the reserved task."""
         ref = self.output_tasks.get(output)
         if ref is None:
             raise KeyError(f"output {output!r} is not bound to a task in this project")
         task_id = ref.rsplit("@", 1)[0]
+        if ref == COVERS_REF:
+            return {"id": task_id, "type": self.output_type(output), "config": {}}
         for task in self.manifest.get("tasks", []):
             if task.get("id") == task_id:
                 return dict(task)
