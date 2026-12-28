@@ -116,11 +116,16 @@ export type EntityMeta = PatientMeta | StudyMeta | SeriesMeta | AssetMeta | Fold
  */
 export type SignalAssetStructure = SignalRecording | SignalDataFile;
 export type SignalFileName = string;
-export type InputObject = EntityObject | AssetObject | AnnotationObject | AnnotationLogObject;
+export type InputObject =
+  EntityObject | AssetObject | AnnotationObject | AnnotationLogObject | CoverObject;
 /**
  * How to obtain an input object's key.
  */
 export type KeyAccess = GrantedKey | DerivedKey | SealedKey;
+/**
+ * Since 1.85.0: what happens to the covered parts of the pictures (annotation/covers-v1.md, native-v1 §14). `apply` true: the worker blacks them out in its copy; `count` and `sha256` are those of the export's `cover` inputs, so covers a server left out fail the export. `apply` false: the pictures are packaged as they are, only with `internal`. Absent when no exported picture has a cover. A worker that predates it refuses the parameter, so it never packages covered pictures uncovered.
+ */
+export type ExportCovers = ExportCoversApplied | ExportCoversLeft;
 /**
  * The value of a `data-guide` attribute. Anchors built from manifest IDs (`task-<task ID>`) may contain any LocalId character.
  */
@@ -933,10 +938,18 @@ export interface AnnotationPayload {
    * Since 1.47.0: on a keyframe of a track (a shape on a video frame), the object is out of view from this frame until the track's next keyframe (specs/geometry/volume-v1.md §8). Its selector and body are where the object was last shown, so they validate as any shape's; clients do not draw such a keyframe and statistics do not count it as a shape.
    */
   outside?: true;
+  frames?: CoverFrames;
   /**
    * Since 1.79.0, on imported annotations only: where the annotation was made before it was brought in.
    */
   origin?: AnnotationOrigin;
+}
+/**
+ * Since 1.85.0, on covers only (annotation/covers-v1.md): the frames of a multi-frame asset the box holds for, both included and numbered from 0. Without `last`, to the end. Absent: the selector's `frame` alone.
+ */
+export interface CoverFrames {
+  first: number;
+  last?: number;
 }
 /**
  * Manifest text encrypted by a member: a YGG1 small object under the key derived from the epoch secret and `id` (key mode `derived`). See specs/README.md.
@@ -2071,6 +2084,19 @@ export interface AnnotationLogObject {
   payload: Base64;
   key: KeyAccess;
 }
+/**
+ * Since 1.85.0, export inputs only: a cover (annotation/covers-v1.md), a box over a part of a picture the export must black out. Its envelope and payload are an annotation's, of the reserved task `ygg.covers@1`.
+ */
+export interface CoverObject {
+  kind: "cover";
+  envelope: AnnotationEnvelope;
+  /**
+   * The cover's `annotation-payload` small object.
+   */
+  payload: Base64;
+  key: KeyAccess;
+  signedBy: MemberSignature;
+}
 export interface ExportCounters {
   /**
    * Input objects.
@@ -2772,6 +2798,7 @@ export interface ExportManifest {
    * The project manifest versions in `project/manifest-v{n}.json`: the current one and every version an exported annotation names.
    */
   manifestVersions: ManifestVersion[];
+  covers?: ExportManifestCovers;
   /**
    * Since 1.82.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.
    */
@@ -2794,6 +2821,23 @@ export interface ExportManifestProject {
   id: Uuid;
   slug: string;
   title: string;
+}
+/**
+ * Since 1.85.0: whether the pictures' covered parts are black in this archive (native-v1 §14). Absent when no exported picture has a cover.
+ */
+export interface ExportManifestCovers {
+  /**
+   * True: blacked out. False: an internal release with the pictures as they are.
+   */
+  applied: boolean;
+  /**
+   * How many covers were applied.
+   */
+  boxes?: number;
+  /**
+   * How many files were written with black parts.
+   */
+  files?: number;
 }
 export interface ExportSelection {
   names: "ids" | "pseudonyms";
@@ -2867,6 +2911,7 @@ export interface ExportParameters {
   licence?: ExportLicence;
   card?: ExportCardText;
   snapshot?: ExportSnapshot;
+  covers?: ExportCovers;
   /**
    * Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and, when the admin includes the protocol, their guidelines. The worker uses them in the tables and the dataset card; a text it is not given appears as its ID. Since 1.84.0 also the names of the project's folders of patients, by folder ID (native-v1 §13).
    */
@@ -2915,6 +2960,17 @@ export interface ExportSnapshot {
    * The SHA-256 of the snapshot's signed statement, lowercase hexadecimal.
    */
   statementSha256: string;
+}
+export interface ExportCoversApplied {
+  apply: true;
+  count: number;
+  /**
+   * SHA-256, lowercase hexadecimal, over the covers in ID order: each one's ID (16 bytes) and revision (4 bytes, big-endian).
+   */
+  sha256: string;
+}
+export interface ExportCoversLeft {
+  apply: false;
 }
 /**
  * Canonical geometry of a volume, in LPS (specs/geometry/volume-v1.md). Index `[i, j, k]` maps to `origin + i·spacing[0]·direction[0] + j·spacing[1]·direction[1] + k·spacing[2]·direction[2]`, in millimetres.

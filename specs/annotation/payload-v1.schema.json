@@ -21,6 +21,17 @@
       "description": "Since 1.47.0: on a keyframe of a track (a shape on a video frame), the object is out of view from this frame until the track's next keyframe (specs/geometry/volume-v1.md §8). Its selector and body are where the object was last shown, so they validate as any shape's; clients do not draw such a keyframe and statistics do not count it as a shape.",
       "const": true
     },
+    "frames": {
+      "title": "CoverFrames",
+      "description": "Since 1.85.0, on covers only (annotation/covers-v1.md): the frames of a multi-frame asset the box holds for, both included and numbered from 0. Without `last`, to the end. Absent: the selector's `frame` alone.",
+      "type": "object",
+      "required": ["first"],
+      "properties": {
+        "first": { "type": "integer", "minimum": 0 },
+        "last": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
     "origin": {
       "description": "Since 1.79.0, on imported annotations only: where the annotation was made before it was brought in.",
       "$ref": "urn:ygg:schema:annotation:origin:1"

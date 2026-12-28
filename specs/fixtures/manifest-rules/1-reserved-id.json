@@ -1,0 +1,153 @@
+{
+  "rule": 1,
+  "description": "A task has the reserved ID of covers; a processor output may be bound to it without a task.",
+  "latestVersion": 0,
+  "epoch": 1,
+  "manifest": {
+    "manifestVersion": 1,
+    "modalities": [
+      {
+        "id": "photo",
+        "plugin": "ygg.image2d@1",
+        "name": "Clinical photo",
+        "formats": ["png", "jpeg", "heic"],
+        "deid": {
+          "profile": "strip-metadata"
+        },
+        "layout": "single"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "diagnosis",
+        "name": "Diagnosis",
+        "type": "ygg.classification.single@1",
+        "level": "asset",
+        "modality": "photo",
+        "config": {
+          "options": [
+            {
+              "id": "melanoma",
+              "name": "Melanoma"
+            },
+            {
+              "id": "nevus",
+              "name": "Nevus"
+            },
+            {
+              "id": "bcc",
+              "name": "Basal cell carcinoma"
+            },
+            {
+              "id": "scc",
+              "name": "Squamous cell carcinoma"
+            },
+            {
+              "id": "sk",
+              "name": "Seborrhoeic keratosis"
+            },
+            {
+              "id": "other",
+              "name": "Other"
+            }
+          ]
+        },
+        "required": true,
+        "readers": 3
+      },
+      {
+        "id": "abcd",
+        "name": "ABCD criteria",
+        "type": "ygg.classification.multi@1",
+        "level": "asset",
+        "modality": "photo",
+        "config": {
+          "options": [
+            {
+              "id": "asymmetry",
+              "name": "Asymmetry"
+            },
+            {
+              "id": "border",
+              "name": "Irregular border"
+            },
+            {
+              "id": "color",
+              "name": "Colour variegation"
+            },
+            {
+              "id": "diameter",
+              "name": "Diameter > 6 mm"
+            }
+          ]
+        },
+        "showIf": {
+          "op": "in",
+          "ref": "diagnosis",
+          "values": ["melanoma", "nevus"]
+        }
+      },
+      {
+        "id": "lesion",
+        "name": "Lesion",
+        "type": "ygg.geometry.box@1",
+        "level": "asset",
+        "modality": "photo",
+        "config": {
+          "labels": [
+            {
+              "id": "lesion",
+              "name": "Lesion",
+              "color": "#E5484D"
+            }
+          ]
+        }
+      },
+      {
+        "id": "notes",
+        "name": "Notes",
+        "type": "ygg.value.text@1",
+        "level": "asset",
+        "modality": "photo",
+        "config": {
+          "multiline": true
+        }
+      },
+      {
+        "id": "ygg.covers",
+        "name": "Covers",
+        "type": "ygg.geometry.box@1",
+        "level": "asset",
+        "modality": "photo",
+        "config": {
+          "labels": [
+            {
+              "id": "cover",
+              "name": "Cover",
+              "color": "#30A46C"
+            }
+          ]
+        }
+      }
+    ],
+    "processors": [
+      {
+        "id": "text",
+        "trigger": "manual",
+        "access": "per-job",
+        "outputs": [
+          {
+            "output": "boxes",
+            "task": "ygg.covers"
+          }
+        ]
+      }
+    ]
+  },
+  "problems": [
+    {
+      "pointer": "/tasks/4/id",
+      "code": "reserved-id"
+    }
+  ]
+}
