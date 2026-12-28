@@ -18,7 +18,7 @@ from test_stacked import GEOMETRY, labelmap, mask
 
 from yggdrasil_processor import Job
 from yggdrasil_processor.crypto import LogState
-from yggdrasil_processor.job import Asset, Entity, missing_labels
+from yggdrasil_processor.job import COVERS_REF, Asset, Entity, missing_labels
 from yggdrasil_processor.labelmap import Geometry, read_labelmap
 from yggdrasil_processor.runner import check_bindings
 from yggdrasil_processor.trust import TrustError, check_pipeline
@@ -229,6 +229,14 @@ def test_without_a_mapping_a_shape_keeps_its_label(tmp_path: Path) -> None:
         current.add_annotation(
             "boxes", current.assets["v"], {"label": "tools-camera"}, selector=BOX
         )
+
+
+def test_a_suggestion_to_cover_keeps_whatever_label_it_has(tmp_path: Path) -> None:
+    current = surgery(tmp_path)
+    current.output_tasks["boxes"] = COVERS_REF
+    # No manifest defines the reserved task, so no label of it can lack.
+    current.add_annotation("boxes", current.assets["v"], {"label": "fat"}, selector=BOX)
+    assert current.output_annotations[0].payload["body"] == {"label": "fat"}
 
 
 def test_temporal_items_carry_the_tasks_labels(tmp_path: Path) -> None:
