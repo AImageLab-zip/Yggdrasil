@@ -31,10 +31,12 @@ export const STAGE_TEXT = defineMessages({
     id: "guided.stage.group.studies",
     defaultMessage: "For studies of the readers",
   },
-  "group.models": {
-    id: "guided.stage.group.models",
-    defaultMessage: "Models of this installation",
+  "group.models": { id: "guided.stage.group.models", defaultMessage: "Models that fit your tasks" },
+  "group.modelsApart": {
+    id: "guided.stage.group.modelsApart",
+    defaultMessage: "Read these images, but need something more",
   },
+  "model.notRunning": { id: "guided.stage.model.notRunning", defaultMessage: "Not running now" },
   sequences: { id: "guided.stage.sequences", defaultMessage: "Several sequences" },
   "sequences.of": {
     id: "guided.stage.sequences.of",

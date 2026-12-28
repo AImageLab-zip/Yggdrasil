@@ -50,6 +50,8 @@ interface Answer {
   readonly calls?: readonly Call[];
 }
 
+/** Why it proposes the model that helps (`guided-models.spec.ts`). */
+export const MODEL_REASON = "One click outlines the liver, for readers to correct.";
 /** What it says of a row it is asked about, whose card the page then opens. */
 export const GUIDE_EXPLAINS = "Readers draw two lines across a lesion, and get both lengths.";
 
@@ -62,6 +64,11 @@ function guide(chat: Chat): Answer {
   const first = chat.messages[1]?.content ?? "";
   // Its changes made, it has nothing to add.
   if (chat.messages.some((message) => message.role === "tool")) return {};
+  if (first.includes('The person went on to "models"')) {
+    const model = /- (m[0-9]+): Click helper/.exec(first)?.[1];
+    const input = { model, stated: false, reason: MODEL_REASON };
+    return model ? { calls: [{ id: "g7", name: "connect_model", input }] } : {};
+  }
   if (first.includes('The person went on to "')) {
     return first.includes('The person went on to "readers"') && first.includes('"outlines"')
       ? {

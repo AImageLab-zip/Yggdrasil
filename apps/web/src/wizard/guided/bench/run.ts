@@ -23,6 +23,7 @@ import { decisionStates } from "../decisions.ts";
 import type { ChangeContext, DriverContext, LogEntry, Memory } from "../driver.ts";
 import { takeTurn } from "../engine.ts";
 import type { SendGuide } from "../guideStream.ts";
+import { modelOffers } from "../models.ts";
 import { formatSay } from "../say.ts";
 import { allRows } from "../stages.ts";
 import { CHANGE_CASES, GUIDE_CASES, type GuideCase } from "./cases.ts";
@@ -86,7 +87,7 @@ function contextOf(
     messages: {},
     onError: () => {},
   });
-  const { published } = guideCase;
+  const { published, offered = [] } = guideCase;
   const change: ChangeContext | undefined =
     published === undefined
       ? undefined
@@ -113,13 +114,13 @@ function contextOf(
     },
     entries,
     memory,
-    models: [],
+    models: modelOffers({ offered, text, memory, registry, intl }),
     rows: (other) =>
       allRows({
         text: other ?? text,
         registry,
         memory,
-        models: [],
+        offered,
         intl,
         ...(change && { changing: true }),
       }),
@@ -143,6 +144,9 @@ function shownText(context: DriverContext, entries: readonly LogEntry[]): string
           ];
         case "proposal":
           return [
+            ...(entry.proposal.plan
+              ? [`{${entry.status}: ${JSON.stringify(entry.proposal.plan)}}`]
+              : []),
             `{${entry.status}: ${entry.proposal.operations.map((op) => `${op.name} ${JSON.stringify(op.input)}`).join("; ")}${
               entry.proposal.reason ? ` (${context.format(entry.proposal.reason)})` : ""
             }}`,
@@ -166,14 +170,23 @@ export async function runCase(root: string, guideCase: GuideCase): Promise<CaseR
   const started = Date.now();
   const entries: LogEntry[] = [{ id: "a0", kind: "answer", text: { plain: guideCase.text } }];
   const { published } = guideCase;
-  const text = published === undefined ? EMPTY : nextVersionText(published, 4);
-  const context = contextOf(entries, {}, text, guideCase);
+  // On the way to the models: the project is drafted, and the assistant has a word to say.
+  const { draft } = guideCase;
+  const memory: Memory =
+    draft === undefined
+      ? {}
+      : { assistant: true, passed: ["images", "marks", "readers"], led: "models" };
+  const text = published === undefined ? (draft ?? EMPTY) : nextVersionText(published, 4);
+  const context = contextOf(entries, memory, text, guideCase);
   let id = 0;
   // As the screen takes a turn: the person's text, then the driver's next step if nothing waits.
   const turn = await takeTurn(
     driver,
-    { entries, memory: {}, text },
-    (sink) => driver.receive({ kind: "text", text: guideCase.text }, context, sink),
+    { entries, memory, text },
+    (sink) =>
+      draft === undefined
+        ? driver.receive({ kind: "text", text: guideCase.text }, context, sink)
+        : (driver.comment?.(context, sink) ?? Promise.resolve()),
     (state) => contextOf(state.entries, state.memory, state.text, guideCase),
     { registry },
     () => `e${++id}`,

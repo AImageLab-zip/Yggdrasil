@@ -89,11 +89,19 @@ export interface FolderPlan {
   readonly twice: boolean;
 }
 
+/** A model of the installation's catalog, chosen for the project. */
+export interface ModelChoice {
+  /** Its catalog entry. */
+  readonly id: string;
+  /** The tasks it is for, where somebody picked them; else the ones that fit it best. */
+  readonly tasks?: readonly string[];
+}
+
 /** What is chosen outside the manifest, kept by the conversation and carried out at creation. */
 export interface Plan {
   readonly folders?: FolderPlan;
-  /** Models from the installation's catalog, by ID, or none for now. */
-  readonly models?: "none" | readonly string[];
+  /** Models from the installation's catalog, or none for now. */
+  readonly models?: "none" | readonly ModelChoice[];
 }
 
 export interface Proposal {
@@ -166,11 +174,26 @@ export function pass(memory: Memory, ...decisions: readonly DecisionId[]): Memor
 export const existingDecisions = (memory: Memory): Decisions =>
   new Map(Object.entries(memory.existing ?? {}));
 
-/** A model the installation offers that fits the draft's images. */
+/** When a model works: by itself on new data, when a person starts it, or while they mark. */
+export type ModelRuns = "on-upload" | "manual" | "interactive";
+
+/** A model the installation offers that reads the draft's images (`models.ts`). */
 export interface ModelOffer {
   readonly id: string;
   readonly name: string;
+  /** Its author's words on what it is for. */
   readonly description?: string;
+  /** The project's tasks can hold everything it writes, and it has all it reads. */
+  readonly fits: boolean;
+  readonly runs: ModelRuns;
+  /** Its processor was heard of lately: something would pick up its work. */
+  readonly running: boolean;
+  /** The tasks that can hold what it writes, and which of them it would be connected to. */
+  readonly tasks: readonly { readonly id: string; readonly name: string }[];
+  readonly bound: readonly string[];
+  /** What it needs before it fits, in the interface's language; and the tasks that would do. */
+  readonly needs?: string;
+  readonly adds?: readonly ProposedOperation[];
 }
 
 /** Saved work that uses what the draft takes away, counted by this browser. */
@@ -213,6 +236,7 @@ export interface DriverContext {
   /** The log so far (what was asked, answered, proposed and what became of it). */
   readonly entries: readonly LogEntry[];
   readonly memory: Memory;
+  /** The installation's models that read the draft's images: those that fit first. */
   readonly models: readonly ModelOffer[];
   /** Everything the screen lists, stage by stage, for this draft or for `text`. */
   readonly rows: (text?: string) => readonly ListedRow[];

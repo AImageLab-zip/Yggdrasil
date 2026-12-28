@@ -515,6 +515,7 @@ def test_the_guide_tools_and_knowledge_come_from_the_generated_files() -> None:
         "add_task",
         "set_reading_plan",
         "divide_work",
+        "connect_model",
         "ask_question",
         "say",
     } <= set(names)
@@ -540,9 +541,9 @@ def test_changing_a_published_project_has_its_own_prompt_and_says_where_else() -
     for shared in ("How things are marked", "Never repeat or summarise the list", "patient data"):
         assert shared in creating and shared in changing
     assert guide.tools("creating") == guide.TOOLS
-    # The folders of a published project have their own page.
+    # The folders and the models of a published project have their own pages.
     assert [tool.name for tool in guide.CHANGE_TOOLS] == [
-        tool.name for tool in guide.TOOLS if tool.name != "divide_work"
+        tool.name for tool in guide.TOOLS if tool.name not in ("divide_work", "connect_model")
     ]
     places = {
         tool.name for tool in guide.CHANGE_TOOLS if "places" in tool.input_schema["properties"]

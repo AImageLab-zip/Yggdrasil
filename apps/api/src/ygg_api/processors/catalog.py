@@ -55,6 +55,7 @@ from ygg_api.processors.registration import (
     ProcessorPublicKeys,
     descriptor_problems,
 )
+from ygg_api.processors.schema import utc
 from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.schema import ApiModel, Base64Bytes
 
@@ -105,6 +106,9 @@ class CatalogEntryOut(ApiModel):
 class OfferedCatalogEntry(CatalogEntryOut):
     dictation: bool
     """The installation's dictation processor: proposed to projects with free-text tasks."""
+    last_seen_at: datetime | None
+    """When the entry's processor last reached the server, here or in a project that has it:
+    whether anything would pick up its work. Null when it never did."""
 
 
 class AdminCatalogEntry(CatalogEntryOut):
@@ -167,6 +171,21 @@ def transcribes(descriptor: dict[str, Any]) -> bool:
         and "interactive" in descriptor.get("triggers", [])
         and descriptor.get("access") == "per-job"
     )
+
+
+async def _seen_in_projects(db: AsyncSession, hashes: list[bytes]) -> dict[bytes, datetime]:
+    """When a processor of each descriptor file, registered in a project, last reached the
+    server."""
+    rows = await db.execute(
+        select(Processor.descriptor_sha256, func.max(Processor.last_seen_at))
+        .where(
+            Processor.descriptor_sha256.in_(hashes),
+            Processor.status == ProcessorStatus.ACTIVE,
+            Processor.last_seen_at.is_not(None),
+        )
+        .group_by(Processor.descriptor_sha256)
+    )
+    return {sha256: seen for sha256, seen in rows if seen is not None}
 
 
 async def _dictation_entry(db: AsyncSession) -> uuid.UUID | None:
@@ -267,8 +286,18 @@ async def list_offered(
         .order_by(CatalogEntry.created_at.desc(), CatalogEntry.id.desc())
     )
     chosen = await _dictation_entry(db)
+    entries = list(rows)
+    seen = await _seen_in_projects(db, [row.descriptor_sha256 for row in entries])
     return [
-        OfferedCatalogEntry(**_out(row).model_dump(), dictation=row.id == chosen) for row in rows
+        OfferedCatalogEntry(
+            **_out(row).model_dump(),
+            dictation=row.id == chosen,
+            last_seen_at=max(
+                (utc(at) for at in (row.last_seen_at, seen.get(row.descriptor_sha256)) if at),
+                default=None,
+            ),
+        )
+        for row in entries
     ]
 
 

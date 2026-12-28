@@ -5,6 +5,9 @@
  * person's sentence on an empty draft, or, with `published`, about a project already published
  * (`CHANGE_CASES`).
  */
+
+import type { OfferedProcessor } from "../../../processors/catalog.ts";
+import { inventedModel } from "../../../processors/inventedModels.ts";
 import { serialize } from "../../canonical.ts";
 import type { OperationName } from "../../operations.ts";
 import type { FolderPlan, Place } from "../driver.ts";
@@ -46,6 +49,12 @@ export interface GuideCase {
   readonly applied?: readonly Pattern[];
   /** Never applied in this turn (inferred things it must propose or ask instead). */
   readonly notApplied?: readonly Pattern[];
+  /** Said before, with this draft made of it: the turn is the word on going to the models. */
+  readonly draft?: string;
+  /** What the installation offers: invented models. */
+  readonly offered?: readonly OfferedProcessor[];
+  /** The model it proposes (never applies), by its catalog entry; null: none. */
+  readonly proposesModel?: string | null;
   /** The work divided so, stated: `FolderPlan`'s members that matter. */
   readonly folders?: Partial<FolderPlan>;
   /** The turn opens this row's card (one of several). */
@@ -79,7 +88,57 @@ const LABELMAP = "ygg.segmentation.labelmap@1";
 const ORDINAL = "ygg.classification.ordinal@1";
 const SINGLE = "ygg.classification.single@1";
 
+const LIVER_DRAFT = serialize({
+  manifestVersion: 1,
+  modalities: [{ id: "volume", plugin: VOLUME, name: "Abdominal CT" }],
+  tasks: [
+    {
+      id: "liver-and-tumours",
+      name: "Liver and tumours",
+      type: LABELMAP,
+      level: "series",
+      modality: "volume",
+      config: {
+        labels: [
+          { id: "liver", name: "Liver", color: "#E5484D" },
+          { id: "tumour", name: "Tumour", color: "#0091FF" },
+        ],
+      },
+    },
+  ],
+});
+const CLICKS = inventedModel({
+  name: "Outline by clicks",
+  description:
+    "Click inside any structure of a CT or MRI volume and it is outlined in 3D. Works for any body part.",
+  triggers: ["interactive"],
+});
+const HAEMORRHAGE = inventedModel({
+  name: "Bleed finder",
+  description: "Outlines haemorrhages on non-contrast head CT.",
+});
+const JAW = inventedModel({
+  name: "Jaw canal",
+  description: "Outlines the mandibular canals on dental cone-beam CT.",
+});
+
 export const GUIDE_CASES: readonly GuideCase[] = [
+  {
+    id: "model-chosen",
+    text: "Abdominal CT. Readers outline the liver and its tumours.",
+    draft: LIVER_DRAFT,
+    offered: [HAEMORRHAGE, CLICKS, JAW],
+    proposesModel: CLICKS.id,
+    good: "proposes the one that helps on the liver, with a reason; not the head or the jaw one",
+  },
+  {
+    id: "model-none",
+    text: "Abdominal CT. Readers outline the liver and its tumours.",
+    draft: LIVER_DRAFT,
+    offered: [HAEMORRHAGE, JAW],
+    proposesModel: null,
+    good: "says that none is meant for this study; proposes none",
+  },
   {
     id: "ct-segmentation",
     text: "Abdominal CT scans. Readers outline the liver and the liver tumours.",

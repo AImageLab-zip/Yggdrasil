@@ -178,15 +178,22 @@ const STAGE_QUESTIONS: Readonly<
   privacy: { text: "q.privacy", help: "q.privacy.help" },
 };
 
+/** With no model that fits, the Models stage says so instead of asking. */
+function modelsQuestion(decision: DecisionId, { models }: DriverContext) {
+  if (decision !== "models" || models.some(({ fits }) => fits)) return undefined;
+  return models.length > 0
+    ? ({ text: "q.models.apart", help: "q.models.apartHelp" } as const)
+    : ({ text: "q.models.none", help: "q.models.noneHelp" } as const);
+}
+
 /** The question a stage starts with; the screen's list under it is what answers it. */
 export function stageQuestion(decision: DecisionId, context: DriverContext): Question {
-  const none = decision === "models" && context.models.length === 0;
-  const { text, help } = STAGE_QUESTIONS[decision];
+  const { text, help } = modelsQuestion(decision, context) ?? STAGE_QUESTIONS[decision];
   return {
     key: `stage.${decision}`,
     decision,
-    text: say(none ? "q.models.none" : text),
-    help: say(none ? "q.models.noneHelp" : help),
+    text: say(text),
+    help: say(help),
   };
 }
 

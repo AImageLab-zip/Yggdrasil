@@ -43,8 +43,7 @@ import { usePageGuide } from "../../guides/GuideContext.tsx";
 import { TOURS } from "../../guides/tours.ts";
 import { useLocale } from "../../i18n/index.ts";
 import { registry } from "../../plugins.ts";
-import { projectOffersQuery } from "../../processors/catalog.ts";
-import { transcribes } from "../../processors/dictationSetup.ts";
+import { type OfferedProcessor, projectOffersQuery } from "../../processors/catalog.ts";
 import type { Project } from "../../projects/data.ts";
 import { stable } from "../canonical.ts";
 import { nextVersionText } from "../changes.ts";
@@ -71,7 +70,6 @@ import {
   existingDecisions,
   type LogEntry,
   type Memory,
-  type ModelOffer,
   openQuestion,
   pass,
   pendingProposals,
@@ -81,6 +79,7 @@ import { startOverLoses, startOverText } from "./engine.ts";
 import { EXAMPLES, exampleLine } from "./examples.ts";
 import { guideSender } from "./guideStream.ts";
 import { Log, ModelNames } from "./Log.tsx";
+import { connectionText, modelOffers } from "./models.ts";
 import { PlaceLinks } from "./Places.tsx";
 import { Privacy } from "./Privacy.tsx";
 import { Review } from "./Review.tsx";
@@ -216,24 +215,7 @@ export function changedTasks(before: string, after: string): Set<string> {
   return changed;
 }
 
-/** The models the installation offers for the draft's images. */
-function useModelOffers(projectId: string, text: string, enabled: boolean): ModelOffer[] {
-  const offered = useQuery({ ...projectOffersQuery(projectId), retry: false, enabled });
-  return useMemo(() => {
-    const plugins = new Set(readDraft(text).modalities.map((entry) => entry.plugin));
-    // Dictation writes no first version: the review says whether the project gets it.
-    return (offered.data ?? [])
-      .filter((offer) => !transcribes(offer.parsed.descriptor))
-      .filter((offer) => offer.parsed.descriptor.inputs.modalities.some((ref) => plugins.has(ref)))
-      .map((offer) => ({
-        id: offer.id,
-        name: offer.parsed.descriptor.name,
-        ...(offer.parsed.descriptor.description && {
-          description: offer.parsed.descriptor.description,
-        }),
-      }));
-  }, [offered.data, text]);
-}
+const NOTHING_OFFERED: readonly OfferedProcessor[] = [];
 
 function TopBar({
   project,
@@ -530,7 +512,9 @@ export function GuidedSetup({ project }: { project: Project }) {
     [assistantOn, project.id, locale, changing],
   );
   useEffect(() => () => (driver as { dispose?: () => void }).dispose?.(), [driver]);
-  const models = useModelOffers(project.id, wizard.text, !changing);
+  // What the installation offers this project; `models.ts` says what of it fits the draft.
+  const catalog = useQuery({ ...projectOffersQuery(project.id), retry: false, enabled: !changing });
+  const offered = catalog.data ?? NOTHING_OFFERED;
   const brief = changing ? undefined : project.brief?.trim() || undefined;
   const facts: PrivacyFacts = {
     titled: project.title.trim() !== "",
@@ -574,13 +558,15 @@ export function GuidedSetup({ project }: { project: Project }) {
         },
         entries: state.entries,
         memory: state.memory,
-        models,
+        models: changeContext
+          ? []
+          : modelOffers({ offered, text: state.text, memory: state.memory, registry, intl }),
         rows: (text) =>
           allRows({
             text: text ?? state.text,
             registry,
             memory: state.memory,
-            models,
+            offered,
             intl,
             ...(changeContext && { changing: true }),
           }),
@@ -589,7 +575,7 @@ export function GuidedSetup({ project }: { project: Project }) {
         format: (say) => formatSay(intl, registry, say),
       };
     },
-    [models, brief, intl, changeContext],
+    [offered, brief, intl, changeContext],
   );
 
   const conversation = useConversation({
@@ -625,11 +611,20 @@ export function GuidedSetup({ project }: { project: Project }) {
   const { memory } = conversation;
   const stage = changing ? memory.stage : stageOf(memory);
   const stageInput: StageInput = useMemo(
-    () => ({ text: wizard.text, registry, memory, models, intl, changing }),
-    [wizard.text, memory, models, intl, changing],
+    () => ({ text: wizard.text, registry, memory, offered, intl, changing }),
+    [wizard.text, memory, offered, intl, changing],
   );
   const rows = useMemo(() => (stage ? stageRows(stage, stageInput) : []), [stage, stageInput]);
-  const modelNames = useMemo(() => new Map(models.map(({ id, name }) => [id, name])), [models]);
+  const modelNames = useMemo(
+    () =>
+      new Map(
+        modelOffers(stageInput).map((model) => [
+          model.id,
+          { name: model.name, connects: connectionText(intl, model) },
+        ]),
+      ),
+    [stageInput, intl],
+  );
   const pending = pendingProposals(conversation.entries).length > 0;
   const draft = useMemo(() => readDraft(wizard.text), [wizard.text]);
   const now = useMemo(

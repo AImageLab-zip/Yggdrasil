@@ -16,6 +16,7 @@ import { areaLevels } from "@yggdrasil/plugin-api/task-levels";
 import type { ComponentType } from "react";
 import type { IntlShape } from "react-intl";
 import { modalityDescription, modalityName, pluginText, typeTitle } from "../../pluginText.ts";
+import type { OfferedProcessor } from "../../processors/catalog.ts";
 import { isDrawn, limitedBy, takesArea } from "../area.ts";
 import { confidenceLevels } from "../confidence.ts";
 import { type Draft, type DraftField, type DraftTask, readDraft, repeatable } from "../model.ts";
@@ -24,11 +25,11 @@ import {
   type DecisionId,
   type FolderPlan,
   type Memory,
-  type ModelOffer,
   NO_FOLDERS,
   type Plan,
   type ProposedOperation,
 } from "./driver.ts";
+import { chosenModels, connectionText, modelOffers, runsText } from "./models.ts";
 import { formatValues } from "./say.ts";
 import { changeableShapes, parseNames, planOperations, readTasks } from "./scripted.ts";
 import {
@@ -108,6 +109,10 @@ export interface StageRow {
   /** A few words beside the name: what the images are. */
   readonly hint?: string;
   readonly on: boolean;
+  /** Something to know before choosing it (a model nothing runs now). */
+  readonly warning?: string;
+  /** Its group shows closed, with how many it holds: it would need something more. */
+  readonly folded?: boolean;
   /** One of its group at a time. */
   readonly single?: boolean;
   readonly used: readonly UsedItem[];
@@ -125,7 +130,8 @@ export interface StageInput {
   readonly text: string;
   readonly registry: PluginRegistry;
   readonly memory: Memory;
-  readonly models: readonly ModelOffer[];
+  /** What the installation offers this project, as its catalog gives it. */
+  readonly offered: readonly OfferedProcessor[];
   readonly intl: IntlShape;
   /** A published project: its folders and models are changed on their own pages. */
   readonly changing?: boolean;
@@ -1094,28 +1100,67 @@ function studyRows(
 
 // --- Models -------------------------------------------------------------------------------------
 
-function modelRows({ intl, memory, models }: StageInput): StageRow[] {
-  const chosen = memory.models === "none" ? [] : (memory.models ?? []);
-  return models.map((model) => {
-    const on = chosen.includes(model.id);
-    const without = chosen.filter((id) => id !== model.id);
+/**
+ * The installation's models: those that fit the draft's tasks, each connected to the ones it is
+ * for; then, folded, those that only read these images, with what they would need.
+ */
+function modelRows({ intl, memory, offered, text, registry }: StageInput): StageRow[] {
+  const tell = teller(intl);
+  const chosen = chosenModels(memory);
+  return modelOffers({ offered, text, memory, registry, intl }).map((model): StageRow => {
+    const on = chosen.some(({ id }) => id === model.id);
+    const without = chosen.filter(({ id }) => id !== model.id);
+    const pick = (tasks?: readonly string[]): Plan => ({
+      models: [
+        ...without,
+        {
+          id: model.id,
+          ...(tasks && tasks.length > 0 && tasks.length < model.tasks.length && { tasks }),
+        },
+      ],
+    });
+    const connection = connectionText(intl, model);
+    const names = model.tasks.filter(({ id }) => model.bound.includes(id)).map(({ name }) => name);
+    const add: Act = { ...(model.adds && { operations: model.adds }), plan: pick() };
     return {
       id: `model:${model.id}`,
       stage: "models",
-      group: teller(intl)("group.models"),
+      group: tell(model.fits ? "group.models" : "group.modelsApart"),
+      ...(!model.fits && { folded: true }),
       label: model.name,
+      hint: model.needs ?? runsText(intl, model),
+      ...(!model.running && { warning: tell("model.notRunning") }),
       on,
       used: on
         ? [
             {
               id: model.id,
-              name: model.name,
+              name: names.length > 0 ? intl.formatList(names, { type: "unit" }) : model.name,
               remove: { plan: { models: without.length > 0 ? without : "none" } },
             },
           ]
         : [],
-      apply: { plan: { models: [...chosen, model.id] } },
-      card: model.description ? { how: model.description } : undefined,
+      ...((model.fits || model.adds) && { apply: add }),
+      ...(on &&
+        model.tasks.length > 1 && {
+          tasks: model.tasks.map(({ id, name }) => {
+            const bound = model.bound.includes(id);
+            // One that runs by itself writes once: another task takes the place of the first.
+            const next =
+              model.runs !== "interactive"
+                ? [id]
+                : bound
+                  ? model.bound.filter((other) => other !== id)
+                  : [...model.bound, id];
+            return { id, name, on: bound, toggle: { plan: pick(next) } };
+          }),
+        }),
+      ...(model.needs && { note: model.needs }),
+      card: {
+        how: model.description ?? connection ?? model.needs ?? "",
+        ...(model.description &&
+          (connection ?? model.needs) && { data: connection ?? model.needs }),
+      },
     };
   });
 }
@@ -1145,12 +1190,14 @@ export const allRows = (input: StageInput): StageRow[] =>
   LISTED.flatMap((stage) => stageRows(stage, input));
 
 /** The rows under their groups, in the order they are listed. */
-export function groupedRows(rows: readonly StageRow[]): { name: string; rows: StageRow[] }[] {
-  const groups: { name: string; rows: StageRow[] }[] = [];
+export function groupedRows(
+  rows: readonly StageRow[],
+): { name: string; folded: boolean; rows: StageRow[] }[] {
+  const groups: { name: string; folded: boolean; rows: StageRow[] }[] = [];
   for (const row of rows) {
     const group = groups.find((candidate) => candidate.name === row.group);
     if (group) group.rows.push(row);
-    else groups.push({ name: row.group, rows: [row] });
+    else groups.push({ name: row.group, folded: row.folded === true, rows: [row] });
   }
   return groups;
 }
@@ -1167,6 +1214,7 @@ export function unusedRows(input: StageInput): { stage: DecisionId; rows: StageR
       (row) =>
         !row.on &&
         (!row.single || (row.id.startsWith("folders-") && !folders)) &&
+        !row.folded &&
         // The images are what the study is about: the other kinds are not missing from it.
         !(stage === "images" && row.id.includes("@")),
     );

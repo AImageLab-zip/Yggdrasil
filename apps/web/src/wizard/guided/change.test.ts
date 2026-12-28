@@ -155,7 +155,7 @@ function contextOf(existing: ChangeContext["existing"], base = PUBLISHED) {
           text: text ?? state.text,
           registry,
           memory: state.memory,
-          models: [],
+          offered: [],
           intl,
           changing: true,
         }),

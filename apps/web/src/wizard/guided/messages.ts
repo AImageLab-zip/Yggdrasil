@@ -67,12 +67,21 @@ export const GUIDED_MESSAGES = defineMessages({
 
   "q.models": {
     id: "guided.say.q.models",
-    defaultMessage: "Should a model draw a first version for readers to correct?",
+    defaultMessage: "Should a model help your readers?",
   },
   "q.models.help": {
     id: "guided.say.q.models.help",
     defaultMessage:
-      "These run on this installation's machines, and their work arrives as proposals. You connect the ones you tick on the Processors page, once the project exists.",
+      "These run on this installation's machines and fit your tasks. What they do arrives as proposals. The project gets the ones you tick when you create it.",
+  },
+  "q.models.apart": {
+    id: "guided.say.q.models.apart",
+    defaultMessage: "No model of this installation fits your tasks.",
+  },
+  "q.models.apartHelp": {
+    id: "guided.say.q.models.apartHelp",
+    defaultMessage:
+      "Some read these images: the list says what each would need. Going on without one is fine.",
   },
   "q.models.none": {
     id: "guided.say.q.models.none",

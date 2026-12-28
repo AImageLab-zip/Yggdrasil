@@ -111,6 +111,19 @@ export function scoreTurn(guideCase: GuideCase, turn: TurnSummary): CaseScore {
   ) {
     failures.push("does not divide the work as said");
   }
+  const { proposesModel } = guideCase;
+  if (proposesModel !== undefined) {
+    const models = proposals.flatMap((entry) => {
+      const chosen = entry.proposal.plan?.models;
+      return Array.isArray(chosen) ? chosen.map(({ id }) => `${entry.status} ${id}`) : [];
+    });
+    const wanted = proposesModel === null ? [] : [`pending ${proposesModel}`];
+    if (models.join() !== wanted.join()) {
+      failures.push(
+        proposesModel === null ? "proposes a model" : "does not propose the model that helps",
+      );
+    }
+  }
   if (guideCase.row !== undefined) {
     const rows = typeof guideCase.row === "string" ? [guideCase.row] : guideCase.row;
     if (!turn.entries.some((entry) => entry.kind === "say" && rows.includes(entry.row ?? ""))) {

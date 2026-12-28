@@ -5,6 +5,7 @@
 import { createIntl } from "react-intl";
 import { describe, expect, it } from "vitest";
 import { registry } from "../../plugins.ts";
+import { stepsToPublish } from "../../processors/connect.ts";
 import { serialize } from "../canonical.ts";
 import { readDraft } from "../model.ts";
 import { STARTER_TEMPLATES } from "../templates.ts";
@@ -45,7 +46,7 @@ import {
   thingsOf,
 } from "./scripted.ts";
 import { type Act, allRows, type FormValues, type StageRow } from "./stages.ts";
-import { decodeConversation } from "./store.ts";
+import { conversationAt, decodeConversation, encodeConversation } from "./store.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
@@ -75,7 +76,7 @@ function contextFor(state: State, privacy = UNDECIDED): DriverContext {
     memory: state.memory,
     models: [],
     rows: (text) =>
-      allRows({ text: text ?? state.text, registry, memory: state.memory, models: [], intl }),
+      allRows({ text: text ?? state.text, registry, memory: state.memory, offered: [], intl }),
     format: (say) => formatSay(intl, registry, say),
   };
 }
@@ -116,7 +117,7 @@ async function begin(text = EMPTY): Promise<State> {
 const keyOf = (state: State) => openQuestion(state.entries)?.question.key;
 
 const rowOf = (state: State, id: string): StageRow => {
-  const row = allRows({ ...state, registry, models: [], intl }).find((r) => r.id === id);
+  const row = allRows({ ...state, registry, offered: [], intl }).find((r) => r.id === id);
   if (!row) throw new Error(`no row ${id}`);
   return row;
 };
@@ -527,6 +528,28 @@ describe("describeManifest", () => {
     expect(describeManifest(readDraft(brain), registry, intl)).toContain(
       "Readers answer “Grade” for each patient, choosing one of Low-grade glioma and High-grade glioma.",
     );
+  });
+});
+
+describe("models still to connect", () => {
+  it("are kept with whatever conversation follows, and older choices read as before", () => {
+    const step = { id: "helper", trigger: "manual", access: "per-job" } as const;
+    const kept = decodeConversation(
+      encodeConversation({ entries: [], memory: {}, base: 0, unconnected: [step] }),
+    );
+    expect(conversationAt(kept, 1)).toEqual({
+      entries: [],
+      memory: {},
+      base: 1,
+      unconnected: [step],
+    });
+    expect(stepsToPublish([step], [step, { ...step, id: "other" }])).toEqual([
+      { ...step, id: "other" },
+    ]);
+    const older = decodeConversation(
+      JSON.stringify({ v: 1, entries: [], memory: { models: ["a"] } }),
+    );
+    expect(older.memory.models).toEqual([{ id: "a" }]);
   });
 });
 

@@ -53,8 +53,10 @@ import {
   type ListedRow,
   type LogEntry,
   type Memory,
+  type ModelRuns,
   NO_FOLDERS,
   type Place,
+  type Plan,
   type Proposal,
   type ProposedOperation,
   pass,
@@ -67,6 +69,8 @@ import type { GuideEvent, SendGuide } from "./guideStream.ts";
 import { partialString } from "./guideStream.ts";
 import {
   ASK,
+  CONNECT,
+  CREATING_ONLY,
   changeTools,
   DIVIDE,
   GUIDE_EXCLUDED,
@@ -74,6 +78,7 @@ import {
   OPERATION_DECISION,
   SAY,
 } from "./guideTools.ts";
+import { chosenModels } from "./models.ts";
 import { lead, scriptedDriver, shapeQuestion, shapesFor, thingsOf } from "./scripted.ts";
 
 /** Model calls in one turn of the person's (stated changes, then a question or proposal). */
@@ -100,7 +105,7 @@ const ACT_SCHEMAS = new Map(
   [...guideTools(), ...changeTools()].map((tool) => [tool.name, tool.input_schema]),
 );
 /** The stages the model may say a word about as the person goes on to them. */
-const COMMENTED: readonly DecisionId[] = ["marks", "readers"];
+const COMMENTED: readonly DecisionId[] = ["marks", "readers", "models"];
 
 /** Text from the person or the request, as data: it cannot close its own frame. */
 const quoted = (text: string) => text.replace(/<\/?\s*(person|brief)\s*>/gi, "");
@@ -117,11 +122,17 @@ function operationsText(operations: readonly ProposedOperation[]): string {
 const planText = ({ divide, count, twice }: FolderPlan) =>
   `${divide === "none" ? "one open list" : `${count} folders, ${divide === "readers" ? "one for each reader" : "by batch"}`}${twice ? ", and a small one read by two" : ""}`;
 
-const proposalSummary = ({ operations, plan }: Proposal) =>
+const proposalSummary = ({ operations, plan }: Proposal, context: DriverContext) =>
   [
     ...(operations.length > 0 ? [operationsText(operations)] : []),
     ...(plan?.folders ? [planText(plan.folders)] : []),
-    ...(plan?.models ? ["the models ticked"] : []),
+    ...(plan?.models
+      ? [
+          plan.models === "none"
+            ? "no models"
+            : `models ${plan.models.map(({ id }) => context.models.find((model) => model.id === id)?.name ?? "no longer offered").join(", ")}`,
+        ]
+      : []),
   ].join("; ");
 
 const STATUS: Readonly<Record<string, string>> = {
@@ -175,7 +186,7 @@ export function logText(context: DriverContext, entries: readonly LogEntry[]): s
             ? ` (${entry.problems.map((p) => p.detail).join(" ")})`
             : "";
         lines.push(
-          `- ${kind} (${entry.proposal.decision}): ${proposalSummary(entry.proposal)}: ${
+          `- ${kind} (${entry.proposal.decision}): ${proposalSummary(entry.proposal, context)}: ${
             STATUS[entry.status] ?? entry.status
           }${problems}`,
         );
@@ -227,10 +238,38 @@ function changeState(context: DriverContext, change: ChangeContext): string[] {
 function rowsText(context: DriverContext): string {
   const stages = new Map<DecisionId, string[]>();
   for (const row of context.rows()) {
+    // The models have a list of their own, with what each is for (`modelsText`).
+    if (row.stage === "models") continue;
     const said = `${row.on ? "*" : ""}${row.id}: ${row.label}`;
     stages.set(row.stage, [...(stages.get(row.stage) ?? []), said]);
   }
   return [...stages].map(([stage, rows]) => `- ${stage}: ${rows.join("; ")}`).join("\n");
+}
+
+/** The longest description of a model the assistant reads. */
+const MAX_DESCRIPTION = 400;
+
+/** The models that fit, which are all the assistant hears of: a short name for each entry's ID. */
+const fitting = (context: DriverContext) =>
+  context.models
+    .filter(({ fits }) => fits)
+    .map((model, index) => ({ alias: `m${index + 1}`, model }));
+
+const RUNS: Readonly<Record<ModelRuns, string>> = {
+  "on-upload": "by itself on new data, before the readers",
+  manual: "before the readers, when an admin starts it",
+  interactive: "while a reader marks, on request",
+};
+
+function modelsText(context: DriverContext): string {
+  const chosen = new Set(chosenModels(context.memory).map(({ id }) => id));
+  const lines = fitting(context).map(({ alias, model }) => {
+    const about = (model.description ?? "no description").replace(/\s+/g, " ");
+    return `- ${chosen.has(model.id) ? "*" : ""}${alias}: ${quoted(model.name)}. ${quoted(about.slice(0, MAX_DESCRIPTION))} Works ${RUNS[model.runs]}. Tasks: ${model.tasks.map(({ id }) => id).join(", ") || "none"}.${model.running ? "" : " Not running now."}`;
+  });
+  return lines.length > 0
+    ? `Models that fit this project (* chosen):\n${lines.join("\n")}`
+    : "No model of this installation fits the project's tasks yet.";
 }
 
 /** The message that starts a turn: the state, the request brief, the log, what just happened. */
@@ -246,6 +285,7 @@ export function turnMessage(context: DriverContext, happened: string): string {
           `Stage on the screen: ${stageOf(context.memory) ?? "review"}. Decisions: ${decisions}.`,
           `Reading: ${planText(context.memory.folders ?? NO_FOLDERS)}.`,
           `The draft manifest: ${draftText(context.text)}`,
+          modelsText(context),
         ]),
     `Rows the screen lists by itself (id: name; * in the project):\n${rowsText(context)}`,
     "</state>",
@@ -359,9 +399,10 @@ interface Said {
   readonly row?: string;
 }
 
-/** How the work is to be divided, as said or proposed. */
-interface Divided {
-  readonly plan: FolderPlan;
+/** What was said or proposed outside the manifest: the folders, a model. */
+interface Planned {
+  readonly decision: "readers" | "models";
+  readonly plan: Plan;
   readonly stated: boolean;
   readonly reason?: string;
 }
@@ -377,7 +418,7 @@ interface Outcome {
     problems: OperationProblem[];
   }[];
   readonly question?: Question;
-  readonly divided?: Divided;
+  readonly planned: Planned[];
   /** A change waits for the person's answer on how to mark, and is to be made after it. */
   readonly heldBack?: true;
   readonly results: Block[];
@@ -388,6 +429,7 @@ const NOTHING: Outcome = {
   said: [],
   stated: [],
   inferred: [],
+  planned: [],
   refusals: [],
   results: [],
   text: "",
@@ -419,16 +461,36 @@ function readAnswer(
     reason?: string;
     refusals: Outcome["refusals"];
     question?: Question;
-    divided?: Divided;
+    planned: Planned[];
     heldBack?: true;
     results: Block[];
     text: string;
-  } = { said: [], stated: [], inferred: [], refusals: [], results: [], text };
+  } = { said: [], stated: [], inferred: [], planned: [], refusals: [], results: [], text };
   const operations = context.change?.operations ?? { registry: context.registry };
   const prose: string[] = [];
   let inferredText = text;
   /** The results that answer a `say` naming a row, checked once every change was read. */
   const rowed: { said: number; result: number; id: string }[] = [];
+  /** What is chosen outside the manifest, with what this answer stated so far. */
+  let memory = context.memory;
+  /** Folders or a model already wait for the person: another proposal does not join them. */
+  const proposing = () => outcome.planned.some(({ stated }) => !stated);
+  const plans = (block: ToolUse, input: Record<string, unknown>, made: Omit<Planned, "stated">) => {
+    const stated = input.stated === true && !commenting;
+    if (!stated && (outcome.inferred.length > 0 || proposing())) {
+      outcome.results.push(result(block, "Not shown: one proposal at a time."));
+      return;
+    }
+    if (stated) memory = { ...memory, ...made.plan };
+    outcome.planned.push({
+      ...made,
+      stated,
+      ...(typeof input.reason === "string" && { reason: input.reason.trim() }),
+    });
+    outcome.results.push(
+      result(block, stated ? "Applied." : "Shown as a proposal; not applied until accepted."),
+    );
+  };
   /** How to mark a task, asked before anything else this answer asks. */
   let shape: Question | undefined;
   for (const block of turn.content) {
@@ -442,7 +504,8 @@ function readAnswer(
       outcome.results.push(result(block, "The arguments were not a JSON object.", true));
       continue;
     }
-    if (block.name === SAY || block.name === ASK || (block.name === DIVIDE && !context.change)) {
+    const act = block.name === SAY || block.name === ASK;
+    if (act || (!context.change && CREATING_ONLY.includes(block.name))) {
       // A sentence without its `row` or `places` is a sentence about none.
       const given = block.name === SAY ? { row: null, places: [], ...input } : input;
       const problems = checkInput(ACT_SCHEMAS.get(block.name) ?? { type: "object" }, given);
@@ -468,25 +531,30 @@ function readAnswer(
           });
         }
       } else if (block.name === DIVIDE) {
-        const stated = input.stated === true && !commenting;
         const divide = input.divide as FolderPlan["divide"];
-        const plan: FolderPlan = {
+        const folders: FolderPlan = {
           divide,
           count: divide === "none" ? 1 : ((input.folders as number | undefined) ?? 2),
           twice: input.readByTwo === true,
         };
-        if (!stated && outcome.inferred.length > 0) {
-          outcome.results.push(result(block, "Not shown: one proposal at a time."));
+        plans(block, input, { decision: "readers", plan: { folders } });
+      } else if (block.name === CONNECT) {
+        const found = fitting(context).find(({ alias }) => alias === input.model)?.model;
+        if (!found) {
+          outcome.results.push(result(block, `No model "${input.model}" fits.`, true));
           continue;
         }
-        outcome.divided = {
-          plan,
-          stated,
-          ...(typeof input.reason === "string" && { reason: input.reason.trim() }),
-        };
-        outcome.results.push(
-          result(block, stated ? "Applied." : "Shown as a proposal; not applied until accepted."),
-        );
+        const chosen = chosenModels(memory);
+        if (chosen.some(({ id }) => id === found.id)) {
+          outcome.results.push(result(block, "Already chosen."));
+          continue;
+        }
+        const wanted = Array.isArray(input.tasks) ? input.tasks : [];
+        const tasks = found.tasks.map(({ id }) => id).filter((id) => wanted.includes(id));
+        plans(block, input, {
+          decision: "models",
+          plan: { models: [...chosen, { id: found.id, ...(tasks.length > 0 && { tasks }) }] },
+        });
       } else {
         const options = (input.options ?? []) as { label: string; help?: string }[];
         outcome.question = {
@@ -523,15 +591,16 @@ function readAnswer(
     const [waiting] = outcome.inferred;
     const asks = open.types.length > 1 && !again;
     const { plan: reading } = operation.input as { plan?: { kind?: string } };
-    const divide = (outcome.divided?.plan ?? context.memory.folders)?.divide;
+    const divide = (
+      outcome.planned.findLast(({ plan }) => plan.folders)?.plan.folders ?? context.memory.folders
+    )?.divide;
     if (!stated && reading?.kind === "n-independent" && divide === "readers") {
       outcome.results.push(
         result(block, "Not shown: with a folder for each reader, one person reads each patient."),
       );
       continue;
     }
-    const dividing = outcome.divided && !outcome.divided.stated;
-    if ((asks || !stated) && (shape || dividing || (waiting && !together(waiting, operation)))) {
+    if ((asks || !stated) && (shape || proposing() || (waiting && !together(waiting, operation)))) {
       outcome.results.push(
         result(
           block,
@@ -677,13 +746,12 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
         assistant: true,
       });
     }
-    if (outcome.divided) {
-      const { plan, stated, reason } = outcome.divided;
+    for (const { decision, plan, stated, reason } of outcome.planned) {
       sink.propose({
-        decision: "readers",
+        decision,
         chosen: stated,
         operations: [],
-        plan: { folders: plan },
+        plan,
         assistant: true,
         ...(reason && !stated && { reason: { plain: reason } }),
       });
@@ -774,13 +842,13 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
         show(again ? { ...outcome, said: [] } : outcome, sink);
         text = outcome.text;
         // What is remembered at the end of the turn replaces what its proposals chose.
-        if (outcome.divided?.stated) memory = { ...memory, folders: outcome.divided.plan };
+        for (const { plan, stated } of outcome.planned) if (stated) memory = { ...memory, ...plan };
         if (outcome.heldBack) heldBack = true;
         // Saved work comes first: `next` asks this once the person has decided on it.
         if (context.change) held = outcome.question;
         else if (outcome.question) sink.ask(outcome.question);
         const proposed =
-          outcome.inferred.length > 0 || (outcome.divided && !outcome.divided.stated) === true;
+          outcome.inferred.length > 0 || outcome.planned.some(({ stated }) => !stated);
         if (outcome.said.length > 0 || outcome.question || proposed) spoke = true;
         refusals += outcome.refusals.length;
         // It explained a row and changed nothing: the turn is complete. After changes it may have
@@ -899,10 +967,15 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
     async comment(context, sink) {
       const stage = stageOf(context.memory);
       if (!context.memory.assistant || !stage || !COMMENTED.includes(stage)) return;
+      // Nothing to choose from: the screen says so.
+      if (stage === "models" && fitting(context).length === 0) return;
       const stop = new AbortController();
       controller = stop;
       const writing = new Writing((text) => sink.stream(text));
-      const happened = `The person went on to "${stage}", whose list the screen shows. Say one sentence that helps them there: name at most one listed row that fits this study and why. Or propose one change with \`stated: false\`. If nothing fits, say nothing. Do not ask.`;
+      const happened =
+        stage === "models"
+          ? `The person went on to "models", whose list the screen shows. Judge each listed model by its own description against this study (which images, which body part, which structures). If one clearly helps, propose it with \`connect_model\`, \`stated: false\` and one short reason that says what it does for these readers; the best one only. If none is meant for this study, say so in one sentence. Do not ask.`
+          : `The person went on to "${stage}", whose list the screen shows. Say one sentence that helps them there: name at most one listed row that fits this study and why. Or propose one change with \`stated: false\`. If nothing fits, say nothing. Do not ask.`;
       sink.thinking("commenting");
       try {
         const answer = await send(
@@ -916,7 +989,7 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
           (event) => writing.add(event),
           stop.signal,
         );
-        const { said, inferred, divided, reason } = readAnswer(
+        const { said, inferred, planned, reason } = readAnswer(
           answer,
           context,
           context.text,
@@ -928,7 +1001,7 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
             ...NOTHING,
             said: said.slice(0, 1),
             inferred,
-            ...(divided && { divided }),
+            planned,
             ...(reason && { reason }),
           },
           sink,

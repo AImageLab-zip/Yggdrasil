@@ -14,8 +14,12 @@ system prompt and tools and calls the provider, as for the other purposes.
   operation outside this list was carried out.
 - **The screen lists, the model talks.** Every row the screen shows is in the conversation's state
   with its ID; `say` may name one, whose card opens. The browser drops an ID that is no row.
+- **Models.** The browser filters the installation's catalog to what the project can use, and only
+  those reach the provider, with their authors' descriptions: nothing about any model is written
+  here.
 - **Changing** has a prompt of its own, over the same rules on marking and on what is never said,
-  and the same tools but `divide_work` (a published project's folders have their own page) and
+  and the same tools but `divide_work` and `connect_model` (a published project's folders and
+  models have their own pages) and
   `say`, which can name the screens where what this conversation does not change is changed
   (`guide_change_tools.json`). The model is never asked what happens to saved
   annotations: the browser counts them and asks the person.
@@ -51,7 +55,7 @@ def _tools(name: str) -> list[Tool]:
 
 TOOLS = _tools("guide_tools.json")
 _CHANGED = {tool.name: tool for tool in _tools("guide_change_tools.json")}
-_CREATING_ONLY = frozenset({"divide_work"})
+_CREATING_ONLY = frozenset({"divide_work", "connect_model"})
 CHANGE_TOOLS = [_CHANGED.get(tool.name, tool) for tool in TOOLS if tool.name not in _CREATING_ONLY]
 TOOL_NAMES = frozenset(tool.name for tool in TOOLS)
 KNOWLEDGE = (_HERE / "guide_knowledge.md").read_text("utf-8")
@@ -134,7 +138,11 @@ else to mark, how many readers): the person picks it there.
 
 Rules:
 {_TYPES}\
-- Models are ticked on the screen. Details are the person's own: never propose or discuss the \
+- Models: the state lists the only ones that fit, each described by its author. Know nothing else \
+of any model, and name no other. Connect one with `connect_model`, `stated: true` only when the \
+person asked for that one; otherwise propose the best for this study, or say that none is meant \
+for it. If one is not running now, say so.
+- Details are the person's own: never propose or discuss the \
 sites, retention, the ethics reference or the encryption. If asked, say in one sentence that the \
 Details stage covers them or, for the encryption, that it was chosen when the project was created.
 - Your only subject is defining this project. Decline anything else in one sentence and return \

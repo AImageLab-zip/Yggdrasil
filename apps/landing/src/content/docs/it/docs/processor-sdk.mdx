@@ -69,6 +69,8 @@ Un `descriptor.json` dichiara input, output, parametri, trigger e accesso del pr
 }
 ```
 
+Scrivi la `description` per chi lo sceglierà: la parte del corpo, il tipo di esame, che cosa disegna e per che cosa non è fatto. Quando si imposta un progetto compare in **Come funziona**, e l'assistente giudica da lì se il modello è adatto allo studio. Tutto il resto si legge dai campi: il tuo modello è offerto a un progetto quando legge le sue immagini e una sua attività può contenere ogni risultato; elenca quindi le `labels` di un risultato (con `labelNames`) quando sono fisse, e ometti l'elenco quando può disegnare qualsiasi cosa. Di più versioni dello stesso `id`, ai progetti è offerta la più recente.
+
 L'accesso `per-job`, quello predefinito, significa che il processore riceve solo le chiavi degli input di ciascun job.
 
 ## 4. Registralo

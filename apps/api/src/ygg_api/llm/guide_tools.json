@@ -1100,6 +1100,42 @@
     }
   },
   {
+    "name": "connect_model",
+    "description": "Connect one of the models the state lists to the project. `model`: its ID there (`m1`). `tasks`: IDs of the tasks it is for, among those listed with it; leave it out for the ones it fits best. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "maxItems": 50
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "model",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "ask_question",
     "description": "Ask the person one question about one decision, with up to 5 short quick answers when the choices are clear (none: they answer in their own words). Set `multiple` to true when the answers can go together (several image types, several things to mark, several models), false only when they exclude each other (one reading plan for every task). Ends your turn.",
     "input_schema": {

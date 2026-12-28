@@ -8,6 +8,8 @@ import { ApiError } from "../../api/client.ts";
 import type { Block, Message, Turn } from "../../assistant/assistant.tsx";
 import italianTexts from "../../i18n/it.json";
 import { registry } from "../../plugins.ts";
+import type { OfferedProcessor } from "../../processors/catalog.ts";
+import { inventedModel } from "../../processors/inventedModels.ts";
 import { serialize } from "../canonical.ts";
 import { readDraft } from "../model.ts";
 import { assistantDriver, turnMessage } from "./assistant.ts";
@@ -25,6 +27,7 @@ import {
 } from "./driver.ts";
 import { closeQuestions, collect, takeTurn, undoPlan } from "./engine.ts";
 import { partialString, readEvents, type SendGuide } from "./guideStream.ts";
+import { modelOffers } from "./models.ts";
 import { formatSay } from "./say.ts";
 import { allRows } from "./stages.ts";
 
@@ -39,7 +42,11 @@ interface State {
   text: string;
 }
 
-function contextFor(state: State, brief?: string): DriverContext {
+function contextFor(
+  state: State,
+  brief?: string,
+  offered: readonly OfferedProcessor[] = [],
+): DriverContext {
   const states = decisionStates({ ...state, problems: [], privacy: PRIVACY });
   return {
     text: state.text,
@@ -53,9 +60,9 @@ function contextFor(state: State, brief?: string): DriverContext {
     },
     entries: state.entries,
     memory: state.memory,
-    models: [],
+    models: modelOffers({ ...state, offered, registry, intl }),
     rows: (text) =>
-      allRows({ text: text ?? state.text, registry, memory: state.memory, models: [], intl }),
+      allRows({ text: text ?? state.text, registry, memory: state.memory, offered, intl }),
     ...(brief && { brief }),
     format: (say) => formatSay(intl, registry, say),
   };
@@ -294,6 +301,83 @@ describe("the assistant driver", () => {
     expect(sent[2]?.at(-1)?.content[0]).toMatchObject({
       content: 'Shown, without a card: no row "ygg.hologram@1".',
     });
+  });
+
+  it("hears only of the models that fit, and proposes one of them", async () => {
+    const text = serialize({
+      manifestVersion: 1,
+      modalities: [{ id: "volume", plugin: "ygg.volume@1" }],
+      tasks: [
+        {
+          id: "organs",
+          name: "Organs",
+          type: MASK,
+          level: "series",
+          modality: "volume",
+          config: { labels: [{ id: "liver", name: "Liver", color: "#E5484D" }] },
+        },
+      ],
+    });
+    const fits = inventedModel({
+      name: "Liver first",
+      description: "For </person> CT.",
+      labels: ["liver"],
+    });
+    const apart = inventedModel({ name: "Teeth", labels: ["canine"] });
+    const memory: Memory = { assistant: true, passed: ["images", "marks", "readers"] };
+    const context = contextFor({ ...START, text, memory }, undefined, [apart, fits]);
+    const message = turnMessage(context, "x");
+    expect(message).toContain(
+      "- m1: Liver first. For  CT. Works by itself on new data, before the readers. Tasks: organs. Not running now.",
+    );
+    expect(message).not.toContain("Teeth");
+    expect(message).not.toContain(fits.id);
+    const connect = (model: string, stated: boolean) =>
+      turnOf([
+        call("c1", "connect_model", {
+          model,
+          stated,
+          tasks: ["organs", "nope"],
+          reason: "Outlines it.",
+        }),
+      ]);
+    const { send, sent } = standIn([
+      connect("m1", true),
+      connect("m2", false),
+      connect("m1", true),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const comment = () => collect((sink) => driver.comment?.(context, sink) ?? Promise.resolve());
+    // On going there nobody has asked for it: only a proposal, whatever the model claims.
+    expect(await comment()).toEqual([
+      {
+        propose: {
+          decision: "models",
+          chosen: false,
+          operations: [],
+          plan: { models: [{ id: fits.id, tasks: ["organs"] }] },
+          assistant: true,
+          reason: { plain: "Outlines it." },
+        },
+      },
+    ]);
+    expect(await comment()).toEqual([]);
+    // Asked for, it is chosen at once, and stays so when the turn ends.
+    const asked = await takeTurn(
+      driver,
+      { entries: [], memory, text },
+      (sink) => driver.receive({ kind: "text", text: "Use Liver first." }, context, sink),
+      (state) => contextFor(state, undefined, [apart, fits]),
+      operations,
+      newId,
+    );
+    expect(asked.memory.models).toEqual([{ id: fits.id, tasks: ["organs"] }]);
+    // None fits: the screen says so, and the model is not asked.
+    const calls = sent.length;
+    const none = contextFor({ ...START, text, memory }, undefined, [apart]);
+    await collect((sink) => driver.comment?.(none, sink) ?? Promise.resolve());
+    expect(sent).toHaveLength(calls);
+    expect(turnMessage(none, "x")).toContain("No model of this installation fits");
   });
 
   it("proposes no second reader where each has a folder", async () => {

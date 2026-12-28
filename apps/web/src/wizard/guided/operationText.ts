@@ -47,6 +47,7 @@ const m = defineMessages({
     defaultMessage: "Made empty with the project.",
   },
   models: { id: "guided.op.models", defaultMessage: "Models: {names}" },
+  modelGone: { id: "guided.op.modelGone", defaultMessage: "a model no longer offered" },
   modelsNone: { id: "guided.op.modelsNone", defaultMessage: "No models" },
   confidence: {
     id: "guided.op.confidence",
@@ -169,10 +170,16 @@ export function folderWords({ divide, count, twice }: FolderPlan, intl: IntlShap
   return intl.formatList(said, { type: "conjunction" });
 }
 
+/** A model in the log's words: its name, and what connecting it does. */
+export interface ModelWords {
+  readonly name: string;
+  readonly connects?: string | undefined;
+}
+
 /** What a proposal chooses outside the manifest, in words. */
 export function planText(
   plan: Plan,
-  models: ReadonlyMap<string, string>,
+  models: ReadonlyMap<string, ModelWords>,
   intl: IntlShape,
 ): ProposalText | undefined {
   if (plan.folders) {
@@ -185,13 +192,16 @@ export function planText(
   }
   if (plan.models === undefined) return undefined;
   if (plan.models === "none") return { title: formatValues(intl, m.modelsNone) };
+  const last = plan.models.at(-1);
+  const connects = last && models.get(last.id)?.connects;
   return {
     title: formatValues(intl, m.models, {
       names: intl.formatList(
-        plan.models.map((id) => models.get(id) ?? id),
+        plan.models.map(({ id }) => models.get(id)?.name ?? formatValues(intl, m.modelGone)),
         { type: "conjunction" },
       ),
     }),
+    ...(connects && { detail: connects }),
   };
 }
 

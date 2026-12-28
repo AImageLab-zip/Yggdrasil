@@ -7,10 +7,12 @@ import { pluginRef } from "@yggdrasil/plugin-api/refs";
 import { createIntl } from "react-intl";
 import { describe, expect, it } from "vitest";
 import { registry } from "../../plugins.ts";
+import { inventedModel } from "../../processors/inventedModels.ts";
 import { serialize } from "../canonical.ts";
 import { readDraft } from "../model.ts";
 import type { DecisionId, Memory, ProposedOperation } from "./driver.ts";
 import { applyOperations } from "./engine.ts";
+import { modelSteps } from "./models.ts";
 import { plannedFolders } from "./plannedFolders.ts";
 import {
   type Act,
@@ -29,7 +31,7 @@ const input = (text: string, more: Partial<StageInput> = {}): StageInput => ({
   text,
   registry,
   memory: {},
-  models: [],
+  offered: [],
   intl,
   ...more,
 });
@@ -275,6 +277,102 @@ describe("the readers stage", () => {
     expect(readDraft(repeated).tasks[0]).toMatchObject({ required: true, repeat: { percent: 10 } });
     const off = row(stageRows("readers", input(repeated)), "repeats").tasks?.[0]?.toggle;
     expect(readDraft(run(repeated, off)).tasks[0]?.repeat).toBeUndefined();
+  });
+});
+
+describe("the models stage", () => {
+  const text = draft(
+    op("add_modality", { plugin: "ygg.volume@1" }),
+    op("add_task", { type: "ygg.segmentation.labelmap@1", name: "Organs", items: ["Liver"] }),
+    op("add_task", { type: "ygg.segmentation.labelmap@1", name: "Lesions", items: ["Tumour"] }),
+  );
+  const tool = inventedModel({
+    name: "Click helper",
+    description: "Outlines whatever you click in.",
+    triggers: ["interactive"],
+  });
+  const liver = inventedModel(
+    { name: "Liver first", labels: ["liver"] },
+    { lastSeenAt: new Date().toISOString() },
+  );
+  const teeth = inventedModel({ name: "Teeth", labels: ["lower-canine"] });
+  const dictation = inventedModel({
+    name: "Dictation",
+    triggers: ["interactive"],
+    outputs: [{ id: "text", type: "ygg.value.text@1" }],
+    interaction: { mode: "transcribe", retainsAudio: false },
+  });
+  const film = inventedModel({
+    name: "Film",
+    inputs: { level: "series", modalities: ["ygg.video@1"] },
+  });
+  const offered = [teeth, tool, liver, dictation, film];
+  const rows = (memory: Memory = {}, given = text) =>
+    stageRows("models", input(given, { offered, memory }));
+
+  it("lists what fits the tasks, folds what only reads the images, leaves out the rest", () => {
+    expect(rows().map((r) => [r.label, r.folded === true])).toEqual([
+      ["Click helper", false],
+      ["Liver first", false],
+      ["Teeth", true],
+    ]);
+    const [first, second, third] = rows();
+    expect(first?.card).toEqual({
+      how: "Outlines whatever you click in.",
+      data: "It helps readers with “Organs” and “Lesions” while they mark, when they ask for it.",
+    });
+    expect([first?.warning, second?.warning]).toEqual(["Not running now", undefined]);
+    expect(second?.card?.how).toContain("It fills in “Organs” by itself");
+    expect(third?.hint).toBe("Adds a task for its results: “Mask”.");
+  });
+
+  it("chooses one, for the tasks it fits or those picked, and takes it off", () => {
+    const chosen = rows()[0]?.apply?.plan;
+    expect(chosen).toEqual({ models: [{ id: tool.id }] });
+    const on = rows(chosen)[0];
+    expect(on).toMatchObject({ on: true, used: [{ name: "Organs, Lesions" }] });
+    // Off for one of the two.
+    const picked = on?.tasks?.[1]?.toggle.plan;
+    expect(picked).toEqual({ models: [{ id: tool.id, tasks: ["organs"] }] });
+    expect(rows(picked)[0]?.used[0]?.name).toBe("Organs");
+    expect(modelSteps(offered, text, picked ?? {}).steps).toMatchObject([
+      {
+        catalogEntry: tool.id,
+        trigger: "interactive",
+        outputs: [{ output: "mask", task: "organs" }],
+      },
+    ]);
+    expect(rows(picked)[0]?.used[0]?.remove).toEqual({ plan: { models: "none" } });
+  });
+
+  it("adds the task a model needs with it, which then fits", () => {
+    const add = rows()[2]?.apply;
+    const after = run(text, add);
+    expect(readDraft(after).tasks.at(-1)).toMatchObject({
+      name: "Mask",
+      config: { labels: [{ name: "Lower canine" }] },
+    });
+    const teethRow = rows(add?.plan, after).find((r) => r.label === "Teeth");
+    expect(teethRow).toMatchObject({ on: true, used: [{ name: "Mask" }] });
+    expect(teethRow?.folded).toBeUndefined();
+    const { steps, left } = modelSteps(offered, after, add?.plan ?? {});
+    expect([steps.length, left]).toEqual([1, []]);
+    // Without that task it fits no more: it is not connected, and that can be said.
+    expect(modelSteps(offered, text, add?.plan ?? {})).toEqual({ steps: [], left: [teeth.id] });
+  });
+
+  it("gives each of several a step of its own", () => {
+    const twin = inventedModel({ id: "com.example.other-helper" });
+    const again = inventedModel({ id: "org.example.other-helper" });
+    const memory = { models: [{ id: twin.id }, { id: again.id }] };
+    const { steps } = modelSteps([twin, again], text, memory);
+    expect(steps.map(({ id }) => id)).toEqual(["other-helper", "other-helper-2"]);
+  });
+
+  it("is not listed for a published project, nor among what it did not use when apart", () => {
+    expect(stageRows("models", input(text, { offered, changing: true }))).toEqual([]);
+    const unused = unusedRows(input(text, { offered })).find(({ stage }) => stage === "models");
+    expect(unused?.rows.map(({ label }) => label)).toEqual(["Click helper", "Liver first"]);
   });
 });
 

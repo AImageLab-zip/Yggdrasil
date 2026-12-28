@@ -137,10 +137,18 @@ async def test_it_says_where_it_is_used_and_whether_it_runs(
     assert stranger.status_code == 200
     assert (await http.post("/v1/processors/claims", json=forged)).status_code == 401
     assert (await setting(superadmin))["processor"]["lastSeenAt"] is None
+
+    async def offered() -> Any:
+        """The entry as a project's admin sees it offered."""
+        listed = (await bench.admin.get("/v1/processor-catalog")).json()
+        return next(item for item in listed if item["id"] == entry["id"])
+
+    assert (await offered())["lastSeenAt"] is None
     claimed = await http.post("/v1/processors/claims", json=signed_claim(keys))
     assert claimed.json() == {"registrations": [], "active": []}
     now = (await setting(superadmin))["processor"]
     assert now["lastSeenAt"] is not None and now["projects"] == 0
+    assert (await offered())["lastSeenAt"] == now["lastSeenAt"]
     async with sessionmaker() as db:
         row = await db.scalar(select(CatalogEntry).where(CatalogEntry.id == uuid.UUID(entry["id"])))
         assert row is not None and row.updated_at == row.created_at

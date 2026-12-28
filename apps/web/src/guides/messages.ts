@@ -1153,7 +1153,7 @@ const pageTours = defineMessages({
   "guide.whatsNew.setupLists": {
     id: "guide.whatsNew.setupLists",
     defaultMessage:
-      "New: setting up a project shows everything you can choose, step by step, and How it works explains each choice. For a published project it is under Settings: change it, then What else is possible?",
+      "New: setting up a project shows everything you can choose, step by step, and How it works explains each choice, the models that fit your tasks included. For a published project it is under Settings: change it, then What else is possible?",
   },
   "guide.whatsNew.folders": {
     id: "guide.whatsNew.folders",

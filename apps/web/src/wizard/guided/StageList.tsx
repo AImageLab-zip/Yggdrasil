@@ -77,6 +77,10 @@ const listName = defineMessage<{ stage: string }>({
   id: "guided.list.name",
   defaultMessage: "{stage}: what you can choose",
 });
+const foldedMessage = defineMessage<{ name: string; count: number }>({
+  id: "guided.list.folded",
+  defaultMessage: "{name} ({count, number})",
+});
 const nextStage = defineMessage<{ stage: string }>({
   id: "guided.goOn.next",
   defaultMessage: "Next: {stage}",
@@ -279,7 +283,7 @@ function RowDetails({
   disabled: boolean;
 }) {
   const intl = useIntl();
-  const removable = row.tasks ? [] : row.used.filter((item) => item.remove || item.reshape);
+  const removable = row.used.filter((item) => item.remove || item.reshape);
   return (
     <div className="flex flex-col gap-3 border border-line bg-surface p-3">
       {row.note && <p className="text-sm text-fg-muted">{row.note}</p>}
@@ -407,6 +411,7 @@ function RowLine({
                 · {intl.formatList(names, { type: "unit", style: "short" })}
               </span>
             )}
+            {row.warning && <span className="block text-xs text-warn-fg">{row.warning}</span>}
           </span>
         </button>
         {row.card && (
@@ -485,6 +490,53 @@ export function StageList({
       );
     }
   };
+  const listOf = (group: { readonly name: string; readonly rows: readonly StageRow[] }) => (
+    <ul className="flex flex-col border-y border-line" aria-label={group.name}>
+      {group.rows.map((row) => {
+        const part = open?.id === row.id ? open.part : undefined;
+        const does = pressed(row);
+        return (
+          <RowLine
+            key={row.id}
+            row={row}
+            open={part}
+            onPress={() => press(row)}
+            onHow={() => onOpen(part === "card" ? undefined : { id: row.id, part: "card" })}
+            disabled={disabled}
+          >
+            {part === "card" && (
+              <HowItWorks
+                row={row}
+                disabled={disabled}
+                onAdd={
+                  does === "none" || (row.on && !row.form)
+                    ? undefined
+                    : () => {
+                        onOpen(undefined);
+                        press(row);
+                      }
+                }
+              />
+            )}
+            {part === "form" && (
+              <RowDetails
+                row={row}
+                disabled={disabled}
+                onReshape={onReshape}
+                onAct={(act, done) => {
+                  if (done) {
+                    back.current = row.id;
+                    onOpen(undefined);
+                  }
+                  onAct(act);
+                }}
+              />
+            )}
+          </RowLine>
+        );
+      })}
+    </ul>
+  );
   return (
     <section
       ref={list}
@@ -495,56 +547,26 @@ export function StageList({
       data-guide="guided-list"
       data-stage={stage}
     >
-      {groupedRows(rows).map((group) => (
-        <div key={group.name} className="flex flex-col gap-1">
-          <GroupHeading name={group.name} />
-          <ul className="flex flex-col border-y border-line" aria-label={group.name}>
-            {group.rows.map((row) => {
-              const part = open?.id === row.id ? open.part : undefined;
-              const does = pressed(row);
-              return (
-                <RowLine
-                  key={row.id}
-                  row={row}
-                  open={part}
-                  onPress={() => press(row)}
-                  onHow={() => onOpen(part === "card" ? undefined : { id: row.id, part: "card" })}
-                  disabled={disabled}
-                >
-                  {part === "card" && (
-                    <HowItWorks
-                      row={row}
-                      disabled={disabled}
-                      onAdd={
-                        does === "none" || (row.on && !row.form)
-                          ? undefined
-                          : () => {
-                              onOpen(undefined);
-                              press(row);
-                            }
-                      }
-                    />
-                  )}
-                  {part === "form" && (
-                    <RowDetails
-                      row={row}
-                      disabled={disabled}
-                      onReshape={onReshape}
-                      onAct={(act, done) => {
-                        if (done) {
-                          back.current = row.id;
-                          onOpen(undefined);
-                        }
-                        onAct(act);
-                      }}
-                    />
-                  )}
-                </RowLine>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+      {groupedRows(rows).map((group) =>
+        group.folded ? (
+          <details
+            key={group.name}
+            // Opened by a card in the log that leads to one of its rows; else as the person left it.
+            {...(group.rows.some((row) => row.id === id || row.on) && { open: true })}
+            data-guide="guided-list-folded"
+          >
+            <summary className="cursor-pointer py-1 text-sm outline-none hover:underline focus-visible:focus-ring pointer-coarse:py-2.5">
+              {formatValues(intl, foldedMessage, { name: group.name, count: group.rows.length })}
+            </summary>
+            <div className="mt-1">{listOf(group)}</div>
+          </details>
+        ) : (
+          <div key={group.name} className="flex flex-col gap-1">
+            <GroupHeading name={group.name} />
+            {listOf(group)}
+          </div>
+        ),
+      )}
       {foot}
     </section>
   );

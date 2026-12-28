@@ -56,6 +56,11 @@ const messages = defineMessages({
   all: { id: "pipelineEditor.all", defaultMessage: "All" },
   modality: { id: "pipelineEditor.modality", defaultMessage: "Modality" },
   none: { id: "pipelineEditor.none", defaultMessage: "Nothing fits this project's data yet." },
+  fit: { id: "pipelineEditor.fit", defaultMessage: "Fit this project's tasks" },
+  apart: {
+    id: "pipelineEditor.apart",
+    defaultMessage: "Read these images, but need something more",
+  },
   inSettings: { id: "pipelineEditor.inSettings", defaultMessage: "Add it in Settings" },
   back: { id: "pipelineEditor.back", defaultMessage: "Back" },
   confirmNeed: {
@@ -102,6 +107,11 @@ const needModalityMessage = defineMessage<{ modality: string }>({
 const needTypeMessage = defineMessage<{ type: string }>({
   id: "pipelineEditor.needType",
   defaultMessage: "Needs a task of type {type}",
+});
+
+const needSequencesMessage = defineMessage<{ names: string }>({
+  id: "pipelineEditor.needSequences",
+  defaultMessage: "Needs the sequences {names}",
 });
 
 const needTitleMessage = defineMessage<{ name: string }>({
@@ -233,24 +243,37 @@ export function AddProcessorDialog({
           {shown.length === 0 ? (
             <EmptyState icon={Puzzle} title={intl.formatMessage(messages.none)} />
           ) : (
-            <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-              {shown.map((item) => (
-                <OfferCard
-                  key={item.offer.id}
-                  project={project}
-                  item={item}
-                  manifest={manifest}
-                  need={
-                    settings.isPending
-                      ? undefined
-                      : needOf(item.offer.parsed.descriptor, manifest, draftText)
-                  }
-                  naming={naming}
-                  onAdd={() => onAdd(item)}
-                  onAddNeed={(need) => setConfirming({ item, need })}
-                />
-              ))}
-            </ul>
+            <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+              {/* `offers` lists those that fit first; the others say what they would need. */}
+              {[shown.filter(({ fits }) => fits), shown.filter(({ fits }) => !fits)].map(
+                (items, index) =>
+                  items.length > 0 && (
+                    <section key={items[0]?.offer.id} className="flex flex-col gap-1.5">
+                      <h3 className="text-xs font-semibold text-fg-muted">
+                        {intl.formatMessage(index === 0 ? messages.fit : messages.apart)}
+                      </h3>
+                      <ul className="flex flex-col gap-2">
+                        {items.map((item) => (
+                          <OfferCard
+                            key={item.offer.id}
+                            project={project}
+                            item={item}
+                            manifest={manifest}
+                            need={
+                              settings.isPending
+                                ? undefined
+                                : needOf(item.offer.parsed.descriptor, manifest, draftText)
+                            }
+                            naming={naming}
+                            onAdd={() => onAdd(item)}
+                            onAddNeed={(need) => setConfirming({ item, need })}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ),
+              )}
+            </div>
           )}
         </div>
       </Dialog>
@@ -472,6 +495,13 @@ function OfferCard({
             <Badge key={text}>{text}</Badge>
           ))}
         </span>
+        {item.lacking.sequences.length > 0 && (
+          <span className="text-xs text-fg-muted" data-guide="pipeline-offer-sequences">
+            {intl.formatMessage(needSequencesMessage, {
+              names: intl.formatList(item.lacking.sequences, { type: "conjunction" }),
+            })}
+          </span>
+        )}
         {need?.kind === "tasks" && need.tasks.length > 0 && (
           <span className="text-xs text-fg-muted" data-guide="pipeline-offer-need">
             {intl.formatMessage(needLineMessage, {

@@ -52,7 +52,7 @@ import {
   type ProposedOperation,
 } from "./driver.ts";
 import { exampleParts } from "./examples.ts";
-import { planText, proposalText, refusalText } from "./operationText.ts";
+import { type ModelWords, planText, proposalText, refusalText } from "./operationText.ts";
 import { formatSay } from "./say.ts";
 import { parseNames } from "./scripted.ts";
 import type { ConversationApi } from "./useConversation.ts";
@@ -118,18 +118,19 @@ const attention = defineMessage<{ decision: string; problem: string }>({
 });
 
 /** The names of the installation's models, by ID, for the lines that choose them. */
-export const ModelNames = createContext<ReadonlyMap<string, string>>(new Map());
+export const ModelNames = createContext<ReadonlyMap<string, ModelWords>>(new Map());
 
 /** A proposal's title and detail, from its operations' words or, failing that, their summaries. */
 function useProposalWords(entry: ProposalEntry, text: string) {
   const intl = useIntl();
   const models = useContext(ModelNames);
-  if (entry.proposal.plan && entry.proposal.operations.length === 0) {
-    return planText(entry.proposal.plan, models, intl) ?? { title: "" };
-  }
+  const planned = entry.proposal.plan && planText(entry.proposal.plan, models, intl);
+  if (planned && entry.proposal.operations.length === 0) return planned;
   // The draft before it names what it removes, too.
   const draft = entry.before ?? text;
   const words = proposalText(entry.proposal.operations, draft, registry, intl);
+  // A model with the task it needs: both in one line.
+  if (planned) return { title: planned.title, ...(words && { detail: words.title }) };
   return (
     words ?? {
       title: entry.proposal.operations.map((op) => op.name.replaceAll("_", " ")).join(", "),

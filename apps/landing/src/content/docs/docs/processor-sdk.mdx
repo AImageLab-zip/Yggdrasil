@@ -69,6 +69,8 @@ A `descriptor.json` declares the processor's inputs, outputs, parameters, trigge
 }
 ```
 
+Write the `description` for the people who will choose it: the body part, the kind of scan, what it draws and what it is not for. The project set-up shows it under **How it works**, and its assistant judges by it whether the model suits a study. Everything else is read from the fields: a project is offered your model when it reads the project's images and one of its tasks can hold each output, so list an output's `labels` (with `labelNames`) when they are fixed, and leave them out when it can draw anything. Of several versions of one `id`, projects are offered the newest.
+
 `per-job` access, the default, means the processor receives only the keys of each job's inputs.
 
 ## 4. Register it

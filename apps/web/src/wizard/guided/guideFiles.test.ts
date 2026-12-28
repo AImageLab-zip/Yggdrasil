@@ -9,6 +9,8 @@ import { registry } from "../../plugins.ts";
 import { checkInput, OPERATIONS, type OperationName } from "../operations.ts";
 import {
   ASK,
+  CONNECT,
+  CREATING_ONLY,
   changeTools,
   changeToolsFile,
   DIVIDE,
@@ -30,24 +32,25 @@ describe("the guide's generated files", () => {
     expect(read("guide_knowledge.md"), STALE).toBe(knowledgePack(registry));
   });
 
-  it("offer every operation but the Details stage's, the folders and the two acts", () => {
+  it("offer every operation but the Details stage's, the folders, the models and the two acts", () => {
     const names = guideTools().map((tool) => tool.name);
     const operations = Object.keys(OPERATIONS) as OperationName[];
     expect(names).toEqual([
       ...operations.filter((name) => !GUIDE_EXCLUDED.includes(name)),
       DIVIDE,
+      CONNECT,
       ASK,
       SAY,
     ]);
     expect(names).not.toContain("set_settings");
   });
 
-  it("changing a published project has the same tools but the folders, and `say` can point elsewhere", () => {
+  it("changing a published project has the same tools but folders and models, and `say` can point elsewhere", () => {
     const tools = changeTools();
     expect(tools.map((tool) => tool.name)).toEqual(
       guideTools()
         .map((tool) => tool.name)
-        .filter((name) => name !== DIVIDE),
+        .filter((name) => !CREATING_ONLY.includes(name)),
     );
     const say = tools.find((tool) => tool.name === SAY);
     if (!say) throw new Error("no say");

@@ -27,6 +27,8 @@ export interface OfferedProcessor {
   readonly note: string | null;
   /** The keys of the processor this installation runs for the entry, when it names them. */
   readonly publicKeys: PublicKeys | null;
+  /** When its processor last reached the server; null: never (nothing runs it). */
+  readonly lastSeenAt?: string | null;
   /** The installation's dictation processor, which a superadmin chose in the console. */
   readonly dictation?: boolean;
 }
@@ -56,6 +58,7 @@ async function offered(project?: string): Promise<OfferedProcessor[]> {
       image: entry.image,
       note: entry.note,
       publicKeys: keys && !isProblem(keys) ? keys : null,
+      lastSeenAt: entry.lastSeenAt,
       dictation: entry.dictation,
     });
   }

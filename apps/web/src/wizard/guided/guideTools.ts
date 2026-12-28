@@ -2,12 +2,13 @@
  * The tools of the guided setup's assistant (the gateway's `guide` purpose): the typed draft
  * operations (`operations.ts`), each with two more members that say whether the person stated
  * the change or the assistant infers it (`add_task` also which ways to mark would serve); how the
- * work is divided into folders, which no manifest holds (`divide_work`); and the two conversation
+ * work is divided into folders and which models help, which no manifest holds (`divide_work`,
+ * `connect_model`); and the two conversation
  * acts, asking a question with quick answers and saying something, which may name the row of the
  * screen's lists it is about.
  *
- * Changing a published project (`changeTools`) uses the same tools but `divide_work` (its folders
- * have their own page), and `say` can also name the screens where what the conversation does not
+ * Changing a published project (`changeTools`) uses the same tools but those two (its
+ * folders and models have their own pages), and `say` can also name the screens where what the conversation does not
  * change is changed (`places`).
  *
  * This is the one source of those definitions. `scripts/guide-gen.ts` (`make gen`) writes them to
@@ -33,8 +34,10 @@ export const ASK = "ask_question";
 export const SAY = "say";
 /** How the patients are divided into folders: the conversation's own choice (`FolderPlan`). */
 export const DIVIDE = "divide_work";
+/** Connecting a model of the installation: the conversation's own choice, too (`ModelChoice`). */
+export const CONNECT = "connect_model";
 /** The tools a published project's conversation does not have. */
-export const CREATING_ONLY: readonly string[] = [DIVIDE];
+export const CREATING_ONLY: readonly string[] = [DIVIDE, CONNECT];
 
 /** The decision each operation belongs to, for the strip and the proposal card. */
 export const OPERATION_DECISION: Readonly<Record<OperationName, DecisionId>> = {
@@ -119,6 +122,24 @@ export function guideTools(): GuideTool[] {
           reason: { type: "string", minLength: 1, maxLength: 200 },
         },
         required: ["divide", "stated"],
+      },
+    },
+    {
+      name: CONNECT,
+      description: `Connect one of the models the state lists to the project. \`model\`: its ID there (\`m1\`). \`tasks\`: IDs of the tasks it is for, among those listed with it; leave it out for the ones it fits best.${STATED}`,
+      input_schema: {
+        type: "object",
+        properties: {
+          model: { type: "string", minLength: 1, maxLength: 64 },
+          tasks: {
+            type: "array",
+            items: { type: "string", minLength: 1, maxLength: 64 },
+            maxItems: 50,
+          },
+          stated: { type: "boolean" },
+          reason: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        required: ["model", "stated"],
       },
     },
     {
