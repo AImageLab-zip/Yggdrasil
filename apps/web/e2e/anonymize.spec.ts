@@ -75,7 +75,11 @@ const FROM: [number, number] = [20, 20];
 const TO: [number, number] = [90, 50];
 const INSIDE: [number, number] = [55, 35];
 const OUTSIDE: [number, number] = [200, 150];
-const SUGGESTED: [number, number] = [220, 30];
+/** The middles of the two boxes a processor suggests; one of them gets covered. */
+const SUGGESTED: [number, number][] = [
+  [220, 30],
+  [35, 160],
+];
 
 test.use({ launchOptions: { args: LOCAL_SERVICES_ARGS } });
 test.describe.configure({ mode: "serial" });
@@ -243,7 +247,7 @@ test("a processor suggests, a person covers; checking goes on to the next", asyn
   await expect(suggestions).toHaveCount(2, { timeout: 30_000 });
   await expect(suggestions.first()).toContainText("writing · Text finder");
   // Nothing is black before somebody says so.
-  await shows(page, series, SUGGESTED, false);
+  for (const pixel of SUGGESTED) await shows(page, series, pixel, false);
   await suggestions.first().locator('[data-guide="anonymize-accept"]').click();
   await expect(suggestions).toHaveCount(1);
   await expect(panel.locator('[data-guide="anonymize-cover"]')).toHaveCount(1);
@@ -337,7 +341,7 @@ test("looking through the pictures shares them, black in the archive", async ({
 
   const file = testInfo.outputPath("export.zip");
   execFileSync("curl", ["-sSfL", "-o", file, link]);
-  const found = pictured(file, [INSIDE, OUTSIDE, SUGGESTED]);
+  const found = pictured(file, [INSIDE, OUTSIDE, ...SUGGESTED]);
   expect(found).toHaveLength(3);
   const original = createHash("sha256").update(PHOTO).digest("hex");
   // The picture nobody covered goes out byte for byte.
@@ -346,7 +350,7 @@ test("looking through the pictures shares them, black in the archive", async ({
   const black = (pixel: number) =>
     found.filter(({ pixels }) => Math.max(...(pixels[pixel] ?? [1])) === 0);
   expect(black(0)).toHaveLength(1);
-  expect(black(2)).toHaveLength(1);
+  expect([...black(2), ...black(3)]).toHaveLength(1);
   for (const { pixels } of found) expect(pixels[1]).toEqual(plain?.pixels[1]);
   await page.close();
 });
