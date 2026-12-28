@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import { checkProgressQuery } from "../anonymize/data.ts";
 import type { PatientEntry, ProjectIndex } from "../data/projectIndex.ts";
 import type { Project } from "../projects/data.ts";
 import { membersQuery, readerNames } from "../projects/members.ts";
@@ -78,6 +79,10 @@ const messages = defineMessages({
 const doneOf = defineMessage<{ done: number; total: number }>({
   id: "folders.doneOf",
   defaultMessage: "{done, number} of {total, number}",
+});
+const checkedMessage = defineMessage<{ checked: number; total: number }>({
+  id: "folders.checked",
+  defaultMessage: "{checked, number} of {total, number} pictures checked",
 });
 const progressLabel = defineMessage<{ who: string; done: number; total: number }>({
   id: "folders.progressLabel",
@@ -286,6 +291,7 @@ export function FoldersTab({
     permissions.includes("manifest.edit") &&
     (project.status === "active" || project.status === "read-only");
   const members = useQuery({ ...membersQuery(projectId), enabled: manages });
+  const checks = useQuery({ ...checkProgressQuery(projectId), enabled: project.anonymize });
   const [asked, setAsked] = useState<Asked | null>(null);
   const [opened, setOpened] = useState<string>(NONE);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -380,16 +386,29 @@ export function FoldersTab({
     count: number,
     progress: ReactNode,
     actions: ReactNode,
-  ) => (
-    <Row key={id} id={id} data-guide="folder-row" className={openRow}>
-      <Cell className="font-semibold wrap-break-word">{name}</Cell>
-      <Cell className="font-mono text-xs tabular-nums">{intl.formatNumber(count)}</Cell>
-      <Cell>
-        <div className="flex flex-col gap-1.5">{progress}</div>
-      </Cell>
-      {manages ? <Cell>{actions}</Cell> : null}
-    </Row>
-  );
+  ) => {
+    const looked = checks.data?.folders.find(({ folderId }) => (folderId ?? NONE) === id);
+    return (
+      <Row key={id} id={id} data-guide="folder-row" className={openRow}>
+        <Cell className="font-semibold wrap-break-word">{name}</Cell>
+        <Cell className="font-mono text-xs tabular-nums">{intl.formatNumber(count)}</Cell>
+        <Cell>
+          <div className="flex flex-col gap-1.5">
+            {progress}
+            {project.anonymize && looked && looked.pictures > 0 && (
+              <p className="text-xs text-fg-muted tabular-nums" data-guide="folder-checked">
+                {intl.formatMessage(checkedMessage, {
+                  checked: looked.picturesChecked,
+                  total: looked.pictures,
+                })}
+              </p>
+            )}
+          </div>
+        </Cell>
+        {manages ? <Cell>{actions}</Cell> : null}
+      </Row>
+    );
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-guide="folders-tab">

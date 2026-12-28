@@ -112,6 +112,11 @@ const messages = defineMessages({
   workspaceGroup: { id: "viewerShell.group.workspace", defaultMessage: "Workspace" },
   toggleFocusMode: { id: "viewerShell.toggleFocusMode", defaultMessage: "Focus mode on or off" },
   showShortcuts: { id: "viewerShell.showShortcuts", defaultMessage: "Show keyboard shortcuts" },
+  enterAnonymize: {
+    id: "viewerShell.enterAnonymize",
+    defaultMessage: "Anonymize this picture",
+  },
+  exitAnonymize: { id: "viewerShell.exitAnonymize", defaultMessage: "Leave Anonymize" },
   exitAnnotateLabel: {
     id: "viewerShell.exitAnnotateLabel",
     defaultMessage: "Exit annotation mode",
@@ -224,6 +229,15 @@ export interface WorkspaceShellProps {
      * annotate otherwise: Annotate shows, unavailable, with this reason in its tooltip.
      */
     readonly closed?: string;
+    /**
+     * The mode in which parts of the picture are covered (spec §7), where the project has it: a
+     * third choice of the switch. While it is on, `active` is not; Escape leaves it as it leaves
+     * annotation mode, after `cancel`.
+     */
+    readonly anonymize?: {
+      readonly active: boolean;
+      readonly onChange: (active: boolean) => void;
+    };
   };
 }
 
@@ -292,13 +306,27 @@ function ShellShortcuts({
         }
       : null,
   );
+  const anonymize = annotate?.anonymize;
+  useShortcut(
+    anonymize && !anonymize.active
+      ? {
+          id: "shell.anonymize",
+          keys: "shift+x",
+          label: intl.formatMessage(messages.enterAnonymize),
+          group,
+          run: () => anonymize.onChange(true),
+        }
+      : null,
+  );
   // Escape cancels what the tools have in progress first (a shape, a selection); then it leaves.
   useShortcut(
-    annotate?.active
+    annotate && (annotate.active || anonymize?.active)
       ? {
           id: "shell.exit-annotate",
           keys: "escape",
-          label: intl.formatMessage(messages.exitAnnotateLabel),
+          label: intl.formatMessage(
+            annotate.active ? messages.exitAnnotateLabel : messages.exitAnonymize,
+          ),
           group,
           run: () => {
             // An open popover or dialog keeps Escape, even when the focus has left it.
@@ -306,7 +334,9 @@ function ShellShortcuts({
             if (document.querySelector(dialogs) || popOut?.document.querySelector(dialogs)) {
               return false;
             }
-            if (!annotate.cancel?.()) annotate.onChange(false);
+            if (annotate.cancel?.()) return;
+            if (annotate.active) annotate.onChange(false);
+            else anonymize?.onChange(false);
           },
           fallback: true,
         }
@@ -502,7 +532,13 @@ export function WorkspaceShell({
   const Main = embedded ? "section" : "main";
   const Aside = embedded ? "section" : "aside";
   const annotating = annotate?.active === true;
-  const workOffered = work ?? annotating;
+  const anonymizing = annotate?.anonymize?.active === true;
+  const current: "view" | "annotate" | "anonymize" = annotating
+    ? "annotate"
+    : anonymizing
+      ? "anonymize"
+      : "view";
+  const workOffered = work ?? current !== "view";
   const tasksShown = workOffered && !focusMode && tasksOpen && !tasksAway;
   useLayoutEffect(() => {
     if (!embedded || !root) return;
@@ -571,20 +607,33 @@ export function WorkspaceShell({
     return () => document.removeEventListener("pointerdown", onPress, true);
   }, [worklistOver, portalHost]);
   const railShown = !compact && !focusMode && rail !== undefined;
-  const annotationTool = (annotating && annotate?.tool) || null;
+  const annotationTool = (current !== "view" && annotate?.tool) || null;
   const railOpen = railShown && rail?.open ? { open: rail.open, body: railBody } : null;
   const onModeChange = annotate?.onChange;
   const closed = annotate?.closed;
+  const onAnonymize = annotate?.anonymize?.onChange;
   const mode = useMemo(
     () =>
-      onModeChange ? { onChange: onModeChange, ...(closed !== undefined && { closed }) } : null,
-    [onModeChange, closed],
+      onModeChange
+        ? {
+            current,
+            onChange: (next: "view" | "annotate" | "anonymize") => {
+              if (next === "anonymize") onAnonymize?.(true);
+              else if (next === "annotate") onModeChange(true);
+              else if (current === "anonymize") onAnonymize?.(false);
+              else onModeChange(false);
+            },
+            anonymize: onAnonymize !== undefined,
+            ...(closed !== undefined && { closed }),
+          }
+        : null,
+    [onModeChange, onAnonymize, closed, current],
   );
   // The tools float over the image in focus mode; elsewhere they are a row above it.
   const palette = focusMode && !popped;
 
   // What was opened or closed by hand is a mode's own.
-  useLayoutEffect(() => setAsked(null), [annotating]);
+  useLayoutEffect(() => setAsked(null), [current]);
   // Changed by its key, the mode can take away what holds the focus (a row of the worklist, a
   // task's control): the focus then goes to the mode switch rather than nowhere.
   const focused = useRef<Element | null>(null);
@@ -593,16 +642,23 @@ export function WorkspaceShell({
     focused.current = null;
     if (!before || before === document.body) return;
     if (before.isConnected && !before.closest("[hidden]")) return;
-    root
-      ?.querySelector<HTMLElement>(`[data-guide="${annotating ? "annotate" : "view"}-mode"]`)
-      ?.focus();
-  }, [annotating]);
+    root?.querySelector<HTMLElement>(`[data-guide="${current}-mode"]`)?.focus();
+  }, [current]);
   const annotateByKey = annotate && {
     ...annotate,
     onChange: (active: boolean) => {
       focused.current = document.activeElement;
       annotate.onChange(active);
     },
+    ...(annotate.anonymize && {
+      anonymize: {
+        active: anonymizing,
+        onChange: (active: boolean) => {
+          focused.current = document.activeElement;
+          annotate.anonymize?.onChange(active);
+        },
+      },
+    }),
   };
 
   // The task panel's pop-out window belongs to annotation mode: leaving it brings the panel back.

@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./covers": "./src/covers.ts",
     "./geometry": "./src/geometry.ts",
     "./image-size": "./src/imageSize.ts",
     "./labelmap": "./src/labelmapFile.ts",

@@ -12124,6 +12124,13 @@ export interface components {
              */
             checkFirst: boolean;
             /**
+             * Covered
+             * @description Whether some picture has a covered part: with the mode off and none, clients need not ask
+             *     for boxes before they show a picture. Null where it was not looked up (`GET …/projects/{id}`
+             *     does): ask.
+             */
+            covered?: boolean | null;
+            /**
              * Createdat
              * Format: date-time
              */

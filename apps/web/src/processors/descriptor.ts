@@ -11,7 +11,7 @@ import type {
   ProcessorInputBinding,
   ProcessorOutputBinding,
 } from "@yggdrasil/specs";
-import { validate } from "@yggdrasil/specs";
+import { COVERS_TASK, validate } from "@yggdrasil/specs";
 
 const DESCRIPTOR = "urn:ygg:schema:processor:descriptor:1";
 const LOCAL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -212,6 +212,13 @@ export interface ModalityRef {
   readonly plugin: string;
 }
 
+/** What a box output may suggest instead of answering a task: parts to cover (spec §7). */
+export const COVER_TYPE = "ygg.geometry.box@1";
+
+/** Whether an output may suggest what to cover in pictures. */
+export const mayCover = (output: ProcessorDescriptor["outputs"][number]): boolean =>
+  !isSeriesOutput(output) && output.type === COVER_TYPE;
+
 /** Whether a descriptor output writes derived series rather than annotations (1.28.0). */
 export function isSeriesOutput(output: ProcessorDescriptor["outputs"][number]): boolean {
   return output.kind === "series";
@@ -238,7 +245,9 @@ export function entryProblems(
       output !== undefined &&
       (isSeriesOutput(output)
         ? binding.modality !== undefined && plugins.get(binding.modality) === output.modality
-        : binding.task !== undefined && types.get(binding.task) === output.type);
+        : binding.task === COVERS_TASK
+          ? output.type === COVER_TYPE
+          : binding.task !== undefined && types.get(binding.task) === output.type);
     if (!fits) {
       problems.push({
         code: "invalid-binding",

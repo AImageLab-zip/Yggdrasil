@@ -13912,6 +13912,18 @@
             "title": "Checkfirst",
             "type": "boolean"
           },
+          "covered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether some picture has a covered part: with the mode off and none, clients need not ask\nfor boxes before they show a picture. Null where it was not looked up (`GET \u2026/projects/{id}`\ndoes): ask.",
+            "title": "Covered"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",

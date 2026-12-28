@@ -27,6 +27,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState, useSyncExternalStore } from "react";
 import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import { ProjectSwitches } from "../anonymize/ProjectSwitches.tsx";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import { useAutosave } from "../autosave.ts";
 import { keyWorker, toBase64 } from "../crypto/keys.ts";
@@ -710,6 +711,7 @@ export function BasicsStep({ wizard }: { wizard: WizardState }) {
       <Settings wizard={wizard} />
       <Pseudonyms wizard={wizard} />
       <ManifestText wizard={wizard} />
+      <ProjectSwitches project={wizard.project} />
       <Demo project={wizard.project} />
     </div>
   );

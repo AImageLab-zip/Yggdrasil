@@ -130,6 +130,9 @@ async def test_the_mode_is_off_until_an_admin_turns_it_on(lab: Lab) -> None:
     assert (await http.get(lab.url)).json()["checkFirst"] is False
     listed = (await http.get(f"{lab.url}/covers")).json()["items"]
     assert [item["id"] for item in listed] == [body["id"]]
+    assert (await http.get(lab.url)).json()["covered"] is True
+    assert (await http.delete(f"{lab.url}/covers/{body['id']}")).status_code == 204
+    assert (await http.get(lab.url)).json()["covered"] is False
 
 
 async def test_covers_are_drawn_moved_and_removed(lab: Lab) -> None:

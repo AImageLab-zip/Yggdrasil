@@ -75,6 +75,7 @@ import {
   workerCheckQuery,
   workerDescriptorOf,
 } from "./api.ts";
+import { CoversChanged, CoversUnreadable } from "./covers.ts";
 import {
   type Created,
   createExport,
@@ -93,6 +94,13 @@ import {
 } from "./form.ts";
 import { matchAnnotations, taskAnnotations } from "./inputs.ts";
 import { LinkFields } from "./LinkFields.tsx";
+import {
+  CoveredChoice,
+  LookThrough,
+  limitsOf,
+  PictureNotes,
+  useReleasePictures,
+} from "./ReleasePictures.tsx";
 import {
   choose,
   countOf,
@@ -281,6 +289,17 @@ const messages = defineMessages({
     defaultMessage: "The draft is not the one started here. Nothing shared; delete it.",
   },
   delete: { id: "export.new.delete", defaultMessage: "Delete it" },
+  coversChanged: {
+    id: "export.new.coversChanged",
+    defaultMessage:
+      "Covered parts changed since this release was begun. Delete it and start again.",
+  },
+});
+
+const coversUnreadable = defineMessage<{ count: number }>({
+  id: "export.new.coversUnreadable",
+  defaultMessage:
+    "{count, plural, one {# box on these pictures could not be read} other {# boxes on these pictures could not be read}}, so nothing was released.",
 });
 
 const decryptsExternal = defineMessage<{ name: string }>({
@@ -956,6 +975,7 @@ export function NewExport({
   snapshot: asked,
   again,
   report = false,
+  looked = false,
 }: {
   project: Project;
   manifest: Manifest | undefined;
@@ -968,6 +988,8 @@ export function NewExport({
   again?: { readonly snapshot: string | null; readonly at: number } | undefined;
   /** Start with the statistics report among the formats (the Statistics page's "New report"). */
   report?: boolean;
+  /** Back from looking through the release's pictures: it is to share. */
+  looked?: boolean;
 }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
@@ -984,9 +1006,11 @@ export function NewExport({
   const [progress, setProgress] = useState<Progress | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   /** What the release is for: asked anew for each, never kept and never chosen for the person. */
-  const [purpose, setPurpose] = useState<Purpose | null>(null);
+  const [purpose, setPurpose] = useState<Purpose | null>(looked ? "sharing" : null);
   /** The statement that the data was checked, as new as `purpose`: only for a release to share. */
   const [stated, setStated] = useState(false);
+  /** What an internal release does with the covered parts: black unless chosen otherwise. */
+  const [covers, setCovers] = useState<"apply" | "leave">("apply");
   useFormAutosave(project.id, form, loaded);
 
   // The device draft, once: restored as it was left.
@@ -1112,6 +1136,17 @@ export function NewExport({
     [index.data, chosen],
   );
   const counts = countOf(resolved);
+  const released = useMemo(
+    () =>
+      snapshotRow
+        ? (checked.data?.entries ?? []).flatMap((entry) => {
+            const series = entry.kind === "series" ? index.data?.series.get(entry.id) : undefined;
+            return series ? [series] : [];
+          })
+        : resolved.series,
+    [snapshotRow, checked.data, index.data, resolved],
+  );
+  const pictures = useReleasePictures(project, released);
   const choice = choiceOf(form);
   const matched = useQuery({
     queryKey: [...KEYED, project.id, "export", "annotations", choice, [...chosen].sort()],
@@ -1197,6 +1232,8 @@ export function NewExport({
       protectLink: destination === "host" && form.protectLink,
       processLog: form.processLog ?? false,
       parameters,
+      covers: purpose === "internal" ? covers : ("apply" as const),
+      lookedThrough: purpose === "sharing" && !stated,
     };
   };
   const start = useMutation({
@@ -1210,7 +1247,7 @@ export function NewExport({
         options: chosen,
         progress: setProgress,
         // Kept with what the admin confirmed: a resume uses these, never the server's row.
-        onDraft: (id) =>
+        onDraft: (id, digest) =>
           update({
             pending: {
               id,
@@ -1218,6 +1255,7 @@ export function NewExport({
               destination: chosen.destination,
               protect: chosen.protectLink,
               processLog: chosen.processLog ?? false,
+              ...(digest && { covers: digest }),
             },
           }),
       });
@@ -1242,10 +1280,13 @@ export function NewExport({
         choice,
         setProgress,
         snapshotSource(),
+        stated,
       );
     },
     onSuccess: (result) => {
       setCreated(result);
+      setPurpose(null);
+      setStated(false);
       update({ pending: null });
     },
     onSettled: () => setProgress(null),
@@ -1258,11 +1299,12 @@ export function NewExport({
   });
 
   const busy = start.isPending || resume.isPending;
-  const allowed = purpose === "internal" || (purpose === "sharing" && stated);
+  const allowed = purpose === "internal" || (purpose === "sharing" && (stated || pictures.looked));
   const ready =
     worker !== undefined &&
     descriptor !== undefined &&
     formats.length > 0 &&
+    !pictures.pending &&
     (snapshotRow
       ? snapshotVerified && index.data !== undefined && snapshotNotes.data !== undefined
       : chosen.size > 0 && (choice.tasks.length === 0 || matched.data !== undefined)) &&
@@ -1313,6 +1355,17 @@ export function NewExport({
     );
   }
 
+  const failureText = (error: unknown) =>
+    error instanceof DraftMismatch
+      ? intl.formatMessage(served ? messages.draftMismatchServer : messages.draftMismatch)
+      : error instanceof CoversChanged
+        ? intl.formatMessage(messages.coversChanged)
+        : error instanceof CoversUnreadable
+          ? intl.formatMessage(coversUnreadable, { count: error.count })
+          : errorMessage(intl, error);
+  const takenTasks = (manifest?.tasks ?? []).filter(({ id }) =>
+    snapshotRow ? snapshotTasks.includes(id) : id in form.tasks,
+  );
   const formatNames = intl.formatList(
     formats.map((format) => {
       const name = formatName(format);
@@ -1364,26 +1417,48 @@ export function NewExport({
           {progress && <ProgressLine progress={progress} />}
           {(start.error ?? resume.error ?? discard.error) && (
             <p role="alert" className="text-sm text-error-fg">
-              {(start.error ?? resume.error) instanceof DraftMismatch
-                ? intl.formatMessage(served ? messages.draftMismatchServer : messages.draftMismatch)
-                : errorMessage(intl, start.error ?? resume.error ?? discard.error)}
+              {failureText(start.error ?? resume.error ?? discard.error)}
             </p>
+          )}
+          {purpose !== null && !pendingRow && (
+            <PictureNotes
+              project={project}
+              state={pictures}
+              limits={purpose === "sharing" ? limitsOf(released, takenTasks) : null}
+              applied={purpose === "sharing" || covers === "apply"}
+            />
           )}
           {purpose === null ? (
             <p className="text-sm text-fg-muted">
               <FormattedMessage {...messages.purposeFirst} />
             </p>
           ) : purpose === "internal" ? (
-            <p className="text-sm" data-guide="export-internal-text">
-              <FormattedMessage {...messages.internalText} />
-            </p>
+            <>
+              <p className="text-sm" data-guide="export-internal-text">
+                <FormattedMessage {...messages.internalText} />
+              </p>
+              {pictures.boxes > 0 && (
+                <CoveredChoice
+                  value={covers}
+                  onChange={setCovers}
+                  isDisabled={busy || pendingRow !== undefined}
+                />
+              )}
+            </>
           ) : (
-            <DataCheck
-              shared="release"
-              isSelected={stated}
-              onChange={setStated}
-              isDisabled={busy || pendingRow !== undefined}
-            />
+            <>
+              <DataCheck
+                shared="release"
+                isSelected={stated}
+                onChange={setStated}
+                isDisabled={busy || pendingRow !== undefined}
+              />
+              <LookThrough
+                project={project}
+                state={pictures}
+                isDisabled={busy || pendingRow !== undefined}
+              />
+            </>
           )}
           <Button
             variant="primary"
@@ -1416,6 +1491,17 @@ export function NewExport({
           <span className="flex-1">
             <FormattedMessage {...messages.interrupted} />
           </span>
+          {/* It rested on looking at every picture; the statement is enough too. */}
+          {pendingRow.lookedThrough && pendingRow.dataCheck === null && (
+            <div className="order-last basis-full">
+              <DataCheck
+                shared="release"
+                isSelected={stated}
+                onChange={setStated}
+                isDisabled={busy}
+              />
+            </div>
+          )}
           <Button
             onPress={() => resume.mutate()}
             isPending={resume.isPending}

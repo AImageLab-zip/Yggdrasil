@@ -35,6 +35,13 @@ import {
   setLink,
 } from "./api.ts";
 import {
+  type CoverInput,
+  CoversChanged,
+  collectCovers,
+  coversDigest,
+  coversParameter,
+} from "./covers.ts";
+import {
   type AnnotationChoice,
   collectInputs,
   collectProcessLog,
@@ -61,6 +68,12 @@ export interface ExportOptions {
   readonly protectLink: boolean;
   /** Include the readers' process log (spec §12): every batch of the project's. */
   readonly processLog?: boolean;
+  /**
+   * The covered parts of the pictures (spec §7): black, or (an internal release) as they are.
+   */
+  readonly covers: "apply" | "leave";
+  /** To share, resting on every picture having been looked at rather than on the statement. */
+  readonly lookedThrough?: boolean;
 }
 
 export type Phase = "collect" | "draft" | "inputs" | "link" | "start";
@@ -124,7 +137,7 @@ async function postInputs(
   projectId: string,
   workerId: string,
   exportId: string,
-  inputs: readonly (ExportInput | LogInput)[],
+  inputs: readonly (ExportInput | LogInput | CoverInput)[],
   progress: (p: Progress) => void,
 ): Promise<void> {
   const worker = keyWorker();
@@ -175,6 +188,7 @@ async function finish(
   destination: Destination,
   protect: boolean,
   progress: (p: Progress) => void,
+  stated = false,
 ): Promise<{ row: ExportRow; link: SharedLink | null }> {
   let link: SharedLink | null = null;
   if (destination === "host") {
@@ -185,6 +199,7 @@ async function finish(
   const row = unwrap(
     await api.POST("/v1/projects/{project_id}/exports/{export_id}:start", {
       params: exportPath(projectId, exportId),
+      ...(stated && { body: { dataCheck: DATA_CHECK } }),
     }),
   );
   await refreshExports(queryClient, projectId);
@@ -203,10 +218,10 @@ export interface Creation {
   readonly options: ExportOptions;
   readonly progress: (p: Progress) => void;
   /**
-   * Called with the export's ID before the draft is posted, so the page keeps it (with the
+   * Called with the export's ID, and the digest of the boxes it applies, before the draft is posted, so the page keeps it (with the
    * options) and can resume it after an interruption.
    */
-  readonly onDraft: (exportId: string) => void;
+  readonly onDraft: (exportId: string, covers: string | undefined) => void;
   /** The scope the admin was shown; worked out again when absent. */
   readonly scope?: ExportScope;
   /** Export this snapshot instead of `resolved` and `choice`. */
@@ -248,11 +263,6 @@ export async function createExport(
   // The archive says it too: the worker writes it in the export manifest. A worker cannot open
   // the folders' names either; one that predates them ignores the texts it does not look up.
   const texts = { ...(await folderNames(queryClient, projectId)), ...options.parameters.texts };
-  const plaintext = checkedParameters({
-    ...options.parameters,
-    ...(Object.keys(texts).length > 0 && { texts }),
-    ...(internal && { internal }),
-  });
   progress({ phase: "collect", done: 0, total: 0 });
   const collected = (done: number) => progress({ phase: "collect", done, total: 0 });
   const scope =
@@ -263,10 +273,19 @@ export async function createExport(
           types: await verifiedTaskTypes(queryClient, projectId),
           progress: collected,
         }));
+  const apply = options.covers === "apply";
+  const covers = await collectCovers(projectId, scope);
+  const stated = await coversParameter(covers, apply);
+  const plaintext = checkedParameters({
+    ...options.parameters,
+    ...(Object.keys(texts).length > 0 && { texts }),
+    ...(internal && { internal }),
+    ...stated,
+  });
   progress({ phase: "draft", done: 0, total: 1 });
   // The ID comes first: the parameters and every grant are bound to it (YGG1 1.2).
   const exportId = uuidv7();
-  onDraft(exportId);
+  onDraft(exportId, stated.covers?.apply ? stated.covers.sha256 : undefined);
   const draft = await onLatestLog(queryClient, projectId, async () => {
     const sealed = await keyWorker().sealExportParameters(
       projectId,
@@ -283,7 +302,9 @@ export async function createExport(
         body: {
           id: exportId,
           purpose: options.purpose,
-          ...(!internal && { dataCheck: DATA_CHECK }),
+          ...(!internal &&
+            (options.lookedThrough ? { lookedThrough: true } : { dataCheck: DATA_CHECK })),
+          covers: options.covers,
           worker: options.worker,
           destination: options.destination,
           days: options.days,
@@ -305,7 +326,13 @@ export async function createExport(
   });
   if (draft.id !== exportId) throw new DraftMismatch();
   const logs = options.processLog ? await collectProcessLog(projectId) : [];
-  await postInputs(projectId, options.worker, exportId, [...scope.inputs, ...logs], progress);
+  await postInputs(
+    projectId,
+    options.worker,
+    exportId,
+    [...scope.inputs, ...(apply ? covers : []), ...logs],
+    progress,
+  );
   const { row, link } = await finish(
     queryClient,
     projectId,
@@ -325,6 +352,8 @@ export interface Started {
   readonly protect: boolean;
   /** The process log was included (absent in drafts kept before). */
   readonly processLog?: boolean;
+  /** The digest its sealed parameters state of the boxes it applies; absent: none. */
+  readonly covers?: string;
 }
 
 /**
@@ -342,6 +371,8 @@ export async function resumeExport(
   choice: AnnotationChoice,
   progress: (p: Progress) => void,
   snapshot?: SnapshotSource,
+  /** The admin states that the data was checked, where the release rested on looking. */
+  stated = false,
 ): Promise<Created> {
   if (
     draft.id !== started.id ||
@@ -359,9 +390,14 @@ export async function resumeExport(
         types: await verifiedTaskTypes(queryClient, projectId),
         progress: collected,
       });
+  // The parameters are sealed: boxes drawn, moved or removed since cannot be told to the worker.
+  const covers = draft.covers === "leave" ? [] : await collectCovers(projectId, scope);
+  if ((covers.length > 0 ? await coversDigest(covers) : undefined) !== started.covers) {
+    throw new CoversChanged();
+  }
   const held = await heldInputs(projectId, draft.id);
   const logs = started.processLog ? await collectProcessLog(projectId) : [];
-  const missing = [...scope.inputs, ...logs].filter((input) => !held.has(input.ref.id));
+  const missing = [...scope.inputs, ...covers, ...logs].filter((input) => !held.has(input.ref.id));
   await postInputs(projectId, started.worker, started.id, missing, progress);
   const { row, link } = await finish(
     queryClient,
@@ -370,6 +406,7 @@ export async function resumeExport(
     started.destination,
     started.destination === "host" && started.protect,
     progress,
+    stated,
   );
   return { row, link, scope };
 }

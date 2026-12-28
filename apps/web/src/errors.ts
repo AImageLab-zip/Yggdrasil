@@ -95,6 +95,16 @@ const messages = defineMessages({
     id: "errors.proofInvalid",
     defaultMessage: "Browser check failed. Send the code again.",
   },
+  coversChanged: {
+    id: "errors.coversChanged",
+    defaultMessage:
+      "Covered parts of the pictures changed meanwhile. Delete this release and start again.",
+  },
+  picturesNotChecked: {
+    id: "errors.picturesNotChecked",
+    defaultMessage:
+      "Not every picture was looked at. Look at the others, or state that you checked the data.",
+  },
   slugTaken: { id: "errors.slugTaken", defaultMessage: "Another project uses this slug." },
   notAllowedToCreate: {
     id: "errors.notAllowedToCreate",
@@ -269,6 +279,10 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.signUpClosed);
       case "proof-invalid":
         return intl.formatMessage(messages.proofInvalid);
+      case "covers-changed":
+        return intl.formatMessage(messages.coversChanged);
+      case "pictures-not-checked":
+        return intl.formatMessage(messages.picturesNotChecked);
       case "slug-taken":
         return intl.formatMessage(messages.slugTaken);
       case "not-allowed-to-create":

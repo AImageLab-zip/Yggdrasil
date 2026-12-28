@@ -14,7 +14,7 @@ from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, Query, Response
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from ygg_api.auth import ratelimit
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth, Superadmin
 from ygg_api.auth.users import Email, get_or_create_user, projects_created
+from ygg_api.covers.models import Cover, CoverStatus
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.projects import epochs, policy, server
@@ -170,6 +171,10 @@ class ProjectOut(ApiModel):
     """Whether annotators have the Anonymize mode (spec §7), to cover parts of the pictures."""
     check_first: bool
     """Whether a picture must be checked in that mode before it is annotated."""
+    covered: bool | None = None
+    """Whether some picture has a covered part: with the mode off and none, clients need not ask
+    for boxes before they show a picture. Null where it was not looked up (`GET …/projects/{id}`
+    does): ask."""
     banner_asset_id: uuid.UUID | None
     """The project's banner image (spec §4): an encrypted asset of role `banner`, the project's;
     null for none, when clients draw a generated one."""
@@ -551,9 +556,21 @@ async def get_project(
     requested = await _join_requests(db, auth.user, [access.project.id]) if access.visitor else {}
     out = ProjectOut.of(access.project, access.membership, requested.get(access.project.id))
     if access.visitor:
-        return out
+        # A project with covered parts is no demo (`demo.set_demo`).
+        return out.model_copy(update={"covered": False})
     changes = await _status_changes(db, [access.project])
-    return out.model_copy(update={"status_change": changes.get(access.project.id)})
+    covered = await db.scalar(
+        select(
+            exists().where(
+                Cover.project_id == access.project.id,
+                Cover.status == CoverStatus.SUBMITTED,
+                Cover.deleted_at.is_(None),
+            )
+        )
+    )
+    return out.model_copy(
+        update={"status_change": changes.get(access.project.id), "covered": bool(covered)}
+    )
 
 
 class UpdateProject(ApiModel):

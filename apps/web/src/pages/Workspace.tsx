@@ -14,7 +14,7 @@ import {
   type ViewerData,
   type ViewerView,
 } from "@yggdrasil/plugin-api";
-import type { Manifest, ManifestModality } from "@yggdrasil/specs";
+import type { Manifest, ManifestModality, VolumeGeometry } from "@yggdrasil/specs";
 import { buttonClasses, cn, EmptyState, LoadProgressContext, Tooltip } from "@yggdrasil/ui";
 import {
   AssistLayerContext,
@@ -121,6 +121,11 @@ import {
   sectionsOf,
 } from "../annotate/tasks.ts";
 import { storeTransform, transformOf } from "../annotate/transform.ts";
+import { AnonymizeColumn } from "../anonymize/AnonymizeColumn.tsx";
+import { CoversUnread, drawsCovers } from "../anonymize/CoversUnread.tsx";
+import { useLookThrough } from "../anonymize/lookThrough.ts";
+import { useAnonymize } from "../anonymize/useAnonymize.ts";
+import { useSeriesCovers } from "../anonymize/useSeriesCovers.ts";
 import { meQuery } from "../auth/session.ts";
 import { onLock } from "../crypto/keys.ts";
 import { assetLoader, plaintextSize, seriesAssetsQuery } from "../data/assets.ts";
@@ -330,7 +335,7 @@ const FRAME_ADDRESS_MS = 400;
 
 /** A message centred on the viewer canvas. */
 function ViewerArea({
-  projectId,
+  project,
   index,
   item,
   onOpenItem,
@@ -348,7 +353,7 @@ function ViewerArea({
   visitor,
   opening,
 }: {
-  projectId: string;
+  project: Project;
   /** The reader's next item is being looked up, to open it: the canvas says so meanwhile. */
   opening: boolean;
   /** A study's hanging protocol and its cells' views, as the address keeps them. */
@@ -375,6 +380,7 @@ function ViewerArea({
   volume: number | undefined;
   onVolume: (volume: number) => void;
 }) {
+  const projectId = project.id;
   const { patient, series, study } = located;
   if (!patient && item !== undefined && index) {
     return (
@@ -398,7 +404,7 @@ function ViewerArea({
     return (
       <StudyViewer
         key={study.id}
-        projectId={projectId}
+        project={project}
         index={index}
         study={study}
         entries={entries}
@@ -454,7 +460,8 @@ function ViewerArea({
   return (
     <SeriesViewer
       key={series.id}
-      projectId={projectId}
+      project={project}
+      geometry={series.meta.geometry}
       seriesId={series.id}
       plugin={plugin}
       layout={entries.get(series.modality)?.layout}
@@ -475,7 +482,7 @@ function ViewerArea({
  * lays several series out in the automatic grid; each cell opens its series alone.
  */
 function StudyViewer({
-  projectId,
+  project,
   index,
   study,
   entries,
@@ -483,7 +490,7 @@ function StudyViewer({
   onOpenItem,
   hanging,
 }: {
-  projectId: string;
+  project: Project;
   index: ProjectIndex;
   study: StudyEntry;
   entries: ReadonlyMap<string, ManifestModality>;
@@ -491,6 +498,7 @@ function StudyViewer({
   onOpenItem: (id: string) => void;
   hanging: HangingAddress;
 }) {
+  const projectId = project.id;
   const all = useMemo(() => index.seriesOf(study.id), [index, study.id]);
   const withSeries = [...entries.values()].filter(({ id }) => all.some((s) => s.modality === id));
   const entry = withSeries.find(({ id }) => id === entryId) ?? withSeries[0];
@@ -549,7 +557,8 @@ function StudyViewer({
             : undefined;
         return (
           <SeriesViewer
-            projectId={projectId}
+            project={project}
+            geometry={index.series.get(item.id)?.meta.geometry}
             seriesId={item.id}
             plugin={plugin}
             layout={layout ?? entry.layout}
@@ -576,7 +585,8 @@ interface HangingAddress {
 
 /** A series' viewer, once its assets are listed and their metadata decrypted. */
 function SeriesViewer({
-  projectId,
+  project,
+  geometry,
   seriesId,
   plugin,
   layout,
@@ -587,7 +597,9 @@ function SeriesViewer({
   chosenLayout,
   onLayout,
 }: {
-  projectId: string;
+  project: Project;
+  /** The series' volume geometry, where it has one: boxes that cover its parts lie on it. */
+  geometry: VolumeGeometry | undefined;
   seriesId: string;
   plugin: ModalityPlugin;
   layout: string | undefined;
@@ -605,6 +617,7 @@ function SeriesViewer({
   const intl = useIntl();
   const intlRef = useRef(intl);
   intlRef.current = intl;
+  const projectId = project.id;
   const query = useQuery(seriesAssetsQuery(projectId, seriesId));
   const loading = useMemo(() => {
     if (!query.data) return undefined;
@@ -637,10 +650,16 @@ function SeriesViewer({
     };
     return { data, counter };
   }, [projectId, query.data]);
+  const covers = useSeriesCovers(project, seriesId, loading?.data.assets, geometry);
   if (query.isError) {
     return <CanvasNote alert>{errorMessage(intl, query.error)}</CanvasNote>;
   }
-  if (!loading) {
+  if (covers.status === "unreadable") return <CoversUnread onRetry={covers.retry} />;
+  // A viewer from the catalogue draws its own pixels: it cannot be trusted with a covered picture.
+  if (covers.status === "ready" && covers.boxes > 0 && !drawsCovers(plugin)) {
+    return <CoversUnread />;
+  }
+  if (!loading || covers.status === "loading") {
     return (
       <ViewerSpinner label={intl.formatMessage(messages.decryptingSeries)} className="h-full p-6" />
     );
@@ -972,7 +991,9 @@ type WorkspaceSearch = {
   asset?: string;
   volume?: number;
   form?: UrlFormFilters;
-  mode?: "annotate";
+  mode?: "annotate" | "anonymize";
+  /** Going through a release's pictures (`anonymize/lookThrough.ts`). */
+  look?: "release";
   repeat?: RepeatReading;
   frame?: number;
   status?: StatusFilter;
@@ -1029,6 +1050,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     cells: cellViews,
     task: taskPage,
     entry: studyEntry,
+    look: lookAt,
   } = route.useSearch();
   const routeNavigate = route.useNavigate();
   // The pop-out window shows decrypted work: a Lock or sign-out closes it with the keys (after
@@ -1046,7 +1068,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         ...(previous.status && { status: previous.status }),
         ...(previous.site && { site: previous.site }),
         // A move may ask for annotation mode (the next item, opened as the workspace opens).
-        ...((search.mode ?? previous.mode) && { mode: "annotate" as const }),
+        ...((search.mode ?? previous.mode) && { mode: search.mode ?? previous.mode }),
+        ...(previous.look && { look: previous.look }),
       }),
       ...(replace && { replace }),
     });
@@ -1115,6 +1138,10 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   // views only: no annotation mode below `sm` (the address keeps it for a wider window).
   const small = usePhone();
   const annotating = canWrite && !small && urlMode === "annotate";
+  // The Anonymize mode (spec §7): every annotator's, in any folder, where the project has it on.
+  const mayAnonymize =
+    project.anonymize && !visitor && project.status === "active" && canWrite && !small;
+  const anonymizing = mayAnonymize && urlMode === "anonymize";
   // A reader whose project the operator closed sees Annotate unavailable, with the reason.
   const closed =
     !canWrite &&
@@ -1175,7 +1202,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   const [lostItem, setLostItem] = useState<string | null>(null);
   const unknownItem = item !== undefined && index.data !== undefined && !located.patient;
   useEffect(() => {
-    if (!unknownItem && !(urlMode === "annotate" && !canWrite)) return;
+    if (!unknownItem && !(urlMode !== undefined && !canWrite)) return;
     if (unknownItem) setLostItem(item ?? null);
     void routeNavigate({
       search: (previous) => {
@@ -1756,6 +1783,17 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       : assist.shownShape
         ? { ...shapes.layer, shapes: shownShapes }
         : shapes.layer;
+  const anonymize = useAnonymize({
+    project,
+    userId,
+    series,
+    active: anonymizing,
+    undo,
+    player,
+    ...(shapes.layer.slices && { slices: shapes.layer.slices }),
+    base: shapes.layer,
+  });
+  const look = useLookThrough(project.id, mayAnonymize && lookAt === "release");
   const areaLayer =
     replaying || !shownArea ? shapeLayer : area.shapeLayer(shapeLayer, mode === "opinions");
   const paintLayer = replaying ? labelmapLayer : area.labelmapLayer(labelmapLayer);
@@ -1885,6 +1923,25 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     if (on) turnAnnotating(true);
     else leaving.leave(() => turnAnnotating(false));
   };
+  /** Into the Anonymize mode, or out of it: the picture, its place and the list stay. */
+  const setAnonymizing = (on: boolean) => {
+    if (on === anonymizing) return;
+    const turn = () => {
+      if (annotating) {
+        leaveItem();
+        void recorder.finish(flushAll());
+      }
+      void routeNavigate({
+        search: (previous) => {
+          const { mode: _, look: _look, ...rest } = previous;
+          return on ? { ...rest, mode: "anonymize" as const } : rest;
+        },
+        replace: true,
+      });
+    };
+    if (annotating) leaving.leave(turn);
+    else turn();
+  };
   const turnAnnotating = (on: boolean) => {
     if (!on) {
       leaveItem();
@@ -1892,7 +1949,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     }
     void routeNavigate({
       search: (previous) => {
-        const { mode: _, ...rest } = previous;
+        const { mode: _, look: _look, ...rest } = previous;
         return on ? { ...rest, mode: "annotate" as const } : rest;
       },
       replace: true,
@@ -2021,6 +2078,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     canWrite &&
     (manifest === undefined || manifest.tasks.length > 0) &&
     (entering || (annotating && !noItem));
+  // The Anonymize mode's panel stands with nothing open too: it says what is left to check.
+  const showsPanel = hasWork || (anonymizing && !noItem);
   const openReplay = (file: ReplayFile | null, autoplay = true) => {
     replayAutoplay.current =
       file !== null &&
@@ -2195,11 +2254,14 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }
 
   return (
-    <ShapeLayerContext.Provider value={areaLayer}>
+    <ShapeLayerContext.Provider value={anonymizing ? anonymize.layer : areaLayer}>
       <SignalLayerContext.Provider value={signals.layer}>
         <TimelineLayerContext.Provider value={timeline}>
           <VideoLayerContext.Provider value={videoLayer}>
-            <LabelmapLayerContext.Provider value={paintLayer}>
+            <LabelmapLayerContext.Provider
+              // Nothing over the picture but what covers it.
+              value={anonymizing ? { ...paintLayer, labelmaps: [], tool: null } : paintLayer}
+            >
               <AssistLayerContext.Provider value={assist.layer}>
                 <AssistProvider assist={assist} leaving={leaving}>
                   <DictationContext.Provider value={dictation}>
@@ -2271,7 +2333,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           />
                         )
                       }
-                      work={hasWork}
+                      work={showsPanel}
                       // Nothing open: the worklist is the way in (not while the next item is on
                       // its way).
                       needsItem={noItem && !entering}
@@ -2285,80 +2347,104 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                       rail={{ items: railItems, open: railShown, onOpenChange: setRailOpen }}
                       onNotice={(notice) => toasts.add(notice, { timeout: 10_000 })}
                       taskPanel={
-                        <TaskPanel
-                          project={project}
-                          userId={userId}
-                          manifest={manifestHere}
-                          registry={registry}
-                          item={open}
-                          taskPage={taskPage}
-                          onTaskPage={onTaskPage}
-                          summary={
-                            <ItemSummary
-                              projectId={project.id}
-                              located={located}
-                              entries={entries}
-                              index={index.data}
-                              manifest={manifest}
-                              siteName={(id) => sites.data?.find((site) => site.id === id)?.name}
+                        <>
+                          {anonymizing && (
+                            <AnonymizeColumn
+                              project={project}
+                              anonymize={anonymize}
+                              seriesId={series?.id}
+                              folders={folders}
+                              look={look}
+                              onOpen={openItem}
                             />
-                          }
-                          session={session}
-                          sync={sync}
-                          unsaved={unsaved}
-                          mode={mode}
-                          onModeChange={setPanelMode}
-                          onOpenItem={openItem}
-                          seriesWithTasks={seriesWithTasks}
-                          annotating={annotating}
-                          leave={leaveHooks}
-                          onRefused={() => setRailOpen("answers")}
-                          onAsset={(id) => void navigate({ search: { item, asset: id, volume } })}
-                          shapes={shapes}
-                          area={area}
-                          others={others}
-                          readsFolder={folder?.own ?? false}
-                          {...(folder &&
-                            !folder.own &&
-                            folders && {
-                              folderNotice: <FolderNotice folder={folder} folders={folders} />,
-                            })}
-                          labelmaps={labelmaps}
-                          media={media}
-                          signal={signals.services}
-                          timeAxis={timeAxis}
-                          previewing={preview?.id ?? null}
-                          onPreview={(id, states) => setPreview(id ? { id, states } : null)}
-                          {...(canWrite && !visitor && manifest !== undefined && !noItem
-                            ? {
-                                nextItem: (hidden: boolean, submits: boolean, missing: number) => (
-                                  <NextItemButton
-                                    projectId={project.id}
-                                    session={session}
-                                    {...queue}
-                                    leave={leaveItem}
-                                    primary
-                                    hidden={hidden}
-                                    submits={submits}
-                                    missing={missing}
-                                    {...(item !== undefined && { current: item })}
-                                    onReturn={openItem}
-                                  />
-                                ),
-                                footerStatus: (
-                                  <SyncLine
-                                    session={session}
-                                    masks={labelmaps.store}
-                                    sync={sync}
-                                    unsaved={unsaved}
-                                  />
-                                ),
+                          )}
+                          <div className="contents" hidden={anonymizing}>
+                            <TaskPanel
+                              project={project}
+                              userId={userId}
+                              manifest={manifestHere}
+                              registry={registry}
+                              item={open}
+                              taskPage={taskPage}
+                              onTaskPage={onTaskPage}
+                              summary={
+                                <ItemSummary
+                                  projectId={project.id}
+                                  located={located}
+                                  entries={entries}
+                                  index={index.data}
+                                  manifest={manifest}
+                                  siteName={(id) =>
+                                    sites.data?.find((site) => site.id === id)?.name
+                                  }
+                                />
                               }
-                            : {})}
-                        />
+                              session={session}
+                              sync={sync}
+                              unsaved={unsaved}
+                              mode={mode}
+                              onModeChange={setPanelMode}
+                              onOpenItem={openItem}
+                              seriesWithTasks={seriesWithTasks}
+                              annotating={annotating}
+                              leave={leaveHooks}
+                              onRefused={() => setRailOpen("answers")}
+                              onAsset={(id) =>
+                                void navigate({ search: { item, asset: id, volume } })
+                              }
+                              shapes={shapes}
+                              area={area}
+                              others={others}
+                              readsFolder={folder?.own ?? false}
+                              {...(folder &&
+                                !folder.own &&
+                                folders && {
+                                  folderNotice: <FolderNotice folder={folder} folders={folders} />,
+                                })}
+                              labelmaps={labelmaps}
+                              media={media}
+                              signal={signals.services}
+                              timeAxis={timeAxis}
+                              previewing={preview?.id ?? null}
+                              onPreview={(id, states) => setPreview(id ? { id, states } : null)}
+                              {...(canWrite && !visitor && manifest !== undefined && !noItem
+                                ? {
+                                    nextItem: (
+                                      hidden: boolean,
+                                      submits: boolean,
+                                      missing: number,
+                                    ) => (
+                                      <NextItemButton
+                                        projectId={project.id}
+                                        session={session}
+                                        {...queue}
+                                        leave={leaveItem}
+                                        primary
+                                        hidden={hidden}
+                                        submits={submits}
+                                        missing={missing}
+                                        {...(item !== undefined && { current: item })}
+                                        onReturn={openItem}
+                                      />
+                                    ),
+                                    footerStatus: (
+                                      <SyncLine
+                                        session={session}
+                                        masks={labelmaps.store}
+                                        sync={sync}
+                                        unsaved={unsaved}
+                                      />
+                                    ),
+                                  }
+                                : {})}
+                            />
+                          </div>
+                        </>
                       }
                       // Cleared on another item, or, in annotation mode, when the session ends.
-                      undoScope={annotating ? "annotating" : (item ?? "")}
+                      undoScope={
+                        annotating ? "annotating" : anonymizing ? `anonymize ${item}` : (item ?? "")
+                      }
                       undo={undo}
                       onGuide={() => startGuide()}
                       guideUntaken={guideUntaken}
@@ -2371,11 +2457,23 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           annotate: {
                             active: annotating,
                             onChange: setAnnotating,
-                            tool: annotationTool,
+                            tool:
+                              anonymizing && anonymize.armed
+                                ? { disarm: () => anonymize.arm(false) }
+                                : annotationTool,
+                            ...(mayAnonymize && {
+                              anonymize: { active: anonymizing, onChange: setAnonymizing },
+                            }),
                             // Escape discards a smart segment prompt, cancels picking a value from
                             // the image, or puts the tool or the brush down before it leaves
                             // annotation mode.
                             cancel: () => {
+                              if (anonymizing) {
+                                if (anonymize.selected !== null) anonymize.select(null);
+                                else if (anonymize.armed) anonymize.arm(false);
+                                else return false;
+                                return true;
+                              }
                               if (assist.cancel()) return true;
                               if (labelmaps.picking !== null) {
                                 labelmaps.setPicking(null);
@@ -2388,7 +2486,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           },
                         })}
                     >
-                      {seriesOverlays && (
+                      {seriesOverlays && !anonymizing && (
                         <OverlaysControl
                           shown={overlaysShown}
                           onShown={setOverlaysShown}
@@ -2430,7 +2528,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                         }
                       >
                         <ViewerArea
-                          projectId={project.id}
+                          project={project}
                           canUpload={
                             project.status === "active" &&
                             !!project.membership?.permissions.includes("data.upload")

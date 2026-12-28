@@ -2,7 +2,7 @@
  * What the pipeline's cards say (`PipelineView`, `PipelineInspector`): a card's kind, name and
  * one line, from the manifest and the verified descriptors only.
  */
-import type { Manifest, ProcessorDescriptor } from "@yggdrasil/specs";
+import { COVERS_TASK, type Manifest, type ProcessorDescriptor } from "@yggdrasil/specs";
 import { defineMessage, defineMessages, type IntlShape } from "react-intl";
 import { registry } from "../plugins.ts";
 import { typeName } from "../pluginText.ts";
@@ -25,8 +25,18 @@ export const kindMessages = defineMessages({
   interactive: { id: "processors.pipeline.kind.interactive", defaultMessage: "In a task" },
   task: { id: "processors.pipeline.kind.task", defaultMessage: "Task" },
   sourceTask: { id: "processors.pipeline.kind.sourceTask", defaultMessage: "Task, annotated" },
+  covers: { id: "processors.pipeline.kind.covers", defaultMessage: "Anonymize" },
   series: { id: "processors.pipeline.kind.series", defaultMessage: "New series" },
   processor: { id: "processors.pipeline.kind.processor", defaultMessage: "Processor" },
+});
+
+/** Where a processor's boxes go that suggest what to cover in the pictures (spec §7). */
+export const coverMessages = defineMessages({
+  target: { id: "processors.pipeline.covers", defaultMessage: "Suggest what to cover" },
+  line: {
+    id: "processors.pipeline.coversLine",
+    defaultMessage: "Boxes that wait for a person in Anonymize",
+  },
 });
 
 export const stateMessages = defineMessages<ProcessorState>({
@@ -153,6 +163,13 @@ export function cardText(intl: IntlShape, naming: Naming, node: PipelineNode): C
         line: f(cardMessages.interactiveLine),
       };
     case "task": {
+      if (node.task === COVERS_TASK) {
+        return {
+          kind: f(kindMessages.covers),
+          name: f(coverMessages.target),
+          line: f(coverMessages.line),
+        };
+      }
       const task = naming.manifest?.tasks.find((t) => t.id === node.task);
       return {
         kind: f(node.source ? kindMessages.sourceTask : kindMessages.task),

@@ -174,6 +174,10 @@ const startedBy = defineMessage<{ when: string; who: string }>({
   id: "export.list.startedBy",
   defaultMessage: "{when}, by {who}",
 });
+const lookedMessage = defineMessage<{ checked: number; total: number }>({
+  id: "export.list.looked",
+  defaultMessage: "{checked} of {total} pictures looked at",
+});
 const checkedBy = defineMessage<{ when: string; who: string }>({
   id: "export.list.checkedBy",
   defaultMessage: "Checked by {who}, {when}",
@@ -551,6 +555,11 @@ export function ExportsList({
                         when: when(row.created),
                         who: people.get(row.createdBy) ?? row.createdBy.slice(0, 8),
                       })}
+                    </span>
+                  )}
+                  {row.lookedThrough && row.pictures && (
+                    <span className="text-xs text-fg-muted" data-guide="export-looked-through">
+                      {intl.formatMessage(lookedMessage, row.pictures)}
                     </span>
                   )}
                   {row.purpose === "internal" && <InternalMark />}

@@ -86,6 +86,7 @@ function renderPanel(current: PipelineStep, editable = true) {
         manifest={MANIFEST}
         naming={NAMING}
         editable={editable}
+        anonymize={false}
         onChange={onChange}
         onRemove={() => {}}
       />

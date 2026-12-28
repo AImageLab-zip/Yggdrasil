@@ -65,7 +65,10 @@ export interface ShellContextValue {
   readonly rail: { readonly open: string; readonly body: HTMLElement | null } | null;
   /** Annotation mode's way in and out, where the page has one (`ModeSwitch`). */
   readonly mode: {
-    readonly onChange: (annotating: boolean) => void;
+    readonly current: "view" | "annotate" | "anonymize";
+    readonly onChange: (mode: "view" | "annotate" | "anonymize") => void;
+    /** Whether the switch offers Anonymize (covering parts of pictures, spec §7). */
+    readonly anonymize: boolean;
     /** Why Annotate is unavailable now; it still shows, with this in its tooltip. */
     readonly closed?: string;
   } | null;

@@ -17,15 +17,22 @@ import { slide } from "@yggdrasil/modality-slide";
 import { ultrasound } from "@yggdrasil/modality-ultrasound";
 import { video } from "@yggdrasil/modality-video";
 import { volume } from "@yggdrasil/modality-volume";
-import { PluginRegistry } from "@yggdrasil/plugin-api";
+import { type ModalityPlugin, PluginRegistry } from "@yggdrasil/plugin-api";
 import { withStubIngest } from "./upload/stub/stub.ts";
 
 // The E2E suite uploads stub files through the ingest seam until real ingest.
 const stub = import.meta.env.VITE_YGG_STUB_INGEST === "1";
 
 export const registry = new PluginRegistry();
+/**
+ * The modalities whose viewers the app ships: they black out the covered parts of pictures
+ * (`@yggdrasil/cornerstone/covers`). A catalogue plugin's viewer draws its own pixels.
+ */
+export const shipped: Set<ModalityPlugin> = new Set();
 for (const modality of [volume, image2d, video, slide, ultrasound, mesh, signal, forms]) {
-  registry.registerModality(stub && modality !== forms ? withStubIngest(modality) : modality);
+  const plugin = stub && modality !== forms ? withStubIngest(modality) : modality;
+  registry.registerModality(plugin);
+  shipped.add(plugin);
 }
 for (const type of [
   ...classificationTypes,
