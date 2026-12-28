@@ -220,6 +220,12 @@ export const GUIDED_MESSAGES = defineMessages({
     defaultMessage:
       "The assistant's daily limit is reached. Go on in the full editor: your changes are kept.",
   },
+  // The screens the assistant may send someone to, as their links name them.
+  "place.people": { id: "guided.place.people", defaultMessage: "People" },
+  "place.folders": { id: "guided.place.folders", defaultMessage: "Folders" },
+  "place.processors": { id: "guided.place.processors", defaultMessage: "Processors" },
+  "place.details": { id: "guided.place.details", defaultMessage: "Basics" },
+  "place.quota": { id: "guided.place.quotas", defaultMessage: "Quotas" },
 });
 
 export type GuidedMessageKey = keyof typeof GUIDED_MESSAGES;
