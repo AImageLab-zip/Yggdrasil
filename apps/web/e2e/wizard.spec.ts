@@ -54,6 +54,8 @@ const memberRow = (page: Page, email: string) =>
     .filter({ hasText: email });
 
 test("a shell becomes an active project with a signed first manifest", async ({ browser }) => {
+  // Two people and every step at two sizes: about a minute on a CI machine.
+  test.setTimeout(90_000);
   const project = await FreshProject.createShell("wizard");
   const page = await openWizard(browser, project);
   // The project's key makes itself, with nothing to choose, declare or turn on.
