@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { OpenedRow } from "../crypto/service.ts";
 import { type ListedRow, ProjectIndex } from "../data/projectIndex.ts";
 import type { Folder } from "../folders/model.ts";
-import { firstOwnItem, firstPatient } from "./entry.ts";
+import { firstOwnItem, firstToSee } from "./entry.ts";
 import { rowWork } from "./work.ts";
 
 const at = "2026-10-04T10:00:00Z";
@@ -74,10 +74,12 @@ const work = (statuses: Record<string, "todo" | "draft" | "submitted">) =>
     })),
   );
 
+const none = work({});
+
 describe("what the workspace opens first", () => {
   test("without folders: the first patient with images", () => {
     const shown = { index: index(), folders: [], userId: "me" };
-    expect(firstPatient(shown)).toBe("p2");
+    expect(firstToSee(shown, none)).toBe("se2");
     expect(firstOwnItem(shown, work({ 2: "todo" }))).toBeUndefined();
   });
 
@@ -92,7 +94,7 @@ describe("what the workspace opens first", () => {
       folders,
       userId: "me",
     };
-    expect(firstPatient(shown)).toBe("p4");
+    expect(firstToSee(shown, none)).toBe("se4");
     expect(firstOwnItem(shown, work({ 3: "todo", 4: "todo" }))).toEqual({
       patientId: "p4",
       item: "se4",
@@ -105,7 +107,7 @@ describe("what the workspace opens first", () => {
   test("a member no folder names starts on the first folder's patient", () => {
     const folders = [folder("a", "x"), folder("b", "y")];
     const shown = { index: index({ p2: "b", p3: "a" }), folders, userId: "me" };
-    expect(firstPatient(shown)).toBe("p3");
-    expect(firstPatient({ ...shown, index: new ProjectIndex() })).toBeUndefined();
+    expect(firstToSee(shown, none)).toBe("se3");
+    expect(firstToSee({ ...shown, index: new ProjectIndex() }, none)).toBeUndefined();
   });
 });
