@@ -110,16 +110,20 @@ test("the Data page lists the patients, shows a patient's series and opens one i
   await page.goto(`/projects/${project.id}`);
   await unlockHere(page);
 
-  await test.step("the rail's Workspace opens the workspace; Upload links the Data page", async () => {
-    // The rail has no Data entry: its Workspace entry, outlined in ink, opens the workspace.
-    await expect(page.locator('[data-guide="nav-data"]')).toHaveCount(0);
+  await test.step("the rail's Workspace opens the workspace, its Data this page, whose Upload uploads", async () => {
+    // The Workspace entry, outlined in ink, leaves the project's pages for the workspace.
     const workspace = page.locator('[data-guide="nav-workspace"]');
     await expect(workspace).toHaveText("Workspace");
     await expect(workspace).toHaveClass(/border-fg/);
     await workspace.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/workspace`));
-    await page.goto(`/projects/${project.id}/upload`);
+    await page.goto(`/projects/${project.id}`);
     await unlockHere(page);
+    const data = page.locator('[data-guide="project-data"]');
+    await data.click();
+    await page.locator('[data-guide="project-upload"]').click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/upload$`));
+    await expect(data).toHaveAttribute("aria-current", "page");
     await page.locator('[data-guide="upload-data-link"]').click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/data$`));
     await expect(page.locator('[data-guide="data-page"]')).toContainText("3 patients · 3 series");

@@ -167,6 +167,7 @@ test("multi-volume series: a dual-echo MR and a 4D NIfTI, one volume at a time",
     await signInWithOtp(page, project.admin.email);
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
@@ -376,6 +377,7 @@ test("multi-volume series: a cine series by Trigger Time and a 4D NRRD", async (
   await signInWithOtp(page, project.admin.email);
   await unlockWithDeviceKey(page, project.admin.device);
   await page.getByRole("link", { name: project.title }).click();
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
   await checkPatientsFirst(page);
   const chooser = page.waitForEvent("filechooser");

@@ -166,6 +166,7 @@ import { usePhone } from "../shell/phone.tsx";
 import { toasts } from "../toasts.ts";
 import { AdjudicateButton } from "../workspace/AdjudicateButton.tsx";
 import { DerivedFrom, useDerivedNames } from "../workspace/DerivedFrom.tsx";
+import { firstOwnItem, firstPatient } from "../workspace/entry.ts";
 import { fieldTypes, formFilterControls, type UrlFormFilters } from "../workspace/formFilters.ts";
 import { useIncompleteText } from "../workspace/IncompleteUpload.tsx";
 import { loadCounter } from "../workspace/loadProgress.ts";
@@ -197,7 +198,13 @@ import {
   useWorkShowsOthers,
   workQuery,
 } from "../workspace/work.ts";
-import { firstSeriesOf, itemsInOrder, type Located, locate } from "../workspace/worklist.ts";
+import {
+  firstSeriesOf,
+  itemsInOrder,
+  type Located,
+  locate,
+  studyToOpen,
+} from "../workspace/worklist.ts";
 
 const route = getRouteApi("/app/keys/projects/$projectId/workspace");
 
@@ -246,6 +253,7 @@ const messages = defineMessages({
     defaultMessage: "Pick an item in the worklist.",
   },
   openingNext: { id: "workspace.openingNext", defaultMessage: "Opening your next item…" },
+  openingFirst: { id: "workspace.openingFirst", defaultMessage: "Opening the first patient…" },
   viewOnly: { id: "workspace.viewOnly", defaultMessage: "View only" },
   closedReadOnly: {
     id: "workspace.closedReadOnly",
@@ -353,10 +361,13 @@ function ViewerArea({
   canUpload,
   visitor,
   opening,
+  annotates,
 }: {
   project: Project;
-  /** The reader's next item is being looked up, to open it: the canvas says so meanwhile. */
+  /** What to open first is being looked up: the canvas says so meanwhile. */
   opening: boolean;
+  /** It is the reader's next item; else the first patient. */
+  annotates: boolean;
   /** A study's hanging protocol and its cells' views, as the address keeps them. */
   hanging: HangingAddress;
   /** The modality entry a study is laid out by (`?entry=`); absent, its first with series. */
@@ -446,7 +457,13 @@ function ViewerArea({
   if (!series) {
     return (
       <CanvasNote>
-        <FormattedMessage {...(opening ? messages.openingNext : messages.noItemNext)} />
+        <FormattedMessage
+          {...(opening
+            ? annotates
+              ? messages.openingNext
+              : messages.openingFirst
+            : messages.noItemNext)}
+        />
       </CanvasNote>
     );
   }
@@ -1171,7 +1188,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     shared: folders?.items.some(({ readers }) => readers.length > 1) ?? false,
   });
   // What this member may do in somebody else's folder: go on with what is theirs already.
-  const workItems = useQuery({ ...workQuery(project.id), enabled: tracksWork }).data?.items;
+  const workStatus = useQuery({ ...workQuery(project.id), enabled: tracksWork });
+  const workItems = workStatus.data?.items;
   const folderHere = useMemo((): FolderHere | undefined => {
     if (!folder) return undefined;
     const path = [open.patient?.id, open.study?.id, open.series?.id, open.assetId];
@@ -1277,11 +1295,8 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       }),
     [tasksOnScreen],
   );
-  // Whether the workspace is still opening the reader's next item (below): the address names none
-  // and the queue has not answered yet.
-  const [enters, setEnters] = useState(
-    () => item === undefined && canWrite && !visitor && !small && opensNextItem(),
-  );
+  // Whether the workspace is still choosing what to open (below): the address names no item.
+  const [enters, setEnters] = useState(() => item === undefined && !small && opensNextItem());
   const entering = enters && item === undefined;
   // The tour starts by itself the first time the account opens the workspace, once what it shows
   // is on screen (it can be left at any step), and stays in the More menu's Guide.
@@ -2044,25 +2059,43 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     onOpen: openQueued,
   };
 
-  // Opening the workspace with no item in its address: a reader who may annotate goes straight
-  // to their queue's next item, in annotation mode, as "Next item" would take them; with nothing
-  // left in the queue (or no right to annotate) the worklist shows instead. Once per visit: an
-  // item closed later leaves the worklist.
-  const openQueuedRef = useRef(openQueued);
-  openQueuedRef.current = openQueued;
-  const enterReady = entering && manifest !== undefined && index.data !== undefined;
+  // Opening the workspace with no item in its address (`workspace/entry.ts`): a reader goes straight
+  // to their work, in annotation mode; with nothing left to annotate, or no right to, the first
+  // patient opens in view mode beside the worklist. Once per visit: an item closed later leaves the
+  // worklist.
+  const enter = async () => {
+    if (!index.data) return;
+    const shown = { index: index.data, folders: folders?.items ?? [], userId };
+    if (tracksWork) {
+      const own = firstOwnItem(shown, work);
+      // Offline, or the queue refused: the first patient is still there to see.
+      const next = await nextItem(project.id).catch(() => null);
+      if (next && (!own || own.patientId === next.patientId)) return () => openQueued(next, true);
+      if (own) {
+        const search = { item: own.item, mode: "annotate" as const };
+        return () => void navigate({ search, replace: true });
+      }
+    }
+    const patient = firstPatient(shown);
+    const first = patient && studyToOpen(index.data, patient, (id) => work.get(id));
+    if (first) return () => void navigate({ search: { item: first }, replace: true });
+  };
+  const enterRef = useRef(enter);
+  enterRef.current = enter;
+  const enterReady =
+    entering &&
+    manifest !== undefined &&
+    index.data !== undefined &&
+    !pageFolders.waiting &&
+    !workStatus.isLoading;
   useEffect(() => {
     if (!enterReady) return;
     let current = true;
-    nextItem(project.id)
-      .then((next) => {
-        if (current && next) openQueuedRef.current(next, true);
-      })
-      // Offline, or the queue refused: the worklist is the way in.
-      .catch(() => undefined)
-      .finally(() => {
-        if (current) setEnters(false);
-      });
+    void enterRef.current().then((open) => {
+      if (!current) return;
+      open?.();
+      setEnters(false);
+    });
     return () => {
       current = false;
     };
@@ -2539,6 +2572,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           }
                           visitor={visitor}
                           opening={entering}
+                          annotates={tracksWork}
                           index={index.data}
                           item={item ?? lostItem ?? undefined}
                           onOpenItem={openItem}

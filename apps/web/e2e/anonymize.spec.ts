@@ -194,6 +194,17 @@ test("a project turns the mode on; a box drawn is black everywhere", async ({ br
   await page.mouse.up();
   await shows(page, series, INSIDE, true);
 
+  // Nobody lands in this mode: an address without a picture opens the workspace as ever.
+  await page.goto(`/projects/${project.id}/workspace?mode=anonymize`);
+  await unlockHere(page);
+  await expect(page.locator('[data-guide="workspace"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page).not.toHaveURL(/mode=anonymize/);
+  await expect(panel).toHaveCount(0);
+  await page.goto(`${workspace}&mode=anonymize`);
+  await unlockHere(page);
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  await ready(page);
+
   await page.locator('[data-guide="view-mode"]').click();
   await expect(panel).toHaveCount(0);
   await shows(page, series, INSIDE, true);
