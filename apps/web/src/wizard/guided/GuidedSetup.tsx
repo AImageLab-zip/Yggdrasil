@@ -49,6 +49,7 @@ import type { Project } from "../../projects/data.ts";
 import { stable } from "../canonical.ts";
 import { nextVersionText } from "../changes.ts";
 import { normaliseContext } from "../enter.tsx";
+import { KeyMaker } from "../KeyMaker.tsx";
 import { undecidedGroups } from "../migration.ts";
 import { readDraft } from "../model.ts";
 import { Failure } from "../parts.tsx";
@@ -519,8 +520,6 @@ export function GuidedSetup({ project }: { project: Project }) {
   const facts: PrivacyFacts = {
     titled: project.title.trim() !== "",
     sites: guided.sites,
-    declared: wizard.declared,
-    keyed: project.epoch > 0,
   };
   const creating = useMemo(() => ({ registry }), []);
   const operations = change?.context.operations ?? creating;
@@ -643,10 +642,10 @@ export function GuidedSetup({ project }: { project: Project }) {
       advanced.current = question.id;
       void conversation.advance({
         m: "privacy.done",
-        v: { sites: guided.sites ?? 0, mode: project.open ? "open" : "e2e" },
+        v: { sites: guided.sites ?? 0 },
       });
     }
-  }, [guided.settled, guided.sites, project.open, question, states.privacy.state, conversation]);
+  }, [guided.settled, guided.sites, question, states.privacy.state, conversation]);
 
   const [reviewing, setReviewing] = useState(false);
   const [askingStartOver, setAskingStartOver] = useState(false);
@@ -706,6 +705,7 @@ export function GuidedSetup({ project }: { project: Project }) {
           onReview={() => {}}
           onEditor={onEditor}
         />
+        <KeyMaker project={project} />
         <FirstState
           change={
             changing
@@ -795,6 +795,7 @@ export function GuidedSetup({ project }: { project: Project }) {
           </ToggleButton>
         }
       />
+      <KeyMaker project={project} />
       <DecisionsStrip
         states={states}
         facts={now}

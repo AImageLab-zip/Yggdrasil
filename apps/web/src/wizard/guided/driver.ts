@@ -193,7 +193,7 @@ export interface DriverContext {
 }
 
 /** Screens where what this conversation does not change is changed, shown as links in the log. */
-export const PLACES = ["people", "processors", "details", "encryption", "quota", "editor"] as const;
+export const PLACES = ["people", "processors", "details", "quota", "editor"] as const;
 export type Place = (typeof PLACES)[number];
 
 /** What a driver is at while the person waits: thinking, or counting saved annotations. */

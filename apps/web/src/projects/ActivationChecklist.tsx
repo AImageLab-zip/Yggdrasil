@@ -1,8 +1,8 @@
 /**
  * What the project's setup still needs (spec §8, §11), as a checklist on the project home and on
  * the pages that wait for it: a site and the first published manifest, and, in an end-to-end
- * encrypted project only, its key and a second admin holding it; each with its state and the step
- * that does it.
+ * encrypted project only, a second admin holding its key (which the setup makes by itself); each
+ * with its state and the step that does it.
  *
  * A server-encrypted project is active from its creation, an end-to-end encrypted one once two
  * admins hold the key (architecture §4), which can be before the first manifest is published: the
@@ -39,8 +39,6 @@ const messages = defineMessages({
   manifestTodo: { id: "activation.manifestTodo", defaultMessage: "Review and publish" },
   site: { id: "activation.site", defaultMessage: "At least one site" },
   siteTodo: { id: "activation.siteTodo", defaultMessage: "Add a site" },
-  keys: { id: "activation.keys", defaultMessage: "Encryption turned on" },
-  keysTodo: { id: "activation.keysTodo", defaultMessage: "Record the declaration" },
   admin: { id: "activation.admin", defaultMessage: "A second admin has access" },
   adminTodo: { id: "activation.adminTodo", defaultMessage: "Invite a second admin" },
   done: { id: "activation.done", defaultMessage: "Done" },
@@ -55,7 +53,7 @@ const holdingMessage = defineMessage<{ holding: number }>({
 
 /** One thing the setup needs. */
 export interface SetupItem {
-  readonly id: "site" | "keys" | "admin" | "manifest";
+  readonly id: "site" | "admin" | "manifest";
   readonly done: boolean;
   /** The wizard step that does it. */
   readonly step: StepId;
@@ -80,10 +78,7 @@ export function useSetupItems(project: Project): {
   const items: SetupItem[] = [
     { id: "site", done: !!sites.data?.length, step: "basics" },
     ...(waitsForPeople(encryption)
-      ? ([
-          { id: "keys", done: project.epoch > 0, step: "keys" },
-          { id: "admin", done: active, step: "members" },
-        ] as const)
+      ? ([{ id: "admin", done: active, step: "members" }] as const)
       : []),
     { id: "manifest", done: (project.manifestVersion ?? 0) > 0, step: "review" },
   ];
@@ -100,7 +95,6 @@ export function firstOpenStep(items: readonly SetupItem[]): StepId | undefined {
 
 const LABELS: Record<SetupItem["id"], { label: MessageDescriptor; todo: MessageDescriptor }> = {
   site: { label: messages.site, todo: messages.siteTodo },
-  keys: { label: messages.keys, todo: messages.keysTodo },
   admin: { label: messages.admin, todo: messages.adminTodo },
   manifest: { label: messages.manifest, todo: messages.manifestTodo },
 };

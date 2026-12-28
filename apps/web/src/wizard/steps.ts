@@ -1,7 +1,6 @@
 /** The setup wizard's steps, in order (spec §11). Kept apart so the router imports only this. */
 export const STEPS = [
   "basics",
-  "keys",
   "structure",
   "modalities",
   "tasks",
@@ -17,11 +16,11 @@ export function isStep(value: unknown): value is StepId {
 }
 
 /**
- * A new project's four parts, each a few of the steps: who can read it, the data, the work on
+ * A new project's four parts, each a few of the steps: what it is, the data, the work on
  * it, and publishing. Settings lists the steps themselves.
  */
 export const STEP_GROUPS = [
-  { id: "protection", steps: ["basics", "keys"] },
+  { id: "project", steps: ["basics"] },
   { id: "data", steps: ["structure", "modalities"] },
   { id: "work", steps: ["tasks", "guides"] },
   { id: "publish", steps: ["members", "review"] },

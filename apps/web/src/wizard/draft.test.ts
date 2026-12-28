@@ -70,6 +70,16 @@ describe("setup draft", () => {
     client = new QueryClient();
   });
 
+  it("keeps a change made while the draft is read again with the server's copy", async () => {
+    local.set(PROJECT, JSON.stringify({ format: 1, manifest: '{"a":1}' }));
+    const reading = client.fetchQuery(draftQuery(PROJECT, true));
+    void saveDraft(client, PROJECT, true, { manifest: '{"a":2}', encryptText: false });
+    expect((await reading)?.manifest).toBe('{"a":2}');
+    expect(client.getQueryData(draftQuery(PROJECT, true).queryKey)?.manifest).toBe('{"a":2}');
+    await new Promise((resolve) => setTimeout(resolve, SERVER_DELAY_MS + 50));
+    expect(server && JSON.parse(decode(server.enc)).manifest).toBe('{"a":2}');
+  });
+
   it("sends a draft kept on this device before the server had one", async () => {
     local.set(PROJECT, JSON.stringify({ format: 1, manifest: '{"a":1}' }));
     const draft = await client.fetchQuery(draftQuery(PROJECT, true));

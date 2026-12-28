@@ -17,6 +17,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For project admins
 
+- **Setting up a project no longer asks about its encryption.** There is no declaration to record: an end-to-end encrypted project sets its encryption up by itself as soon as its setup opens, and says so only if that fails, with **Try again**. Your administrator chose the kind of encryption when the project was created. The Encryption step is gone from the settings; making a project a public demo, and choosing the tasks its visitors see, is now under **Basics**.
 - **Server-encrypted projects no longer show export workers.** There is nothing to register, compare or choose: this server packages the releases by itself. If it cannot right now, the Releases page says so and to ask the administrator. End-to-end encrypted projects still choose who packages their releases.
 - **Run on every item goes on past the ones it cannot run on.** It leaves them out and says at the end how many, and why. Before, it stopped at the first.
 - **A processor runs only on the images of the task it writes.** A project that adds one processor to several tasks, for example one for panoramics and one for photos, no longer runs each on all the 2D images: not on upload, not from "Run on every series", not from the workspace.

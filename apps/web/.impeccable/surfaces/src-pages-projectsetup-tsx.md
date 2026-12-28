@@ -7,12 +7,12 @@ related_targets: []
 
 # Guided project creation
 
-- **Scope:** the first-run setup of a project (no published version yet), in the app. It sits in front of the existing 8-step settings editor, which stays as "the full editor".
+- **Scope:** the first-run setup of a project (no published version yet), in the app. It sits in front of the existing 7-step settings editor, which stays as "the full editor".
 - **Mode:** Operate.
 - **Audience:** a researcher or clinician who was just allowed to create a project. They know their study; they do not know the platform's vocabulary or everything it can do.
 - **Job:** say what the project is in their own words, be asked only what is still open, see what their readers will see, accept each decision, and create the project.
 - **Proof:** the live preview is the real Workspace; every change is a named proposal they accept; the result is a manifest that publishes.
-- **Constraints:** the assistant never changes anything silently and never suggests the permanent choices (encryption mode, declarations); the same screen works with no LLM configured (examples and questions by click); all changes go through the typed operations in `apps/web/src/wizard/operations.ts`; drafts live in the same store as the full editor; no patient data is asked for; English and Italian; WCAG 2.2 AA; a tablet is the smallest device.
+- **Constraints:** the assistant never changes anything silently and never suggests the permanent choice (encryption mode); the same screen works with no LLM configured (examples and questions by click); all changes go through the typed operations in `apps/web/src/wizard/operations.ts`; drafts live in the same store as the full editor; no patient data is asked for; English and Italian; WCAG 2.2 AA; a tablet is the smallest device.
 - **Chosen layout (owner, 2026-12-19):** "Start from one sentence": `.impeccable/mocks/decision/command.html`. His words: "more visionary… modern, looks so simple, but powerful."
 - **Open decisions:** voice input (deferred; the composer leaves room for it); which installation models appear under "Models".
 
