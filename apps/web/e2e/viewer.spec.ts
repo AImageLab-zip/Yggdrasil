@@ -143,6 +143,7 @@ test("uploaded JPEG-LS DICOM and EXIF-oriented PNGs display under a strict CSP, 
     await signInWithOtp(page, project.admin.email);
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
@@ -285,6 +286,7 @@ test("a colour JPEG Baseline DICOM displays under the CSP without a Blob or a da
     await signInWithOtp(page, project.admin.email);
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");

@@ -165,6 +165,7 @@ test("upload a slide, pan and zoom across its levels, draw a polygon, reload", a
     await signInWithOtp(page, project.admin.email);
     await unlockWithDeviceKey(page, project.admin.device);
     await page.getByRole("link", { name: project.title }).click();
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
