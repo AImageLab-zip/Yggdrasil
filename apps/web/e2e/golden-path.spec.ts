@@ -260,7 +260,7 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
     projectId = new URL(requester.url()).pathname.split("/")[2] ?? "";
     expect(projectId).toMatch(/^[0-9a-f-]{36}$/);
 
-    await requester.locator('input[type="file"]').setInputFiles({
+    await requester.locator('input[type="file"][accept*="json"]').setInputFiles({
       name: "golden.json",
       mimeType: "application/json",
       buffer: Buffer.from(MANIFEST),

@@ -442,7 +442,8 @@ test("the project home lists what activation still needs, until the project is a
 test("an imported manifest validates and exports byte for byte", async ({ browser }) => {
   const project = await FreshProject.createShell("template");
   const page = await openWizard(browser, project);
-  const fileInput = page.locator('input[type="file"]');
+  // The settings file's, not the banner's, which shows once the project has its key.
+  const fileInput = page.locator('input[type="file"][accept*="json"]');
 
   // Not a valid manifest: refused, and the draft stays as it was.
   await fileInput.setInputFiles({
