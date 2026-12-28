@@ -113,6 +113,11 @@ export class ProjectIndex {
   }
 }
 
+export interface FolderEntry {
+  readonly id: string;
+  readonly name?: string;
+}
+
 /** A project the member opened: its verified state and keys. */
 export class Project {
   /** Epoch secrets by epoch, from the member's wrap. */
@@ -453,6 +458,29 @@ export class Project {
   /** The sites, by name. */
   async sites(): Promise<Schemas["SiteOut"][]> {
     return unwrap(await this.session.api.GET("/v1/projects/{project_id}/sites", this.params));
+  }
+
+  /** The folders of patients (spec §6), their names opened; `name` is missing where it does not. */
+  async folders(): Promise<FolderEntry[]> {
+    const { items } = unwrap(
+      await this.session.api.GET("/v1/projects/{project_id}/folders", this.params),
+    );
+    return items.map(({ id, encMeta }) => {
+      const meta = this.openMeta(id, "folder", null, encMeta);
+      return { id, ...(meta?.kind === "folder" && { name: meta.name }) };
+    });
+  }
+
+  /** Makes a folder; the server lets admins only. */
+  async createFolder(name: string): Promise<string> {
+    const id = uuidv7();
+    unwrap(
+      await this.session.api.POST("/v1/projects/{project_id}/folders", {
+        ...this.params,
+        body: { id, encMeta: this.sealMeta(id, { kind: "folder", name }, null) },
+      }),
+    );
+    return id;
   }
 
   /** Every live patient, study and series the member can read, decrypted. */

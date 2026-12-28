@@ -1,0 +1,54 @@
+{
+  "export": "0192f0c4-0010-7a51-9b3e-5c2a1f0e0010",
+  "lease": "0192f0c4-0011-7a51-9b3e-5c2a1f0e0011",
+  "expires": "2026-10-07T10:14:30.250Z",
+  "heartbeatSeconds": 30,
+  "epoch": 2,
+  "destination": "host",
+  "days": 7,
+  "parameters": {
+    "id": "0192f0c4-0020-7a51-9b3e-5c2a1f0e0020",
+    "epoch": 2,
+    "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "ciphertext": "eWdnMS1zbWFsbC1vYmplY3QtY2lwaGVydGV4dA=="
+  },
+  "totals": {
+    "objects": 4,
+    "bytes": 5243008
+  },
+  "progress": {
+    "objects": 2,
+    "bytes": 1048576
+  },
+  "parts": [
+    {
+      "number": 1,
+      "size": 1048576,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "limits": {
+    "partMaxBytes": 53687091200,
+    "partMaxEntries": 100000
+  },
+  "project": {
+    "slug": "brain-mri",
+    "title": "Brain MRI",
+    "sites": [
+      {
+        "id": "0192f0c4-0030-7a51-9b3e-5c2a1f0e0030",
+        "name": "Modena"
+      }
+    ],
+    "folders": [
+      {
+        "id": "0192f0c4-0060-7a51-9b3e-5c2a1f0e0060",
+        "readers": ["0192f0c4-0061-7a51-9b3e-5c2a1f0e0061"]
+      },
+      {
+        "id": "0192f0c4-0062-7a51-9b3e-5c2a1f0e0062",
+        "readers": []
+      }
+    ]
+  }
+}

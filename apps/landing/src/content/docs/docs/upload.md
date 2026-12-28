@@ -109,4 +109,10 @@ Drop files or a folder, or choose them. One bar shows the files sent and the tim
 - **Import mapping file** gives known patients the pseudonyms they already have: use it when you add files to patients uploaded on another day.
 - **Add a patient without files** enters a clinical form only.
 
+### Folders
+
+In a project with [folders](/docs/annotate/#folders), **Folder** says where the new patients go: no folder, one you choose, or **Share evenly among the folders**, which deals them at random among the folders with readers. Admins can also make a **New folder** there; in a project without folders the choice is under **More options**. Patients already in the project stay in their folder, and the last page says how many went where.
+
+If your files are in folders of patients (`Batch 1/P001/…`, `Batch 2/P014/…`), the page offers admins **Use my folders** while the files are sent and when they are done: each top folder becomes a folder of the project with its name. It is off unless you choose it, because every member of the project sees these names: none may be a patient's name.
+
 Thousands of patients in one folder are fine; the [`ygg` command line](/docs/cli/), which reads folders the same way, suits uploads you script or run on a server.

@@ -9,6 +9,7 @@
  * the server are uploaded. The draft is deleted when the upload completes or is discarded.
  */
 import { keyWorker } from "../crypto/keys.ts";
+import { type FolderChoice, NO_FOLDER } from "./folders.ts";
 import type { Mapping } from "./mapping.ts";
 import type { PlanPatient } from "./plan.ts";
 import { type RunSnapshot, UploadRun } from "./run.ts";
@@ -17,6 +18,8 @@ export interface KeptUpload {
   readonly siteId: string | undefined;
   readonly patients: readonly PlanPatient[];
   readonly mapping: Mapping;
+  /** Where its new patients go (`folders.ts`); once started, the plan's patients say it. */
+  readonly folder?: FolderChoice;
   readonly run: UploadRun;
   /** When the upload started (ISO 8601), to say which upload stopped. */
   readonly startedAt?: string;
@@ -34,6 +37,7 @@ interface Stored {
   readonly siteId?: string;
   readonly patients: readonly PlanPatient[];
   readonly mapping: readonly (readonly [string, string])[];
+  readonly folder?: FolderChoice;
   readonly run: RunSnapshot;
   readonly startedAt?: string;
   readonly source?: { readonly name: string; readonly files: number };
@@ -58,6 +62,7 @@ export function encodeKept(upload: KeptUpload): string {
     ...(upload.siteId ? { siteId: upload.siteId } : {}),
     patients: upload.patients,
     mapping: [...upload.mapping],
+    ...(upload.folder && upload.folder.kind !== "none" ? { folder: upload.folder } : {}),
     run: upload.run.snapshot(),
     ...(upload.startedAt ? { startedAt: upload.startedAt } : {}),
     ...(upload.source ? { source: upload.source } : {}),
@@ -84,6 +89,7 @@ export function decodeKept(text: string | null): KeptUpload | undefined {
       siteId: typeof stored.siteId === "string" ? stored.siteId : undefined,
       patients: leaveOutMasked(stored.patients, run),
       mapping: new Map(stored.mapping),
+      folder: stored.folder ?? NO_FOLDER,
       run,
       ...(typeof stored.startedAt === "string" ? { startedAt: stored.startedAt } : {}),
       ...(typeof stored.source?.name === "string" && typeof stored.source.files === "number"

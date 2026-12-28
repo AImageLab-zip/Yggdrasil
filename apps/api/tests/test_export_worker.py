@@ -668,6 +668,18 @@ async def test_selective_export(rig: Rig) -> None:
         and a["payload_plain"]["body"]["segments"][0]["label"] == "tumour"
     ]
     assert len(selected) == 2
+    # One of the two is in a folder that the annotator reads; the client opened its name.
+    folder = str(uuid.uuid7())
+    named = rig.meta(folder, {"kind": "folder", "name": "Batch 1"}, None)
+    await rig.post("/folders", {"id": folder, "encMeta": named})
+    readers = await rig.admin.put(
+        f"{rig.url}/folders/{folder}/readers", json={"userIds": [str(lab.annotator.id)]}
+    )
+    assert readers.is_success, readers.text
+    moved = await rig.admin.post(
+        f"{rig.url}/folders/move", json={"folderId": folder, "patientIds": [chosen[0].patient]}
+    )
+    assert moved.is_success, moved.text
     root = await rig.root()
     items = [i for item in chosen for i in entity_items(rig, root, item)]
     items += [i for a in selected for i in annotation_items(rig, root, a)]
@@ -678,6 +690,7 @@ async def test_selective_export(rig: Rig) -> None:
         "statuses": ["submitted"],
         "licence": {"name": "Creative Commons Attribution 4.0", "spdx": "CC-BY-4.0"},
         "card": {"title": "Selective test", "protocol": "Outline every tumour."},
+        "texts": {folder: "Batch 1"},
     }
     schema_check("export:parameters:1", parameters)
     export_id = await rig.start(items, parameters)
@@ -708,6 +721,7 @@ async def test_selective_export(rig: Rig) -> None:
     expected[f"project/manifest-v{VERSION}.json"] = None
     expected["dataset-card.md"] = None
     expected["dataset-card.json"] = None
+    expected["project/folders.json"] = None
 
     # The zip's central directory and the export manifest name exactly those files.
     assert set(archive.files) == {*expected, "manifest.json"}
@@ -758,6 +772,17 @@ async def test_selective_export(rig: Rig) -> None:
     assert (document["status"], document["revision"]) == ("submitted", annotation["revision"])
     assert document["provenance"] == annotation["provenance"]
     assert document["assets"] == [{"id": mask_id, "path": f"annotations/assets/{mask_id}.nii.gz"}]
+
+    assert archive.json("project/folders.json") == {
+        "folders": [
+            {
+                "id": folder,
+                "name": "Batch 1",
+                "readers": [{"id": f"urn:uuid:{lab.annotator.id}", "type": "Person"}],
+                "patients": [chosen[0].patient],
+            }
+        ]
+    }
 
     # The dataset card: counts, modality, de-identification, protocol, licence, attribution.
     card = archive.json("dataset-card.json")

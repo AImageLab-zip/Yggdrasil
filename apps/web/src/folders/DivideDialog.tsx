@@ -1,20 +1,22 @@
 /**
  * "Divide patients" (spec §6): one folder for each chosen reader, or a number of folders to put
  * people on later; optionally some patients two people both read, in a folder of their own. The
- * patients are shuffled once and dealt evenly; what will be made shows before anything is.
+ * patients are shuffled once and dealt evenly; what will be made shows before anything is. When it
+ * fails halfway, the result says which folders are made and the button makes the others.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
   Checkbox,
   CheckboxGroup,
+  cn,
   NumberField,
   Radio,
   RadioGroup,
   Select,
   SelectItem,
 } from "@yggdrasil/ui";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { createFolder, movePatients, refreshFolders, setFolderReaders } from "./data.ts";
 import { Actions, Failure, FolderDialog } from "./dialogs.tsx";
@@ -44,6 +46,8 @@ const messages = defineMessages({
   everyReader: { id: "folders.openToAll", defaultMessage: "Open to every reader" },
   pickReaders: { id: "folders.divide.pickReaders", defaultMessage: "Choose who reads." },
   pickTwo: { id: "folders.divide.pickTwo", defaultMessage: "Choose two different people." },
+  done: { id: "folders.divide.done", defaultMessage: "Made" },
+  continue: { id: "folders.divide.continue", defaultMessage: "Make the rest" },
   readByTwo: { id: "folders.divide.readByTwo", defaultMessage: "Read by two" },
 });
 const loose = defineMessage<{ patients: number }>({
@@ -59,6 +63,11 @@ const selection = defineMessage<{ patients: number }>({
 const batch = defineMessage<{ n: number }>({
   id: "folders.divide.batch",
   defaultMessage: "Batch {n, number}",
+});
+const stopped = defineMessage<{ made: number; folders: number }>({
+  id: "folders.divide.stopped",
+  defaultMessage:
+    "{made, number} of {folders, plural, one {# folder} other {# folders}} made. The other patients have not moved.",
 });
 const make = defineMessage<{ folders: number }>({
   id: "folders.divide.make",
@@ -109,7 +118,7 @@ export function DivideDialog({
       : twice > 0 && !two
         ? messages.pickTwo
         : undefined;
-  const plan = useMemo(() => {
+  const wanted = useMemo(() => {
     if (missing) return [];
     const folders = divide(mixed, {
       into: kind === "readers" ? { kind, userIds: readers } : { kind, count },
@@ -125,13 +134,23 @@ export function DivideDialog({
           : word(numbers[i] ?? i + 1),
     }));
   }, [missing, mixed, kind, readers, count, twice, first, second, annotators, taken, intl]);
+  // From the first press on the plan stands: a failure leaves some of it made, and pressing
+  // again goes on with the rest. A folder made without its patients keeps its ID.
+  const [begun, setBegun] = useState<typeof wanted>();
+  const [made, setMade] = useState<ReadonlySet<string>>(new Set());
+  const ids = useRef(new Map<string, string>());
+  const plan = begun ?? wanted;
   const apply = useMutation({
     mutationFn: async () => {
+      setBegun(plan);
       for (const folder of plan) {
-        const id = await createFolder(projectId, folder.name);
+        if (made.has(folder.key)) continue;
+        const id = ids.current.get(folder.key) ?? (await createFolder(projectId, folder.name));
+        ids.current.set(folder.key, id);
         // The names first: its patients are never open to everybody on the way.
         if (folder.readers.length > 0) await setFolderReaders(projectId, id, folder.readers);
         await movePatients(projectId, id, folder.patientIds);
+        setMade((held) => new Set(held).add(folder.key));
       }
     },
     onSuccess: () => {
@@ -165,8 +184,8 @@ export function DivideDialog({
       <p className="text-sm text-fg-muted">
         {intl.formatMessage(selected ? selection : loose, { patients: patientIds.length })}
       </p>
-      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className={cn("grid gap-x-6 gap-y-4", !begun && "sm:grid-cols-2")}>
+        <div className={cn("flex min-w-0 flex-col gap-4", begun && "hidden")}>
           <RadioGroup
             label={intl.formatMessage(messages.how)}
             value={kind}
@@ -248,6 +267,11 @@ export function DivideDialog({
                     <tr key={folder.key} className="border-b border-line last:border-0">
                       <td className="px-3 py-2">
                         <span className="wrap-anywhere">{folder.name}</span>
+                        {made.has(folder.key) && (
+                          <span className="ms-2 text-xs text-signal-600" data-guide="divide-made">
+                            {intl.formatMessage(messages.done)}
+                          </span>
+                        )}
                         <span className="block text-xs wrap-anywhere text-fg-muted">
                           {folder.readers.length === 0
                             ? intl.formatMessage(messages.everyReader)
@@ -269,6 +293,11 @@ export function DivideDialog({
         </section>
       </div>
       <Failure error={apply.error} />
+      {apply.isError && (
+        <p className="text-sm" data-guide="divide-stopped">
+          {intl.formatMessage(stopped, { made: made.size, folders: plan.length })}
+        </p>
+      )}
       <Actions close={close}>
         <Button
           variant="primary"
@@ -277,7 +306,11 @@ export function DivideDialog({
           isPending={apply.isPending}
           data-guide="divide-apply"
         >
-          <FormattedMessage {...make} values={{ folders: plan.length }} />
+          {begun && !apply.isPending ? (
+            <FormattedMessage {...messages.continue} />
+          ) : (
+            <FormattedMessage {...make} values={{ folders: plan.length }} />
+          )}
         </Button>
       </Actions>
     </FolderDialog>

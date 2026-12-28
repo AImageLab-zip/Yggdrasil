@@ -103,9 +103,9 @@ class HuggingFaceExporter(Exporter):
         header.append("---")
         body = card_markdown(card).decode("utf-8")
         note = (
-            "\n## Files\n\nEach configuration is one task's table (or the clinical form's); "
-            "`file` names the annotated image or series in the archive's native layout, one "
-            "folder up from this card.\n"
+            "\n## Files\n\nEach configuration is one task's table (or the clinical form's, or the "
+            "patients' folders); `file` names the annotated image or series in the archive's "
+            "native layout, one folder up from this card.\n"
         )
         readme = "\n".join(header) + "\n\n" + body + note
         await out.add(f"{HF}/README.md", readme.encode("utf-8"))

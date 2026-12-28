@@ -447,8 +447,9 @@ export function InviteForm({
 
 /**
  * A member's role (a signed `role-change` record): a change among the other roles applies as it
- * is picked, with Undo; a promotion to or a demotion from admin is confirmed in place first, as
- * a signed status change rather than a save (architecture §10).
+ * is picked, with Undo; a promotion to or a demotion from admin, and one that leaves a folder
+ * without its last reader, is confirmed in place first, as a signed status change rather than a
+ * save (architecture §10).
  */
 export function RoleDialog({
   projectId,
@@ -461,21 +462,24 @@ export function RoleDialog({
 }) {
   const intl = useIntl();
   const queryClient = useQueryClient();
+  const folders = useQuery(foldersQuery(projectId));
+  // Without them, these folders open to every reader; a viewer leaves them.
+  const opens = lastNameOf(folders.data?.items ?? [], member.userId);
   const [role, setRole] = useState(member.role);
   const [asked, setAsked] = useState<string | null>(null);
   const apply = useMutation({
-    mutationFn: ({ to }: { from: string; to: string }) =>
+    mutationFn: ({ to }: { from: string; to: string; confirmed?: boolean }) =>
       changeRole(queryClient, projectId, member.userId, to),
-    onSuccess: async (_, { from, to }) => {
+    onSuccess: async (_, { from, to, confirmed }) => {
       setRole(to);
       setAsked(null);
-      const admin = from === "admin" || to === "admin";
       toasts.add(
         {
           title: intl.formatMessage(messages.roleSaved),
           tone: "ok",
-          // Undoing a promotion or a demotion would be one too: it is confirmed again instead.
-          ...(!admin && {
+          // Undoing a promotion or a demotion would be one too, and a reader's folders do not come
+          // back with the role: what was confirmed has no Undo.
+          ...(!confirmed && {
             action: {
               label: intl.formatMessage(messages.undo),
               onAction: () => apply.mutate({ from: to, to: from }),
@@ -492,7 +496,7 @@ export function RoleDialog({
       setAsked(null);
       return;
     }
-    if (to === "admin" || role === "admin") setAsked(to);
+    if (to === "admin" || role === "admin" || (to === "viewer" && opens.length > 0)) setAsked(to);
     else apply.mutate({ from: role, to });
   };
   const roleName = (id: string) => {
@@ -518,16 +522,24 @@ export function RoleDialog({
               ? intl.formatMessage(promoteMessage, { email: member.email })
               : intl.formatMessage(demoteMessage, { email: member.email, role: roleName(asked) })}
           </p>
+          {asked === "viewer" &&
+            opens.map((folder) => <OpensNote key={folder.id} folder={folder.name ?? "…"} />)}
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onPress={() => setAsked(null)}>
               <FormattedMessage {...messages.cancel} />
             </Button>
             <Button
               variant="primary"
-              onPress={() => apply.mutate({ from: role, to: asked })}
+              onPress={() => apply.mutate({ from: role, to: asked, confirmed: true })}
               isPending={apply.isPending}
             >
-              <FormattedMessage {...(asked === "admin" ? messages.promote : messages.demote)} />
+              <FormattedMessage
+                {...(asked === "admin"
+                  ? messages.promote
+                  : role === "admin"
+                    ? messages.demote
+                    : messages.makeViewer)}
+              />
             </Button>
           </div>
         </div>

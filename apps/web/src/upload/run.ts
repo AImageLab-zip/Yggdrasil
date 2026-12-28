@@ -228,6 +228,16 @@ export class UploadRun {
     return id;
   }
 
+  /** The patients this run made: their rows by plan key. */
+  createdPatients(): Map<string, string> {
+    const patients = new Map<string, string>();
+    for (const key of this.written) {
+      const id = key.startsWith("patient:") ? this.ids.get(key) : undefined;
+      if (id) patients.set(key.slice("patient:".length), id);
+    }
+    return patients;
+  }
+
   /**
    * The rows this run created and wrote, at their top level: the patients it made, and the
    * studies it made under patients that were there before (with their series, which are always
@@ -235,11 +245,7 @@ export class UploadRun {
    * sent; files it added to series that were there before stay.
    */
   createdRows(): { patients: string[]; studies: string[] } {
-    const patients = new Map<string, string>();
-    for (const key of this.written) {
-      const id = key.startsWith("patient:") ? this.ids.get(key) : undefined;
-      if (id) patients.set(key.slice("patient:".length), id);
-    }
+    const patients = this.createdPatients();
     const studies: string[] = [];
     for (const key of this.written) {
       if (!key.startsWith("study:")) continue;
@@ -474,7 +480,12 @@ export async function runUpload(
           return unwrap(
             await api.POST("/v1/projects/{project_id}/patients", {
               ...path,
-              body: { id, siteId, encMeta: await sealMeta(projectId, id, defined(meta), null) },
+              body: {
+                id,
+                siteId,
+                encMeta: await sealMeta(projectId, id, defined(meta), null),
+                ...(patient.folderId && { folderId: patient.folderId }),
+              },
             }),
           );
         });

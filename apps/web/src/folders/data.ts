@@ -69,6 +69,15 @@ export const foldersQuery = (projectId: string) =>
     staleTime: 15_000,
   });
 
+/** The names this member could read, by folder ID: an export's worker gets them (`texts`). */
+export async function folderNames(
+  client: QueryClient,
+  projectId: string,
+): Promise<Record<string, string>> {
+  const { items } = await client.fetchQuery({ ...foldersQuery(projectId), staleTime: 0 });
+  return Object.fromEntries(items.flatMap(({ id, name }) => (name ? [[id, name]] : [])));
+}
+
 /** After folders changed: their list, the patients' places and everybody's open work. */
 export async function refreshFolders(client: QueryClient, projectId: string): Promise<void> {
   await Promise.all([

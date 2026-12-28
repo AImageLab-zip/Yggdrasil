@@ -1787,10 +1787,18 @@ export interface ExportProject {
    * The project's sites, for the dataset card's patients per site.
    */
   sites?: ExportSite[];
+  /**
+   * The project's folders of patients, in their order (since 1.84.0), each with the members who read it; none: open to every reader. Their names are encrypted, so the parameters' `texts` give them, by folder ID. Absent without folders.
+   */
+  folders?: ExportFolder[];
 }
 export interface ExportSite {
   id: Uuid;
   name: string;
+}
+export interface ExportFolder {
+  id: Uuid;
+  readers: Uuid[];
 }
 /**
  * `POST /v1/processors/{processorId}/exports/{exportId}:complete`: the export is `ready`, its expiry fixed. Answered with the export.
@@ -1922,6 +1930,10 @@ export interface EntityObject {
    * The site the row belongs to (plaintext, spec §4). Added for export workers' dataset cards, which count patients per site.
    */
   site?: Uuid;
+  /**
+   * The folder a patient is in (plaintext, spec §4), in an export's inputs only (since 1.84.0): export workers record it (`export/native-v1.md` §13). Absent for a patient in no folder.
+   */
+  folder?: Uuid;
   /**
    * A series' de-identification receipt (plaintext, spec §4). Added for export workers' dataset cards; absent for patients and studies, and for series without one.
    */
@@ -2805,7 +2817,7 @@ export interface ExportManifestFile {
   size: number;
   sha256: Sha256;
   /**
-   * `original`: a de-identified original; `derived`: a file an annotation references (a mask); `metadata`: an entity's decrypted metadata; `annotation`: an annotation document; `project-manifest`; `dataset-card`; `table`: a table of answers or shapes (native-v1 §7); `labelmap`: a NIfTI labelmap restricted to the selected labels, or its sidecar (§8), and a video frame's mask as a PNG (§9); `geojson`: a reader's shapes on a whole-slide image (§10, since 1.13.0); `exporter`: a file an exporter plugin wrote under its format's folder, such as DICOM SEG or a dataset layout (§11, since 1.23.0); `process-log`: the readers' process log or its schema (§12, since 1.37.0).
+   * `original`: a de-identified original; `derived`: a file an annotation references (a mask); `metadata`: an entity's decrypted metadata, or the folders of the exported patients (§13, since 1.84.0); `annotation`: an annotation document; `project-manifest`; `dataset-card`; `table`: a table of answers or shapes (native-v1 §7); `labelmap`: a NIfTI labelmap restricted to the selected labels, or its sidecar (§8), and a video frame's mask as a PNG (§9); `geojson`: a reader's shapes on a whole-slide image (§10, since 1.13.0); `exporter`: a file an exporter plugin wrote under its format's folder, such as DICOM SEG or a dataset layout (§11, since 1.23.0); `process-log`: the readers' process log or its schema (§12, since 1.37.0).
    */
   role:
     | "original"
@@ -2856,7 +2868,7 @@ export interface ExportParameters {
   card?: ExportCardText;
   snapshot?: ExportSnapshot;
   /**
-   * Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and, when the admin includes the protocol, their guidelines. The worker uses them in the tables and the dataset card; a text it is not given appears as its ID.
+   * Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and, when the admin includes the protocol, their guidelines. The worker uses them in the tables and the dataset card; a text it is not given appears as its ID. Since 1.84.0 also the names of the project's folders of patients, by folder ID (native-v1 §13).
    */
   texts?: {
     [k: string]: string | undefined;

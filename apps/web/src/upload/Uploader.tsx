@@ -38,12 +38,24 @@ import { seriesAssetsQuery } from "../data/assets.ts";
 import type { ProjectIndex } from "../data/projectIndex.ts";
 import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
+import { foldersQuery, movePatients, refreshFolders } from "../folders/data.ts";
+import { freeNumbers } from "../folders/model.ts";
+import { useFolders } from "../folders/useFolders.ts";
 import { registry } from "../plugins.ts";
 import { startUploadJobs, type TriggerReport } from "../processors/trigger.ts";
 import { type Project, projectKeysQuery } from "../projects/data.ts";
 import { deidSecret, ensureDeidSecret } from "../projects/deidSecret.ts";
 import { batchedMap } from "./batch.ts";
 import { type Duplicate, findDuplicates, leaveOutCopies } from "./duplicates.ts";
+import { FolderField, OwnFolders } from "./FolderFields.tsx";
+import {
+  type FolderChoice,
+  folderNamed,
+  NO_FOLDER,
+  placed,
+  topFolders,
+  withoutDeleted,
+} from "./folders.ts";
 import { type HostScan, IngestHost, type UploadFile } from "./ingest.ts";
 import { forgetInterrupted, interruptedUpload, keepInterrupted } from "./interrupted.ts";
 import { LeftOut } from "./LeftOut.tsx";
@@ -184,6 +196,14 @@ const doneSummaryMessage = defineMessage<{ patients: number; files: number; site
   defaultMessage:
     "{patients, plural, one {# patient} other {# patients}} · {files, plural, one {# file} other {# files}} · {site}",
 });
+const folderCountMessage = defineMessage<{ folder: string; patients: number }>({
+  id: "upload.folderCount",
+  defaultMessage: "{folder}: {patients, plural, one {# patient} other {# patients}}",
+});
+const batchMessage = defineMessage<{ n: number }>({
+  id: "folders.divide.batch",
+  defaultMessage: "Batch {n, number}",
+});
 const copiesMessage = defineMessage<{ count: number; pseudonyms: string }>({
   id: "upload.copies",
   defaultMessage:
@@ -228,6 +248,10 @@ const byPath = new Intl.Collator("en", { numeric: true });
 /** A picked file with its path from the picked folder, or its bare name. */
 const picked = (list: FileList | null): UploadFile[] =>
   [...(list ?? [])].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+
+/** Whether the upload has something of the patient to send. */
+const sends = (patient: PlanPatient) =>
+  isAdded(patient) || hasSeries(patient) || patient.formEdited;
 
 export interface UploaderProps {
   readonly project: Project;
@@ -301,6 +325,13 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
     [planned, index, mapping, pattern, siteName],
   );
 
+  const folders = useFolders(project).data;
+  const folderWord = (n: number) => intl.formatMessage(batchMessage, { n });
+  const manages = !!membership?.permissions.includes("manifest.edit");
+  const [folder, setFolder] = useState<FolderChoice>(restored?.folder ?? kept?.folder ?? NO_FOLDER);
+  /** The names of the picked top folders become folders when the upload is done. */
+  const [ownFolders, setOwnFolders] = useState(false);
+
   const [checkFirst, setCheckFirst] = useState(false);
   // Opt-in, as the command line's --name-series: a file name may name the patient.
   const [nameSeries, setNameSeries] = useState(false);
@@ -334,8 +365,16 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
 
   // The upload is kept in the draft store from its start until it completes or is discarded.
   // Before it starts, the plan is kept as prepared, so a reload does not lose what was typed.
-  const latest = useRef({ siteId, patients, mapping, startedAt, source, prepared: !started });
-  latest.current = { siteId, patients, mapping, startedAt, source, prepared: !started };
+  const latest = useRef({
+    siteId,
+    patients,
+    mapping,
+    folder,
+    startedAt,
+    source,
+    prepared: !started,
+  });
+  latest.current = { siteId, patients, mapping, folder, startedAt, source, prepared: !started };
   const newSaver = () =>
     keptUploadSaver(project.id, () => ({ ...latest.current, run: run.current }));
   const saver = useRef<ReturnType<typeof keptUploadSaver> | undefined>(undefined);
@@ -358,7 +397,9 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
     await forgetKeptUpload(project.id).catch(() => {});
   }
   const preparedKey =
-    phase === "ask" && !started ? JSON.stringify([siteId, patients, [...mapping]]) : undefined;
+    phase === "ask" && !started
+      ? JSON.stringify([siteId, patients, [...mapping], folder])
+      : undefined;
   useEffect(() => {
     if (preparedKey !== undefined) keepSoon();
   }, [preparedKey]);
@@ -380,6 +421,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
         siteId,
         patients,
         mapping,
+        folder,
         run: started ? run.current : undefined,
       });
     };
@@ -584,7 +626,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
 
   /** The project's `deid-uid` secret; an admin's first upload creates it. */
   async function loadSecret(): Promise<Uint8Array> {
-    const loaded = membership?.permissions.includes("manifest.edit")
+    const loaded = manages
       ? await ensureDeidSecret(queryClient, project.id)
       : await deidSecret(queryClient, project.id);
     if (!loaded) throw new Error(intl.formatMessage(messages.noSecret));
@@ -627,6 +669,23 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
     }
   }
 
+  /** The folders as they are now: another member may have changed them. */
+  const freshFolders = async () =>
+    (await queryClient.fetchQuery({ ...foldersQuery(project.id), staleTime: 0 })).items;
+
+  /** The plan with the folder of each patient the upload will make. */
+  async function inFolders(plan: PlanPatient[], fresh: ProjectIndex): Promise<PlanPatient[]> {
+    const isNew = (patient: PlanPatient) =>
+      sends(patient) && !existingPatient(fresh, patient.pseudonym);
+    if (folder.kind === "none" || !plan.some(isNew)) return plan;
+    const listed = await freshFolders();
+    if (folder.kind !== "new") return withoutDeleted(placed(plan, isNew, folder, listed), listed);
+    const id = await folderNamed(project.id, listed, folder.name.trim() || newFolderName);
+    // The next upload on this page goes on in it.
+    setFolder({ kind: "folder", id });
+    return placed(plan, isNew, { kind: "folder", id }, listed);
+  }
+
   async function start() {
     const first = !started;
     const abort = new AbortController();
@@ -658,6 +717,10 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
         }
         current = await withoutCopies(fixPseudonyms(current), secret, fresh);
         abort.signal.throwIfAborted();
+        current = await inFolders(current, fresh);
+        abort.signal.throwIfAborted();
+      } else if (current.some(({ folderId }) => folderId)) {
+        current = withoutDeleted(current, await freshFolders());
       }
       if (!siteId) throw new Error("no site");
       const began = startedAt ?? new Date().toISOString();
@@ -669,13 +732,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
       // A patient found in files whose every series is left out (a copy of stored files) and who
       // is not in the project yet is not created empty.
       const plan = current
-        .filter(
-          (patient) =>
-            isAdded(patient) ||
-            hasSeries(patient) ||
-            patient.formEdited ||
-            !!existingPatient(fresh, patient.pseudonym),
-        )
+        .filter((patient) => sends(patient) || !!existingPatient(fresh, patient.pseudonym))
         .map((patient) => ({ ...patient, form: effectiveForm(patient, fresh) }));
       const result = await runUpload(
         plan,
@@ -736,7 +793,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
     } finally {
       cancelling.current = false;
       controller.current = undefined;
-      await queryClient.invalidateQueries({ queryKey: projectIndexQuery(project.id).queryKey });
+      await refreshFolders(queryClient, project.id);
     }
   }
 
@@ -750,7 +807,47 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
   async function complete() {
     setPhase("done");
     await forgetKept();
+    if (latestOwn.current) await moveToOwnFolders();
   }
+
+  // --- "Use my folders" -----------------------------------------------------------------------
+
+  // An admin's upload to no folder, of files in top folders of patients.
+  const tops = useMemo(
+    () => (manages && scan ? topFolders(patients, files) : new Map<string, string>()),
+    [manages, scan, patients, files],
+  );
+  const latestOwn = useRef(ownFolders);
+  latestOwn.current = ownFolders;
+
+  /** Moves the patients this upload made to the folders named after their top folders. */
+  const moveToOwnFolders = () =>
+    attempt(async () => {
+      const listed = await freshFolders();
+      const made = run.current.createdPatients();
+      const placedIn = new Map<string, string>();
+      try {
+        for (const name of [...new Set(tops.values())].sort(byPath.compare)) {
+          const keys = [...made.keys()].filter((key) => tops.get(key) === name);
+          if (keys.length === 0) continue;
+          const id = await folderNamed(project.id, listed, name.slice(0, 200));
+          await movePatients(
+            project.id,
+            id,
+            keys.flatMap((key) => made.get(key) ?? []),
+          );
+          for (const key of keys) placedIn.set(key, id);
+        }
+      } finally {
+        setPlanPatients((previous) =>
+          previous.map((patient) => {
+            const folderId = placedIn.get(patient.key);
+            return folderId ? { ...patient, folderId } : patient;
+          }),
+        );
+        await refreshFolders(queryClient, project.id);
+      }
+    });
 
   /** Cancel: stops at once. With nothing sent yet the page goes back to the start. */
   const cancelling = useRef(false);
@@ -790,7 +887,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
         }),
       );
     }
-    await queryClient.invalidateQueries({ queryKey: projectIndexQuery(project.id).queryKey });
+    await refreshFolders(queryClient, project.id);
   }
 
   /** Runs a step that writes, one at a time; a failure says why and leaves the page as it is. */
@@ -868,6 +965,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
     run.current = new UploadRun();
     setStarted(false);
     setDuplicates(new Map());
+    setOwnFolders(false);
     setFiles([]);
     setScan(undefined);
     setPlanPatients([]);
@@ -974,6 +1072,32 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
     </div>
   );
 
+  const newFolderName = folderWord(
+    freeNumbers(1, folderWord, new Set(folders?.items.flatMap(({ name }) => name ?? [])))[0] ?? 1,
+  );
+  const hasFolders = !!folders && folders.items.length > 0;
+  const folderField = (hasFolders || manages) && (
+    <FolderField
+      choice={folder}
+      onChange={setFolder}
+      folders={folders}
+      manages={manages}
+      newName={newFolderName}
+    />
+  );
+  /** The patients this upload made, by folder: what a choice of folders came to. */
+  const made = run.current.createdPatients();
+  const inEach = new Map<string, number>();
+  for (const { key, folderId } of patients) {
+    if (folderId && made.has(key)) inEach.set(folderId, (inEach.get(folderId) ?? 0) + 1);
+  }
+  const ownNames = [...new Set(tops.values())].sort(byPath.compare);
+  const offersOwn =
+    ownNames.length > 0 &&
+    (phase === "done"
+      ? patients.some(({ key, folderId }) => made.has(key) && !folderId)
+      : folder.kind === "none" && patients.every(({ folderId }) => !folderId));
+
   const addPatient = () => addPatients([addedPatient(planned)]);
 
   const stopButtons = (
@@ -1061,6 +1185,7 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
               ))}
             </Select>
           )}
+          {!waiting && hasFolders && folderField}
           {waiting && (
             <p className="text-sm" data-guide="upload-kept">
               {source && intl.formatMessage(chooseAgainMessage, source)}
@@ -1111,6 +1236,8 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
                 onNameSeries={setNameSeries}
                 onMapping={(list) => void importMapping(list)}
                 onAddPatient={addPatient}
+                folder={!hasFolders && folderField}
+                folderChosen={!hasFolders && folder.kind !== "none"}
               />
             )
           )}
@@ -1274,6 +1401,20 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
               })}
             </p>
           )}
+          {inEach.size > 0 && (
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-guide="upload-folders">
+              {folders?.items
+                .filter(({ id }) => inEach.has(id))
+                .map(({ id, name }) => (
+                  <li key={id} className="wrap-anywhere">
+                    {intl.formatMessage(folderCountMessage, {
+                      folder: name ?? "…",
+                      patients: inEach.get(id) ?? 0,
+                    })}
+                  </li>
+                ))}
+            </ul>
+          )}
           <div className="flex flex-wrap gap-2" data-density="comfortable">
             <Link
               to="/projects/$projectId/workspace"
@@ -1323,6 +1464,16 @@ export function Uploader({ project, manifest, sites, index, kept: keptUpload }: 
             </div>
           )}
         </div>
+      )}
+
+      {offersOwn && phase !== "pick" && !reading && (
+        <OwnFolders
+          names={ownNames}
+          on={ownFolders}
+          onChange={setOwnFolders}
+          onApply={phase === "done" ? () => void moveToOwnFolders() : undefined}
+          busy={busy}
+        />
       )}
 
       {(phase === "running" || phase === "stopped" || phase === "done") && (
