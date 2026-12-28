@@ -585,7 +585,7 @@ export function ExportsList({
                     <Badge tone={creating ? "info" : TONES[row.status]} data-guide="export-status">
                       {intl.formatMessage(creating ? creatingMessage : statusMessages[row.status])}
                     </Badge>
-                    {row.operatorVisible && (
+                    {encryption === "e2e" && row.operatorVisible && (
                       <Badge tone="warn" data-guide="export-operator-visible">
                         {intl.formatMessage(messages.operatorVisible)}
                       </Badge>
