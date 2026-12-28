@@ -73,7 +73,7 @@ import {
   taskIdOf,
 } from "../annotate/api.ts";
 import { areaTasks, useWorkspaceArea } from "../annotate/area.ts";
-import { useOthersTasks } from "../annotate/assigned.ts";
+import { type FolderHere, useOthersTasks } from "../annotate/assigned.ts";
 import { useAiAssist } from "../annotate/assist.ts";
 import { apiBackend, syncIo } from "../annotate/backend.ts";
 import { calibrationOf, storeCalibration } from "../annotate/calibration.ts";
@@ -129,6 +129,10 @@ import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
 import { useFeedbackEntry } from "../feedback/FeedbackDialog.tsx";
 import { FieldRenderer } from "../fields/FieldRenderer.tsx";
+import { foldersQuery, refreshFolders } from "../folders/data.ts";
+import { FolderNotice } from "../folders/FolderNotice.tsx";
+import { manifestIn } from "../folders/patientFolder.ts";
+import { usePageFolders } from "../folders/useFolders.ts";
 import {
   useGuideBusy,
   useGuideUntaken,
@@ -1126,11 +1130,45 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   const tracksWork = canWrite && !visitor;
   const work = useRowWork(project, tracksWork);
   const showsOthers = useWorkShowsOthers(project, tracksWork);
-  const consensusItems = useConsensusItems(project, decides && !visitor);
+  const pageFolders = usePageFolders(project, userId, located.patient, tracksWork);
+  const { folders, here: folder } = pageFolders;
+  const { namesOf: namesOn } = pageFolders;
+  const namesOf = useCallback(
+    (patientId: string) => namesOn(index.data?.patients.get(patientId)),
+    [namesOn, index.data],
+  );
+  const consensusItems = useConsensusItems(project, decides && !visitor, {
+    manifest,
+    namesOf,
+    shared: folders?.items.some(({ readers }) => readers.length > 1) ?? false,
+  });
+  // What this member may do in somebody else's folder: go on with what is theirs already.
+  const workItems = useQuery({ ...workQuery(project.id), enabled: tracksWork }).data?.items;
+  const folderHere = useMemo((): FolderHere | undefined => {
+    if (!folder) return undefined;
+    const path = [open.patient?.id, open.study?.id, open.series?.id, open.assetId];
+    // A task of several shapes a target would take a new one: only what is one answer goes on.
+    const single = new Set(
+      (manifest?.tasks ?? [])
+        .filter(({ type }) => !type.startsWith("ygg.geometry."))
+        .map(({ id }) => id),
+    );
+    const mine = (workItems ?? []).filter(
+      (row) => row.status !== null && path.includes(row.target.id) && single.has(row.task),
+    );
+    return { own: folder.own, mine: new Set(mine.map((row) => row.task)) };
+  }, [folder, open, manifest, workItems]);
+  // On a patient of a folder with names, those are the readers of its items.
+  const namesHere = folder?.readers.length ?? 0;
+  const manifestHere = useMemo(
+    () => manifest && manifestIn(manifest, namesHere),
+    [manifest, namesHere],
+  );
   // Another item, or leaving annotation mode: the marks catch up with what was just done.
   useEffect(() => {
-    if (tracksWork)
-      void queryClient.invalidateQueries({ queryKey: workQuery(project.id).queryKey });
+    if (!tracksWork) return;
+    void queryClient.invalidateQueries({ queryKey: workQuery(project.id).queryKey });
+    void queryClient.invalidateQueries({ queryKey: foldersQuery(project.id).queryKey });
   }, [item, annotating]);
   // An item the index lacks (another site's, removed, a stale link) leaves the address, and
   // the canvas says why; so does annotation mode for a member who may not annotate.
@@ -1436,11 +1474,11 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   }, [located, index.data, manifest, entries, studyEntry]);
   // Labels drawn on closed shapes: the reader's choice of this browser, else each task's default.
   const readerLabels = useReaderLabelsOnShapes();
-  // Tasks assigned to other people: their cards say so, and nothing of theirs changes here.
-  const others = useOthersTasks(project, manifest, userId);
+  // Tasks of other people, or on a patient of their folder: nothing of theirs changes here.
+  const others = useOthersTasks(project, manifest, userId, folderHere, pageFolders.waiting);
   const shapes = useWorkspaceShapes({
     session,
-    manifest,
+    manifest: manifestHere,
     registry,
     colours,
     annotations: annotations.data,
@@ -1536,7 +1574,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   const labelmaps = useWorkspaceLabelmaps({
     projectId: project.id,
     session,
-    manifest,
+    manifest: manifestHere,
     registry,
     colours,
     annotations: annotations.data,
@@ -2016,7 +2054,12 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
           "data-guide": "rail-answers",
         });
       }
-      if (decides || !canWrite || seesOpinions(project, manifest)) {
+      if (
+        decides ||
+        !canWrite ||
+        seesOpinions(project, manifest) ||
+        (manifestHere && seesOpinions(project, manifestHere))
+      ) {
         items.push({
           id: "opinions",
           icon: MessagesSquare,
@@ -2053,7 +2096,18 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
       });
     }
     return items;
-  }, [intl, manifest, annotating, project, decides, visitor, canWrite, noItem, replays.length]);
+  }, [
+    intl,
+    manifest,
+    manifestHere,
+    annotating,
+    project,
+    decides,
+    visitor,
+    canWrite,
+    noItem,
+    replays.length,
+  ]);
   const railShown = railItems.some(({ id }) => id === railOpen) ? railOpen : null;
 
   let worklist: ReactNode;
@@ -2086,7 +2140,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         onViewChange={setView}
         entries={entries}
         syncing={index.isFetching}
-        onRefresh={() => void index.refetch()}
+        onRefresh={() => void refreshFolders(queryClient, project.id)}
         thumbnail={(seriesId) => <SeriesThumbnail projectId={project.id} seriesId={seriesId} />}
         processorName={processorName}
         site={{
@@ -2100,6 +2154,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
               replace: true,
             }),
         }}
+        {...(pageFolders.worklist && { folders: pageFolders.worklist })}
         {...((tracksWork || decides) && {
           status: {
             work: (id) => work.get(id),
@@ -2233,7 +2288,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                         <TaskPanel
                           project={project}
                           userId={userId}
-                          manifest={manifest}
+                          manifest={manifestHere}
                           registry={registry}
                           item={open}
                           taskPage={taskPage}
@@ -2262,6 +2317,12 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           shapes={shapes}
                           area={area}
                           others={others}
+                          readsFolder={folder?.own ?? false}
+                          {...(folder &&
+                            !folder.own &&
+                            folders && {
+                              folderNotice: <FolderNotice folder={folder} folders={folders} />,
+                            })}
                           labelmaps={labelmaps}
                           media={media}
                           signal={signals.services}

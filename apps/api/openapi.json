@@ -7641,6 +7641,34 @@
         "title": "FolderOut",
         "type": "object"
       },
+      "FolderPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their profile name; null for an account without one.",
+            "title": "Name"
+          },
+          "userId": {
+            "format": "uuid",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "title": "FolderPerson",
+        "type": "object"
+      },
       "FolderReaders": {
         "additionalProperties": false,
         "properties": {
@@ -7715,11 +7743,20 @@
           "noFolder": {
             "$ref": "#/components/schemas/PatientsRead",
             "description": "The patients in no folder, open to every reader."
+          },
+          "people": {
+            "description": "The names on the folders listed, and whoever else submitted a reading of a patient the\ncaller may see: `GET \u2026/annotations/work` says by ID who has read which.",
+            "items": {
+              "$ref": "#/components/schemas/FolderPerson"
+            },
+            "title": "People",
+            "type": "array"
           }
         },
         "required": [
           "items",
-          "noFolder"
+          "noFolder",
+          "people"
         ],
         "title": "Folders",
         "type": "object"
@@ -18916,12 +18953,6 @@
       "WorkItem": {
         "additionalProperties": false,
         "properties": {
-          "assigned": {
-            "default": false,
-            "description": "Present (true) when the patient's folder names the caller and the task is one it applies\nto (no assigned members).",
-            "title": "Assigned",
-            "type": "boolean"
-          },
           "others": {
             "default": 0,
             "description": "Since 1.65.0, on tasks that are not independent (`independent: false`) only: how many\nother members hold a live annotation (draft or submitted) of the task on the target. Absent\nwhen none, and always on independent tasks, whose readings stay blind. No names.",
@@ -29106,7 +29137,7 @@
     },
     "/v1/projects/{project_id}/annotations/work": {
       "get": {
-        "description": "The caller's own work per task and target, for the worklist's status marks and filter\n(spec \u00a712): open work as the queue has it, their annotations' status, whether the patient's\nfolder names them, and on tasks that are not independent how many other members worked on\neach target; and per patient who has finished reading it. Plaintext columns only (spec \u00a74);\nother readers' answers are never involved.",
+        "description": "The caller's own work per task and target, for the worklist's status marks and filter\n(spec \u00a712): open work as the queue has it, their annotations' status, and on tasks that are\nnot independent how many other members worked on each target; and per patient who reads it\nand who has finished. Plaintext columns only (spec \u00a74); other readers' answers are never\ninvolved.",
         "operationId": "annotations_get_work",
         "parameters": [
           {

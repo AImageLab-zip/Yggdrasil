@@ -94,6 +94,19 @@ Quando il progetto associa un processore di trascrizione a un'attività a testo 
 
 Il processore riceve la tua voce e nessun dato del progetto, e dichiara di non conservare alcun audio. Per impostazione predefinita si conserva solo il testo; un'attività impostata per conservare le registrazioni memorizza la registrazione di ogni dettatura, cifrata, insieme alla tua risposta, dove puoi riascoltarla, e la esporta.
 
+## Cartelle
+
+In un progetto con le **cartelle**, la worklist mostra per prime le tue, aperte, ognuna con quanti dei suoi pazienti hai finito. **Elemento successivo** resta nelle tue cartelle e in ciò che è aperto a tutti i lettori. In **Altre cartelle** puoi aprire i pazienti di chiunque e guardare; **Annota** dice allora di chi è la cartella e non accetta risposte. Ogni paziente dice chi lo ha già letto ("Letto da Marco"), mai che cosa ha risposto.
+
+### Dividere il lavoro (amministratori del progetto)
+
+Le cartelle dicono chi legge quali pazienti. Senza cartelle, ogni lettore può leggere ogni paziente: chi arriva prima.
+
+- **Le persone di una cartella la leggono tutta**, e nessun altro ci annota. Una cartella senza persone è aperta a tutti i lettori, come i pazienti in nessuna cartella. Le attività con persone assegnate (pagina **Persone**) le mantengono, qualunque sia la cartella.
+- **Dati → Cartelle** mostra ogni cartella con le sue persone e quanti pazienti ha finito ognuna. **Nuova cartella** ne crea una vuota; scegli una cartella nella tabella per vederne i pazienti, spuntane alcuni e premi **Sposta in una cartella**.
+- **Dividi i pazienti** divide in parti uguali e a caso i pazienti in nessuna cartella, o quelli spuntati: una cartella per ogni lettore scelto, o un certo numero di cartelle. Per misurare l'accordo, indica quanti pazienti leggono in due: vanno in una cartella a parte. Il risultato si vede prima che si crei qualcosa.
+- Spostare un paziente, cambiare i lettori o eliminare una cartella non elimina mai una risposta. Quando l'ultima persona lascia una cartella, questa si apre a tutti i lettori: la pagina lo dice prima.
+
 ## Correzione e opinioni
 
 Un'attività può aggiungere una **fase di correzione**. I suoi lettori rispondono prima a ogni elemento da soli; quando tutti i lettori di un elemento hanno inviato, gli altri annotatori dell'attività trovano l'elemento in **Elemento successivo**, e l'attività elenca le **Annotazioni dei lettori da correggere**. Parti da una con **Usa questa risposta** (**Parti da questa** per una maschera), correggila, o lasciala invariata per confermarla: la tua annotazione è la correzione, e l'ultima correzione è il valore dell'attività sull'elemento. I lettori non correggono i propri elementi.

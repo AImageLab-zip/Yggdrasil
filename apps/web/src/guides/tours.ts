@@ -18,10 +18,12 @@ import consoleSettings from "./tours/console.settings.json";
 import consoleStatus from "./tours/console.status.json";
 import consoleUser from "./tours/console.user.json";
 import consoleUsers from "./tours/console.users.json";
+import data from "./tours/data.json";
 import devices from "./tours/devices.json";
 import download from "./tours/download.json";
 import exportTour from "./tours/export.json";
 import exportServer from "./tours/export.server.json";
+import folders from "./tours/folders.json";
 import keySetup from "./tours/key-setup.json";
 import members from "./tours/members.json";
 import newBrowser from "./tours/new-browser.json";
@@ -52,6 +54,7 @@ import unlock from "./tours/unlock.json";
 import welcome from "./tours/welcome.json";
 import whatsNewCatalog from "./tours/whats-new.catalog.json";
 import whatsNewCorrection from "./tours/whats-new.correction.json";
+import whatsNewFolders from "./tours/whats-new.folders.json";
 import whatsNewGuides from "./tours/whats-new.guides.json";
 import whatsNewMigration from "./tours/whats-new.migration.json";
 import whatsNewPhase1b from "./tours/whats-new.phase-1b.json";
@@ -75,11 +78,13 @@ export const TOURS = {
   "console.settings": consoleSettings as Tour,
   "console.status": consoleStatus as Tour,
   "console.overview": consoleOverview as Tour,
+  data: data as Tour,
   devices: devices as Tour,
   download: download as Tour,
   export: exportTour as Tour,
   /** A server-encrypted project's: no export workers there. */
   "export.server": exportServer as Tour,
+  folders: folders as Tour,
   "key-setup": keySetup as Tour,
   members: members as Tour,
   processors: processors as Tour,
@@ -112,6 +117,7 @@ export const TOURS = {
   "whats-new.guides": whatsNewGuides as Tour,
   "whats-new.catalog": whatsNewCatalog as Tour,
   "whats-new.phase-1b": whatsNewPhase1b as Tour,
+  "whats-new.folders": whatsNewFolders as Tour,
   "whats-new.readers": whatsNewReaders as Tour,
   "whats-new.statistics": whatsNewStatistics as Tour,
   "whats-new.migration": whatsNewMigration as Tour,

@@ -1,0 +1,13 @@
+{
+  "id": "whats-new.folders",
+  "steps": [
+    {
+      "anchor": "guide-button",
+      "body": [
+        {
+          "message": "guide.whatsNew.folders"
+        }
+      ]
+    }
+  ]
+}

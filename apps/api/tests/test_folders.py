@@ -127,7 +127,10 @@ async def test_a_folders_names_read_all_of_it_and_nobody_else(lab: Lab) -> None:
     seen = await lab.other.http.get(f"{lab.url}/annotations")
     assert ids(seen) == set()
 
-    [shown] = (await folders(lab, lab.third.http))["items"]
+    listed = await folders(lab, lab.third.http)
+    # Any member who reads the data learns who the readers are.
+    assert {person["userId"] for person in listed["people"]} == set(done)
+    [shown] = listed["items"]
     assert shown["readers"] == [
         {"userId": str(lab.annotator.id), "done": 1, "total": 1},
         {"userId": str(lab.other.id), "done": 0, "total": 1},
@@ -138,8 +141,6 @@ async def test_a_folders_names_read_all_of_it_and_nobody_else(lab: Lab) -> None:
     assert await completed(lab) == 2
     [shown] = (await folders(lab))["items"]
     assert (shown["done"], shown["total"]) == (1, 1)
-    mine = (await lab.other.http.get(f"{lab.url}/annotations/work")).json()["items"]
-    assert {i["target"]["id"] for i in mine if i.get("assigned")} == set(named.series)
 
 
 async def test_an_open_folder_and_no_folder_change_nothing(lab: Lab) -> None:  # noqa: F811

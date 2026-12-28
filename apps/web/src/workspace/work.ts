@@ -1,9 +1,9 @@
 /**
  * The member's own work, per worklist row (spec §12): from the server's work status
  * (`GET …/annotations/work`, plaintext columns only, spec §4), what is still to do, what holds a
- * draft and what is done, and which items a split assigns to them; and, for members who record
+ * draft and what is done; who else has finished each patient; and, for members who record
  * consensuses, which items wait for one (`projects/needs.ts`). Nothing here is decrypted, and
- * nothing names another member's answers.
+ * nothing tells another member's answers.
  */
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import type { Manifest } from "@yggdrasil/specs";
@@ -34,8 +34,6 @@ export interface RowWork {
   /** Items at and below the row with work for the member, and how many of them are done. */
   readonly total: number;
   readonly done: number;
-  /** A split assigns the member something at or below the row. */
-  readonly assigned: boolean;
   /** Other members with work on the row's own item (tasks that are not independent only). */
   readonly others: number;
   /** When the latest of their work there was saved. */
@@ -60,14 +58,12 @@ export const itemOf = (row: Pick<WorkItem, "patientId" | "studyId" | "seriesId">
  */
 export function rowWork(
   items: readonly (Pick<WorkItem, "patientId" | "studyId" | "seriesId" | "status"> & {
-    readonly assigned?: boolean;
     readonly others?: number;
     readonly othersSavedAt?: string | null;
   })[],
 ): ReadonlyMap<string, RowWork> {
   type Own = {
     status: ItemStatus | undefined;
-    assigned: boolean;
     parents: string[];
     others: number;
     savedAt: string | undefined;
@@ -89,14 +85,12 @@ export function rowWork(
           : held.status === "todo" || status === "todo"
             ? "todo"
             : (held.status ?? status);
-      held.assigned ||= !!row.assigned;
       // Members per target: across an item's targets, the most of any.
       held.others = Math.max(held.others, row.others ?? 0);
       held.savedAt = later(held.savedAt, row.othersSavedAt ?? undefined);
     } else {
       own.set(id, {
         status,
-        assigned: !!row.assigned,
         parents,
         others: row.others ?? 0,
         savedAt: row.othersSavedAt ?? undefined,
@@ -112,7 +106,6 @@ export function rowWork(
         own: undefined,
         total: 0,
         done: 0,
-        assigned: false,
         others: 0,
         othersSavedAt: undefined,
       };
@@ -129,7 +122,6 @@ export function rowWork(
         into.othersSavedAt = item.savedAt;
       }
       into.status = stronger(into.status, item.status);
-      into.assigned ||= item.assigned;
       if (item.status !== undefined) {
         into.total++;
         if (item.status === "done") into.done++;
@@ -198,32 +190,45 @@ export function useRowWork(project: Project, enabled: boolean): ReadonlyMap<stri
 export function useConsensusItems(
   project: Project,
   enabled: boolean,
+  folders: {
+    readonly manifest: Pick<Manifest, "tasks"> | undefined;
+    /** The names that read a patient (its folder's); undefined where any reader may. */
+    readonly namesOf: (patientId: string) => readonly string[] | undefined;
+    /** Some folder has several names. */
+    readonly shared: boolean;
+  },
 ): ReadonlyMap<string, ConsensusState> {
   const progress = useQuery({ ...progressQuery(project.id), enabled });
-  const tasks = enabled && progress.data ? consensusTasks(progress.data.tasks) : [];
+  const shared = new Set(
+    folders.shared
+      ? (folders.manifest?.tasks ?? [])
+          .filter((task) => task.assignment !== "assigned")
+          .map((task) => task.id)
+      : [],
+  );
+  const tasks = enabled && progress.data ? consensusTasks(progress.data.tasks, shared) : [];
   const queries = useQueries({
-    queries: tasks.map(({ task, readers }) =>
+    queries: tasks.map(({ task }) =>
       queryOptions({
-        queryKey: ["projects", project.id, "annotations", "consensus-items", task, readers],
-        queryFn: async () => {
-          const rows = await taskRows(project.id, task);
-          return rows ? pendingConsensus(rows, readers).items : new Map<string, ConsensusState>();
-        },
+        queryKey: ["projects", project.id, "annotations", "consensus-items", task],
+        queryFn: () => taskRows(project.id, task),
         staleTime: 60_000,
       }),
     ),
   });
   const data = queries.map((query) => query.data);
+  // The queries' data, as one key: their number changes with the tasks.
+  const fetched = tasks.map(({ task }, n) => `${task}@${queries[n]?.dataUpdatedAt}`).join(" ");
+  const { namesOf } = folders;
   return useMemo(() => {
     const merged = new Map<string, ConsensusState>();
-    for (const items of data) {
-      for (const [id, state] of items ?? []) {
+    for (const [n, { readers }] of tasks.entries()) {
+      for (const [id, state] of pendingConsensus(data[n] ?? [], readers, namesOf).items) {
         if (merged.get(id) !== "outdated") merged.set(id, state);
       }
     }
     return merged;
-    // The queries' data, one by one.
-  }, data);
+  }, [namesOf, fetched]);
 }
 
 /**

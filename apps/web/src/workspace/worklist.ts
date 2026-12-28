@@ -10,9 +10,17 @@ import type {
   SeriesEntry,
   StudyEntry,
 } from "../data/projectIndex.ts";
+import { type Folder, type FolderKind, kindOf } from "../folders/model.ts";
 import { inSequenceOrder } from "./order.ts";
 
 export type WorklistNode =
+  | {
+      /** A folder of patients: no item of its own, pressing it opens and closes it. */
+      readonly kind: "folder";
+      readonly id: string;
+      readonly folder: Folder;
+      readonly children: WorklistNode[];
+    }
   | {
       readonly kind: "patient";
       readonly id: string;
@@ -46,6 +54,58 @@ export function groupId(container: string, modality: string): string {
 /** Whether a tree key is a modality folder's, which no item has. */
 export function isGroupKey(key: unknown): key is string {
   return typeof key === "string" && key.startsWith("group:");
+}
+
+/** The tree key of folder `id`. */
+export function folderKey(id: string): string {
+  return `folder:${id}`;
+}
+
+/** Whether a tree key is a folder of patients'. */
+export function isFolderKey(key: unknown): key is string {
+  return typeof key === "string" && key.startsWith("folder:");
+}
+
+/** Rows under one heading of the worklist: folders of one kind, or the patients in none. */
+export interface WorklistSection {
+  /** `all`: for a member no folder names, every folder alike. */
+  readonly key: FolderKind | "all" | "none";
+  readonly nodes: WorklistNode[];
+}
+
+/**
+ * The patients of `tree` in their folders, for member `userId`: their own folders, those open to
+ * every reader, the others', then the patients in none; each in the project's order. A member no
+ * folder names has them all together. With `matching` (a search or a filter), folders without a
+ * match are left out. Headings without rows too.
+ */
+export function folderSections(
+  tree: readonly WorklistNode[],
+  folders: readonly Folder[],
+  userId: string,
+  matching: boolean,
+): WorklistSection[] {
+  const inside = new Map<string, WorklistNode[]>(folders.map(({ id }) => [id, []]));
+  const loose: WorklistNode[] = [];
+  for (const node of tree) {
+    const folderId = node.kind === "patient" ? node.entry.folderId : undefined;
+    (inside.get(folderId ?? "") ?? loose).push(node);
+  }
+  const named = folders.some((folder) => kindOf(folder, userId) === "own");
+  const sections = new Map<WorklistSection["key"], WorklistNode[]>(
+    (["own", "open", "others", "all"] as const).map((key) => [key, []]),
+  );
+  for (const folder of folders) {
+    const children = inside.get(folder.id) ?? [];
+    if (matching && children.length === 0) continue;
+    sections
+      .get(named ? kindOf(folder, userId) : "all")
+      ?.push({ kind: "folder", id: folderKey(folder.id), folder, children });
+  }
+  sections.set("none", loose);
+  return [...sections]
+    .filter(([, nodes]) => nodes.length > 0)
+    .map(([key, nodes]) => ({ key, nodes }));
 }
 
 /**

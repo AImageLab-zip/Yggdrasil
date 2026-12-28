@@ -19,7 +19,9 @@ from ygg_api import audit
 from ygg_api.annotations import assignments
 from ygg_api.annotations.progress import readings_of
 from ygg_api.annotations.service import Scope, in_scope
+from ygg_api.auth.models import User
 from ygg_api.auth.sessions import CurrentAuth
+from ygg_api.auth.users import profile_of
 from ygg_api.data.models import Folder, FolderReader, Patient
 from ygg_api.data.rows import EncMeta
 from ygg_api.db import Session
@@ -90,12 +92,21 @@ class FolderOut(PatientsRead):
     """The names on it; empty: open to every reader."""
 
 
+class FolderPerson(ApiModel):
+    user_id: uuid.UUID
+    name: str | None
+    """Their profile name; null for an account without one."""
+
+
 class Folders(ApiModel):
     items: list[FolderOut]
     """In the project's order. A member limited to a site gets the folders that hold a patient
     of that site, that name them, or that are empty; one who may upload, every folder."""
     no_folder: PatientsRead
     """The patients in no folder, open to every reader."""
+    people: list[FolderPerson]
+    """The names on the folders listed, and whoever else submitted a reading of a patient the
+    caller may see: `GET …/annotations/work` says by ID who has read which."""
 
 
 router = APIRouter(prefix="/projects/{project_id}/folders", tags=["data"])
@@ -179,6 +190,11 @@ async def _list(db: AsyncSession, access: ProjectAccess) -> Folders:
         ) - set(patients)
         me = access.membership.user_id
         hidden -= {folder_id for folder_id, users in names.items() if me in users}
+    shown = [folder for folder in folders if folder.id not in hidden]
+    people = {user_id for folder in shown for user_id in names.get(folder.id, [])}
+    for reading in readings.values():
+        people.update(reading.readers)
+    accounts = await db.scalars(select(User).where(User.id.in_(people)).order_by(User.id))
     return Folders(
         items=[
             FolderOut(
@@ -194,10 +210,18 @@ async def _list(db: AsyncSession, access: ProjectAccess) -> Folders:
                 ],
                 **counts(folder.id),
             )
-            for folder in folders
-            if folder.id not in hidden
+            for folder in shown
         ],
         no_folder=PatientsRead(**counts(None)),
+        people=[
+            FolderPerson(
+                user_id=user.id,
+                name=f"{profile.given_name} {profile.family_name}"
+                if (profile := profile_of(user))
+                else None,
+            )
+            for user in accounts
+        ],
     )
 
 

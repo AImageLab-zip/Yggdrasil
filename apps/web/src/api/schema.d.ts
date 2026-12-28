@@ -3072,10 +3072,10 @@ export interface paths {
         /**
          * Get Work
          * @description The caller's own work per task and target, for the worklist's status marks and filter
-         *     (spec §12): open work as the queue has it, their annotations' status, whether the patient's
-         *     folder names them, and on tasks that are not independent how many other members worked on
-         *     each target; and per patient who has finished reading it. Plaintext columns only (spec §4);
-         *     other readers' answers are never involved.
+         *     (spec §12): open work as the queue has it, their annotations' status, and on tasks that are
+         *     not independent how many other members worked on each target; and per patient who reads it
+         *     and who has finished. Plaintext columns only (spec §4); other readers' answers are never
+         *     involved.
          */
         get: operations["annotations_get_work"];
         put?: never;
@@ -8758,6 +8758,19 @@ export interface components {
              */
             total: number;
         };
+        /** FolderPerson */
+        FolderPerson: {
+            /**
+             * Name
+             * @description Their profile name; null for an account without one.
+             */
+            name: string | null;
+            /**
+             * Userid
+             * Format: uuid
+             */
+            userId: string;
+        };
         /** FolderReaders */
         FolderReaders: {
             /**
@@ -8799,6 +8812,12 @@ export interface components {
             items: components["schemas"]["FolderOut"][];
             /** @description The patients in no folder, open to every reader. */
             noFolder: components["schemas"]["PatientsRead"];
+            /**
+             * People
+             * @description The names on the folders listed, and whoever else submitted a reading of a patient the
+             *     caller may see: `GET …/annotations/work` says by ID who has read which.
+             */
+            people: components["schemas"]["FolderPerson"][];
         };
         /** GrantedKey */
         GrantedKey: {
@@ -14473,13 +14492,6 @@ export interface components {
         };
         /** WorkItem */
         WorkItem: {
-            /**
-             * Assigned
-             * @description Present (true) when the patient's folder names the caller and the task is one it applies
-             *     to (no assigned members).
-             * @default false
-             */
-            assigned: boolean;
             /**
              * Others
              * @description Since 1.65.0, on tasks that are not independent (`independent: false`) only: how many

@@ -41,6 +41,11 @@ export const messages = defineMessages({
   viewPeople: { id: "members.view.people", defaultMessage: "People" },
   viewReaders: { id: "members.view.readers", defaultMessage: "Readers" },
   viewRequests: { id: "members.view.requests", defaultMessage: "Requests" },
+  readersFolders: {
+    id: "members.readers.folders",
+    defaultMessage: "Who reads which patients is set in the project's folders.",
+  },
+  openFolders: { id: "members.readers.openFolders", defaultMessage: "Open the folders" },
   readersNone: {
     id: "members.readers.none",
     defaultMessage: "No task assigns readers. Assign them in Settings, Tasks.",
