@@ -23,6 +23,7 @@ export type {
   NumberKeyContext,
   NumberKeys,
   PayloadProblem,
+  PluginCard,
   PluginMessage,
   References,
   SchemaCheck,
@@ -32,6 +33,8 @@ export type {
   ShapeTool,
   TaskLevel,
   TextLookup,
+  TypeCard,
+  TypeGroup,
 } from "./annotation-type.ts";
 export {
   DEFAULT_KINDS,

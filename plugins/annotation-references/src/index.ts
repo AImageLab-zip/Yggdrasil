@@ -22,6 +22,7 @@ import type {
   OntologyTermConfig,
 } from "@yggdrasil/specs";
 import { AttachmentDisplay, AttachmentEditor, AttachmentInput, MAX_FILES } from "./attachment.tsx";
+import { cards } from "./cards.tsx";
 import { mediaTypeAccepted } from "./files.ts";
 import { help } from "./help.ts";
 import { OntologyTermDisplay, OntologyTermEditor, OntologyTermInput } from "./ontology.tsx";
@@ -34,6 +35,7 @@ export const ontologyTerm: AnnotationTypePlugin<OntologyTermBody, OntologyTermCo
   version: "1.0.0",
   name: "Ontology term",
   ...typeHelp(help.term, help.termExample),
+  card: cards.term,
   body: specsSchema("urn:ygg:schema:types:ygg.ontology.term:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.ontology.term:config:1"),
   levels: ["patient", "study", "series", "asset", "region"],
@@ -83,6 +85,7 @@ export const attachmentFile: AnnotationTypePlugin<AttachmentFileBody, Attachment
   version: "1.0.0",
   name: "Attachment",
   ...typeHelp(help.attachment, help.attachmentExample),
+  card: cards.attachment,
   body: specsSchema("urn:ygg:schema:types:ygg.attachment.file:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.attachment.file:config:1"),
   levels: ["patient", "study", "series", "asset"],

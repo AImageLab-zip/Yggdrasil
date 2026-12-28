@@ -13,6 +13,7 @@ import type {
   ValueTextBody,
   ValueTextConfig,
 } from "@yggdrasil/specs";
+import { cards } from "./cards.tsx";
 import { NumberDisplay, TextDisplay } from "./display.tsx";
 import { NumberEditor, TextEditor } from "./editors.tsx";
 import { help } from "./help.ts";
@@ -28,6 +29,7 @@ export const numberValue: AnnotationTypePlugin<ValueNumberBody, ValueNumberConfi
   version: "1.0.0",
   name: "Number",
   ...typeHelp(help.number, help.numberExample),
+  card: cards.number,
   body: specsSchema("urn:ygg:schema:types:ygg.value.number:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.value.number:config:1"),
   levels,
@@ -77,6 +79,7 @@ export const textValue: AnnotationTypePlugin<ValueTextBody, ValueTextConfig> = {
   version: "1.0.0",
   name: "Free text",
   ...typeHelp(help.text, help.textExample),
+  card: cards.text,
   body: specsSchema("urn:ygg:schema:types:ygg.value.text:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.value.text:config:1"),
   levels,

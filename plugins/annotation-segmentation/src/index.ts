@@ -7,6 +7,7 @@ import {
   typeHelp,
 } from "@yggdrasil/plugin-api";
 import type { SegmentationLabelmapBody, SegmentationLabelmapConfig } from "@yggdrasil/specs";
+import { cards } from "./cards.tsx";
 import { help } from "./help.ts";
 import { LabelmapConfigEditor } from "./LabelmapConfigEditor.tsx";
 import { SegmentsSummary } from "./SegmentsSummary.tsx";
@@ -25,6 +26,7 @@ export const labelmap: AnnotationTypePlugin<SegmentationLabelmapBody, Segmentati
     version: "1.0.0",
     name: "Labelmap",
     ...typeHelp(help.labelmap, help.labelmapExample),
+    card: cards.labelmap,
     body: specsSchema("urn:ygg:schema:types:ygg.segmentation.labelmap:body:1"),
     config: specsSchema("urn:ygg:schema:types:ygg.segmentation.labelmap:config:1"),
     levels: ["series", "asset"],

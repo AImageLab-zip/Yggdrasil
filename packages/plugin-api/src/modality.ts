@@ -9,7 +9,7 @@ import type {
   UltrasoundRegion,
 } from "@yggdrasil/specs";
 import type { ComponentType } from "react";
-import type { PluginMessage } from "./annotation-type.ts";
+import type { PluginCard, PluginMessage } from "./annotation-type.ts";
 
 /**
  * A modality plugin (spec §5): everything from "files dropped in the browser" to "pixels on
@@ -26,6 +26,11 @@ export interface ModalityPlugin {
    * show in English.
    */
   readonly messageIds?: DescriptorMessageIds;
+  /**
+   * The row and "How it works" card of these images in the project set-up (1.19.0). Optional:
+   * without it the row shows the descriptor's name and the card its description.
+   */
+  readonly card?: PluginCard;
   /** File signatures and structures the plugin recognizes. */
   readonly accept?: readonly AcceptRule[];
   /** Starts one ingest worker serving an `IngestPipeline` (`serveIngest`); the host pools them. */

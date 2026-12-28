@@ -14,6 +14,7 @@ import { slideSamples } from "./sample.ts";
  */
 export const slide: ModalityPlugin = {
   descriptor: descriptor as ModalityDescriptor,
+  messageIds: { name: "modality.slide.name", description: "modality.slide.description" },
   deid: deid as DeidCatalog,
   accept: acceptRules(SLIDE_INGEST),
   ingest: () =>

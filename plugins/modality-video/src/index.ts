@@ -13,6 +13,7 @@ import { videoSamples } from "./sample.ts";
  */
 export const video: ModalityPlugin = {
   descriptor: descriptor as ModalityDescriptor,
+  messageIds: { name: "modality.video.name", description: "modality.video.description" },
   deid: deid as DeidCatalog,
   accept: acceptRules(VIDEO_INGEST),
   ingest: () =>

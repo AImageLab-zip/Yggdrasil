@@ -15,6 +15,7 @@ import { ultrasoundSamples } from "./sample.ts";
  */
 export const ultrasound: ModalityPlugin = {
   descriptor: descriptor as ModalityDescriptor,
+  messageIds: { name: "modality.ultrasound.name", description: "modality.ultrasound.description" },
   deid: deid as DeidCatalog,
   accept: acceptRules(ULTRASOUND_INGEST),
   ingest: () =>
