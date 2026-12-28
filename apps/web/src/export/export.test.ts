@@ -483,23 +483,20 @@ describe("the hosting server's worker in an open project", () => {
     expect(plan([old, worker("b")], [{ worker: "a", status: "ready" }]).revoke).toEqual(["a"]);
   });
 
-  it("does not overrule an admin who revoked it", () => {
-    expect(plan([worker("a", { status: "revoked" })])).toEqual({ register: false, revoke: [] });
-    expect(plan([worker("a", { status: "revoked", descriptorBytes: "old" })])).toEqual({
-      register: false,
-      revoke: [],
-    });
-    const old = worker("a", { descriptorBytes: "old" });
-    expect(plan([old, worker("b", { status: "revoked" })])).toEqual({
-      register: false,
-      revoke: [],
-    });
+  it("registers again where someone revoked it before", () => {
+    const revoked = worker("a", { status: "revoked" });
+    expect(plan([revoked])).toEqual({ register: true, revoke: [] });
+    const old = worker("b", { descriptorBytes: "old" });
+    expect(plan([revoked, old])).toEqual({ register: true, revoke: ["b"] });
   });
 
-  it("offers new releases its latest registration only", () => {
+  it("makes new releases with its latest registration, never an institution's worker", () => {
     const outside = worker("x", { deployment: "external" });
     const workers = [worker("a", { descriptorBytes: "old" }), outside, worker("b")];
-    expect(usableWorkers(workers).map((w) => w.id)).toEqual(["x", "b"]);
+    expect(usableWorkers(workers, "server").map((w) => w.id)).toEqual(["b"]);
+    expect(usableWorkers([outside, worker("c", { stale: true })], "server")).toEqual([]);
+    // End-to-end encrypted projects choose.
+    expect(usableWorkers(workers, "e2e").map((w) => w.id)).toEqual(["x", "b"]);
   });
 });
 

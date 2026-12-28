@@ -249,6 +249,28 @@ const pageTours = defineMessages({
     defaultMessage:
       "Grants the chosen objects' keys to the worker and starts the export. Then you can close the browser.",
   },
+  "guide.export.server.page": {
+    id: "guide.export.server.page",
+    defaultMessage: "Release: what you choose is packaged as a plain zip archive.",
+  },
+  "guide.export.server.disclosure": {
+    id: "guide.export.server.disclosure",
+    defaultMessage:
+      "Who can read the archive, before you confirm. It stays unencrypted on this server until it expires.",
+  },
+  "guide.export.server.confirm": {
+    id: "guide.export.server.confirm",
+    defaultMessage: "Starts the release. Then you can close the browser.",
+  },
+  "guide.stats.server.tabs": {
+    id: "guide.stats.server.tabs",
+    defaultMessage:
+      "Progress shows the tasks, the readers and their time. Reports: agreement between readers, labels, processors against readers.",
+  },
+  "guide.statistics.server.reports": {
+    id: "guide.statistics.server.reports",
+    defaultMessage: "A report is a release with the statistics report among its formats.",
+  },
   "guide.export.list": {
     id: "guide.export.list",
     defaultMessage:

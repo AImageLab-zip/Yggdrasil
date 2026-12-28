@@ -21,6 +21,7 @@ import { BarList } from "../admin/charts.tsx";
 import { meQuery } from "../auth/session.ts";
 import { errorMessage } from "../errors.ts";
 import type { Project } from "../projects/data.ts";
+import { useEncryption } from "../projects/encryption.ts";
 import { memberName, membersQuery } from "../projects/members.ts";
 import { Card, ProgressCard, ReadersCard } from "../projects/ProjectHome.tsx";
 import { activityQuery, readerProgress } from "../projects/readers.ts";
@@ -53,6 +54,11 @@ const messages = defineMessages({
     id: "stats.reports.text",
     defaultMessage:
       "What the annotations say is computed by the export worker, not in this browser: label counts and sizes, agreement between readers (Cohen's and Fleiss' kappa, Krippendorff's alpha, ICC, Dice and IoU), processors and imported datasets against readers, corrections, and a methods paragraph for a paper.",
+  },
+  reportsTextServer: {
+    id: "stats.reports.textServer",
+    defaultMessage:
+      "What the annotations say is computed when the report is made: label counts and sizes, agreement between readers (Cohen's and Fleiss' kappa, Krippendorff's alpha, ICC, Dice and IoU), processors and imported datasets against readers, corrections, and a methods paragraph for a paper.",
   },
   reportsHow: {
     id: "stats.reports.how",
@@ -280,10 +286,11 @@ function TimeCard({ project, className }: { project: Project; className?: string
 function ReportsPanel({ project }: { project: Project }) {
   const intl = useIntl();
   const canExport = !!project.membership?.permissions.includes("data.export");
+  const served = useEncryption(project) === "server";
   return (
     <Card title={intl.formatMessage(messages.reportsTitle)} guide="stats-reports">
       <p className="max-w-prose text-sm">
-        <FormattedMessage {...messages.reportsText} />
+        <FormattedMessage {...(served ? messages.reportsTextServer : messages.reportsText)} />
       </p>
       <p className="max-w-prose text-sm text-fg-muted">
         <FormattedMessage {...messages.reportsHow} />

@@ -270,6 +270,39 @@ async function copyLink(page: Page, exportId: string, { internal = false } = {})
   return link;
 }
 
+test("export: a server-encrypted project releases without a word of export workers", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const { project, sites } = await FreshProject.createActive("export-open", MANIFEST, ["Modena"], {
+    open: true,
+  });
+  const site = sites.get("Modena") ?? "";
+  const { series } = await project.createSeries(site, "OPN-001", "ct", "ygg.volume@1");
+  await project.uploadAsset(series, new TextEncoder().encode("original of OPN-001"));
+
+  const page = await signIn(browser, project.admin);
+  await openExportPage(page, project);
+  // The installation's exporter sets itself up: the form is there with nothing pressed.
+  await expect(page.locator('[data-guide="export-options"]')).toBeVisible({ timeout: 60_000 });
+  await openOptions(page);
+  await expect(page.locator('[data-guide="export-formats"]')).toBeVisible();
+  await expect(page.locator('[data-guide="export-workers"]')).toHaveCount(0);
+  await expect(page.locator('[data-guide="export-worker-select"]')).toHaveCount(0);
+  await expect(page.locator('[data-guide="export-page"]')).not.toContainText(/worker/i);
+
+  await chooseExportSelection(page);
+  await expect(page.locator('[data-guide="export-tree-patient"]')).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await choosePatients(page, ["OPN-001"]);
+  await stateDataChecked(page);
+  await page.locator('[data-guide="export-confirm"]').click();
+  await expect(page.locator('[data-guide="export-started"]')).toBeVisible({ timeout: 60_000 });
+  await waitForStatus(project, await newestExport(project), "ready");
+  await expect(page.locator('[data-guide="export-page"]')).not.toContainText(/worker/i);
+});
+
 test("export: choose, disclose, start, download signed out, revoke and expire", async ({
   browser,
 }, testInfo) => {
