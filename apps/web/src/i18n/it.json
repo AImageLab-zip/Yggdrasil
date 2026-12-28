@@ -1503,6 +1503,7 @@
   "errors.catalogWithdrawn": "Ritirato: non modificabile.",
   "errors.confirmationMismatch": "L’identificativo non corrisponde.",
   "errors.coversChanged": "Nel frattempo le parti coperte delle immagini sono cambiate. Elimina questo rilascio e ricomincia.",
+  "errors.coversUnsaved": "Un riquadro che hai disegnato, spostato o rimosso non è ancora sul server, quindi gli altri non lo hanno. Apri la sua immagine in Anonimizza, poi riprova.",
   "errors.demoAccount": "Non è possibile per un account demo.",
   "errors.descriptorInvalid": "Non è un descrittore di processore valido.",
   "errors.emailInvalid": "Non è un indirizzo email.",

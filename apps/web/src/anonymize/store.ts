@@ -70,12 +70,21 @@ const passing = (error: unknown) =>
 const outdated = (error: unknown) =>
   error instanceof ApiError && (error.slug === "revision-conflict" || error.slug === "id-taken");
 
+/** Boxes drawn, moved or removed on this device that the server does not have. */
+export class CoversUnsaved extends Error {
+  constructor(readonly count: number) {
+    super(`${count} changes to covered parts are not on the server`);
+    this.name = "CoversUnsaved";
+  }
+}
+
 export class CoverStore implements Keeper {
   private state: Snapshot = { pending: new Map() };
   private readonly listeners = new Set<() => void>();
   private readonly running = new Set<string>();
   private readonly tries = new Map<string, number>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private resumed: Promise<void> | undefined;
   private closed = false;
   private kept: Promise<unknown> = Promise.resolve();
   private unkeptNow = false;
@@ -94,7 +103,13 @@ export class CoverStore implements Keeper {
   readonly getSnapshot = () => this.state;
 
   /** Takes up what an earlier visit left on this device. */
-  async resume(): Promise<void> {
+  resume(): Promise<void> {
+    // Once: read again later, the draft could bring back what the server has got past since.
+    this.resumed ??= this.takeUp();
+    return this.resumed;
+  }
+
+  private async takeUp(): Promise<void> {
     const text = await this.io.load().catch(() => null);
     if (!text || this.closed) return;
     let stored: PendingCover[];
@@ -234,6 +249,29 @@ export class CoverStore implements Keeper {
     this.flushLocal();
   }
 
+  /**
+   * Resolves once the server has every change of this reader's to a picture's boxes (all pictures'
+   * without one). Rejects when one cannot get there now: the box is black on this device alone, so
+   * nobody may call the picture checked, or release it, on the strength of it.
+   */
+  settled(seriesId?: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const look = (): boolean => {
+        const left = [...this.state.pending.values()].filter(
+          (entry) => seriesId === undefined || entry.seriesId === seriesId,
+        );
+        if (left.length > 0 && !this.closed && !left.some(({ failed }) => failed)) return false;
+        if (left.length === 0) resolve();
+        else reject(new CoversUnsaved(left.length));
+        return true;
+      };
+      if (look()) return;
+      const stop = this.subscribe(() => {
+        if (look()) stop();
+      });
+    });
+  }
+
   // --- Keeper ---
 
   flushLocal(): void {
@@ -270,6 +308,9 @@ export class CoverStore implements Keeper {
 
   retryNow(): void {
     this.tries.clear();
+    for (const entry of [...this.state.pending.values()]) {
+      if (entry.failed && !this.running.has(entry.id)) this.set({ ...entry, failed: null });
+    }
     void this.flush();
   }
 }

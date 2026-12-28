@@ -10,6 +10,7 @@ import type { Project } from "../projects/data.ts";
 import { AnonymizePanel } from "./AnonymizePanel.tsx";
 import { picturesQuery, refreshCovers, setChecked, setDismissed } from "./data.ts";
 import { checkedOf, nextToCheck, patientBeside, within } from "./order.ts";
+import { coverStore } from "./stores.ts";
 import type { Anonymize } from "./useAnonymize.ts";
 
 /** "Checked by you": inside a sentence, unlike the "You" of a list. */
@@ -80,6 +81,7 @@ export function AnonymizeColumn({
       }}
       onDone={async () => {
         if (!seriesId) return;
+        await coverStore(client, project.id).settled(seriesId);
         // "Nothing else to hide" answers what is left suggested.
         for (const { id } of anonymize.suggestions) await setDismissed(project.id, id, true);
         await setChecked(project.id, seriesId, true);

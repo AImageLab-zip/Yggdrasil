@@ -22,6 +22,14 @@ export function coverStore(client: QueryClient, projectId: string): CoverStore {
   return store;
 }
 
+/** Waits for the boxes of this device, an earlier visit's too; rejects while one is not saved. */
+export async function coversSaved(client: QueryClient, projectId: string): Promise<void> {
+  const store = coverStore(client, projectId);
+  await store.resume();
+  store.retryNow();
+  await store.settled();
+}
+
 /** The project's store, tied to the page's and the keys' life while the workspace is open. */
 export function useCoverStore(client: QueryClient, projectId: string): CoverStore {
   const [store] = useState(() => coverStore(client, projectId));

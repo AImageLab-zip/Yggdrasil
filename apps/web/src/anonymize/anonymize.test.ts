@@ -234,6 +234,31 @@ describe("the store of boxes on their way to the server", () => {
     expect(revise.mock.calls[1]?.[1].revision).toBe(2);
   });
 
+  it("does not let a picture pass for covered while a box is on this device alone", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let arrive = (_: CoverRow) => {};
+    const slow = new CoverStore(
+      "p",
+      vi.fn(),
+      io({ create: () => new Promise((resolve) => (arrive = resolve)) }),
+    );
+    slow.put(entry);
+    let done = false;
+    const waiting = slow.settled("series").then(() => {
+      done = true;
+    });
+    await slow.settled("another");
+    expect(done).toBe(false);
+    arrive(row(ID));
+    await waiting;
+
+    const refusal = new ApiError(new Response(null, { status: 422 }), undefined);
+    const refused = new CoverStore("p", vi.fn(), io({ create: () => Promise.reject(refusal) }));
+    refused.put(entry);
+    await expect(refused.settled("series")).rejects.toThrow("not on the server");
+    await expect(refused.settled()).rejects.toThrow("not on the server");
+  });
+
   it("hides a removed box at once", () => {
     const store = new CoverStore("p", vi.fn(), io({ remove: () => new Promise(() => {}) }));
     const cover = { row: row(ID), payload: payloadOf(box), box } as Cover;

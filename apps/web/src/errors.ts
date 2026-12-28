@@ -95,6 +95,11 @@ const messages = defineMessages({
     id: "errors.proofInvalid",
     defaultMessage: "Browser check failed. Send the code again.",
   },
+  coversUnsaved: {
+    id: "errors.coversUnsaved",
+    defaultMessage:
+      "A box you drew, moved or removed is not on the server yet, so others do not have it. Open its picture in Anonymize, then try again.",
+  },
   coversChanged: {
     id: "errors.coversChanged",
     defaultMessage:
@@ -255,6 +260,9 @@ const unexpectedMessage = defineMessage<{ detail: string }>({
 
 /** A short, literal sentence for an error from an API call or the crypto worker. */
 export function errorMessage(intl: IntlShape, error: unknown): string {
+  if (error instanceof Error && error.name === "CoversUnsaved") {
+    return intl.formatMessage(messages.coversUnsaved);
+  }
   if (error instanceof ApiError) {
     switch (error.slug) {
       case "otp-invalid":

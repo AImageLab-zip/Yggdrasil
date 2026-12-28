@@ -20,6 +20,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { uuidv7 } from "@yggdrasil/crypto";
 import { type ExportParameters, validate } from "@yggdrasil/specs";
+import { coversSaved } from "../anonymize/stores.ts";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import { keyWorker, toBase64 } from "../crypto/keys.ts";
 import { folderNames } from "../folders/data.ts";
@@ -264,6 +265,7 @@ export async function createExport(
   // the folders' names either; one that predates them ignores the texts it does not look up.
   const texts = { ...(await folderNames(queryClient, projectId)), ...options.parameters.texts };
   progress({ phase: "collect", done: 0, total: 0 });
+  await coversSaved(queryClient, projectId);
   const collected = (done: number) => progress({ phase: "collect", done, total: 0 });
   const scope =
     shown ??
@@ -383,6 +385,7 @@ export async function resumeExport(
     throw new DraftMismatch();
   }
   progress({ phase: "collect", done: 0, total: 0 });
+  await coversSaved(queryClient, projectId);
   const collected = (done: number) => progress({ phase: "collect", done, total: 0 });
   const scope = snapshot
     ? await snapshot.collect(collected)

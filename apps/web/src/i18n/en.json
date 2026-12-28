@@ -1503,6 +1503,7 @@
   "errors.catalogWithdrawn": "Withdrawn: can't change.",
   "errors.confirmationMismatch": "Slug does not match.",
   "errors.coversChanged": "Covered parts of the pictures changed meanwhile. Delete this release and start again.",
+  "errors.coversUnsaved": "A box you drew, moved or removed is not on the server yet, so others do not have it. Open its picture in Anonymize, then try again.",
   "errors.demoAccount": "Not possible for a demo account.",
   "errors.descriptorInvalid": "Not a valid processor descriptor.",
   "errors.emailInvalid": "Not an email address.",
