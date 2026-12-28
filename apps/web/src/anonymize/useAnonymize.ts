@@ -185,7 +185,7 @@ export function useAnonymize({
         derivedFrom,
         want: payloadOf(box, slide),
         box,
-        ...(known && known.row && { row: known.row }),
+        ...(known?.row && { row: known.row }),
       });
     },
     [store, seriesId, slide],

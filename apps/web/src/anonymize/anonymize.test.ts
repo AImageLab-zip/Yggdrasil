@@ -152,6 +152,7 @@ describe("the store of boxes on their way to the server", () => {
     create: vi.fn(async () => row(ID)),
     revise: vi.fn(async (_p, before) => ({ ...before, revision: before.revision + 1 })),
     remove: vi.fn(async () => undefined),
+    current: vi.fn(async () => undefined),
     save: vi.fn(async () => true),
     load: vi.fn(async () => null),
     ...over,
@@ -205,6 +206,32 @@ describe("the store of boxes on their way to the server", () => {
     expect(merged([], store.getSnapshot().pending, "series")).toHaveLength(1);
     store.forget(ID);
     expect(store.getSnapshot().pending.size).toBe(0);
+  });
+
+  it("knows a change that got there before the page closed", async () => {
+    const conflict = () =>
+      Promise.reject(
+        new ApiError(new Response(null, { status: 409 }), {
+          type: "urn:ygg:problem:revision-conflict",
+          title: "Conflict",
+          status: 409,
+        }),
+      );
+    const there = { row: row(ID, 2), payload: payloadOf(box), box } as Cover;
+    const same = io({ revise: vi.fn(conflict), current: vi.fn(async () => there) });
+    const store = new CoverStore("p", vi.fn(), same);
+    store.put({ ...entry, row: row(ID) });
+    await vi.waitFor(() => expect(store.getSnapshot().pending.size).toBe(0));
+    expect(same.revise).toHaveBeenCalledTimes(1);
+
+    // Moved elsewhere meanwhile: this move is the later one, on the revision there is now.
+    const revise = vi.fn<CoverIo["revise"]>(async (_p, before) => before);
+    revise.mockImplementationOnce(conflict);
+    const moved = { ...there, box: { ...box, max: [9, 9] } };
+    const other = new CoverStore("p", vi.fn(), io({ revise, current: vi.fn(async () => moved) }));
+    other.put({ ...entry, row: row(ID) });
+    await vi.waitFor(() => expect(other.getSnapshot().pending.size).toBe(0));
+    expect(revise.mock.calls[1]?.[1].revision).toBe(2);
   });
 
   it("hides a removed box at once", () => {

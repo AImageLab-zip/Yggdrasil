@@ -9,7 +9,14 @@ import type { AnnotationPayload } from "@yggdrasil/specs";
 import { ApiError } from "../api/client.ts";
 import type { Keeper } from "../autosave.ts";
 import { keyWorker } from "../crypto/keys.ts";
-import { type Cover, type CoverRow, createCover, removeCover, reviseCover } from "./data.ts";
+import {
+  type Cover,
+  type CoverRow,
+  createCover,
+  currentCover,
+  removeCover,
+  reviseCover,
+} from "./data.ts";
 
 /** One box of this reader's with something the server does not have yet. */
 export interface PendingCover {
@@ -37,6 +44,8 @@ export interface CoverIo {
   readonly create: typeof createCover;
   readonly revise: typeof reviseCover;
   readonly remove: typeof removeCover;
+  /** The box as the server has it now; undefined when it has none. */
+  readonly current: typeof currentCover;
   readonly save: (text: string) => Promise<unknown>;
   readonly load: () => Promise<string | null>;
 }
@@ -45,6 +54,7 @@ const serverIo = (projectId: string): CoverIo => ({
   create: createCover,
   revise: reviseCover,
   remove: removeCover,
+  current: currentCover,
   save: (text) => keyWorker().saveDraft("covers", projectId, text),
   load: () => keyWorker().loadDraft("covers", projectId),
 });
@@ -55,6 +65,10 @@ const passing = (error: unknown) =>
   error.status >= 500 ||
   error.status === 429 ||
   error.status === 401;
+
+/** The server has this box already, or further than this page knew. */
+const outdated = (error: unknown) =>
+  error instanceof ApiError && (error.slug === "revision-conflict" || error.slug === "id-taken");
 
 export class CoverStore implements Keeper {
   private state: Snapshot = { pending: new Map() };
@@ -148,9 +162,17 @@ export class CoverStore implements Keeper {
           // Brought back meanwhile (undo): as a new row it cannot be; the server keeps IDs.
           continue;
         }
-        const saved = row
-          ? await this.io.revise(this.projectId, row, want)
-          : await this.io.create(this.projectId, id, target, want, derivedFrom);
+        const saved = await (row
+          ? this.io.revise(this.projectId, row, want)
+          : this.io.create(this.projectId, id, target, want, derivedFrom)
+        ).catch(async (error) => {
+          if (!outdated(error)) throw error;
+          // It got there before (a page closed on the answer), or from another tab of theirs.
+          const there = await this.io.current(this.projectId, entry.seriesId, id);
+          if (!there) throw error;
+          if (JSON.stringify(there.box) === JSON.stringify(entry.box)) return there.row;
+          return this.io.revise(this.projectId, there.row, want);
+        });
         const now = this.state.pending.get(id);
         if (!now) return;
         this.tries.delete(id);

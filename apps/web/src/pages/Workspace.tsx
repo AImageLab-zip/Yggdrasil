@@ -146,6 +146,7 @@ import {
 } from "../guides/GuideContext.tsx";
 import { keyText, workspaceTour } from "../guides/generate.ts";
 import { useTourOptions } from "../guides/hooks.ts";
+import { TOURS } from "../guides/tours.ts";
 import { registry } from "../plugins.ts";
 import { ItemJobs } from "../processors/ItemJobs.tsx";
 import { FullAccessBadges } from "../processors/ProcessorBadges.tsx";
@@ -1284,9 +1285,11 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
   const entering = enters && item === undefined;
   // The tour starts by itself the first time the account opens the workspace, once what it shows
   // is on screen (it can be left at any step), and stays in the More menu's Guide.
-  usePageGuide(tour, `workspace.${project.membership?.role ?? "member"}`, {
-    autoStart: !entering && index.data !== undefined,
-  });
+  usePageGuide(
+    anonymizing ? TOURS.anonymize : tour,
+    anonymizing ? "workspace.anonymize" : `workspace.${project.membership?.role ?? "member"}`,
+    { autoStart: !anonymizing && !entering && index.data !== undefined },
+  );
   const guideBusy = useGuideBusy();
   const startGuide = useStartGuide();
   const guideUntaken = useGuideUntaken();

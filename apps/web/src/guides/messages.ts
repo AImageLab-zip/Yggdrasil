@@ -152,6 +152,39 @@ const pageTours = defineMessages({
     id: "guide.data.continue",
     defaultMessage: "Opens the next item of your queue, ready to annotate.",
   },
+  "guide.anonymize.progress": {
+    id: "guide.anonymize.progress",
+    defaultMessage:
+      "How many pictures of this folder are checked. In a release you are looking through, how many of its pictures you have looked at.",
+  },
+  "guide.anonymize.draw": {
+    id: "guide.anonymize.draw",
+    defaultMessage:
+      "Drag a box over a name, a date or a face. It turns black at once for everybody, and in every release. The uploaded file never changes.",
+  },
+  "guide.anonymize.covered": {
+    id: "guide.anonymize.covered",
+    defaultMessage:
+      "The boxes on this picture and who drew them. Choose one to say how long it holds: this slice, some of them or all; on a video, a stretch of it. You remove your own; an admin removes any.",
+  },
+  "guide.anonymize.suggested": {
+    id: "guide.anonymize.suggested",
+    defaultMessage: "Boxes a processor proposes. They cover nothing until you press Cover.",
+  },
+  "guide.anonymize.peek": {
+    id: "guide.anonymize.peek",
+    defaultMessage: "Hold it to see what the boxes hide. Only you see it, and only while you hold.",
+  },
+  "guide.anonymize.done": {
+    id: "guide.anonymize.done",
+    defaultMessage:
+      "Press it once nothing else on the picture identifies the patient. It is marked as checked, by you, and the next one opens.",
+  },
+  "guide.anonymize.patients": {
+    id: "guide.anonymize.patients",
+    defaultMessage:
+      "The previous and the next patient, also with Shift and the up and down arrows.",
+  },
   "guide.folders.table": {
     id: "guide.folders.table",
     defaultMessage:

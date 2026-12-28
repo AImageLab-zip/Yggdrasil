@@ -88,6 +88,15 @@ async function openCovers(projectId: string, rows: readonly CoverRow[]): Promise
   return { covers, unread };
 }
 
+export async function currentCover(
+  projectId: string,
+  seriesId: string,
+  id: string,
+): Promise<Cover | undefined> {
+  const { covers } = await openCovers(projectId, await listCovers(projectId, seriesId));
+  return covers.find(({ row }) => row.id === id);
+}
+
 export interface OpenedCovers {
   /** Every person's box on the project's pictures: what a release applies. */
   readonly rows: readonly CoverRow[];
