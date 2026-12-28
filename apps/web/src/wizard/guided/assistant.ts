@@ -76,6 +76,7 @@ import {
   GUIDE_EXCLUDED,
   guideTools,
   OPERATION_DECISION,
+  SAID_PLACES,
   SAY,
 } from "./guideTools.ts";
 import { chosenModels } from "./models.ts";
@@ -231,7 +232,22 @@ function changeState(context: DriverContext, change: ChangeContext): string[] {
       ? `What the draft changes so far:\n${changes.map((c) => `- ${quoted(change.describe(c))}`).join("\n")}`
       : "The draft changes nothing yet.",
     `The draft manifest: ${draftText(context.text)}`,
+    `Screens for what is not changed here (place: its name): ${SAID_PLACES.map((place) => `${place}: ${placeName(context, place)}`).join("; ")}.`,
   ];
+}
+
+/** A screen's name, as its link shows it. */
+const placeName = (context: DriverContext, place: (typeof SAID_PLACES)[number]) =>
+  context.format({ m: `place.${place}` });
+
+/**
+ * The screens a sentence names as the interface does: their links open under an answer that
+ * changed nothing, even when the model wrote it as plain text, which has no `places`.
+ */
+function placesNamed(text: string, context: DriverContext): Place[] {
+  const words = (value: string) => ` ${value.split(/[^\p{L}\p{N}]+/u).join(" ")} `;
+  const said = words(text);
+  return SAID_PLACES.filter((place) => said.includes(words(placeName(context, place))));
 }
 
 /** The screen's lists as the model reads them: every row's ID and name, those in use starred. */
@@ -835,6 +851,10 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
         if (wrote?.includes("?") && first && !changed && !outcome.said.some(({ row }) => row)) {
           const row = rowAskedAbout(wrote, context.rows());
           if (row) outcome.said[0] = { ...first, row };
+        }
+        if (context.change && first && !changed && !outcome.said.some(({ places }) => places)) {
+          const places = placesNamed(outcome.said.map((said) => said.text).join(" "), context);
+          if (places.length > 0) outcome.said[0] = { ...(outcome.said[0] ?? first), places };
         }
         const again = outcome.refusals.length > 0 && answer.stop === "tool-use";
         if (outcome.said.length > 0) unsaid = again ? outcome.said : [];

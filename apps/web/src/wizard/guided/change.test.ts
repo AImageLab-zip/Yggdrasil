@@ -407,6 +407,31 @@ describe("changing a published project", () => {
     expect(state.text).toBe(START);
   });
 
+  it("links the screens an answer names without its places, when it changed nothing", async () => {
+    const placesOf = async (answered: Turn) => {
+      const { driver } = model(answered, turnOf());
+      const state = await answer(driver, NEW, text("x"), contextOf(savedWork({}).existing));
+      const said = state.entries.find((entry) => entry.kind === "say" && "plain" in entry.text);
+      return said?.kind === "say" ? said.places : "nothing said";
+    };
+    const plain = (words: string): Turn => ({
+      ...turnOf(),
+      content: [{ type: "text", text: words }],
+    });
+    // Plain text has no `places`; a `say` may leave them out.
+    expect(await placesOf(plain("That is done on the People screen."))).toEqual(["people"]);
+    expect(
+      await placesOf(turnOf(call("say", { text: "See Folders, or Processors.", places: [] }))),
+    ).toEqual(["folders", "processors"]);
+    // The words in a sentence about something else are not a screen's name.
+    expect(await placesOf(plain("Two people read each image."))).toBeUndefined();
+    const renamed = turnOf(
+      call("update_task", { task: "finding", name: "Result", stated: true }),
+      call("say", { text: "The People screen lists who reads it." }),
+    );
+    expect(await placesOf(renamed)).toBeUndefined();
+  });
+
   it("leads to the full editor when the assistant fails, over the limit or not", async () => {
     const limit = new ApiError(new Response(null, { status: 429 }), {
       type: "urn:ygg:problem:rate-limited",
