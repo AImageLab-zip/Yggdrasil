@@ -98,7 +98,7 @@ function contextOf(
           // Nothing saved: the bench is about the assistant's turn, not the screen's questions.
           existing: async () => ({ groups: [], unreadablePatients: 0 }),
         };
-  const privacy = { titled: true, sites: 0, declared: false, keyed: false };
+  const privacy = { titled: true, sites: 0 };
   const states = decisionStates({ entries, memory, text, problems: [], privacy });
   return {
     text,

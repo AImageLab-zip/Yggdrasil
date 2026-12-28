@@ -39,10 +39,11 @@ import {
   projectKeysQuery,
   sitesQuery,
 } from "../projects/data.ts";
+import { DemoChoice, PublicTasksChoice } from "../projects/demo.tsx";
 import { BannerEditor } from "./BannerEditor.tsx";
 import { BasicsAutosave, type BasicsBackend, type FieldState } from "./basics.ts";
 import { editManifest, parseManifest } from "./manifest.ts";
-import { Failure, GoToStep, Notice, Section, type WizardState } from "./parts.tsx";
+import { Failure, Section, type WizardState } from "./parts.tsx";
 
 const messages = defineMessages({
   publicTitle: { id: "wizard.basics.publicTitle", defaultMessage: "Public details" },
@@ -64,14 +65,11 @@ const messages = defineMessages({
     id: "wizard.basics.titleRequired",
     defaultMessage: "A title is required: the saved one stays until you type one.",
   },
+  demoTitle: { id: "wizard.basics.demoTitle", defaultMessage: "Public demo" },
   privateTitle: { id: "wizard.basics.privateTitle", defaultMessage: "Protocol and notes" },
   privateText: {
     id: "wizard.basics.privateText",
     defaultMessage: "Encrypted: only members read them.",
-  },
-  privateLater: {
-    id: "wizard.basics.privateLater",
-    defaultMessage: "Needs encryption on.",
   },
   protocol: { id: "wizard.basics.protocol", defaultMessage: "Protocol" },
   notes: { id: "wizard.basics.notes", defaultMessage: "Notes" },
@@ -391,17 +389,12 @@ function PrivateDetails({ project, store }: { project: Project; store: BasicsAut
       help={<FormattedMessage {...messages.privateText} />}
     >
       <Failure error={keys.error} />
-      {holdsKey ? (
+      {holdsKey && (
         <>
           <PrivateField project={project} store={store} field="protocol" value={project.protocol} />
           <PrivateField project={project} store={store} field="notes" value={project.notes} />
           <AutosaveState fields={[fields.get("protocol"), fields.get("notes")]} />
         </>
-      ) : (
-        <Notice>
-          <FormattedMessage {...messages.privateLater} />
-          <GoToStep step="keys" />
-        </Notice>
       )}
     </Section>
   );
@@ -684,6 +677,18 @@ function ManifestText({ wizard }: { wizard: WizardState }) {
   );
 }
 
+/** A server-encrypted project's demo choice, and the tasks its visitors see (spec §9). */
+function Demo({ project }: { project: Project }) {
+  const intl = useIntl();
+  if (!project.open) return null;
+  return (
+    <Section title={intl.formatMessage(messages.demoTitle)} guide="wizard-demo">
+      <DemoChoice project={project} />
+      <PublicTasksChoice project={project} />
+    </Section>
+  );
+}
+
 /** The step's autosave of its text, alive while the step is (a Lock unmounts it). */
 export function useBasicsAutosave(projectId: string): BasicsAutosave {
   const queryClient = useQueryClient();
@@ -705,6 +710,7 @@ export function BasicsStep({ wizard }: { wizard: WizardState }) {
       <Settings wizard={wizard} />
       <Pseudonyms wizard={wizard} />
       <ManifestText wizard={wizard} />
+      <Demo project={wizard.project} />
     </div>
   );
 }

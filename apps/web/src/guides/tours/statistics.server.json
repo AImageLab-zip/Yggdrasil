@@ -1,0 +1,53 @@
+{
+  "id": "statistics.server",
+  "steps": [
+    {
+      "anchor": "stats-page",
+      "body": [
+        {
+          "message": "guide.statistics.page"
+        }
+      ]
+    },
+    {
+      "anchor": "stats-tabs",
+      "body": [
+        {
+          "message": "guide.stats.server.tabs"
+        }
+      ]
+    },
+    {
+      "anchor": "stats-progress",
+      "body": [
+        {
+          "message": "guide.statistics.progress"
+        }
+      ]
+    },
+    {
+      "anchor": "stats-days",
+      "body": [
+        {
+          "message": "guide.statistics.days"
+        }
+      ]
+    },
+    {
+      "anchor": "stats-time",
+      "body": [
+        {
+          "message": "guide.statistics.time"
+        }
+      ]
+    },
+    {
+      "anchor": "stats-reports",
+      "body": [
+        {
+          "message": "guide.statistics.server.reports"
+        }
+      ]
+    }
+  ]
+}

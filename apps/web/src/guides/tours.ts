@@ -21,6 +21,7 @@ import consoleUsers from "./tours/console.users.json";
 import devices from "./tours/devices.json";
 import download from "./tours/download.json";
 import exportTour from "./tours/export.json";
+import exportServer from "./tours/export.server.json";
 import keySetup from "./tours/key-setup.json";
 import members from "./tours/members.json";
 import newBrowser from "./tours/new-browser.json";
@@ -34,7 +35,6 @@ import setupBasics from "./tours/setup.basics.json";
 import setupChange from "./tours/setup.change.json";
 import setupGuided from "./tours/setup.guided.json";
 import setupGuides from "./tours/setup.guides.json";
-import setupKeys from "./tours/setup.keys.json";
 import setupMembers from "./tours/setup.members.json";
 import setupModalities from "./tours/setup.modalities.json";
 import setupProcessors from "./tours/setup.processors.json";
@@ -46,6 +46,7 @@ import signIn from "./tours/sign-in.json";
 import signUp from "./tours/sign-up.json";
 import snapshots from "./tours/snapshots.json";
 import statistics from "./tours/statistics.json";
+import statisticsServer from "./tours/statistics.server.json";
 import unlock from "./tours/unlock.json";
 import welcome from "./tours/welcome.json";
 import whatsNewCatalog from "./tours/whats-new.catalog.json";
@@ -76,6 +77,8 @@ export const TOURS = {
   devices: devices as Tour,
   download: download as Tour,
   export: exportTour as Tour,
+  /** A server-encrypted project's: no export workers there. */
+  "export.server": exportServer as Tour,
   "key-setup": keySetup as Tour,
   members: members as Tour,
   processors: processors as Tour,
@@ -89,7 +92,6 @@ export const TOURS = {
   "setup.change": setupChange as Tour,
   "setup.guided": setupGuided as Tour,
   "setup.guides": setupGuides as Tour,
-  "setup.keys": setupKeys as Tour,
   "setup.members": setupMembers as Tour,
   "setup.modalities": setupModalities as Tour,
   "setup.processors": setupProcessors as Tour,
@@ -101,6 +103,7 @@ export const TOURS = {
   "sign-up": signUp as Tour,
   snapshots: snapshots as Tour,
   statistics: statistics as Tour,
+  "statistics.server": statisticsServer as Tour,
   archive: archive as Tour,
   unlock: unlock as Tour,
   welcome: welcome as Tour,

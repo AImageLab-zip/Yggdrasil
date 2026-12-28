@@ -1,8 +1,8 @@
 /**
  * A project's releases (spec §14, architecture §18): what leaves the platform, in one place with
  * three views kept in the URL (`view`). Releases: a new release (an export of live data or of a
- * snapshot) beside the releases with their progress and links, and the export workers that
- * package them. Snapshots: freeze the dataset as it is now, list the snapshots with their
+ * snapshot) beside the releases with their progress and links, and, in an end-to-end encrypted
+ * project, the export workers that package them. Snapshots: freeze the dataset as it is now, list the snapshots with their
  * signature checked, compare two. Archive: what manifest edits archived, still readable.
  * Releases and snapshots are for members with `data.export` (the server refuses the others); the
  * archive for every member who reads data. A view the member may not open is the not-found page.
@@ -20,6 +20,7 @@ import { WorkersPanel } from "../export/WorkersPanel.tsx";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { type Project, projectQuery } from "../projects/data.ts";
+import { type Encryption, useEncryption } from "../projects/encryption.ts";
 import { hasData } from "../projects/home.ts";
 import { usePublishedManifest } from "../projects/manifest.ts";
 import { ArchiveView } from "../releases/ArchiveView.tsx";
@@ -74,9 +75,15 @@ function allowedViews(project: Project, view: ReleaseView): ReleaseView[] {
 }
 
 /** The tour of the view on screen. */
-function useViewGuide(view: ReleaseView) {
+function useViewGuide(view: ReleaseView, encryption: Encryption) {
   usePageGuide(
-    view === "archive" ? TOURS.archive : view === "snapshots" ? TOURS.snapshots : TOURS.export,
+    view === "archive"
+      ? TOURS.archive
+      : view === "snapshots"
+        ? TOURS.snapshots
+        : encryption === "server"
+          ? TOURS["export.server"]
+          : TOURS.export,
   );
 }
 
@@ -135,6 +142,7 @@ function Page({
   const views = allowedViews(project, view);
   // On a phone Releases are read-only: the lists, without the forms and the workers.
   const readOnly = usePhoneReadOnly();
+  const withWorkers = useEncryption(project) === "e2e" && !readOnly;
   const [again, setAgain] = useState<{ snapshot: string | null; at: number }>();
   if (!views.includes(view)) {
     // Releases and snapshots exist for every project: say who makes them, and offer what this
@@ -210,7 +218,7 @@ function Page({
                       : (row) => setAgain({ snapshot: row.snapshot, at: Date.now() })
                   }
                 />
-                {!readOnly && <WorkersPanel project={project} className="max-h-72 lg:h-72" />}
+                {withWorkers && <WorkersPanel project={project} className="max-h-72 lg:h-72" />}
               </div>
               {!readOnly && (
                 <div className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] lg:col-start-1 lg:row-start-1">
@@ -252,7 +260,7 @@ function Loaded({ projectId }: { projectId: string }) {
   const project = useQuery(projectQuery(projectId));
   const search = route.useSearch();
   const view: ReleaseView = search.view ?? "releases";
-  useViewGuide(view);
+  useViewGuide(view, useEncryption(project.data ?? { id: projectId, encryption: "e2e" }));
   // A project the account cannot read never gets here: the route's gate shows it unavailable.
   if (project.isError) {
     return (

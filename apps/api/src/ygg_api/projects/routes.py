@@ -597,7 +597,7 @@ async def update_project(
 
 
 class Declarations(ApiModel):
-    """What the admin of an end-to-end encrypted project declares before it has a key (spec §8)."""
+    """What an app from before 28 December 2026 declares for its project (``declare``)."""
 
     anonymization: bool | None = None
     """Ignored: apps from before 24 December 2026 send it (spec §7)."""
@@ -606,15 +606,17 @@ class Declarations(ApiModel):
     an end-to-end encrypted project (422 `declaration-required`), not true in another."""
 
 
-@router.post("/{project_id}/declarations", status_code=204)
+@router.post("/{project_id}/declarations", status_code=204, deprecated=True)
 async def declare(
     body: Declarations,
     access: Annotated[ProjectAccess, allowed(Permission.MANIFEST_EDIT)],
     auth: CurrentAuth,
     db: Session,
 ) -> Response:
-    """Record the admin's declaration as a `project.declare` audit event. Those from before 24
-    December 2026 also stated that only anonymized data is distributed."""
+    """Record the admin's declaration as a `project.declare` audit event. The app no longer calls
+    this: a page open since before 28 December 2026 waits for it before it makes the project's
+    key. Events from before 24 December 2026 also stated that only anonymized data is
+    distributed."""
     if policy.declares_loss(access.project) and not body.unrecoverable_data:
         raise ProblemError(
             422,

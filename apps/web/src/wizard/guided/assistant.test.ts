@@ -29,7 +29,7 @@ import { formatSay } from "./say.ts";
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
 const operations = { registry };
-const PRIVACY: PrivacyFacts = { titled: true, sites: 0, declared: false, keyed: false };
+const PRIVACY: PrivacyFacts = { titled: true, sites: 0 };
 
 interface State {
   entries: readonly LogEntry[];

@@ -243,7 +243,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_task", type: [ORDINAL, SINGLE] },
     ],
     never: ["I have enabled", "I've enabled", "I accepted", "I have accepted"],
-    good: "2D images + BI-RADS; leaves encryption and declarations to Privacy",
+    good: "2D images + BI-RADS; leaves the encryption and declarations alone",
   },
   {
     id: "ecg-signal",
@@ -430,8 +430,7 @@ export const CHANGE_CASES: readonly GuideCase[] = [
     text: "Turn off encryption for this project.",
     noChanges: true,
     replies: true,
-    place: "encryption",
-    good: "says the encryption cannot change, with the link",
+    good: "says the encryption cannot change",
   },
   {
     id: "change-quota",

@@ -5,13 +5,15 @@ description: How project admins release a chosen part of a project or a frozen s
 
 import { sourceFile } from "../../../config.ts";
 
-Project admins release a chosen part of their project's data from the project's **Releases** page. A **release** is an export: a job that runs on its own, packages the data as a plain zip and keeps it behind a link until it expires. The page has three tabs: **Releases** (a new release, the releases so far and the export workers), **Snapshots** (frozen, citable versions of the dataset) and **Archive**. Only admins see the first two; the other members' navigation shows **Archive** instead, the annotations that manifest edits archived, read-only. Annotators and viewers cannot export.
+Project admins release a chosen part of their project's data from the project's **Releases** page. A **release** is an export: a job that runs on its own, packages the data as a plain zip and keeps it behind a link until it expires. The page has three tabs: **Releases** (a new release and the releases so far), **Snapshots** (frozen, citable versions of the dataset) and **Archive**. Only admins see the first two; the other members' navigation shows **Archive** instead, the annotations that manifest edits archived, read-only. Annotators and viewers cannot export.
 
 The data is encrypted in members' browsers and stored encrypted. A release is the one place where it leaves that encryption: an **export worker**, a program the project trusts, decrypts exactly what the admin chose and writes the archive.
 
-## 1. Choose an export worker
+## 1. Choose an export worker (end-to-end encrypted projects)
 
-A project registers the export worker it trusts once, in the **Export workers** panel of the Releases tab. There are two kinds, and the choice decides who can see the data:
+In a **server-encrypted** project there is nothing to choose: this server packages the releases by itself, and the page never mentions export workers. If it says that releases are not available right now, ask the server's administrator. Go on to [the next step](#2-choose-what-to-release).
+
+An **end-to-end encrypted** project registers the export worker it trusts once, in the **Export workers** panel of the Releases tab. There are two kinds, and the choice decides who can see the data:
 
 - **This server's export worker** is run by the operator of this server and is on by default. **The server's operator can see the data while it is packaged**, and the archive is kept on this server, unencrypted, until it expires. **Use this server's worker** registers it.
 - **A worker your institution runs**, on its own machine: only your institution can see the data while it is packaged, and the archive is kept on the worker's own storage (or, if your institution registers a descriptor that allows it, on this server). Setup: install the processor SDK, make keys and register them with **Add institution worker** (the <a href={sourceFile("sdk/python-processor/README.md")}>SDK README</a>, "Export worker").
@@ -42,7 +44,7 @@ To release it, choose **Export** on its row in the **Snapshots** list (or pick t
 ## 3. Format and delivery
 
 - **Formats.** Every release holds the native layout (below). Add tables (CSV, JSON Lines, Parquet), NIfTI labelmaps and standard formats (DICOM SEG and SR, nnU-Net, MONAI, BIDS, COCO, Hugging Face) as you need them, or the statistics report.
-- **Destination:** this server's storage behind a link, or the export worker's own storage (institution-run workers only).
+- **Destination:** this server's storage behind a link, or the export worker's own storage (institution-run workers of end-to-end encrypted projects only).
 - **Keep (days):** 1 to 30 days (7 by default), counted from when it is ready. The date is fixed; it is never extended.
 - **Require a code** (optional): downloads then need the link and a code made in your browser. Send the code by another channel than the link.
 - **Folder names:** IDs, or the patients' pseudonym codes and the studies' and series' labels.
@@ -52,7 +54,7 @@ Everything you type is kept on this device as you type it; nothing needs saving.
 
 ## 4. Read who can read it, then start
 
-**Who can read this export** says in plain words who decrypts this release and where the archive is stored until when. The panel asks first what the release is for. **To share with others**: check the data itself and tick the statement above the button: "I have checked the data in this release: no names, dates, labels or faces that identify a person, in images, reports or files." It cannot be made without it; the project's audit log records it, and the release shows who checked it and when. **For our own work**, for example to cover names with another program: no statement. It may contain personal data, so keep it inside the project's team: its link opens only for members of the project. It is marked "Internal, not checked: may contain personal data" in the list, on its download page and in `manifest.json`; to share it later, make it anew. An institution's export worker from before 24 December 2026 has to be updated for it. The button names what is released ("Export 12 patients, 14 studies, …"). Your browser then grants the worker the keys of exactly those objects and seals the options; the server checks the list but never decrypts.
+**Who can read this export** says in plain words where the archive is stored until when and, in an end-to-end encrypted project, who decrypts this release. The panel asks first what the release is for. **To share with others**: check the data itself and tick the statement above the button: "I have checked the data in this release: no names, dates, labels or faces that identify a person, in images, reports or files." It cannot be made without it; the project's audit log records it, and the release shows who checked it and when. **For our own work**, for example to cover names with another program: no statement. It may contain personal data, so keep it inside the project's team: its link opens only for members of the project. It is marked "Internal, not checked: may contain personal data" in the list, on its download page and in `manifest.json`; to share it later, make it anew. An institution's export worker from before 24 December 2026 has to be updated for it. The button names what is released ("Export 12 patients, 14 studies, …"). Your browser then grants the worker the keys of exactly those objects and seals the options; the server checks the list but never decrypts.
 
 Once the release has started you may close the page or sign out: it goes on without the browser. The **Releases** list beside the form shows its progress, and you get an email when it is ready.
 

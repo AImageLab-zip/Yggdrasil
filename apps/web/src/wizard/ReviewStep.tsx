@@ -66,15 +66,11 @@ const messages = defineMessages({
   sites: { id: "wizard.review.sites", defaultMessage: "Sites" },
   retention: { id: "wizard.review.retention", defaultMessage: "Retention" },
   ethics: { id: "wizard.review.ethics", defaultMessage: "Ethics approval" },
-  declaration: { id: "wizard.review.declaration", defaultMessage: "Declaration" },
-  key: { id: "wizard.review.key", defaultMessage: "Encryption" },
   admins: { id: "wizard.review.admins", defaultMessage: "Admins" },
   content: { id: "wizard.review.content", defaultMessage: "Manifest" },
   text: { id: "wizard.review.text", defaultMessage: "Names and guidelines" },
   plaintext: { id: "wizard.review.plaintext", defaultMessage: "Plaintext" },
   none: { id: "wizard.review.none", defaultMessage: "None" },
-  recorded: { id: "wizard.review.recorded", defaultMessage: "Recorded" },
-  missing: { id: "wizard.review.missing", defaultMessage: "Missing" },
   encrypted: { id: "wizard.review.encrypted", defaultMessage: "Encrypted" },
   problemsTitle: { id: "wizard.review.problemsTitle", defaultMessage: "Problems" },
   noProblems: {
@@ -89,14 +85,6 @@ const messages = defineMessages({
   invite: { id: "wizard.review.invite", defaultMessage: "Invite people" },
   workspace: { id: "wizard.review.workspace", defaultMessage: "Open the workspace" },
   publishTitle: { id: "wizard.review.publishTitle", defaultMessage: "Publish" },
-  keyFirst: {
-    id: "wizard.review.keyFirst",
-    defaultMessage: "Record the declaration first.",
-  },
-  keyMaking: {
-    id: "wizard.review.keyMaking",
-    defaultMessage: "The encryption is still being set up.",
-  },
   fixFirst: {
     id: "wizard.review.fixFirst",
     defaultMessage: "Fix the problems below first.",
@@ -209,11 +197,6 @@ const contentMessage = defineMessage<{ modalities: number; tasks: number }>({
     "{modalities, plural, one {# modality} other {# modalities}}, {tasks, plural, one {# task} other {# tasks}}",
 });
 
-const keyMessage = defineMessage<{ epoch: number }>({
-  id: "wizard.review.epoch",
-  defaultMessage: "{epoch, plural, =0 {Not created} other {Created}}",
-});
-
 const stepProblemsMessage = defineMessage<{ step: string; count: number }>({
   id: "wizard.review.stepProblems",
   defaultMessage: "{step}: {count, plural, one {# problem} other {# problems}}",
@@ -249,16 +232,6 @@ function Summary({ wizard }: { wizard: WizardState }) {
         ? settings.ethicsReference
         : intl.formatMessage(settings.ethicsReference ? messages.encrypted : messages.none),
     ],
-    // An end-to-end encrypted project's alone.
-    ...(project.encryption === "e2e"
-      ? ([
-          [
-            intl.formatMessage(messages.declaration),
-            intl.formatMessage(wizard.declared ? messages.recorded : messages.missing),
-          ],
-        ] satisfies [string, string][])
-      : []),
-    [intl.formatMessage(messages.key), intl.formatMessage(keyMessage, { epoch: project.epoch })],
     [
       intl.formatMessage(messages.admins),
       admins.length ? admins.map((m) => m.email).join(", ") : intl.formatMessage(messages.none),
@@ -591,8 +564,6 @@ function Publish({ wizard }: { wizard: WizardState }) {
   });
   const refused = wizard.problems.filter((problem) => !blocksPublishing(problem));
   const blocking = wizard.problems.filter(blocksPublishing);
-  // The declaration comes before the first version; later versions only need the key.
-  const ready = (wizard.published || wizard.declared) && project.epoch > 0;
   const unchanged =
     wizard.editing && wizard.base !== undefined && !hasChanges(wizard.base, wizard.text);
   const siteNeeded = useSiteNeeded(wizard);
@@ -610,17 +581,12 @@ function Publish({ wizard }: { wizard: WizardState }) {
         </div>
       ) : (
         <div className="flex flex-col items-start gap-2">
-          {!ready && (
-            <p className="text-sm text-fg-muted">
-              <FormattedMessage {...(wizard.declared ? messages.keyMaking : messages.keyFirst)} />
-            </p>
-          )}
-          {ready && blocking.length > 0 && (
+          {blocking.length > 0 && (
             <p className="text-sm text-fg-muted">
               <FormattedMessage {...messages.fixFirst} />
             </p>
           )}
-          {ready && blocking.length === 0 && siteNeeded && (
+          {blocking.length === 0 && siteNeeded && (
             <p className="text-sm text-fg-muted">
               <FormattedMessage {...messages.siteFirst} />
             </p>
@@ -659,7 +625,8 @@ function Publish({ wizard }: { wizard: WizardState }) {
           )}
           <Button
             variant="primary"
-            isDisabled={!ready || blocking.length > 0 || unchanged || siteNeeded}
+            // No key yet: it is being made, or the page says at its top that it was not.
+            isDisabled={project.epoch === 0 || blocking.length > 0 || unchanged || siteNeeded}
             isPending={send.isPending}
             onPress={() => (wizard.base !== undefined ? setConfirming(true) : send.mutate())}
             data-guide="manifest-publish"

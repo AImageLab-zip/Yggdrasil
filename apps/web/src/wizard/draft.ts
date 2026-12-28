@@ -112,46 +112,59 @@ async function readServer(
   };
 }
 
+/** Reads the draft and, with `remote`, settles which copy wins (`draftQuery`). */
+async function readDraft(
+  client: QueryClient,
+  projectId: string,
+  remote: boolean,
+): Promise<Draft | null> {
+  const local = parseStored(await keyWorker().loadDraft("manifest", projectId));
+  const localDraft: Draft | null = local && {
+    manifest: local.manifest,
+    encryptText: local.encryptText === true,
+    ...extrasOf(local),
+  };
+  const base = local?.base ?? 0;
+  const synced = local?.synced === true;
+  states.set(projectId, { base, synced });
+  if (!remote) return localDraft;
+  let server: Awaited<ReturnType<typeof readServer>>;
+  try {
+    server = await readServer(client, projectId);
+  } catch {
+    // Offline, or the server copy does not open: keep working on this device's copy.
+    return localDraft;
+  }
+  if (localDraft && !synced && (server?.revision ?? 0) === base) {
+    // Changes made here from what the server holds: send them.
+    void push(client, projectId, localDraft);
+    return localDraft;
+  }
+  if (server === null) {
+    // Published or discarded elsewhere since this device last wrote it.
+    if (local) await keyWorker().deleteDraft("manifest", projectId);
+    states.set(projectId, { base: 0, synced: true });
+    return null;
+  }
+  states.set(projectId, { base: server.revision, synced: true });
+  await writeLocal(projectId, server.draft, server.revision, true);
+  return server.draft;
+}
+
 /**
  * The setup draft of `projectId`, or null when there is none. With `remote` (the project has a
  * key and takes writes), the server copy is read too: it wins unless this device holds changes
- * made from that same revision, which are then sent.
+ * made from that same revision, which are then sent. A change made while it is read wins: the key
+ * is made, and the draft read again, while the person already types.
  */
 export const draftQuery = (projectId: string, remote: boolean) =>
   queryOptions({
     queryKey: [...KEYED, projectId, "draft", remote],
-    queryFn: async ({ client }): Promise<Draft | null> => {
-      const local = parseStored(await keyWorker().loadDraft("manifest", projectId));
-      const localDraft: Draft | null = local && {
-        manifest: local.manifest,
-        encryptText: local.encryptText === true,
-        ...extrasOf(local),
-      };
-      const base = local?.base ?? 0;
-      const synced = local?.synced === true;
-      states.set(projectId, { base, synced });
-      if (!remote) return localDraft;
-      let server: Awaited<ReturnType<typeof readServer>>;
-      try {
-        server = await readServer(client, projectId);
-      } catch {
-        // Offline, or the server copy does not open: keep working on this device's copy.
-        return localDraft;
-      }
-      if (localDraft && !synced && (server?.revision ?? 0) === base) {
-        // Changes made here from what the server holds: send them.
-        void push(client, projectId, localDraft);
-        return localDraft;
-      }
-      if (server === null) {
-        // Published or discarded elsewhere since this device last wrote it.
-        if (local) await keyWorker().deleteDraft("manifest", projectId);
-        states.set(projectId, { base: 0, synced: true });
-        return null;
-      }
-      states.set(projectId, { base: server.revision, synced: true });
-      await writeLocal(projectId, server.draft, server.revision, true);
-      return server.draft;
+    queryFn: async ({ client, queryKey }): Promise<Draft | null> => {
+      const before = client.getQueryData<Draft | null>(queryKey);
+      const read = await readDraft(client, projectId, remote);
+      const now = client.getQueryData<Draft | null>(queryKey);
+      return now === undefined || now === before ? read : now;
     },
     staleTime: Number.POSITIVE_INFINITY,
   });

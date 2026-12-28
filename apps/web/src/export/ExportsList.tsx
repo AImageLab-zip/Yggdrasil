@@ -35,6 +35,7 @@ import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import type { Project } from "../projects/data.ts";
 import { InternalMark } from "../projects/dataCheck.tsx";
+import { useEncryption } from "../projects/encryption.ts";
 import { membersQuery, readerNames } from "../projects/members.ts";
 import { notesQuery, type SnapshotRow, snapshotsQuery } from "../snapshots/api.ts";
 import {
@@ -126,6 +127,11 @@ const messages = defineMessages({
     id: "export.list.failedNext",
     defaultMessage:
       "Make it again. If it fails again, send the technical details to whoever runs the export worker.",
+  },
+  failedNextServer: {
+    id: "export.list.failedNextServer",
+    defaultMessage:
+      "Make it again. If it fails again, send the technical details to this server's administrator.",
   },
   again: { id: "export.list.again", defaultMessage: "Make again" },
 });
@@ -340,6 +346,7 @@ function FailureDetails({
   onAgain: (() => void) | undefined;
 }) {
   const intl = useIntl();
+  const encryption = useEncryption(project);
   const details = useQuery(exportErrorQuery(project.id, row));
   const entry = details.data && "entry" in details.data ? details.data.entry : undefined;
   const index = useQuery({ ...projectIndexQuery(project.id), enabled: entry !== undefined });
@@ -358,7 +365,9 @@ function FailureDetails({
         </p>
       )}
       <p className="text-xs text-fg-muted">
-        <FormattedMessage {...messages.failedNext} />
+        <FormattedMessage
+          {...(encryption === "server" ? messages.failedNextServer : messages.failedNext)}
+        />
       </p>
       {onAgain && (
         <Button onPress={onAgain} data-guide="export-again">
@@ -453,6 +462,7 @@ export function ExportsList({
 }) {
   const intl = useIntl();
   const exports = useQuery(exportsQuery(project.id));
+  const encryption = useEncryption(project);
   const workers = useQuery(exportWorkersQuery(project.id));
   const members = useQuery({
     ...membersQuery(project.id),
@@ -545,7 +555,7 @@ export function ExportsList({
                   )}
                   {row.purpose === "internal" && <InternalMark />}
                   <span className="text-xs text-fg-muted">
-                    {intl.formatMessage(workerMessage, { name })} ·{" "}
+                    {encryption === "e2e" && `${intl.formatMessage(workerMessage, { name })} · `}
                     {intl.formatMessage(
                       row.destination === "host" ? messages.host : messages.workerStorage,
                     )}

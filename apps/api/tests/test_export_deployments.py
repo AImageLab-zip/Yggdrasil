@@ -340,6 +340,25 @@ async def open_project(rig: Rig) -> None:
         await db.commit()
 
 
+@pytest.mark.parametrize("is_open", [False, True])
+async def test_the_limit_of_workers_spares_an_open_projects_own(
+    rig: Rig, instance_token: str, clean_announcement: None, tmp_path: Path, is_open: bool
+) -> None:
+    """An open project's admins do not see its export worker, so its registration, which their
+    browser makes by itself, never fails on the project's limit; elsewhere the limit holds."""
+    if is_open:
+        await open_project(rig)
+    async with rig.sessionmaker() as db:
+        # The rig's own worker, an institution's, takes the only place.
+        await db.execute(
+            update(Project).where(Project.id == uuid.UUID(rig.project)).values(quota_processors=1)
+        )
+        await db.commit()
+    worker = await bundled_worker(rig, tmp_path / "state")
+    await worker.announce()
+    await register(rig, worker.keys, BUNDLED_BYTES, expect=201 if is_open else 409)
+
+
 async def test_an_upgraded_worker_goes_on_in_an_open_project(
     rig: Rig,
     instance_token: str,

@@ -247,7 +247,7 @@ export async function reopenChange(
 ): Promise<void> {
   if (decision === "models") sink.say(say("change.models"), ["processors"]);
   else if (decision === "privacy") {
-    sink.say(say("change.privacy"), ["people", "details", "encryption"]);
+    sink.say(say("change.privacy"), ["people", "details"]);
   } else await scripted.reopen(decision, context, sink);
 }
 
