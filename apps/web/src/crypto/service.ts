@@ -1937,7 +1937,7 @@ export function createKeyService() {
      */
     async openRows(
       projectId: string,
-      kind: RowKind,
+      kind: RowKind | "folder",
       rows: readonly EncryptedRow[],
     ): Promise<OpenedRow[]> {
       const project = requireProject(projectId);

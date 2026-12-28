@@ -816,9 +816,6 @@ class WorkItem(ApiModel):
     """`todo` when the queue still offers the target to the caller for this task; else the
     caller's own annotations of it: `draft` when one of them is a draft, else `submitted`; null
     for a target only other members worked on."""
-    assigned: Annotated[bool, Field(exclude_if=lambda value: not value)] = False
-    """Present (true) when the patient's folder names the caller and the task is one it applies
-    to (no assigned members)."""
     others: Annotated[int, Field(exclude_if=lambda value: not value)] = 0
     """Since 1.65.0, on tasks that are not independent (`independent: false`) only: how many
     other members hold a live annotation (draft or submitted) of the task on the target. Absent
@@ -871,8 +868,8 @@ async def work(
     db: AsyncSession, project: Project, site: uuid.UUID | None, user_id: uuid.UUID
 ) -> Work:
     """The caller's work status per task and target within ``site`` (or every site), from
-    plaintext columns only: what the queue still offers them, their own annotations' status and
-    whether the patient's folder names them; and per patient who has finished reading it
+    plaintext columns only: what the queue still offers them and their own annotations' status;
+    and per patient who reads it and who has finished
     (`readings_of`). Other members' annotations of one item only on tasks that are not
     independent, where they show anyway: how many members and when the latest was saved."""
     scope = Scope(project, site)
@@ -997,14 +994,6 @@ async def work(
             held.others = int(count)
             held.others_saved_at = saved
 
-    names = await folders.names_by_patient(db, project.id)
-    by_folder = {
-        task["id"]
-        for task in tasks.tasks_of(document).values()
-        if folders.applies(task) and task["level"] != "region"
-    }
-    for item in found.values():
-        item.assigned = item.task in by_folder and user_id in names.get(item.patient_id, ())
     readings = await readings_of(db, scope)
     items = list(found.values())
     return Work(
@@ -1233,8 +1222,8 @@ async def get_work(
     db: Session,
 ) -> Work:
     """The caller's own work per task and target, for the worklist's status marks and filter
-    (spec §12): open work as the queue has it, their annotations' status, whether the patient's
-    folder names them, and on tasks that are not independent how many other members worked on
-    each target; and per patient who has finished reading it. Plaintext columns only (spec §4);
-    other readers' answers are never involved."""
+    (spec §12): open work as the queue has it, their annotations' status, and on tasks that are
+    not independent how many other members worked on each target; and per patient who reads it
+    and who has finished. Plaintext columns only (spec §4); other readers' answers are never
+    involved."""
     return await work(db, access.project, access.site_scope, auth.user.id)

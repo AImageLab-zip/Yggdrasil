@@ -112,7 +112,7 @@ export interface EncryptedRow {
   readonly id: string;
   /**
    * The row's parent as its plaintext column names it: the patient of a study, the study of a
-   * series, the series of an asset; null for a patient.
+   * series, the series of an asset; null for a patient and a folder.
    */
   readonly parentId: string | null;
   readonly encMeta: {
@@ -188,7 +188,7 @@ export function errorCode(error: unknown): string {
  */
 export async function openRows(
   projectId: string,
-  kind: RowKind,
+  kind: RowKind | "folder",
   rows: readonly EncryptedRow[],
   keyOf: ObjectKeyOf,
   verify?: VerifyOutput,

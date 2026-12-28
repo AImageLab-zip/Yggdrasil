@@ -11,6 +11,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   Badge,
   Button,
@@ -636,13 +637,27 @@ export function MembersPanel({ project }: { project: Project }) {
 export function Readers({ project, members }: { project: Project; members: Member[] }) {
   return (
     <div className="flex flex-col gap-4">
-      <TaskAssignments project={project} members={members} />
-      <div className="hidden only:block">
-        <EmptyState
-          size="compact"
-          title={<FormattedMessage {...messages.readersNone} />}
-          data-guide="readers-none"
-        />
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <FormattedMessage {...messages.readersFolders} />
+        <Link
+          to="/projects/$projectId/data"
+          params={{ projectId: project.id }}
+          search={{ view: "folders" }}
+          className="text-signal-600 underline focus-visible:focus-ring"
+          data-guide="readers-folders"
+        >
+          <FormattedMessage {...messages.openFolders} />
+        </Link>
+      </p>
+      <div className="contents">
+        <TaskAssignments project={project} members={members} />
+        <div className="hidden only:block">
+          <EmptyState
+            size="compact"
+            title={<FormattedMessage {...messages.readersNone} />}
+            data-guide="readers-none"
+          />
+        </div>
       </div>
     </div>
   );

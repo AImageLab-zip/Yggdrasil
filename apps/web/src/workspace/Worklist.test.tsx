@@ -6,7 +6,8 @@ import { useState } from "react";
 import { IntlProvider } from "react-intl";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { OpenedRow } from "../crypto/service.ts";
-import { type ListedRow, ProjectIndex } from "../data/projectIndex.ts";
+import { type ListedRow, type PatientEntry, ProjectIndex } from "../data/projectIndex.ts";
+import type { Folder } from "../folders/model.ts";
 import { messages } from "../i18n/index.ts";
 import { registry } from "../plugins.ts";
 import {
@@ -16,7 +17,12 @@ import {
   parseUrlFormFilters,
   type UrlFormFilters,
 } from "./formFilters.ts";
-import { Worklist, type WorklistProps, type WorklistView } from "./Worklist.tsx";
+import {
+  Worklist,
+  type WorklistFolders,
+  type WorklistProps,
+  type WorklistView,
+} from "./Worklist.tsx";
 import { matches, rowWork } from "./work.ts";
 import {
   ancestorKeys,
@@ -207,6 +213,105 @@ function renderWorklist(props: Partial<WorklistProps> & { withForm?: boolean } =
   return { onSelect, onRefresh, tree: screen.getByRole("treegrid") };
 }
 
+const folder = (id: string, name: string, readers: [string, number, number][]): Folder => ({
+  id,
+  name,
+  revision: 0,
+  readers: readers.map(([userId, done, total]) => ({ userId, done, total })),
+  patients: 40,
+  done: 12,
+  total: 40,
+});
+
+/** MO-001 in Marco's folder, BO-002 in the caller's own; both read by Marco. */
+function withFolders(items: Folder[], placed: Record<string, string> = {}) {
+  const index = seedIndex();
+  for (const [id, folderId] of Object.entries(placed)) {
+    const patient = index.patients.get(id);
+    if (patient) index.patients.set(id, { ...patient, folderId });
+  }
+  const folders: WorklistFolders = {
+    all: {
+      items,
+      none: { patients: 0, done: 0, total: 0 },
+      people: new Map([["marco", "Marco Verdi"]]),
+    },
+    userId: "me",
+    readBy: () => ["marco", "gone"],
+  };
+  return { index, folders };
+}
+const MARCO = folder("f1", "Batch 1", [["marco", 12, 40]]);
+const MINE = folder("f2", "Batch 2", [["me", 31, 40]]);
+
+describe("folders in the worklist", () => {
+  const rows = (tree: HTMLElement) =>
+    within(tree)
+      .getAllByRole("row")
+      .map((element) => element.textContent);
+
+  test("one's own come first and open, then the open ones, the others' and no folder", () => {
+    const { index, folders } = withFolders([MARCO, folder("f3", "Extra", []), MINE], {
+      p1: "f1",
+    });
+    const loose = index.patients.get("p2");
+    index.patients.set("p4", { ...(loose as PatientEntry), id: "p4", folderId: "f2" });
+    const { tree } = renderWorklist({ index, folders });
+    expect(rows(tree)).toEqual([
+      expect.stringContaining("Your folders"),
+      expect.stringMatching(/Batch 2.*31 of 40/),
+      expect.stringMatching(/BO-002.*Read by Marco Verdi and another reader/),
+      expect.stringContaining("Open to every reader"),
+      expect.stringMatching(/Extra.*12 of 40/),
+      expect.stringContaining("Other folders"),
+      expect.stringMatching(/Batch 1.*Marco Verdi.*12 of 40/),
+      expect.stringContaining("No folder"),
+      expect.stringContaining("BO-002"),
+    ]);
+  });
+
+  test("a folder opens and closes by keyboard and opens nothing else", async () => {
+    const { index, folders } = withFolders([MARCO, MINE], { p1: "f1", p2: "f2" });
+    const { tree, onSelect } = renderWorklist({ index, folders });
+    const user = userEvent.setup();
+    expect(within(tree).queryByText("MO-001")).toBeNull();
+    await user.click(within(tree).getByText("Batch 1"));
+    expect(within(tree).getByText("MO-001")).toBeTruthy();
+    await user.keyboard("{ArrowLeft}");
+    expect(within(tree).queryByText("MO-001")).toBeNull();
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowRight}{ArrowDown}{Enter}");
+    expect(onSelect).toHaveBeenCalledWith("p1");
+    await expectNoAxeViolations();
+  });
+
+  test("a search shows what it finds in closed folders, and closes them again after", async () => {
+    const { index, folders } = withFolders([MARCO, MINE], { p1: "f1", p2: "f2" });
+    const { tree } = renderWorklist({ index, folders });
+    const user = userEvent.setup();
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "mo-");
+    expect(within(tree).getByText("MO-001")).toBeTruthy();
+    expect(within(tree).queryByText("Batch 2")).toBeNull();
+    await user.clear(search);
+    expect(within(tree).queryByText("MO-001")).toBeNull();
+    expect(within(tree).getByText("Batch 2")).toBeTruthy();
+  });
+
+  test("a member no folder names has them under one heading", () => {
+    const { index, folders } = withFolders([MARCO], { p1: "f1", p2: "f1" });
+    const { tree } = renderWorklist({ index, folders });
+    expect(rows(tree)).toEqual(["Folders", expect.stringContaining("Batch 1")]);
+  });
+
+  test("without folders nothing changes: no heading, no reader", () => {
+    const { index, folders } = withFolders([]);
+    const { tree } = renderWorklist({ index, folders });
+    expect(rows(tree)).toHaveLength(2);
+    expect(within(tree).queryByText(/Read by/)).toBeNull();
+  });
+});
+
 describe("worklist model", () => {
   test("locates items with their ancestors", () => {
     const index = seedIndex();
@@ -240,18 +345,15 @@ describe("worklist model", () => {
       at("se1", "submitted"),
       at("se1", "todo"),
       at("se2", "draft"),
-      { ...at("se3", null), assigned: true },
     ]);
     expect(work.get("se1")).toMatchObject({ own: "todo", status: "todo" });
     expect(work.get("se2")).toMatchObject({ own: "draft" });
-    expect(work.get("se3")).toMatchObject({ own: undefined, assigned: true, total: 0 });
     expect(work.get("st1")).toMatchObject({ own: undefined, status: "draft", total: 2, done: 0 });
     expect(work.get("p1")).toMatchObject({
       own: "done",
       status: "draft",
       total: 3,
       done: 1,
-      assigned: true,
     });
     // Filters match a row's own item; the tree keeps the rows above a match.
     const keep = (id: string) => matches("todo", work.get(id), undefined);

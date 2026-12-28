@@ -21,6 +21,9 @@ import { FormattedMessage, useIntl } from "react-intl";
 import { meQuery } from "../auth/session.ts";
 import { KEYED, keyWorker } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
+import { foldersQuery } from "../folders/data.ts";
+import { OpensNote } from "../folders/dialogs.tsx";
+import { lastNameOf } from "../folders/model.ts";
 import { type Project, sitesQuery } from "../projects/data.ts";
 import { joinRequestsQuery } from "../projects/demo.tsx";
 import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
@@ -639,6 +642,7 @@ export function RemoveDialog({
   const intl = useIntl();
   const queryClient = useQueryClient();
   const me = useQuery(meQuery);
+  const folders = useQuery(foldersQuery(projectId));
   const confirm = useMutation({
     mutationFn: () => remove(queryClient, projectId, member),
     onSuccess: () =>
@@ -669,6 +673,9 @@ export function RemoveDialog({
           values={{ email: member.email }}
         />
       </p>
+      {lastNameOf(folders.data?.items ?? [], member.userId).map((folder) => (
+        <OpensNote key={folder.id} folder={folder.name ?? "…"} />
+      ))}
       <Failure error={confirm.error} />
       <Actions onCancel={close}>
         <Button variant="danger" onPress={() => confirm.mutate()} isPending={confirm.isPending}>

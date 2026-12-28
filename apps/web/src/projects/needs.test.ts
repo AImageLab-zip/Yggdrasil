@@ -69,6 +69,17 @@ describe("pendingConsensus", () => {
     ]);
   });
 
+  it("waits for each name of the patient's folder, two at least, whatever the task asks", () => {
+    const rows = [row("a", "t1"), row("b", "t1"), row("c", "t1")];
+    const waiting = (names: string[], readers = 1) =>
+      pendingConsensus(rows, readers, () => names).count;
+    expect(waiting(["a", "b"])).toBe(1);
+    expect(waiting(["a", "d"], 2)).toBe(0);
+    expect(waiting(["a"], 2)).toBe(0);
+    // Any reader may, and the task asks for one: there is nothing to reconcile.
+    expect(pendingConsensus(rows, 1).count).toBe(0);
+  });
+
   it("leaves out corrections, known answers, second readings and deleted rows", () => {
     const rows = [
       row("a", "t1"),

@@ -1,0 +1,45 @@
+{
+  "id": "folders",
+  "steps": [
+    {
+      "anchor": "folders-table",
+      "body": [
+        {
+          "message": "guide.folders.table"
+        }
+      ]
+    },
+    {
+      "anchor": "folder-divide",
+      "body": [
+        {
+          "message": "guide.folders.divide"
+        }
+      ]
+    },
+    {
+      "anchor": "folder-new",
+      "body": [
+        {
+          "message": "guide.folders.new"
+        }
+      ]
+    },
+    {
+      "anchor": "folder-readers",
+      "body": [
+        {
+          "message": "guide.folders.readers"
+        }
+      ]
+    },
+    {
+      "anchor": "folder-patients",
+      "body": [
+        {
+          "message": "guide.folders.patients"
+        }
+      ]
+    }
+  ]
+}

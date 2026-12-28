@@ -125,7 +125,7 @@ import {
 } from "./session.ts";
 import { SHAPE_KIND_ICONS, toolMessages } from "./shapeKinds.ts";
 import { selectorOf, type WorkspaceShapes } from "./shapes.ts";
-import type { DraftSync } from "./sync.ts";
+import type { DraftProblem, DraftSync } from "./sync.ts";
 import { TaskGuidelines } from "./TaskGuidelines.tsx";
 import {
   TaskFooter,
@@ -299,6 +299,10 @@ export interface TaskPanelProps {
   area: WorkspaceArea;
   /** Tasks only other people annotate (`assigned.ts`); undefined while that is not known. */
   others: ReadonlyMap<string, AssignedTo> | undefined;
+  /** The folder of the patient on screen, when it names other people: a line says whose. */
+  folderNotice?: ReactNode;
+  /** The member is a name on that folder: an admin's answers there are readings. */
+  readsFolder?: boolean;
   /** Labelmap tasks, the brush and the reader's masks (shared with the viewers). */
   labelmaps: WorkspaceLabelmaps;
   /** The open series' video player, for temporal tasks. */
@@ -419,6 +423,8 @@ export function TaskPanel({
   shapes,
   area,
   others,
+  folderNotice,
+  readsFolder = false,
   labelmaps,
   media,
   signal,
@@ -461,6 +467,7 @@ export function TaskPanel({
               .filter(
                 (task) =>
                   task.knownAnswers === true &&
+                  (task.assignment === "assigned" || !readsFolder) &&
                   (task.assignment !== "assigned" ||
                     (assigned.data !== undefined &&
                       !assigned.data.some(
@@ -470,7 +477,7 @@ export function TaskPanel({
               .map((task) => task.id)
           : [],
       ),
-    [canDecide, project.membership?.role, manifest, assigned.data, userId],
+    [canDecide, project.membership?.role, manifest, assigned.data, userId, readsFolder],
   );
   const opinions = manifest !== undefined && seesOpinions(project, manifest);
   // An open project's admins publish annotations to its visitors (spec §9).
@@ -1363,20 +1370,20 @@ export function TaskPanel({
       target.kind === "asset" || target.kind === "annotation"
         ? undefined
         : () => onOpenItem(target.id);
+    const maskHere = (problem: DraftProblem) =>
+      problem.kind === "mask" &&
+      (problem.target.id === series?.id || problem.target.id === item.assetId);
+    const movedMask = (problem: DraftProblem) =>
+      problem.kind === "mask" && maskHere(problem) && others?.get(problem.taskId) === "folder";
     const entries: UnsavedEntry[] = syncState.problems
       // Masks of the series and the image on screen are the labelmap store's to restore.
-      .filter(
-        (problem) =>
-          !(
-            problem.kind === "mask" &&
-            (problem.target.id === series?.id || problem.target.id === item.assetId)
-          ),
-      )
+      .filter((problem) => !maskHere(problem) || movedMask(problem))
       .map((problem) =>
         problemEntry(
           problem,
           () => void sync.discard(problem),
           (target) => openOf(target)?.(),
+          movedMask(problem),
         ),
       );
     for (const [key, state] of slots) {
@@ -1405,7 +1412,18 @@ export function TaskPanel({
       }
     }
     return entries;
-  }, [canWrite, slotInfos, syncState, slots, series?.id, item.assetId, sync, session, onOpenItem]);
+  }, [
+    canWrite,
+    slotInfos,
+    syncState,
+    slots,
+    series?.id,
+    item.assetId,
+    sync,
+    session,
+    onOpenItem,
+    others,
+  ]);
   useEffect(() => board.set(unsaved), [board, unsaved]);
   useEffect(() => () => board.set([]), [board]);
 
@@ -1799,6 +1817,7 @@ export function TaskPanel({
         {part("info", summary, false)}
         {/* The column's header: the task on screen, chosen here (the top bar names the item). */}
         {column ? inColumn && header : drawing && page && header}
+        {annotating && [...(others?.values() ?? [])].includes("folder") && folderNotice}
         {compact && (canDecide || opinions) && !annotating && (
           <ToggleButtonGroup
             label={intl.formatMessage(messages.mode)}
@@ -1853,7 +1872,13 @@ export function TaskPanel({
             onNext={turnTo}
             nextItem={
               nextItem
-                ? (hidden, missing) => nextItem(hidden, submission === "explicit", missing)
+                ? (hidden, missing) =>
+                    // Nothing of the reader's on a patient of somebody else's folder.
+                    nextItem(
+                      hidden,
+                      submission === "explicit" && pages.some((each) => !each.others),
+                      missing,
+                    )
                 : () => null
             }
             status={footerStatus}
