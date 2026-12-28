@@ -5,6 +5,7 @@ what it was; the originals keep their bytes; and a box that cannot be applied st
 from __future__ import annotations
 
 import gzip
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -171,7 +172,6 @@ def test_dicom_with_a_second_picture_stops() -> None:
 @pytest.mark.parametrize(
     ("name", "why"),
     [
-        ("MR_small_jpeg_ls_lossless.dcm", "no decoder"),
         ("MR_small_bigendian.dcm", "big-endian"),
         ("waveform_ecg.dcm", "no image"),
         ("SC_ybr_full_422_uncompressed.dcm", "shared colours"),
@@ -181,6 +181,29 @@ def test_dicom_with_a_second_picture_stops() -> None:
 def test_dicom_that_cannot_be_written_stops(name: str, why: str) -> None:
     with pytest.raises(CoverError, match=why):
         blacken(read(name), DICOM, [box((0, 3), (0, 3))])
+
+
+def test_dicom_without_a_decoder_stops() -> None:
+    dataset = pydicom.dcmread(io.BytesIO(read("MR_small_RLE.dcm")))
+    dataset.file_meta.TransferSyntaxUID = pydicom.uid.MPEG4HP41  # A video in DICOM.
+    raw = io.BytesIO()
+    dataset.save_as(raw)
+    with pytest.raises(CoverError, match="no decoder"):
+        blacken(raw.getvalue(), DICOM, [box((0, 3), (0, 3))])
+
+
+def test_jpeg_ls_is_written_only_where_its_decoder_is_installed() -> None:
+    """highdicom brings one on some installations; the worker's image has none."""
+    data, region = read("MR_small_jpeg_ls_lossless.dcm"), box((0, 3), (0, 3))
+    if importlib.util.find_spec("jpeg_ls") is None:
+        with pytest.raises(CoverError, match="no decoder"):
+            blacken(data, DICOM, [region])
+        return
+    _, was = pixels(data)
+    _, now = pixels(blacken(data, DICOM, [region]))
+    left = outside(was.shape[:3], region)
+    assert (now[left] == was[left]).all()
+    assert (now[~left] == min(0, int(was.min()))).all()
 
 
 def test_a_box_outside_the_image_stops() -> None:

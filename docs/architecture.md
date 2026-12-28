@@ -1384,6 +1384,8 @@ Owner decision, 28 December 2026. Contracts 1.85.0 (`specs/annotation/covers-v1.
   | JPEG | Written as PNG: a second JPEG compression would change every pixel. Its metadata says `png` |
   | Videos (MP4, WebM, DICOM video), whole slides, HEIC, DICOM in JPEG Lossless, JPEG-LS or HTJ2K, big-endian DICOM, 16-bit colour PNG, CMYK JPEG, animated PNG, NRRD as text | **The release stops** and names the patient and the file |
 
+  A DICOM compression stops where the worker has no decoder for it: an institution's own worker with more decoders installed (JPEG-LS, for one) writes those too.
+
   "Black" is the darkest stored value: 0, or below it the lowest value found (a CT's air); the highest for `MONOCHROME1`; the black of a palette. In a DICOM file the icon goes, overlay planes are cleared under the boxes, and a second picture inside the instance stops the release. A covered file is held in memory, so one of more than 1 GiB of pixels stops it too (the bundled worker has 2 GiB).
 - **Stops rather than guesses for video and slides.** Both need a new encoder in the worker's image and a decision about quality that is the owner's: a video would be compressed again, or grow several times to stay exact.
 - **Exports** gain `covers` (`apply`, `leave`: internal only, held by a check constraint), `looked_through` (the other way to share, spec §7) and `pictures`/`pictures_checked`, counted at the start. The manifest says `covers`; the archive never lists the boxes.
