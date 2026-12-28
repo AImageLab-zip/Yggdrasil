@@ -49,14 +49,6 @@ const messages = defineMessages({
   },
   title_: { id: "guided.review.missing.title", defaultMessage: "Give the project a title." },
   sites: { id: "guided.review.missing.sites", defaultMessage: "Add at least one site." },
-  declaration: {
-    id: "guided.review.missing.declaration",
-    defaultMessage: "Record the declaration.",
-  },
-  encryption: {
-    id: "guided.review.missing.encryption",
-    defaultMessage: "The encryption is still being set up.",
-  },
 });
 
 const openMessage = defineMessage<{ decision: string }>({
@@ -189,7 +181,9 @@ export function Review({
     missing.length > 0 ||
     shown.length > 0 ||
     dryRun.isPending ||
-    dryRun.isError;
+    dryRun.isError ||
+    // The key is being made, or the page says at its top that it was not (`KeyMaker.tsx`).
+    project.epoch === 0;
   const todo = [
     ...open.map((decision) => ({
       decision,

@@ -3378,8 +3378,11 @@ export interface paths {
         put?: never;
         /**
          * Declare
-         * @description Record the admin's declaration as a `project.declare` audit event. Those from before 24
-         *     December 2026 also stated that only anonymized data is distributed.
+         * @deprecated
+         * @description Record the admin's declaration as a `project.declare` audit event. The app no longer calls
+         *     this: a page open since before 28 December 2026 waits for it before it makes the project's
+         *     key. Events from before 24 December 2026 also stated that only anonymized data is
+         *     distributed.
          */
         post: operations["projects_declare"];
         delete?: never;
@@ -7205,7 +7208,7 @@ export interface components {
         };
         /**
          * Declarations
-         * @description What the admin of an end-to-end encrypted project declares before it has a key (spec §8).
+         * @description What an app from before 28 December 2026 declares for its project (``declare``).
          */
         Declarations: {
             /**

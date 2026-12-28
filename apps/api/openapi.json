@@ -4394,7 +4394,7 @@
       },
       "Declarations": {
         "additionalProperties": false,
-        "description": "What the admin of an end-to-end encrypted project declares before it has a key (spec \u00a78).",
+        "description": "What an app from before 28 December 2026 declares for its project (``declare``).",
         "properties": {
           "anonymization": {
             "anyOf": [
@@ -30429,7 +30429,8 @@
     },
     "/v1/projects/{project_id}/declarations": {
       "post": {
-        "description": "Record the admin's declaration as a `project.declare` audit event. Those from before 24\nDecember 2026 also stated that only anonymized data is distributed.",
+        "deprecated": true,
+        "description": "Record the admin's declaration as a `project.declare` audit event. The app no longer calls\nthis: a page open since before 28 December 2026 waits for it before it makes the project's\nkey. Events from before 24 December 2026 also stated that only anonymized data is\ndistributed.",
         "operationId": "projects_declare",
         "parameters": [
           {

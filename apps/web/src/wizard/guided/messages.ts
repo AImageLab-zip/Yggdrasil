@@ -317,7 +317,7 @@ export const GUIDED_MESSAGES = defineMessages({
 
   "q.privacy": {
     id: "guided.say.q.privacy",
-    defaultMessage: "Last, who may read the data, and how it is protected.",
+    defaultMessage: "Last, the project's title and sites, and how long its data is kept.",
   },
   "q.privacy.help": {
     id: "guided.say.q.privacy.help",
@@ -325,8 +325,7 @@ export const GUIDED_MESSAGES = defineMessages({
   },
   "privacy.done": {
     id: "guided.say.privacy.done",
-    defaultMessage:
-      "Privacy: {sites, plural, one {# site} other {# sites}}, {mode, select, open {server encryption} other {end-to-end encryption}}.",
+    defaultMessage: "Privacy: {sites, plural, one {# site} other {# sites}}.",
   },
   "q.done": {
     id: "guided.say.q.done",

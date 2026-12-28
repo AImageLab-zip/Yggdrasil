@@ -4,14 +4,14 @@
  * edits one part of the project or of the manifest draft, kept encrypted on the device and, once
  * the project has a key, on the server for its admins until it is published (`wizard/draft.ts`). The current step is the `step` search parameter.
  *
- * Before version 1 the steps are grouped in four parts (protection, data, work, publish) with a
+ * Before version 1 the steps are grouped in four parts (project, data, work, publish) with a
  * footer leading from one step to the next. Afterwards the same steps are Settings' sections,
  * shown read-only until the admin edits them (the settings file downloads from the header): the next
  * version's draft starts from the published text (names opened) and is published as version n+1
  * after the orphan checks. "Change with the assistant" (`?change=true`) opens the guided
  * conversation on the same draft.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import {
   activeCellClasses,
@@ -62,7 +62,7 @@ import { deleteDraft, draftQuery, onDraftReplaced, saveDraft } from "../wizard/d
 import { GuidesStep } from "../wizard/GuidesStep.tsx";
 import { GuidedSetup } from "../wizard/guided/GuidedSetup.tsx";
 import { deleteConversation } from "../wizard/guided/store.ts";
-import { KeysStep } from "../wizard/KeysStep.tsx";
+import { KeyMaker } from "../wizard/KeyMaker.tsx";
 import { MembersStep } from "../wizard/MembersStep.tsx";
 import { ModalitiesStep } from "../wizard/ModalitiesStep.tsx";
 import {
@@ -78,7 +78,7 @@ import { offersBrief, RequestBrief } from "../wizard/RequestBrief.tsx";
 import { ReviewStep } from "../wizard/ReviewStep.tsx";
 import { RemovalUndo } from "../wizard/removal.tsx";
 import { StructureStep } from "../wizard/StructureStep.tsx";
-import { manifestCheckQuery, useDeclaration, useProjectKey } from "../wizard/setup.ts";
+import { manifestCheckQuery } from "../wizard/setup.ts";
 import {
   groupIndexOf,
   STEP_GROUPS,
@@ -128,11 +128,8 @@ const messages = defineMessages({
     defaultMessage: "Another admin changed the draft. Showing their version.",
   },
   settings: { id: "projectSetup.settings", defaultMessage: "Settings" },
-  protection: { id: "projectSetup.group.protection", defaultMessage: "Protection" },
-  protectionSub: {
-    id: "projectSetup.group.protectionSub",
-    defaultMessage: "Name, who can read it",
-  },
+  project: { id: "projectSetup.group.project", defaultMessage: "Project" },
+  projectSub: { id: "projectSetup.group.projectSub", defaultMessage: "Name, sites, options" },
   data: { id: "projectSetup.group.data", defaultMessage: "Data" },
   dataSub: { id: "projectSetup.group.dataSub", defaultMessage: "Structure and modalities" },
   work: { id: "projectSetup.group.work", defaultMessage: "Work" },
@@ -145,7 +142,7 @@ const messages = defineMessages({
 });
 
 const groupMessages: Record<StepGroupId, { title: MessageDescriptor; sub: MessageDescriptor }> = {
-  protection: { title: messages.protection, sub: messages.protectionSub },
+  project: { title: messages.project, sub: messages.projectSub },
   data: { title: messages.data, sub: messages.dataSub },
   work: { title: messages.work, sub: messages.workSub },
   publish: { title: messages.publish, sub: messages.publishSub },
@@ -189,7 +186,6 @@ const partOfMessage = defineMessage<{ number: number; count: number; name: strin
 
 /** Whether a step's own work is finished. */
 function isDone(step: StepId, wizard: WizardState): boolean {
-  if (step === "keys") return wizard.declared && wizard.project.epoch > 0;
   if (step === "members") return wizard.project.status === "active";
   if (step === "review") return wizard.readOnly;
   return false;
@@ -374,8 +370,6 @@ function StepBody({ wizard, step }: { wizard: WizardState; step: StepId }) {
   switch (step) {
     case "basics":
       return <BasicsStep wizard={wizard} />;
-    case "keys":
-      return <KeysStep wizard={wizard} />;
     case "structure":
       return <StructureStep wizard={wizard} />;
     case "modalities":
@@ -518,7 +512,9 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
   // Once the project has a key, the draft is also kept on the server for its admins.
   const remote =
     project.epoch > 0 && project.status !== "archived" && project.status !== "suspended";
-  const draft = useQuery(draftQuery(project.id, remote));
+  // The key is made while the setup is open: the device's copy stays on screen while the draft is
+  // read again with the server's.
+  const draft = useQuery({ ...draftQuery(project.id, remote), placeholderData: keepPreviousData });
   useEffect(() => {
     onDraftReplaced(() =>
       toasts.add({ title: intl.formatMessage(messages.draftReplaced), tone: "info" }),
@@ -528,7 +524,6 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
   // Members read a published manifest with its encrypted names and guidelines opened.
   const publishedText = usePublishedText(project);
   const { exact, base } = publishedText;
-  const declaration = useDeclaration(project);
   const [refusal, setRefusal] = useState<{
     text: string;
     problems: readonly DraftProblem[];
@@ -631,7 +626,6 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
         }),
       );
     },
-    declared: declaration.declared,
   };
 
   const loaded = draft.data !== undefined && publishedText.loaded;
@@ -693,7 +687,8 @@ function Wizard({ project, step }: { project: Project; step: StepId }) {
         }
       />
       <StatusNotice project={project} className="rounded-none border-x-0 border-t-0" />
-      <Failure error={draft.error ?? publishedText.error ?? declaration.error} />
+      <KeyMaker project={project} />
+      <Failure error={draft.error ?? publishedText.error} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {published ? (
           <SectionNav wizard={wizard} current={step} />
@@ -768,20 +763,10 @@ export function ProjectSetupPage() {
       />
     );
   }
-  return (
-    <>
-      {project.data.epoch === 0 && <KeyMaker project={project.data} />}
-      {guided ? (
-        <GuidedSetup project={project.data} />
-      ) : (
-        <Wizard project={project.data} step={step} />
-      )}
-    </>
+  // A project's own instance: a draft kept on screen while it is read again is never another's.
+  return guided ? (
+    <GuidedSetup key={projectId} project={project.data} />
+  ) : (
+    <Wizard key={projectId} project={project.data} step={step} />
   );
-}
-
-/** Makes the project's key while its setup is open, on any step (`useProjectKey`). */
-function KeyMaker({ project }: { project: Project }) {
-  useProjectKey(project, useDeclaration(project).declared);
-  return null;
 }

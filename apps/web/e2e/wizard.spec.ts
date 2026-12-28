@@ -54,9 +54,12 @@ const memberRow = (page: Page, email: string) =>
     .filter({ hasText: email });
 
 test("a shell becomes an active project with a signed first manifest", async ({ browser }) => {
+  // Two people and every step at two sizes: about a minute on a CI machine.
+  test.setTimeout(90_000);
   const project = await FreshProject.createShell("wizard");
   const page = await openWizard(browser, project);
-  await expect(page.locator('[data-guide="project-status"]')).toHaveText("New");
+  // The project's key makes itself, with nothing to choose, declare or turn on.
+  await expect(page.locator('[data-guide="project-status"]')).toHaveText("Setting up");
 
   // Basics: a starter template, then the settings and a site.
   await page.getByRole("button", { name: "Start from a template" }).click();
@@ -75,35 +78,15 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   await expect(page.getByText("Use exactly one counter: {n} or {n:4}.")).toBeVisible();
   await pattern.fill("STUDY-{site}-{n:3}");
   await expect(preview).toHaveText("First pseudonym at Bologna: STUDY-BOLOGNA-001");
-  // The protocol is encrypted: it waits for the project key.
-  await expect(page.locator('[data-guide="wizard-private"]')).toContainText("Needs encryption on");
   await expectNoViolations(page);
 
-  // The declaration; the key then makes itself, with nothing to choose or turn on.
-  await goToStep(page, "keys", "Encryption");
-  await expect(page.locator('[data-guide="project-encryption-note"]')).toContainText(
-    "The operator cannot, and cannot recover them.",
-  );
-  await expect(page.locator('[data-guide="project-key-state"]')).toContainText(
-    "as soon as the declaration is recorded",
-  );
-  // React Aria checkboxes: the label takes the click for the visually hidden input.
-  const lost = /nobody can recover the data/;
-  await page.getByText(lost).click();
-  await expect(page.getByRole("checkbox", { name: lost })).toBeChecked();
-  await expectNoViolations(page);
-  await page.getByRole("button", { name: "Record the declaration" }).click();
-  await expect(page.locator('[data-guide="declaration-recorded"]')).toContainText(
-    "Declaration recorded by you",
-  );
-  await expect(page.locator('[data-guide="project-status"]')).toHaveText("Setting up");
-  await expect(page.locator('[data-guide="project-key-state"]')).toHaveCount(0);
+  // The badge alone says the encryption, and only a server-encrypted project can be a demo.
+  await expect(page.locator('[data-guide="wizard-demo"]')).toHaveCount(0);
   await expect(page.locator('[data-guide="project-encryption"]').first()).toHaveText(
     "E2E encrypted",
   );
 
-  // Now the protocol can be written, encrypted under epoch 1.
-  await goToStep(page, "basics", "Basics");
+  // The protocol is encrypted under epoch 1.
   const protocol = page.locator('[data-guide="wizard-protocol"]');
   await protocol.getByRole("textbox", { name: "Protocol" }).fill("Enrol adults with COPD.");
   // It saves as it is typed: there is no Save button.
@@ -183,28 +166,17 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
   const published = await page.request.get(`/v1/projects/${project.id}/manifests/1`);
   expect(((await published.json()) as { manifest: string }).manifest).toBe(expected);
 
-  // The declaration is in the audit chain: the API's, never shown to the admin.
-  const audit = (await (await page.request.get(`/v1/projects/${project.id}/audit`)).json()) as {
-    action: string;
-  }[];
-  expect(audit.some((event) => event.action === "project.declare")).toBe(true);
   await expect(page.locator('[data-guide="project-key-changes"]')).toHaveCount(0);
 });
 
-test("a server-encrypted project is ready at once: nothing to declare or turn on", async ({
-  browser,
-}) => {
+test("a server-encrypted project is ready at once: nothing to turn on", async ({ browser }) => {
   const project = await FreshProject.createShell("open", "server");
   const page = await openWizard(browser, project);
   await expect(page.locator('[data-guide="project-status"]')).toHaveText("Active");
-  await goToStep(page, "keys", "Encryption");
-  await expect(page.locator('[data-guide="project-encryption-note"]')).toContainText(
-    "This server holds the key, so its operator can read them.",
+  await expect(page.locator('[data-guide="project-encryption"]').first()).toHaveText(
+    "Server encrypted",
   );
-  await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.getByText(/nobody can recover the data/)).toHaveCount(0);
-  await expect(page.locator('[data-guide="wizard-declaration"]')).toHaveCount(0);
-  await expectNoViolations(page);
+  await expect(page.locator('[data-guide="wizard-step-keys"]')).toHaveCount(0);
   // The log is the server's, and names its key before the project has one.
   const log = (await (await page.request.get(`/v1/projects/${project.id}/log`)).json()) as {
     type: string;
@@ -228,7 +200,9 @@ test("a server-encrypted project is ready at once: nothing to declare or turn on
   await expect(checklist.getByRole("listitem")).toHaveCount(2);
   await expect(checklist).not.toContainText(/encryption|admin/i);
   await expectNoViolations(page);
-  await page.goBack();
+  // A link to the former Encryption step lands on Basics.
+  await page.goto(`/projects/${project.id}/setup?step=keys`);
+  await expect(page.getByRole("heading", { level: 2, name: "Basics" })).toBeVisible();
   // An open project may become a demo project (spec §9), once its admin checked what it shows.
   const demo = /Demo: anyone with a demo account/;
   await expect(page.getByRole("checkbox", { name: demo })).not.toBeChecked();
@@ -257,11 +231,6 @@ test("the first version needs a site; ethics and tasks are warnings; upload expl
   await page.getByRole("menuitem", { name: "Clinical forms only" }).click();
   // Basics counts the missing site.
   await expect(page.locator('[data-guide="wizard-step-basics"]')).toContainText(/Basics1 /);
-  await goToStep(page, "keys", "Encryption");
-  await page.getByText(/nobody can recover the data/).click();
-  await page.getByRole("button", { name: "Record the declaration" }).click();
-  await expect(page.locator('[data-guide="project-key-state"]')).toHaveCount(0);
-
   await goToStep(page, "review", "Review and publish");
   await expect(page.locator('[data-guide="wizard-site-needed"]')).toContainText(
     "Add at least one site",
@@ -446,7 +415,7 @@ test("the project home lists what activation still needs, until the project is a
   await page.goto(`/projects/${project.id}`);
   const checklist = page.locator('[data-guide="activation-checklist"]');
   await expect(checklist).toBeVisible();
-  for (const item of ["manifest", "site", "keys", "admin"]) {
+  for (const item of ["manifest", "site", "admin"]) {
     await expect(checklist.locator(`[data-guide="activation-${item}"]`)).toContainText("To do");
   }
   await expectNoViolations(page);
@@ -470,7 +439,8 @@ test("the project home lists what activation still needs, until the project is a
 test("an imported manifest validates and exports byte for byte", async ({ browser }) => {
   const project = await FreshProject.createShell("template");
   const page = await openWizard(browser, project);
-  const fileInput = page.locator('input[type="file"]');
+  // The settings file's, not the banner's, which shows once the project has its key.
+  const fileInput = page.locator('input[type="file"][accept*="json"]');
 
   // Not a valid manifest: refused, and the draft stays as it was.
   await fileInput.setInputFiles({

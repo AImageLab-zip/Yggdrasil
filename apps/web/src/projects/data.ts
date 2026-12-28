@@ -119,23 +119,6 @@ export const auditQuery = (projectId: string) =>
     },
   });
 
-/** The project's latest event of `action`, or null; under the audit chain's query key. */
-export const latestEventQuery = (projectId: string, action: Schemas["AuditAction"]) =>
-  queryOptions({
-    queryKey: ["projects", projectId, "audit", "latest", action],
-    queryFn: async (): Promise<AuditEvent | null> => {
-      const [event] = unwrap(
-        await api.GET("/v1/projects/{project_id}/audit", {
-          params: {
-            path: { project_id: projectId },
-            query: { order: "desc", action: [action], limit: 1 },
-          },
-        }),
-      );
-      return event ?? null;
-    },
-  });
-
 /** The project's log from `after` on, as the worker takes it. */
 export async function fetchLog(
   projectId: string,

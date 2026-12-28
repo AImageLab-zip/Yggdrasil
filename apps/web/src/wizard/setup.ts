@@ -1,20 +1,14 @@
 /**
- * What setting a project up changes on the server: the admin's declaration, the start of the
- * signed log and epoch 1 (specs/ygg1 §12.1, §13.3), and the first manifest version. Records are
- * signed by the crypto worker on the log it verified.
+ * What setting a project up changes on the server: the start of the signed log and epoch 1
+ * (specs/ygg1 §12.1, §13.3), and the first manifest version. Records are signed by the crypto
+ * worker on the log it verified.
  */
-import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { Manifest } from "@yggdrasil/specs";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import { KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
 import { processorsQuery } from "../processors/api.ts";
-import {
-  auditQuery,
-  latestEventQuery,
-  type Project,
-  projectKeysQuery,
-  projectQuery,
-} from "../projects/data.ts";
+import { auditQuery, type Project, projectKeysQuery, projectQuery } from "../projects/data.ts";
 import { ensureDeidSecret } from "../projects/deidSecret.ts";
 import {
   ensureServerAdmin,
@@ -28,36 +22,6 @@ import { deleteDraft } from "./draft.ts";
 import { sealManifestText } from "./text.ts";
 
 const path = (projectId: string) => ({ params: { path: { project_id: projectId } } });
-
-/** The audit action recording the declaration of spec §8. */
-export const DECLARE = "project.declare" as const;
-
-/**
- * Whether the project's admin declared that its data is lost if every admin loses access, from its
- * audit chain. Only an end-to-end encrypted project asks it (spec §8): nothing is awaited in a
- * server-encrypted one.
- */
-export function useDeclaration(project: Pick<Project, "id" | "encryption">) {
-  const asked = project.encryption === "e2e";
-  const event = useQuery({ ...latestEventQuery(project.id, DECLARE), enabled: asked });
-  return {
-    declared: !asked || !!event.data,
-    event: event.data,
-    isPending: asked && event.isPending,
-    error: event.error,
-  };
-}
-
-/** Records it. */
-export async function declare(queryClient: QueryClient, project: Project): Promise<void> {
-  unwrap(
-    await api.POST("/v1/projects/{project_id}/declarations", {
-      ...path(project.id),
-      body: { unrecoverableData: true },
-    }),
-  );
-  await queryClient.invalidateQueries({ queryKey: auditQuery(project.id).queryKey });
-}
 
 /** Runs `submit`; a record that lost a race to another tab of this account has done its work. */
 async function unlessDone(submit: () => Promise<void>): Promise<void> {
@@ -139,10 +103,10 @@ export async function keyProject(
 }
 
 /**
- * `keyProject` as a query, run by itself while the project's setup is open (`useProjectKey`):
+ * `keyProject` as a query, run by itself as soon as the project's setup opens (`KeyMaker.tsx`):
  * nobody has to turn encryption on.
  */
-const projectKeyQuery = (project: Pick<Project, "id" | "encryption">) =>
+export const projectKeyQuery = (project: Pick<Project, "id" | "encryption">) =>
   queryOptions({
     queryKey: [...KEYED, project.id, "make-key"],
     queryFn: async ({ client }) => {
@@ -152,23 +116,6 @@ const projectKeyQuery = (project: Pick<Project, "id" | "encryption">) =>
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-
-/**
- * Makes the project's key as soon as it may be: an end-to-end encrypted project's once its admin
- * recorded the declaration, a server-encrypted one's (from before the server made them) at once.
- * Returns how that stands, and `retry` after a failure.
- */
-export function useProjectKey(project: Project, declared: boolean) {
-  const due = project.epoch === 0 && declared;
-  const made = useQuery({ ...projectKeyQuery(project), enabled: due });
-  return {
-    done: project.epoch > 0,
-    /** It is being made, or the page is about to read that it was. */
-    making: due && !made.isError,
-    error: due ? made.error : null,
-    retry: () => void made.refetch(),
-  };
-}
 
 /**
  * Publishes `draft` (exact JSON text) with a `manifest` record over its UTF-8 bytes. With

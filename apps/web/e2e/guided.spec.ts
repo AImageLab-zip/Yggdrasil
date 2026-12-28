@@ -154,21 +154,13 @@ test("five questions make a project, each answer a change with Undo, then versio
     await expect(option(page, "none")).toBeVisible();
   });
 
-  await test.step("models, then Privacy: nothing is declared for the person", async () => {
+  await test.step("models, then Privacy: a site is all it needs", async () => {
     await option(page, "none").click();
     await expect(decision(page, "models")).toHaveAttribute("data-state", "decided");
     await page.locator('[data-guide="guided-privacy-sites"]').click();
     await page.getByRole("textbox", { name: "New site" }).fill("Modena");
     await page.getByRole("button", { name: "Add site" }).click();
     await expect(page.locator('[data-guide="wizard-site"]')).toHaveText("Modena");
-    await page.locator('[data-guide="guided-privacy-declaration"]').click();
-    const name = /nobody can recover the data/;
-    await expect(page.getByRole("checkbox", { name })).not.toBeChecked();
-    await page.getByText(name).click();
-    await page.getByRole("button", { name: "Record the declaration" }).click();
-    await expect(page.locator('[data-guide="declaration-recorded"]')).toBeVisible();
-    // The encryption was chosen when the project was created: the key makes itself.
-    await expect(page.locator('[data-guide="guided-privacy"]').getByRole("radio")).toHaveCount(0);
     // Decided, the panel closes on its own.
     await expect(decision(page, "privacy")).toHaveAttribute("data-state", "decided", {
       timeout: 30_000,

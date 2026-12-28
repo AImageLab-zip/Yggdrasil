@@ -72,6 +72,14 @@
           "message": "guide.setup.basics.text"
         }
       ]
+    },
+    {
+      "anchor": "wizard-demo",
+      "body": [
+        {
+          "message": "guide.setup.basics.demo"
+        }
+      ]
     }
   ]
 }

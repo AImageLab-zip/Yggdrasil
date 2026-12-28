@@ -37,7 +37,6 @@ import setupBasics from "./tours/setup.basics.json";
 import setupChange from "./tours/setup.change.json";
 import setupGuided from "./tours/setup.guided.json";
 import setupGuides from "./tours/setup.guides.json";
-import setupKeys from "./tours/setup.keys.json";
 import setupMembers from "./tours/setup.members.json";
 import setupModalities from "./tours/setup.modalities.json";
 import setupProcessors from "./tours/setup.processors.json";
@@ -98,7 +97,6 @@ export const TOURS = {
   "setup.change": setupChange as Tour,
   "setup.guided": setupGuided as Tour,
   "setup.guides": setupGuides as Tour,
-  "setup.keys": setupKeys as Tour,
   "setup.members": setupMembers as Tour,
   "setup.modalities": setupModalities as Tour,
   "setup.processors": setupProcessors as Tour,

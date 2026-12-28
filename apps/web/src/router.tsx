@@ -395,9 +395,12 @@ const projectSetupRoute = createRoute({
   validateSearch: (
     search: Record<string, unknown>,
   ): { step?: StepId; item?: string; change?: true } => ({
-    ...(isStep(search.step)
-      ? { step: search.step }
-      : search.change === true && { change: true as const }),
+    // `keys`: the Encryption step of links from before 28 December 2026.
+    ...(search.step === "keys"
+      ? { step: "basics" as const }
+      : isStep(search.step)
+        ? { step: search.step }
+        : search.change === true && { change: true as const }),
     ...(typeof search.item === "string" &&
       /^[a-z-]+\.[0-9]{1,4}$/.test(search.item) && { item: search.item }),
   }),
