@@ -846,7 +846,7 @@ const pageTours = defineMessages({
   "guide.setupGuided.ownWords": {
     id: "guide.setupGuided.ownWords",
     defaultMessage:
-      "Describe your project in your own words. The assistant asks what is missing and proposes each change for you to accept.",
+      "Describe your project in your own words. The assistant makes the changes you state and proposes the rest for you to accept.",
   },
   "guide.setupGuided.start": {
     id: "guide.setupGuided.start",
@@ -856,12 +856,12 @@ const pageTours = defineMessages({
   "guide.setupGuided.conversation": {
     id: "guide.setupGuided.conversation",
     defaultMessage:
-      "Each answer becomes a change you can undo. A violet card is a proposal: accept it, change it or set it aside.",
+      "Each step lists everything you can choose: tick a row to add it, or press How it works to read about it. Every change can be undone. A violet card is a proposal: accept it, change it or set it aside.",
   },
   "guide.setupGuided.decisions": {
     id: "guide.setupGuided.decisions",
     defaultMessage:
-      "Five decisions make a project. Each turns green once decided; select one to change it.",
+      "Five steps make a project. Each turns green once decided; select one to go back to it.",
   },
   "guide.setupGuided.preview": {
     id: "guide.setupGuided.preview",
@@ -891,7 +891,7 @@ const pageTours = defineMessages({
   "guide.setupChange.decisions": {
     id: "guide.setupChange.decisions",
     defaultMessage:
-      "The project as it is. What you changed is marked in blue; select a decision to change it without typing.",
+      "The project as it is. What you changed is marked in blue; select a step to see everything that is possible there, and change it without typing.",
   },
   "guide.setupChange.preview": {
     id: "guide.setupChange.preview",
@@ -1149,6 +1149,11 @@ const pageTours = defineMessages({
     id: "guide.whatsNew.correction",
     defaultMessage:
       "New: answers are no longer accepted or rejected. A task can add a correction stage: once an item's readers submit, another annotator starts from their answers and corrects them, and the latest correction is the task's value. Processors' proposals are corrected the same way.",
+  },
+  "guide.whatsNew.setupLists": {
+    id: "guide.whatsNew.setupLists",
+    defaultMessage:
+      "New: setting up a project shows everything you can choose, step by step, and How it works explains each choice. For a published project it is under Settings: change it, then What else is possible?",
   },
   "guide.whatsNew.folders": {
     id: "guide.whatsNew.folders",

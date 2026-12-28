@@ -11,7 +11,7 @@ import type { DraftProblem } from "../check.ts";
 import { type DraftField, readDraft } from "../model.ts";
 import { listKeyOf, type OperationProblem, type ReadingPlan } from "../operations.ts";
 import { describeLocation, describeProblem } from "../ProblemList.tsx";
-import type { ProposedOperation } from "./driver.ts";
+import type { FolderPlan, Plan, ProposedOperation } from "./driver.ts";
 import { taskWhat } from "./examples.ts";
 import { formatValues } from "./say.ts";
 
@@ -31,6 +31,40 @@ const m = defineMessages({
     defaultMessage: "{n, plural, one {# reader} other {# readers}} per item, independently",
   },
   appliesTo: { id: "guided.op.appliesTo", defaultMessage: "For {tasks}." },
+  folderReaders: {
+    id: "guided.op.folderReaders",
+    defaultMessage:
+      "{count, plural, one {A folder for one reader} other {A folder for each of # readers}}",
+  },
+  folderBatches: {
+    id: "guided.op.folderBatches",
+    defaultMessage: "{count, plural, one {# folder} other {# folders}}, by batch",
+  },
+  folderNone: { id: "guided.op.folderNone", defaultMessage: "One open list" },
+  folderTwice: { id: "guided.op.folderTwice", defaultMessage: "a small folder read by two" },
+  folderDetail: {
+    id: "guided.op.folderDetail",
+    defaultMessage: "Made empty with the project.",
+  },
+  models: { id: "guided.op.models", defaultMessage: "Models: {names}" },
+  modelsNone: { id: "guided.op.modelsNone", defaultMessage: "No models" },
+  confidence: {
+    id: "guided.op.confidence",
+    defaultMessage: "“{task}”: readers also say how sure they are",
+  },
+  confidenceOff: {
+    id: "guided.op.confidenceOff",
+    defaultMessage: "“{task}”: no question on how sure readers are",
+  },
+  known: { id: "guided.op.known", defaultMessage: "“{task}”: admins’ answers are known answers" },
+  knownOff: { id: "guided.op.knownOff", defaultMessage: "“{task}”: no known answers" },
+  repeats: {
+    id: "guided.op.repeats",
+    defaultMessage: "“{task}”: {percent}% of the items come back for a second reading",
+  },
+  repeatsOff: { id: "guided.op.repeatsOff", defaultMessage: "“{task}”: no hidden repeats" },
+  sequences: { id: "guided.op.sequences", defaultMessage: "Sequences of “{name}”: {names}" },
+  sequencesOff: { id: "guided.op.sequencesOff", defaultMessage: "No sequences of “{name}”" },
   retention: {
     id: "guided.op.retention",
     defaultMessage: "Keep the data {months, plural, one {# month} other {# months}}",
@@ -122,6 +156,43 @@ export function planWords(plan: ReadingPlan, intl: IntlShape): string {
     case "n-independent":
       return formatValues(intl, m.n, { n: plan.n });
   }
+}
+
+/** How the work is divided, in a few words. */
+export function folderWords({ divide, count, twice }: FolderPlan, intl: IntlShape): string {
+  const said = [
+    ...(divide === "readers" ? [formatValues(intl, m.folderReaders, { count })] : []),
+    ...(divide === "batches" ? [formatValues(intl, m.folderBatches, { count })] : []),
+    ...(divide === "none" ? [formatValues(intl, m.folderNone)] : []),
+    ...(twice ? [formatValues(intl, m.folderTwice)] : []),
+  ];
+  return intl.formatList(said, { type: "conjunction" });
+}
+
+/** What a proposal chooses outside the manifest, in words. */
+export function planText(
+  plan: Plan,
+  models: ReadonlyMap<string, string>,
+  intl: IntlShape,
+): ProposalText | undefined {
+  if (plan.folders) {
+    return {
+      title: folderWords(plan.folders, intl),
+      ...((plan.folders.divide !== "none" || plan.folders.twice) && {
+        detail: formatValues(intl, m.folderDetail),
+      }),
+    };
+  }
+  if (plan.models === undefined) return undefined;
+  if (plan.models === "none") return { title: formatValues(intl, m.modelsNone) };
+  return {
+    title: formatValues(intl, m.models, {
+      names: intl.formatList(
+        plan.models.map((id) => models.get(id) ?? id),
+        { type: "conjunction" },
+      ),
+    }),
+  };
 }
 
 /** A card's words: its title and, under it, one line of detail. */
@@ -277,6 +348,23 @@ export function proposalText(
         title: formatValues(intl, input.condition === null ? m.showAlways : m.showIf, { name }),
       };
     }
+    case "set_study_options": {
+      const task = holderName(String(input.task));
+      const option = (on: boolean, yes: keyof typeof m, no: keyof typeof m) =>
+        formatValues(intl, m[on ? yes : no], { task });
+      return lines([
+        ...(typeof input.confidence === "boolean"
+          ? [option(input.confidence, "confidence", "confidenceOff")]
+          : []),
+        ...(typeof input.knownAnswers === "boolean"
+          ? [option(input.knownAnswers, "known", "knownOff")]
+          : []),
+        ...(typeof input.repeatPercent === "number"
+          ? [formatValues(intl, m.repeats, { task, percent: input.repeatPercent })]
+          : []),
+        ...(input.repeatPercent === null ? [formatValues(intl, m.repeatsOff, { task })] : []),
+      ]);
+    }
     case "set_timepoints": {
       const names = Array.isArray(input.names) ? (input.names as string[]) : [];
       return {
@@ -294,6 +382,15 @@ export function proposalText(
         : { title: formatValues(intl, m.intro), detail: String(input.text) };
     case "update_modality": {
       const before = imagesName(String(input.modality));
+      if (Array.isArray(input.sequences) && input.name === undefined) {
+        const names = input.sequences as string[];
+        return {
+          title:
+            names.length > 0
+              ? formatValues(intl, m.sequences, { name: before, names: list(names) })
+              : formatValues(intl, m.sequencesOff, { name: before }),
+        };
+      }
       return {
         title:
           typeof input.name === "string"

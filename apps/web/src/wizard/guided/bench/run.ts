@@ -24,6 +24,7 @@ import type { ChangeContext, DriverContext, LogEntry, Memory } from "../driver.t
 import { takeTurn } from "../engine.ts";
 import type { SendGuide } from "../guideStream.ts";
 import { formatSay } from "../say.ts";
+import { allRows } from "../stages.ts";
 import { CHANGE_CASES, GUIDE_CASES, type GuideCase } from "./cases.ts";
 import { type CaseScore, scoreTurn, type TurnSummary } from "./score.ts";
 
@@ -113,6 +114,15 @@ function contextOf(
     entries,
     memory,
     models: [],
+    rows: (other) =>
+      allRows({
+        text: other ?? text,
+        registry,
+        memory,
+        models: [],
+        intl,
+        ...(change && { changing: true }),
+      }),
     ...(guideCase.brief && { brief: guideCase.brief }),
     ...(change && { change }),
     format: (say) => formatSay(intl, registry, say),

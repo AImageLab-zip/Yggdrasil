@@ -32,4 +32,6 @@ export const WHATS_NEW: readonly WhatsNew[] = [
   { id: "correction", tour: TOURS["whats-new.correction"] },
   // Folders of patients: who reads what.
   { id: "folders", tour: TOURS["whats-new.folders"] },
+  // The project set-up lists everything that can be chosen.
+  { id: "setup-lists", tour: TOURS["whats-new.setup-lists"] },
 ];

@@ -441,7 +441,7 @@ async def test_each_purpose_has_its_own_prompt_and_tools(
 
     bodies = [body for _, _, body in stub.requests]
     assert "change assistant of Yggdrasil" in bodies[0]["system"]
-    assert {tool["name"] for tool in bodies[0]["tools"]} == guide.TOOL_NAMES
+    assert [tool["name"] for tool in bodies[0]["tools"]] == [t.name for t in guide.CHANGE_TOOLS]
     assert "translate each field" in bodies[1]["system"] and "Italian" in bodies[1]["system"]
     assert [tool["name"] for tool in bodies[1]["tools"]] == ["write_texts"]
     assert "draft the missing guidelines" in bodies[2]["system"]
@@ -507,10 +507,17 @@ def openai_chunk(delta: dict[str, Any], finish: str | None = None) -> dict[str, 
 
 
 def test_the_guide_tools_and_knowledge_come_from_the_generated_files() -> None:
-    """The tools are the browser's typed operations (generated, `make gen`) and the two acts;
-    the Privacy decision's operation is not among them; the knowledge pack is in the prompt."""
+    """The tools are the browser's typed operations (generated, `make gen`), the folders and the
+    two acts; the Details stage's operation is not among them; the knowledge is in the prompt."""
     names = [tool.name for tool in guide.TOOLS]
-    assert {"add_modality", "add_task", "set_reading_plan", "ask_question", "say"} <= set(names)
+    assert {
+        "add_modality",
+        "add_task",
+        "set_reading_plan",
+        "divide_work",
+        "ask_question",
+        "say",
+    } <= set(names)
     assert "set_settings" not in names
     for tool in guide.TOOLS:
         if tool.name not in ("ask_question", "say"):
@@ -530,10 +537,13 @@ def test_changing_a_published_project_has_its_own_prompt_and_says_where_else() -
     assert creating.startswith("You are the setup assistant of Yggdrasil")
     assert changing.startswith("You are the change assistant of Yggdrasil")
     assert "Saved annotations are not yours to decide" in changing
-    for shared in ("How things are marked", "Never ask for patient data"):
+    for shared in ("How things are marked", "Never repeat or summarise the list", "patient data"):
         assert shared in creating and shared in changing
     assert guide.tools("creating") == guide.TOOLS
-    assert [tool.name for tool in guide.CHANGE_TOOLS] == [tool.name for tool in guide.TOOLS]
+    # The folders of a published project have their own page.
+    assert [tool.name for tool in guide.CHANGE_TOOLS] == [
+        tool.name for tool in guide.TOOLS if tool.name != "divide_work"
+    ]
     places = {
         tool.name for tool in guide.CHANGE_TOOLS if "places" in tool.input_schema["properties"]
     }

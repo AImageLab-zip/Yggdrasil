@@ -35,6 +35,7 @@ import type { GuideRequest, SendGuide } from "./guideStream.ts";
 import { ASK, changeTools, SAY } from "./guideTools.ts";
 import { proposalText } from "./operationText.ts";
 import { formatSay } from "./say.ts";
+import { allRows } from "./stages.ts";
 import { conversationAt, decodeConversation, encodeConversation } from "./store.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
@@ -149,6 +150,15 @@ function contextOf(existing: ChangeContext["existing"], base = PUBLISHED) {
       entries: state.entries,
       memory: state.memory,
       models: [],
+      rows: (text) =>
+        allRows({
+          text: text ?? state.text,
+          registry,
+          memory: state.memory,
+          models: [],
+          intl,
+          changing: true,
+        }),
       format: (say) => formatSay(intl, registry, say),
     };
   };
@@ -552,6 +562,7 @@ describe("a change's card in the log", () => {
       set_reading_plan: { task: "lesions", plan: { kind: "n-independent", n: 3 } },
       set_area: { task: "lesions", limited: true },
       set_show_if: { task: "finding", condition: null },
+      set_study_options: { task: "finding", confidence: true, repeatPercent: 10 },
       add_form_field: { type: "ygg.value.number@1", name: "Age" },
       update_form_field: { field: "age", required: true },
       remove_form_field: { field: "age" },

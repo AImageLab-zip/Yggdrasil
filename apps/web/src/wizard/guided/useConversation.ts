@@ -4,7 +4,8 @@
  * example, select a decision), each played through the driver and the typed operations (`engine.ts`).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { stable } from "../canonical.ts";
 import type { DraftChange } from "../changes.ts";
 import type { Group } from "../migration.ts";
 import type { NormaliseContext } from "../normalize.ts";
@@ -23,16 +24,24 @@ import {
   openQuestion,
   type ProposalEntry,
   type ProposedOperation,
+  pass,
+  type Question,
   type Say,
+  stageOf,
 } from "./driver.ts";
 import {
   applyOperations,
+  applyPlan,
   asksSomething,
   closeQuestions,
+  collect,
+  playTurn,
   takeTurn,
   undoOperations,
+  undoPlan,
 } from "./engine.ts";
 import { applyExample } from "./examples.ts";
+import type { Act } from "./stages.ts";
 import { type Conversation, conversationAt, conversationQuery, saveConversation } from "./store.ts";
 
 interface State {
@@ -45,8 +54,10 @@ export interface ConversationApi {
   readonly entries: readonly LogEntry[];
   readonly memory: Memory;
   readonly loaded: boolean;
-  /** At work: thinking, or counting the saved annotations a change concerns. */
+  /** At work: thinking, counting the saved annotations a change concerns, or adding a word. */
   readonly thinking: Busy;
+  /** At work on something the person waits for: nothing else can be done meanwhile. */
+  readonly busy: boolean;
   /** What the driver is writing now (an assistant's sentence while the model writes it). */
   readonly streaming: string | undefined;
   /** Starts the questions from what is open. */
@@ -66,6 +77,14 @@ export interface ConversationApi {
   undo(id: string): Promise<void>;
   example(template: StarterTemplate): Promise<void>;
   reopen(decision: DecisionId): Promise<void>;
+  /** A row of the screen's lists: its operations and choices, applied at once with Undo. */
+  act(decision: DecisionId, act: Act): Promise<void>;
+  /** Asks a question of the screen's own (how a task is marked). */
+  ask(question: Question): Promise<void>;
+  /** On from the stage shown, to the first one not passed yet. */
+  goOn(): Promise<void>;
+  /** Changing a published project: closes the list of what is possible. */
+  closeStage(): void;
   /** Changes of a published project taken back, whatever made them. */
   takeBack(changes: readonly DraftChange[]): Promise<void>;
   /** Asks again what to do with one group of saved annotations. */
@@ -75,6 +94,16 @@ export interface ConversationApi {
 }
 
 const newId = () => crypto.randomUUID();
+
+/**
+ * The log before a change that was not an answer. A question about saved annotations, or whether
+ * there is anything else, may no longer stand: it closes, and is asked again if it does. The
+ * stage's question and the assistant's own stay open.
+ */
+function afterChange(entries: readonly LogEntry[]): LogEntry[] {
+  const open = openQuestion(entries)?.question.key ?? "";
+  return asksExisting(open) || open.startsWith("change.") ? closeQuestions(entries) : [...entries];
+}
 
 export function useConversation({
   projectId,
@@ -114,20 +143,55 @@ export function useConversation({
   // Moves read the state as it is when they run, not as it was rendered.
   const latest = useRef<State>({ ...conversation, text });
   latest.current = { entries: conversation.entries, memory: conversation.memory, text };
+  // So does what a turn writes at its end: the project's key may be made while the assistant
+  // answers, and the draft is then another one, the admins' shared one.
+  const write = useRef(setText);
+  write.current = setText;
 
   const commit = (next: State) => {
     const before = latest.current.text;
     latest.current = next;
     const { entries, memory } = next;
     void saveConversation(queryClient, projectId, { entries, memory, base: version });
-    if (next.text !== before) setText(next.text);
+    if (next.text !== before) write.current(next.text);
   };
 
   /** A turn is being played: `start` waits for it rather than asking a question of its own. */
   const busy = useRef(false);
 
+  /** The word about a stage in flight; each move of the person drops it (`interrupt`). */
+  const commenting = useRef(0);
+  const interrupt = () => {
+    commenting.current++;
+    driver.interrupt?.();
+    setThinking((now) => (now === "commenting" ? false : now));
+    setStreaming(undefined);
+  };
+  useEffect(
+    () => () => {
+      commenting.current++;
+    },
+    [],
+  );
+
+  /** The driver's word about the stage just opened: added when it comes, unless the person acts. */
+  const comment = async () => {
+    if (!driver.comment) return;
+    const run = ++commenting.current;
+    const mine = () => run === commenting.current;
+    const context = contextFor(latest.current);
+    const events = await collect((sink) => driver.comment?.(context, sink) ?? Promise.resolve(), {
+      thinking: (on) => mine() && setThinking(on),
+      stream: (text) => mine() && setStreaming(text),
+    });
+    if (!mine() || events.length === 0) return;
+    const { entries, memory, text } = playTurn(latest.current, events, operations, newId);
+    commit({ entries, memory, text });
+  };
+
   /** Plays `run` and, when nothing is left open, the driver's next question. */
   const play = async (state: State, run: (sink: ConversationSink) => Promise<void>) => {
+    interrupt();
     busy.current = true;
     try {
       const turn = await takeTurn(driver, state, run, contextFor, operations, newId, {
@@ -142,6 +206,7 @@ export function useConversation({
 
   /** After a move on the log: the next question when none is open. */
   const continueFrom = async (state: State) => {
+    interrupt();
     if (asksSomething(state.entries)) commit(state);
     else await play(state, (sink) => driver.next(contextFor(state), sink));
   };
@@ -156,6 +221,7 @@ export function useConversation({
     memory: conversation.memory,
     loaded: stored.data !== undefined,
     thinking,
+    busy: thinking === true || thinking === "counting",
     streaming,
     async start() {
       if (readOnly || busy.current) return;
@@ -189,6 +255,7 @@ export function useConversation({
       const operationsToApply = changed ?? entry.proposal.operations;
       const result = applyOperations(state.text, operationsToApply, operations);
       const proposal = { ...entry.proposal, operations: operationsToApply };
+      const planned = applyPlan(state.memory, proposal.plan ?? {});
       const entries = update(id, (current) =>
         result.applied
           ? {
@@ -198,6 +265,7 @@ export function useConversation({
               before: state.text,
               after: result.text,
               added: result.added,
+              ...(proposal.plan && { planBefore: planned.before }),
             }
           : {
               ...(current as ProposalEntry),
@@ -206,7 +274,12 @@ export function useConversation({
               problems: result.problems,
             },
       );
-      await continueFrom({ ...state, entries, text: result.text });
+      await continueFrom({
+        ...state,
+        entries,
+        text: result.text,
+        ...(result.applied && { memory: planned.memory }),
+      });
     },
     async dismiss(id) {
       if (readOnly) return;
@@ -230,6 +303,11 @@ export function useConversation({
       if (readOnly) return false;
       if (entry.kind === "example") return entry.status === "accepted" && entry.after === text;
       if (entry.kind !== "proposal" || entry.status !== "accepted") return false;
+      // A plan chosen since then is not taken back by undoing an earlier one.
+      const { plan } = entry.proposal;
+      if (plan?.folders && stable(plan.folders) !== stable(conversation.memory.folders))
+        return false;
+      if (plan?.models && stable(plan.models) !== stable(conversation.memory.models)) return false;
       return entry.after === text || undoOperations(entry) !== undefined;
     },
     async undo(id) {
@@ -240,15 +318,16 @@ export function useConversation({
       let memory = state.memory;
       if (entry.kind === "example") {
         if (entry.status !== "accepted" || entry.after !== state.text) return;
-        memory = { ...memory, marksDone: false, readersDone: false };
+        // Back to the images, as before the example.
+        const { passed: _passed, stage: _stage, led: _led, ...rest } = memory;
+        memory = rest;
         const entries = closeQuestions(update(id, (e) => ({ ...e, status: "undone" }) as LogEntry));
         await continueFrom({ entries, memory, text: entry.before });
         return;
       }
       if (entry.kind !== "proposal" || entry.status !== "accepted") return;
       const decision = entry.proposal.decision;
-      if (decision === "readers") memory = { ...memory, readersDone: false };
-      if (decision === "marks") memory = { ...memory, marksDone: false };
+      memory = undoPlan(memory, entry);
       let next: string;
       if (entry.after === state.text && entry.before !== undefined) next = entry.before;
       else {
@@ -274,7 +353,7 @@ export function useConversation({
         }
         next = result.text;
       }
-      const entries = closeQuestions(
+      const entries = afterChange(
         update(id, (e) => ({ ...(e as ProposalEntry), status: "undone" })),
       );
       await continueFrom({ entries, memory, text: next });
@@ -301,17 +380,46 @@ export function useConversation({
       const state = latest.current;
       await play(state, (sink) => driver.reopen(decision, contextFor(state), sink));
     },
+    async act(decision, act) {
+      if (readOnly || busy.current) return;
+      const state = latest.current;
+      await play({ ...state, entries: afterChange(state.entries) }, async (sink) =>
+        sink.propose({
+          decision,
+          chosen: true,
+          operations: act.operations ?? [],
+          ...(act.plan && { plan: act.plan }),
+        }),
+      );
+    },
+    async ask(question) {
+      if (readOnly || busy.current) return;
+      await play(latest.current, async (sink) => sink.ask(question));
+    },
+    async goOn() {
+      if (readOnly || busy.current) return;
+      const state = latest.current;
+      const stage = stageOf(state.memory);
+      if (!stage) return;
+      const memory = pass(state.memory, stage);
+      await continueFrom({
+        ...state,
+        entries: closeQuestions(state.entries),
+        memory:
+          stage === "models" && memory.models === undefined
+            ? { ...memory, models: "none" }
+            : memory,
+      });
+      await comment();
+    },
+    closeStage() {
+      const { stage: _stage, ...memory } = latest.current.memory;
+      commit({ ...latest.current, memory });
+    },
     async takeBack(changes) {
       if (readOnly || busy.current) return;
       const state = latest.current;
-      // A question about saved annotations, or whether there is anything else, may no longer
-      // stand: it closes and is asked again if it does. The assistant's own stays open.
-      const open = openQuestion(state.entries)?.question.key ?? "";
-      const entries =
-        asksExisting(open) || open.startsWith("change.")
-          ? closeQuestions(state.entries)
-          : [...state.entries];
-      await play({ ...state, entries }, async (sink) =>
+      await play({ ...state, entries: afterChange(state.entries) }, async (sink) =>
         takeChangesBack(changes, contextFor(state), sink),
       );
     },
@@ -328,6 +436,7 @@ export function useConversation({
     },
     reset(next) {
       if (readOnly || busy.current) return;
+      interrupt();
       commit({ entries: [], memory: {}, text: next ?? latest.current.text });
     },
   };

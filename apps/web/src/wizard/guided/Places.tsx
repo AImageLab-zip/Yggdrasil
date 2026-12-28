@@ -8,6 +8,7 @@ import { stepMessages } from "../parts.tsx";
 import type { Place } from "./driver.ts";
 
 const messages = defineMessages({
+  folders: { id: "guided.place.folders", defaultMessage: "Folders" },
   quota: { id: "guided.place.quota", defaultMessage: "Quotas in the console" },
   quotaAsk: {
     id: "guided.place.quotaAsk",
@@ -42,6 +43,17 @@ export function PlaceLinks({
             {place === "people" && (
               <Link to="/projects/$projectId/people" params={params} className={linkClasses}>
                 {intl.formatMessage(stepMessages.members)}
+                {arrow}
+              </Link>
+            )}
+            {place === "folders" && (
+              <Link
+                to="/projects/$projectId/data"
+                params={params}
+                search={{ view: "folders" }}
+                className={linkClasses}
+              >
+                {intl.formatMessage(messages.folders)}
                 {arrow}
               </Link>
             )}

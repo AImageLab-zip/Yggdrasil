@@ -6,7 +6,7 @@
  */
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { defineMessages, type IntlShape } from "react-intl";
-import { modalityName } from "../../pluginText.ts";
+import { modalityName, typeTitle } from "../../pluginText.ts";
 import { limitedBy } from "../area.ts";
 import type { Draft, DraftField, DraftModality, DraftTask } from "../model.ts";
 import { formatValues } from "./say.ts";
@@ -167,6 +167,10 @@ export function describeManifest(
       ? kind.toLocaleLowerCase(intl.locale)
       : name(entry.name, entry.id);
   };
+  const titleOf = (ref: string) => {
+    const type = registry.annotationType(ref);
+    return type ? typeTitle(intl, type) : ref;
+  };
   const sentences: string[] = [];
 
   // What readers see.
@@ -238,7 +242,7 @@ export function describeManifest(
       sentences.push(formatValues(intl, m.outlines, values));
     } else if (base === "ygg.geometry.point") sentences.push(formatValues(intl, m.points, values));
     else if (base.startsWith("ygg.geometry.")) {
-      const type = registry.annotationType(task.type)?.name ?? task.type;
+      const type = titleOf(task.type);
       sentences.push(
         formatValues(intl, m.shapes, { ...values, type: type.toLocaleLowerCase(intl.locale) }),
       );
@@ -274,7 +278,7 @@ export function describeManifest(
       sentences.push(formatValues(intl, m.intervals, values));
     } else if (base.startsWith("ygg.signal.")) sentences.push(formatValues(intl, m.events, values));
     else {
-      const type = registry.annotationType(task.type)?.name ?? task.type;
+      const type = titleOf(task.type).toLocaleLowerCase(intl.locale);
       sentences.push(formatValues(intl, m.other, { ...values, type }));
     }
   }

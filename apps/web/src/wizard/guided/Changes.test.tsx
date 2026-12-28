@@ -114,7 +114,7 @@ it("marks in the strip what the draft changes, and shows what stays as it is", (
     "What to mark: 1 task, 1 change",
     "Who reads, 1 change",
     "Models",
-    "Privacy",
+    "Details",
   ]);
   cleanup();
   // What needs an answer is said beside the count, not instead of it.

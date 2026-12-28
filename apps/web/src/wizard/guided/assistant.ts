@@ -1,8 +1,12 @@
 /**
  * The assistant driver: the person says in their own words what the project is, or what to change
  * in a published one, and a language model, through the gateway's `guide` purpose
- * (`guideStream.ts`), turns it into typed draft operations and one question or proposal at a time.
+ * (`guideStream.ts`), turns it into typed draft operations and says a word about them.
  *
+ * - **The screen lists, the model talks.** What can be done at each stage is the screen's own list
+ *   (`stages.ts`), so a small model need not remember it, and leaving something out does no harm.
+ *   The model may name one row, to suggest it or to explain it: its card opens under the sentence
+ *   if the row exists.
  * - **Nothing changes silently.** Every change is a proposal through the screen's
  *   `applyOperation`. What the person stated outright (`stated: true`) is applied at once and
  *   shown with Undo; what the model infers waits for Accept, Change or Not now, with its reason.
@@ -11,16 +15,15 @@
  * - **How things are marked is the person's.** A task on the image whose kind of mark they did not
  *   say (`shapes` names several, or none) is not applied: the scripted question asks which, once,
  *   and its answer adds the task.
- * - **One conversation, rebuilt each turn.** The model reads the draft, the decisions and the log
- *   as they are (the person's words and the request brief framed as data), so a reload, an Undo
- *   or the full editor never leaves it behind; nothing of it is kept anywhere else.
- * - **The scripted questions stay.** Until the person types, and for models, privacy and the
- *   review, the scripted driver (`scripted.ts`) asks; the decisions strip reopens its questions.
- *   When the model fails, the conversation says so in one line and goes on with them; the draft
- *   is kept.
+ * - **One conversation, rebuilt each turn.** The model reads the draft, the decisions, the rows
+ *   and the log as they are (the person's words and the request brief framed as data), so a
+ *   reload, an Undo or the full editor never leaves it behind; nothing of it is kept anywhere else.
+ * - **It is called when the person writes to it** or answers its question, and once as they go on
+ *   to a stage where it may help (`comment`), which nobody waits for. Ticking rows calls nothing.
+ *   When the model fails, the conversation says so in one line; lists and draft stay.
  * - **Changing a published project** (`context.change`) keeps all of this. What saved annotations
- *   use is asked by the screen before anything the model asks (`change.ts`), the model is called
- *   only when the person writes to it or answers it, and it reads what the draft changes so far.
+ *   use is asked by the screen before anything the model asks (`change.ts`), and it reads what the
+ *   draft changes so far.
  */
 import { ApiError } from "../../api/client.ts";
 import type { Block, Message, ToolUse, Turn } from "../../assistant/assistant.tsx";
@@ -46,19 +49,32 @@ import {
   chosenOptions,
   type DecisionId,
   type DriverContext,
+  type FolderPlan,
+  type ListedRow,
   type LogEntry,
   type Memory,
+  NO_FOLDERS,
   type Place,
   type Proposal,
   type ProposedOperation,
+  pass,
   pendingProposals,
   type Question,
   type Say,
+  stageOf,
 } from "./driver.ts";
 import type { GuideEvent, SendGuide } from "./guideStream.ts";
 import { partialString } from "./guideStream.ts";
-import { ASK, changeTools, GUIDE_EXCLUDED, OPERATION_DECISION, SAY } from "./guideTools.ts";
-import { scriptedDriver, shapeQuestion, shapesFor, thingsOf } from "./scripted.ts";
+import {
+  ASK,
+  changeTools,
+  DIVIDE,
+  GUIDE_EXCLUDED,
+  guideTools,
+  OPERATION_DECISION,
+  SAY,
+} from "./guideTools.ts";
+import { lead, scriptedDriver, shapeQuestion, shapesFor, thingsOf } from "./scripted.ts";
 
 /** Model calls in one turn of the person's (stated changes, then a question or proposal). */
 const MAX_CALLS = 4;
@@ -79,8 +95,12 @@ export interface AssistantDriver extends ConversationDriver {
   dispose(): void;
 }
 
-/** The changing tools': the creating ones and what `say` adds. */
-const ACT_SCHEMAS = new Map(changeTools().map((tool) => [tool.name, tool.input_schema]));
+/** Every act's schema: the creating tools', with what `say` adds for a published project. */
+const ACT_SCHEMAS = new Map(
+  [...guideTools(), ...changeTools()].map((tool) => [tool.name, tool.input_schema]),
+);
+/** The stages the model may say a word about as the person goes on to them. */
+const COMMENTED: readonly DecisionId[] = ["marks", "readers"];
 
 /** Text from the person or the request, as data: it cannot close its own frame. */
 const quoted = (text: string) => text.replace(/<\/?\s*(person|brief)\s*>/gi, "");
@@ -92,6 +112,17 @@ function sayText(context: DriverContext, say: Say): string {
 function operationsText(operations: readonly ProposedOperation[]): string {
   return operations.map((op) => `${op.name} ${JSON.stringify(op.input)}`).join("; ");
 }
+
+/** A folder plan as the model reads it. */
+const planText = ({ divide, count, twice }: FolderPlan) =>
+  `${divide === "none" ? "one open list" : `${count} folders, ${divide === "readers" ? "one for each reader" : "by batch"}`}${twice ? ", and a small one read by two" : ""}`;
+
+const proposalSummary = ({ operations, plan }: Proposal) =>
+  [
+    ...(operations.length > 0 ? [operationsText(operations)] : []),
+    ...(plan?.folders ? [planText(plan.folders)] : []),
+    ...(plan?.models ? ["the models ticked"] : []),
+  ].join("; ");
 
 const STATUS: Readonly<Record<string, string>> = {
   pending: "waiting for the person",
@@ -141,7 +172,7 @@ export function logText(context: DriverContext, entries: readonly LogEntry[]): s
             ? ` (${entry.problems.map((p) => p.detail).join(" ")})`
             : "";
         lines.push(
-          `- ${kind} (${entry.proposal.decision}): ${operationsText(entry.proposal.operations)}: ${
+          `- ${kind} (${entry.proposal.decision}): ${proposalSummary(entry.proposal)}: ${
             STATUS[entry.status] ?? entry.status
           }${problems}`,
         );
@@ -189,24 +220,31 @@ function changeState(context: DriverContext, change: ChangeContext): string[] {
   ];
 }
 
+/** The screen's lists as the model reads them: every row's ID and name, those in use starred. */
+function rowsText(context: DriverContext): string {
+  const stages = new Map<DecisionId, string[]>();
+  for (const row of context.rows()) {
+    const said = `${row.on ? "*" : ""}${row.id}: ${row.label}`;
+    stages.set(row.stage, [...(stages.get(row.stage) ?? []), said]);
+  }
+  return [...stages].map(([stage, rows]) => `- ${stage}: ${rows.join("; ")}`).join("\n");
+}
+
 /** The message that starts a turn: the state, the request brief, the log, what just happened. */
 export function turnMessage(context: DriverContext, happened: string): string {
   const decisions = (Object.entries(context.decisions) as [DecisionId, string][])
     .map(([id, state]) => `${id}: ${state}`)
     .join(", ");
-  const models =
-    context.models.length > 0
-      ? context.models.map((model) => model.name).join(", ")
-      : "none for these images yet";
   return [
     "<state>",
     ...(context.change
       ? changeState(context, context.change)
       : [
-          `Decisions: ${decisions}. Privacy is the person's own, not yours.`,
-          `Models this installation offers for these images: ${models}.`,
+          `Stage on the screen: ${stageOf(context.memory) ?? "review"}. Decisions: ${decisions}.`,
+          `Reading: ${planText(context.memory.folders ?? NO_FOLDERS)}.`,
           `The draft manifest: ${draftText(context.text)}`,
         ]),
+    `Rows the screen lists by itself (id: name; * in the project):\n${rowsText(context)}`,
     "</state>",
     ...(context.brief ? [`<brief>${quoted(context.brief)}</brief>`] : []),
     "<conversation>",
@@ -246,6 +284,19 @@ function openShapes(
   if (first === undefined) return { types: [] };
   if (named.length > 0) return { types, best: first, recommended: first };
   return { types, best: types.includes(String(type)) ? String(type) : first };
+}
+
+/**
+ * The one row the person's own words name as the screen does ("How do largest diameters work?"):
+ * its card opens under the answer even when the model does not say so.
+ */
+function rowAskedAbout(words: string, rows: readonly ListedRow[]): string | undefined {
+  const asked = words.toLocaleLowerCase();
+  // A short name ("One", "Points") may be any word.
+  const named = rows.filter(
+    ({ label }) => label.length >= 8 && asked.includes(label.toLocaleLowerCase()),
+  );
+  return named.length === 1 ? named[0]?.id : undefined;
 }
 
 /** The person answered the question on how to mark in their own words: it is not asked again. */
@@ -298,10 +349,18 @@ class Writing {
   }
 }
 
-/** A sentence, with the screens it points to. */
+/** A sentence, with the screens and the row it points to. */
 interface Said {
   readonly text: string;
   readonly places?: readonly Place[];
+  readonly row?: string;
+}
+
+/** How the work is to be divided, as said or proposed. */
+interface Divided {
+  readonly plan: FolderPlan;
+  readonly stated: boolean;
+  readonly reason?: string;
 }
 
 interface Outcome {
@@ -315,9 +374,21 @@ interface Outcome {
     problems: OperationProblem[];
   }[];
   readonly question?: Question;
+  readonly divided?: Divided;
+  /** A change waits for the person's answer on how to mark, and is to be made after it. */
+  readonly heldBack?: true;
   readonly results: Block[];
   readonly text: string;
 }
+
+const NOTHING: Outcome = {
+  said: [],
+  stated: [],
+  inferred: [],
+  refusals: [],
+  results: [],
+  text: "",
+};
 
 const result = (call: ToolUse, content: string, isError = false): Block => ({
   type: "tool-result",
@@ -330,7 +401,14 @@ const result = (call: ToolUse, content: string, isError = false): Block => ({
  * One model answer: its sentences, the stated operations applied in turn to `text` (refused
  * ones apart), the inferred ones checked on the draft they would apply to, and its question.
  */
-function readAnswer(turn: Turn, context: DriverContext, text: string, key: string): Outcome {
+function readAnswer(
+  turn: Turn,
+  context: DriverContext,
+  text: string,
+  key: string,
+  /** The person said nothing new: whatever changes is only proposed. */
+  commenting = false,
+): Outcome {
   const outcome: {
     said: Said[];
     stated: ProposedOperation[];
@@ -338,12 +416,16 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
     reason?: string;
     refusals: Outcome["refusals"];
     question?: Question;
+    divided?: Divided;
+    heldBack?: true;
     results: Block[];
     text: string;
   } = { said: [], stated: [], inferred: [], refusals: [], results: [], text };
   const operations = context.change?.operations ?? { registry: context.registry };
   const prose: string[] = [];
   let inferredText = text;
+  /** The results that answer a `say` naming a row, checked once every change was read. */
+  const rowed: { said: number; result: number; id: string }[] = [];
   /** How to mark a task, asked before anything else this answer asks. */
   let shape: Question | undefined;
   for (const block of turn.content) {
@@ -357,8 +439,10 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
       outcome.results.push(result(block, "The arguments were not a JSON object.", true));
       continue;
     }
-    if (block.name === SAY || block.name === ASK) {
-      const problems = checkInput(ACT_SCHEMAS.get(block.name) ?? { type: "object" }, input);
+    if (block.name === SAY || block.name === ASK || (block.name === DIVIDE && !context.change)) {
+      // A sentence without its `row` or `places` is a sentence about none.
+      const given = block.name === SAY ? { row: null, places: [], ...input } : input;
+      const problems = checkInput(ACT_SCHEMAS.get(block.name) ?? { type: "object" }, given);
       if (problems.length > 0) {
         outcome.results.push(
           result(block, problems.map((p) => `${p.pointer}: ${p.detail}`).join(" "), true),
@@ -370,8 +454,36 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
         outcome.said.push({
           text: String(input.text).trim(),
           ...(context.change && places.length > 0 && { places }),
+          ...(typeof input.row === "string" && { row: input.row.replace(/^\*/, "").trim() }),
         });
         outcome.results.push(result(block, "Shown."));
+        if (typeof input.row === "string") {
+          rowed.push({
+            said: outcome.said.length - 1,
+            result: outcome.results.length - 1,
+            id: block.id,
+          });
+        }
+      } else if (block.name === DIVIDE) {
+        const stated = input.stated === true && !commenting;
+        const divide = input.divide as FolderPlan["divide"];
+        const plan: FolderPlan = {
+          divide,
+          count: divide === "none" ? 1 : ((input.folders as number | undefined) ?? 2),
+          twice: input.readByTwo === true,
+        };
+        if (!stated && outcome.inferred.length > 0) {
+          outcome.results.push(result(block, "Not shown: one proposal at a time."));
+          continue;
+        }
+        outcome.divided = {
+          plan,
+          stated,
+          ...(typeof input.reason === "string" && { reason: input.reason.trim() }),
+        };
+        outcome.results.push(
+          result(block, stated ? "Applied." : "Shown as a proposal; not applied until accepted."),
+        );
       } else {
         const options = (input.options ?? []) as { label: string; help?: string }[];
         outcome.question = {
@@ -403,11 +515,12 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
     }
     // Asked already and answered in other words: the recommended one, for the person to accept.
     const again = open.types.length > 1 && askedShape(context.entries);
-    const stated = input.stated === true && !again;
+    const stated = input.stated === true && !again && !commenting;
     // One proposal at a time: a second, different one waits for the next turn.
     const [waiting] = outcome.inferred;
     const asks = open.types.length > 1 && !again;
-    if ((asks || !stated) && (shape || (waiting && !together(waiting, operation)))) {
+    const dividing = outcome.divided && !outcome.divided.stated;
+    if ((asks || !stated) && (shape || dividing || (waiting && !together(waiting, operation)))) {
       outcome.results.push(
         result(
           block,
@@ -440,6 +553,7 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
     );
     if (!applied.applied && shape) {
       // It may need the task that waits for the answer (its readers, a task on its regions).
+      outcome.heldBack = true;
       outcome.results.push(result(block, "Not applied: the person is asked how to mark first."));
       continue;
     }
@@ -464,8 +578,33 @@ function readAnswer(turn: Turn, context: DriverContext, text: string, key: strin
     }
   }
   if (shape) outcome.question = shape;
+  if (rowed.length > 0) {
+    const rows = new Set(context.rows(inferredText).map((row) => row.id));
+    for (const { said, result: at, id: toolUseId } of rowed) {
+      const { row, ...sentence } = outcome.said[said] as Said;
+      if (row !== undefined && rows.has(row)) continue;
+      // The sentence stands; a card is shown only for what the screen really lists.
+      outcome.said[said] = sentence;
+      outcome.results[at] = {
+        type: "tool-result",
+        toolUseId,
+        content: `Shown, without a card: no row "${row}".`,
+        isError: false,
+      };
+    }
+  }
   if (outcome.said.length === 0 && prose.length > 0) {
     outcome.said.push({ text: prose.join(" ") });
+  }
+  // A question merely said is still one: nothing else is asked over it.
+  const asked = outcome.said.at(-1);
+  if (!outcome.question && asked?.row === undefined && asked?.text.endsWith("?")) {
+    outcome.said.pop();
+    outcome.question = {
+      key,
+      decision: stageOf(context.memory) ?? "marks",
+      text: { plain: asked.text },
+    };
   }
   return outcome;
 }
@@ -494,29 +633,6 @@ function cards(operations: readonly ProposedOperation[]): ProposedOperation[][] 
   return groups;
 }
 
-/** Whether images, marks and readers are settled: the scripted questions take over. */
-function settled(context: DriverContext, memory: Memory): boolean {
-  const { images, marks, readers } = context.decisions;
-  return (
-    images === "decided" &&
-    marks === "decided" &&
-    (readers === "decided" || memory.readersDone === true)
-  );
-}
-
-/** The person accepted a reading plan: the readers decision is made, even for one reader. */
-function withReading(context: DriverContext): Memory {
-  const accepted = context.entries.some(
-    (entry) =>
-      entry.kind === "proposal" &&
-      entry.status === "accepted" &&
-      entry.proposal.operations.some((op) => op.name === "set_reading_plan"),
-  );
-  return accepted && !context.memory.readersDone
-    ? { ...context.memory, marksDone: true, readersDone: true }
-    : context.memory;
-}
-
 const FAILURE_MESSAGES: Readonly<Record<string, "assistant.limit" | "assistant.failed">> = {
   "rate-limited": "assistant.limit",
 };
@@ -530,20 +646,67 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
   const scripted = scriptedDriver();
   /** The turn in flight's, which `dispose` stops. */
   let controller: AbortController | undefined;
-  /** The model failed this visit: the scripted questions lead until the person types again. */
+  /** Changing a published project: the model failed, and the line that says so is the last. */
   let failed = false;
-  /** A model turn just ended: `next` asks nothing more of it. */
-  let spoke = false;
-  /** The last turn ended on a question or a waiting proposal: the person has something to do. */
-  let waiting = false;
   /** Changing a published project: the model's question, asked once saved work is decided on. */
   let held: Question | undefined;
+  /** What the person stated waits for how a task is marked: the model goes on after the answer. */
+  let heldBack = false;
+
+  /** Shows what one answer of the model did and said. */
+  function show(outcome: Outcome, sink: ConversationSink): void {
+    for (const { text, places, row } of outcome.said) {
+      sink.say({ plain: text }, { ...(places && { places }), ...(row && { row }) });
+    }
+    for (const group of cards(outcome.stated)) {
+      sink.propose({
+        decision: decisionOf(group),
+        chosen: true,
+        operations: group,
+        assistant: true,
+      });
+    }
+    if (outcome.divided) {
+      const { plan, stated, reason } = outcome.divided;
+      sink.propose({
+        decision: "readers",
+        chosen: stated,
+        operations: [],
+        plan: { folders: plan },
+        assistant: true,
+        ...(reason && !stated && { reason: { plain: reason } }),
+      });
+    }
+    for (const refusal of outcome.refusals) {
+      sink.refused(
+        {
+          decision: decisionOf([refusal.operation]),
+          chosen: refusal.stated,
+          assistant: true,
+          operations: [refusal.operation],
+        },
+        refusal.problems,
+      );
+    }
+    if (outcome.inferred.length > 0) {
+      const proposal: Proposal = {
+        decision: decisionOf(outcome.inferred),
+        chosen: false,
+        operations: outcome.inferred,
+        assistant: true,
+        ...(outcome.reason && { reason: { plain: outcome.reason } }),
+      };
+      sink.propose(proposal);
+    }
+  }
 
   async function turn(
     context: DriverContext,
     sink: ConversationSink,
     happened: string,
-  ): Promise<"done" | "failed" | "stopped"> {
+    /** What the person wrote, when they did. */
+    wrote?: string,
+  ): Promise<void> {
     const stop = new AbortController();
     controller = stop;
     const messages: Message[] = [
@@ -551,74 +714,74 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
     ];
     const changing = context.change !== undefined;
     const writing = new Writing((text) => sink.stream(text));
-    let memory: Memory = { ...withReading(context), assistant: true };
+    let memory: Memory = { ...context.memory, assistant: true };
     let text = context.text;
     let refusals = 0;
-    let emptied = false;
-    waiting = false;
+    /** It said, asked or proposed something: that leads into the list, not a scripted question. */
+    let spoke = false;
+    /** What it said of changes that were then refused: said only if nothing truer follows. */
+    let unsaid: readonly Said[] = [];
     held = undefined;
+    heldBack = false;
+    failed = false;
     sink.thinking(true);
     try {
       for (let call = 0; call < MAX_CALLS; call++) {
-        const answer = await send(
-          { messages, locale, changing },
-          (event) => writing.add(event),
-          stop.signal,
-        );
-        // An empty answer (no text, no tool): asked once more as it was.
-        if (empty(answer)) {
-          // After its changes, a model has nothing more to say about a published project.
-          if (emptied || (context.change && call > 0)) break;
-          emptied = true;
-          continue;
+        let answer: Turn;
+        try {
+          answer = await send(
+            { messages, locale, changing },
+            (event) => writing.add(event),
+            stop.signal,
+          );
+        } catch (error) {
+          // What it did and said before stands: only a turn that gave nothing has failed.
+          if (stop.signal.aborted || !(spoke || text !== context.text)) throw error;
+          break;
         }
-        const outcome = readAnswer(answer, context, text, `ai.${context.entries.length}.${call}`);
-        writing.settle(outcome.said.map((said) => said.text));
-        for (const said of outcome.said) sink.say({ plain: said.text }, said.places);
-        for (const group of cards(outcome.stated)) {
-          sink.propose({
-            decision: decisionOf(group),
-            chosen: true,
-            operations: group,
-            assistant: true,
-          });
-        }
-        if (outcome.stated.length > 0) {
-          text = outcome.text;
-          if (outcome.stated.some((op) => op.name === "set_reading_plan")) {
-            memory = { ...memory, marksDone: true, readersDone: true };
-          }
-        }
-        for (const refusal of outcome.refusals) {
-          sink.refused(
-            {
-              decision: decisionOf([refusal.operation]),
-              chosen: refusal.stated,
-              assistant: true,
-              operations: [refusal.operation],
-            },
-            refusal.problems,
+        // An empty answer (no text, no tool) is asked for once more as it was; after its changes,
+        // a model has nothing more to say.
+        if (empty(answer) && call === 0) {
+          answer = await send(
+            { messages, locale, changing },
+            (event) => writing.add(event),
+            stop.signal,
           );
         }
-        if (outcome.inferred.length > 0) {
-          const proposal: Proposal = {
-            decision: decisionOf(outcome.inferred),
-            chosen: false,
-            operations: outcome.inferred,
-            assistant: true,
-            ...(outcome.reason && { reason: { plain: outcome.reason } }),
-          };
-          sink.propose(proposal);
+        if (empty(answer)) break;
+        const outcome = readAnswer(answer, context, text, `ai.${context.entries.length}.${call}`);
+        const [first] = outcome.said;
+        const changed =
+          outcome.stated.length + outcome.refusals.length > 0 || text !== context.text;
+        if (wrote?.includes("?") && first && !changed && !outcome.said.some(({ row }) => row)) {
+          const row = rowAskedAbout(wrote, context.rows());
+          if (row) outcome.said[0] = { ...first, row };
         }
+        const again = outcome.refusals.length > 0 && answer.stop === "tool-use";
+        if (outcome.said.length > 0) unsaid = again ? outcome.said : [];
+        writing.settle(again ? [] : outcome.said.map((said) => said.text));
+        show(again ? { ...outcome, said: [] } : outcome, sink);
+        text = outcome.text;
+        // What is remembered at the end of the turn replaces what its proposals chose.
+        if (outcome.divided?.stated) memory = { ...memory, folders: outcome.divided.plan };
+        if (outcome.heldBack) heldBack = true;
         // Saved work comes first: `next` asks this once the person has decided on it.
         if (context.change) held = outcome.question;
         else if (outcome.question) sink.ask(outcome.question);
-        if (outcome.question || outcome.inferred.length > 0) waiting = true;
+        const proposed =
+          outcome.inferred.length > 0 || (outcome.divided && !outcome.divided.stated) === true;
+        if (outcome.said.length > 0 || outcome.question || proposed) spoke = true;
         refusals += outcome.refusals.length;
+        // It explained a row and changed nothing: the turn is complete. After changes it may have
+        // more to make on what it added (who reads a new task).
+        const explained =
+          outcome.said.some((said) => said.row !== undefined) &&
+          outcome.stated.length + outcome.refusals.length === 0;
         const goOn =
           answer.stop === "tool-use" &&
           !outcome.question &&
-          outcome.inferred.length === 0 &&
+          !proposed &&
+          !explained &&
           refusals <= MAX_REFUSALS;
         if (!goOn) break;
         messages.push(
@@ -630,18 +793,25 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
           { role: "user", content: outcome.results },
         );
       }
+      if (unsaid.length > 0) show({ ...NOTHING, said: [...unsaid] }, sink);
+      if (!context.change) {
+        // The images said, the screen lists what can be done on them.
+        if (
+          stageOf(memory) === "images" &&
+          context.rows(text).some(({ stage, on }) => stage === "images" && on)
+        ) {
+          memory = pass(memory, "images");
+        }
+        if (spoke) memory = { ...memory, led: stageOf(memory) ?? "done" };
+      }
       sink.remember(memory);
-      failed = false;
-      spoke = true;
-      return "done";
     } catch (error) {
-      if (stop.signal.aborted) return "stopped";
+      if (stop.signal.aborted) return;
       failed = true;
       const slug = error instanceof ApiError ? error.slug : "";
       const failure = FAILURE_MESSAGES[slug] ?? "assistant.failed";
-      if (context.change) sink.say({ m: CHANGE_FAILURES[failure] }, ["editor"]);
+      if (context.change) sink.say({ m: CHANGE_FAILURES[failure] }, { places: ["editor"] });
       else sink.say({ m: failure });
-      return "failed";
     } finally {
       if (controller === stop) controller = undefined;
     }
@@ -655,7 +825,7 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
         ? `${wrote} The screen had just asked them what to do with saved annotations, and asks again after your turn: if this is their answer to it, say only that they choose with its buttons.`
         : wrote;
     }
-    if (answer.kind === "input" || !answer.key.startsWith("ai.")) return undefined;
+    if (!answer.key.startsWith("ai.")) return undefined;
     const asked = [...context.entries]
       .reverse()
       .find((entry) => entry.kind === "question" && entry.question.key === answer.key);
@@ -689,38 +859,77 @@ export function assistantDriver({ send, locale }: AssistantOptions): AssistantDr
   return {
     acceptsText: true,
     async next(context, sink) {
+      if (heldBack) {
+        await turn(
+          context,
+          sink,
+          "The person said how to mark the task, and it is added. Make now what they had stated and that waited for it; if nothing did, say nothing.",
+        );
+        if (context.change) return nextInChange(context, sink);
+        return;
+      }
       if (context.change) return nextInChange(context, sink);
-      const justSpoke = spoke;
-      spoke = false;
-      if (!context.memory.assistant || failed) return scripted.next(context, sink);
-      if (pendingProposals(context.entries).length > 0) return;
-      const memory = withReading(context);
-      if (memory !== context.memory) sink.remember(memory);
-      if (settled(context, memory)) return scripted.next({ ...context, memory }, sink);
-      // A turn that left the person nothing to answer: the scripted question for what is open.
-      if (justSpoke) return waiting ? undefined : scripted.next({ ...context, memory }, sink);
-      const outcome = await turn(
-        { ...context, memory },
-        sink,
-        "The person acted on the screen (see the conversation). Go on with what is still open.",
-      );
-      if (outcome === "failed") await scripted.next(context, sink);
+      lead(context, sink);
     },
     async receive(answer, context, sink) {
       const happened = answerText(answer, context);
-      if (happened === undefined) {
-        // A scripted answer is news to the model: `next` goes on from it.
-        spoke = false;
-        if (answer.kind !== "text" && asksExisting(answer.key)) {
-          return receiveExisting(answer, context, sink);
-        }
-        return scripted.receive(answer, context, sink);
+      if (happened !== undefined) {
+        return turn(context, sink, happened, answer.kind === "text" ? answer.text : undefined);
       }
-      await turn(context, sink, happened);
+      if (answer.kind !== "text" && asksExisting(answer.key)) {
+        return receiveExisting(answer, context, sink);
+      }
+      return scripted.receive(answer, context, sink);
     },
     reopen(decision, context, sink) {
-      if (context.change) return reopenChange(scripted, decision, context, sink);
+      if (context.change) return reopenChange(decision, context, sink);
       return scripted.reopen(decision, context, sink);
+    },
+    async comment(context, sink) {
+      const stage = stageOf(context.memory);
+      if (!context.memory.assistant || !stage || !COMMENTED.includes(stage)) return;
+      const stop = new AbortController();
+      controller = stop;
+      const writing = new Writing((text) => sink.stream(text));
+      const happened = `The person went on to "${stage}", whose list the screen shows. Say one sentence that helps them there: name at most one listed row that fits this study and why. Or propose one change with \`stated: false\`. If nothing fits, say nothing. Do not ask.`;
+      sink.thinking("commenting");
+      try {
+        const answer = await send(
+          {
+            messages: [
+              { role: "user", content: [{ type: "text", text: turnMessage(context, happened) }] },
+            ],
+            locale,
+            changing: false,
+          },
+          (event) => writing.add(event),
+          stop.signal,
+        );
+        const { said, inferred, divided, reason } = readAnswer(
+          answer,
+          context,
+          context.text,
+          "comment",
+          true,
+        );
+        show(
+          {
+            ...NOTHING,
+            said: said.slice(0, 1),
+            inferred,
+            ...(divided && { divided }),
+            ...(reason && { reason }),
+          },
+          sink,
+        );
+      } catch {
+        // A word nobody asked for: its absence needs no line.
+      } finally {
+        if (controller === stop) controller = undefined;
+      }
+    },
+    interrupt() {
+      controller?.abort();
     },
     dispose() {
       controller?.abort();

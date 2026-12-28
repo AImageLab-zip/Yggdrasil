@@ -23,6 +23,9 @@ Every draft that enters from outside the hand editor (an assistant's result, a s
 | A task required before an item counts as done | `required: true` (absent when optional) | `add_task`, `update_task` | The default is optional; absent rather than `false`. |
 | How a task's items are read | one vocabulary (below) | `set_reading_plan` | |
 | A task shown only after another's answer | `showIf` (the AST of the show-if conditions) | `set_show_if` | The one conditional form the Workspace and the statistics read. |
+| How sure readers are of each answer | a task of its own right after the one it rates: `ygg.classification.ordinal@1` with `confidenceOf` naming it, five levels by default, bound like it by the normaliser | `set_study_options` `confidence` | The statistics read calibration from an ordinal scale that names its task; for shapes it is asked per shape. |
+| Reference answers readers are measured against | `knownAnswers: true` | `set_study_options` `knownAnswers` | An admin's own answers are the reference, so nothing else has to be loaded. |
+| Agreement of each reader with themselves | `repeat: { percent }` on a required task; `after` and `seed` at their defaults, absent | `set_study_options` `repeatPercent` | Repeats are chosen by a seed, so that every reader meets the same ones. |
 | How to do a task | `guides.tasks[<task id>]` | `add_task` / `update_task` `guideline` | The task's guideline is one text the Workspace shows with the task; it stays when the task's items change. |
 | When to choose an option, level or label | that item's `guideline` | `update_item` `guideline` | It belongs to the item: it moves, and goes, with it. |
 | What every annotator reads first | `guides.intro` | `set_intro_guide` | |

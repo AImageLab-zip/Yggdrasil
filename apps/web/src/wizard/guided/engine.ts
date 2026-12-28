@@ -18,6 +18,7 @@ import type {
   LogEntry,
   Memory,
   Place,
+  Plan,
   Proposal,
   ProposalEntry,
   ProposedOperation,
@@ -44,6 +45,30 @@ const idsOf = (text: string, member: "tasks" | "modalities"): string[] => {
       )
     : [];
 };
+
+/** `memory` with what `plan` chooses, and what it replaced, for Undo. */
+export function applyPlan(memory: Memory, plan: Plan): { memory: Memory; before: Plan } {
+  return {
+    memory: { ...memory, ...plan },
+    before: {
+      ...("folders" in plan && memory.folders !== undefined && { folders: memory.folders }),
+      ...("models" in plan && memory.models !== undefined && { models: memory.models }),
+    },
+  };
+}
+
+/** `memory` with an accepted proposal's plan taken back. */
+export function undoPlan(memory: Memory, entry: ProposalEntry): Memory {
+  const { plan } = entry.proposal;
+  if (!plan) return memory;
+  const { folders, models, ...rest } = memory;
+  return {
+    ...rest,
+    ...(!("folders" in plan) && folders !== undefined && { folders }),
+    ...(!("models" in plan) && models !== undefined && { models }),
+    ...entry.planBefore,
+  };
+}
 
 /** Applies `operations` in turn to `text`: all of them, or none when one is refused. */
 export function applyOperations(
@@ -83,7 +108,7 @@ export function applyOperations(
 /**
  * The draft as the first screen starts it again: what the conversation set up (images, tasks,
  * the patient form and timepoints, models, guides) taken out; the manifest's version and the
- * project's settings (retention, ethics reference, submission: the Privacy decision's) kept.
+ * project's settings (retention, ethics reference, submission: the Details stage's) kept.
  */
 export function startOverText(text: string): string {
   const manifest = parseManifest(text) ?? {};
@@ -140,6 +165,13 @@ export function undoOperations(entry: ProposalEntry): ProposedOperation[] | unde
         });
         break;
       }
+      case "set_timepoints": {
+        const { timepoints } = (before.structure ?? {}) as { timepoints?: { name?: unknown }[] };
+        const names = (timepoints ?? []).map(({ name }) => name);
+        if (!names.every((name) => typeof name === "string")) return undefined;
+        undo.push({ name: "set_timepoints", input: { names } });
+        break;
+      }
       case "set_settings": {
         const settings = (before.settings ?? {}) as Record<string, unknown>;
         const back: Record<string, unknown> = {};
@@ -172,7 +204,7 @@ type TurnEvent =
   | { readonly ask: Question }
   | { readonly propose: Proposal }
   | { readonly refused: Proposal; readonly problems: readonly OperationProblem[] }
-  | { readonly say: Say; readonly places?: readonly Place[] }
+  | { readonly say: Say; readonly places?: readonly Place[]; readonly row?: string }
   | { readonly replace: string; readonly said: Say }
   | { readonly remember: Memory };
 
@@ -194,7 +226,8 @@ export async function collect(
     ask: (question) => events.push({ ask: question }),
     propose: (proposal) => events.push({ propose: proposal }),
     refused: (proposal, problems) => events.push({ refused: proposal, problems }),
-    say: (text, places) => events.push({ say: text, ...(places?.length && { places }) }),
+    say: (text, { places, row } = {}) =>
+      events.push({ say: text, ...(places?.length && { places }), ...(row && { row }) }),
     replace: (text, said) => events.push({ replace: text, said }),
     remember: (memory) => events.push({ remember: memory }),
     thinking,
@@ -246,8 +279,14 @@ export function playTurn(
             [...entries.slice(0, -1), { ...last, question: event.ask, closed: false }]
           : [...closeQuestions(entries), { id: newId(), kind: "question", question: event.ask }];
     } else if ("say" in event) {
-      const { say: text, places } = event;
-      entries.push({ id: newId(), kind: "say", text, ...(places && { places }) });
+      const { say: text, places, row } = event;
+      entries.push({
+        id: newId(),
+        kind: "say",
+        text,
+        ...(places && { places }),
+        ...(row && { row }),
+      });
     } else if ("replace" in event) {
       entries.push({ id: newId(), kind: "say", text: event.said });
       text = event.replace;
@@ -273,6 +312,7 @@ export function playTurn(
         });
         return { entries, memory, text, refused: true };
       }
+      const planned = applyPlan(memory, event.propose.plan ?? {});
       entries.push({
         id: newId(),
         kind: "proposal",
@@ -281,8 +321,10 @@ export function playTurn(
         before: text,
         after: result.text,
         added: result.added,
+        ...(event.propose.plan && { planBefore: planned.before }),
       });
       text = result.text;
+      memory = planned.memory;
     } else {
       entries.push({ id: newId(), kind: "proposal", proposal: event.propose, status: "pending" });
     }
@@ -301,7 +343,7 @@ export function asksSomething(entries: readonly LogEntry[]): boolean {
 
 /**
  * Plays `run`'s turn, then, when no question is left open, the driver's next one: the
- * conversation always ends a turn asking something (or waiting on a proposal).
+ * driver leads into the stage the conversation is at, or asks nothing more.
  */
 export async function takeTurn(
   driver: ConversationDriver,

@@ -1,16 +1,15 @@
 /**
  * The answer to the open question, inline in the conversation under it, as part of the turn that
  * asked it: its quick answers as option tiles (each with one line on what it means in practice),
- * check tiles and Continue when several go together, its short typed answer, or the Privacy
- * parts. The free-text composer is the conversation's own, at its foot.
+ * or check tiles and Continue when several go together. What can be done at the stage is listed
+ * under them (`StageList.tsx`); the free-text composer is the conversation's own, at its foot.
  */
-import { Badge, Button, cn, TextArea, TextField } from "@yggdrasil/ui";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { Badge, Button, cn } from "@yggdrasil/ui";
+import { ArrowRight, Check } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import {
   Checkbox as AriaCheckbox,
   CheckboxGroup as AriaCheckboxGroup,
-  Form,
   Text,
 } from "react-aria-components";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
@@ -18,26 +17,9 @@ import { registry } from "../../plugins.ts";
 import { asksExisting } from "./change.ts";
 import type { Answer, QuestionEntry, QuestionOption, Say } from "./driver.ts";
 import { formatSay, formatValues } from "./say.ts";
-import { parseNames } from "./scripted.ts";
 
 const messages = defineMessages({
   answers: { id: "guided.answers", defaultMessage: "Answers" },
-  add: { id: "guided.add", defaultMessage: "Add" },
-  back: { id: "guided.back", defaultMessage: "Choose something else" },
-  namesHelp: { id: "guided.namesHelp", defaultMessage: "One per line, or separated by commas." },
-  question: { id: "guided.questionName", defaultMessage: "Question readers answer" },
-  questionPlaceholder: { id: "guided.questionPlaceholder", defaultMessage: "Diagnosis" },
-  measureName: { id: "guided.measureName", defaultMessage: "What is measured" },
-  measurePlaceholder: { id: "guided.measurePlaceholder", defaultMessage: "Largest diameter" },
-  unit: { id: "guided.unit", defaultMessage: "Unit" },
-  unitHelp: {
-    id: "guided.unitHelp",
-    defaultMessage: "For example mm, cm3 or HU. Leave empty for none.",
-  },
-  waiting: {
-    id: "guided.waiting",
-    defaultMessage: "Accept, change or set aside the proposal above to go on.",
-  },
   readOnly: {
     id: "guided.readOnly",
     defaultMessage: "This project is archived: its setup can be read, not changed.",
@@ -52,18 +34,6 @@ const chooseMessage = defineMessage<{ count: number }>({
   defaultMessage:
     "{count, plural, =0 {Continue} one {Continue with # choice} other {Continue with # choices}}",
 });
-
-/** A question's options under their groups (what to mark: on the image, answers, in time). */
-function grouped(intl: ReturnType<typeof useIntl>, options: readonly QuestionOption[]) {
-  const groups: { name: string | undefined; options: QuestionOption[] }[] = [];
-  for (const option of options) {
-    const name = option.group && formatSay(intl, registry, option.group);
-    const group = groups.find((candidate) => candidate.name === name);
-    if (group) group.options.push(option);
-    else groups.push({ name, options: [option] });
-  }
-  return groups;
-}
 
 const tileClasses =
   "flex w-full items-start gap-2.5 border border-line-strong bg-surface px-3 py-2 text-start outline-none";
@@ -102,7 +72,7 @@ function OptionTile({
   );
 }
 
-/** The quick answers of a question with one answer, under their groups when they have some. */
+/** The quick answers of a question with one answer. */
 function OptionTiles({
   question,
   onAnswer,
@@ -112,7 +82,6 @@ function OptionTiles({
   onAnswer: (answer: Answer, shown: Say) => void;
   disabled: boolean;
 }) {
-  const intl = useIntl();
   const choose = (option: QuestionOption) =>
     onAnswer(
       {
@@ -124,27 +93,20 @@ function OptionTiles({
       option.label,
     );
   return (
-    <div className="flex flex-col gap-3">
-      {grouped(intl, question.question.options ?? []).map((group) => (
-        <section key={group.name ?? ""} aria-label={group.name} className="flex flex-col gap-1.5">
-          {group.name && <GroupHeading name={group.name} />}
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {group.options.map((option) => (
-              <OptionTile
-                key={option.id}
-                option={option}
-                onChoose={() => choose(option)}
-                disabled={disabled}
-              />
-            ))}
-          </ul>
-        </section>
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {(question.question.options ?? []).map((option) => (
+        <OptionTile
+          key={option.id}
+          option={option}
+          onChoose={() => choose(option)}
+          disabled={disabled}
+        />
       ))}
-    </div>
+    </ul>
   );
 }
 
-function GroupHeading({ name }: { name: string }) {
+export function GroupHeading({ name }: { name: string }) {
   return <h3 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">{name}</h3>;
 }
 
@@ -220,16 +182,11 @@ function ChoiceTiles({
         <Text slot="description" className="text-xs text-fg-muted">
           {intl.formatMessage(messages.several)}
         </Text>
-        {grouped(intl, together).map((group) => (
-          <div key={group.name ?? ""} className="flex flex-col gap-1.5">
-            {group.name && <GroupHeading name={group.name} />}
-            <div className="grid gap-2 sm:grid-cols-2">
-              {group.options.map((option) => (
-                <CheckTile key={option.id} option={option} disabled={disabled} />
-              ))}
-            </div>
-          </div>
-        ))}
+        <div className="grid gap-2 sm:grid-cols-2">
+          {together.map((option) => (
+            <CheckTile key={option.id} option={option} disabled={disabled} />
+          ))}
+        </div>
       </AriaCheckboxGroup>
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -266,156 +223,25 @@ function ChoiceTiles({
   );
 }
 
-/** Names one per line (labels, answers, levels), and the task's own name when it asks one. */
-function NamesForm({
-  question,
-  onAnswer,
-  onBack,
-  disabled,
-}: {
-  question: QuestionEntry;
-  onAnswer: (answer: Answer, shown: Say) => void;
-  onBack: () => void;
-  disabled: boolean;
-}) {
-  const intl = useIntl();
-  const input = question.question.input;
-  const asksName = question.question.context?.asksName === "true";
-  const [name, setName] = useState("");
-  const [names, setNames] = useState("");
-  if (input?.kind !== "names") return null;
-  const parsed = parseNames(names);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (parsed.length === 0) return;
-    const shown =
-      asksName && name.trim() ? `${name.trim()}: ${parsed.join(", ")}` : parsed.join(", ");
-    onAnswer(
-      {
-        kind: "input",
-        key: question.question.key,
-        values: { names, ...(name.trim() && { name: name.trim() }) },
-        ...(question.question.context && { context: question.question.context }),
-      },
-      { plain: shown },
-    );
-  };
-  return (
-    <Form onSubmit={submit} className="flex flex-col gap-3">
-      {asksName && (
-        <TextField
-          label={intl.formatMessage(messages.question)}
-          placeholder={intl.formatMessage(messages.questionPlaceholder)}
-          value={name}
-          onChange={setName}
-          maxLength={200}
-        />
-      )}
-      <TextArea
-        label={formatSay(intl, registry, input.label)}
-        placeholder={input.placeholder && formatSay(intl, registry, input.placeholder)}
-        description={intl.formatMessage(messages.namesHelp)}
-        value={names}
-        onChange={setNames}
-        isRequired
-        rows={4}
-        data-guide="guided-names"
-      />
-      <FormActions onBack={onBack} disabled={disabled || parsed.length === 0} />
-    </Form>
-  );
-}
-
-function MeasureForm({
-  question,
-  onAnswer,
-  onBack,
-  disabled,
-}: {
-  question: QuestionEntry;
-  onAnswer: (answer: Answer, shown: Say) => void;
-  onBack: () => void;
-  disabled: boolean;
-}) {
-  const intl = useIntl();
-  const [name, setName] = useState("");
-  const [unit, setUnit] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    onAnswer(
-      {
-        kind: "input",
-        key: question.question.key,
-        values: { name: name.trim(), ...(unit.trim() && { unit: unit.trim() }) },
-        ...(question.question.context && { context: question.question.context }),
-      },
-      { plain: unit.trim() ? `${name.trim()} (${unit.trim()})` : name.trim() },
-    );
-  };
-  return (
-    <Form onSubmit={submit} className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-        <TextField
-          label={intl.formatMessage(messages.measureName)}
-          placeholder={intl.formatMessage(messages.measurePlaceholder)}
-          value={name}
-          onChange={setName}
-          isRequired
-          maxLength={200}
-        />
-        <TextField
-          label={intl.formatMessage(messages.unit)}
-          value={unit}
-          onChange={setUnit}
-          maxLength={32}
-          mono
-        />
-      </div>
-      <p className="-mt-2 text-xs text-fg-muted">{intl.formatMessage(messages.unitHelp)}</p>
-      <FormActions onBack={onBack} disabled={disabled || !name.trim()} />
-    </Form>
-  );
-}
-
-function FormActions({ onBack, disabled }: { onBack: () => void; disabled: boolean }) {
-  const intl = useIntl();
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button type="submit" variant="primary" isDisabled={disabled} data-guide="guided-add">
-        {intl.formatMessage(messages.add)}
-      </Button>
-      <Button variant="ghost" onPress={onBack}>
-        <ArrowLeft aria-hidden className="rtl:rotate-180" />
-        {intl.formatMessage(messages.back)}
-      </Button>
-    </div>
-  );
-}
-
 /**
- * The answer to the open question, inline under it. After the person's moves on the screen
- * (`focusKey` changes and `wanted` is set) focus goes to the first control of what is asked next,
- * or to the waiting proposal; once, so it never leaves the composer someone is typing in. A
- * question about saved annotations takes the focus itself: on one answer it would look chosen.
+ * What the person can do now: the answer to the open question, inline under it, then the list of
+ * the stage (`children`). After the person's moves on the screen (`focusKey` changes and `wanted`
+ * is set) focus goes to the first control of what is asked next, or to the waiting proposal; once,
+ * so it never leaves the composer someone is typing in. A question about saved annotations takes
+ * the focus itself: on one answer it would look chosen.
  */
 export function AnswerArea({
   question,
-  pending,
   onAnswer,
-  onBack,
-  privacy,
+  children,
   readOnly,
   focusKey,
   wanted,
 }: {
   question: QuestionEntry | undefined;
-  /** A proposal waits for the person. */
-  pending: boolean;
   onAnswer: (answer: Answer, shown: Say) => void;
-  /** Back from a typed answer to the choice before it. */
-  onBack: () => void;
-  privacy: ReactNode;
+  /** The list of the stage, or the Details parts. */
+  children?: ReactNode;
   readOnly: boolean;
   focusKey: number;
   /** Set when focus is to move; kept by the screen, as this area is not there while it waits. */
@@ -429,47 +255,26 @@ export function AnswerArea({
     if (focusKey === 0 || !wanted.current) return;
     const target = existing
       ? area.current
-      : (area.current?.querySelector<HTMLElement>(
+      : (document.querySelector<HTMLElement>('[data-guide="guided-proposal-accept"]') ??
+        area.current?.querySelector<HTMLElement>(
           "button:not([disabled]), input:not([disabled]), textarea:not([disabled])",
-        ) ?? document.querySelector<HTMLElement>('[data-guide="guided-proposal-accept"]'));
+        ));
     if (!target) return;
     wanted.current = false;
-    target.focus();
+    // The list opens on its first row: the log above decides what is in view.
+    target.focus({ preventScroll: true });
   }, [focusKey, id, existing, wanted]);
   let body: ReactNode = null;
   if (readOnly)
     body = <p className="text-sm text-fg-muted">{intl.formatMessage(messages.readOnly)}</p>;
-  else if (question?.question.input?.kind === "privacy") body = privacy;
-  else if (question?.question.input?.kind === "names") {
-    body = (
-      <NamesForm
-        key={question.id}
-        question={question}
-        onAnswer={onAnswer}
-        onBack={onBack}
-        disabled={readOnly}
-      />
-    );
-  } else if (question?.question.input?.kind === "measure") {
-    body = (
-      <MeasureForm
-        key={question.id}
-        question={question}
-        onAnswer={onAnswer}
-        onBack={onBack}
-        disabled={readOnly}
-      />
-    );
-  } else if (question?.question.options && question.question.multiple) {
+  else if (question?.question.options && question.question.multiple) {
     body = (
       <ChoiceTiles key={question.id} question={question} onAnswer={onAnswer} disabled={readOnly} />
     );
   } else if (question?.question.options) {
     body = <OptionTiles question={question} onAnswer={onAnswer} disabled={readOnly} />;
-  } else if (pending) {
-    body = <p className="text-sm text-fg-muted">{intl.formatMessage(messages.waiting)}</p>;
   }
-  if (body === null) return null;
+  if (body === null && !children) return null;
   return (
     <section
       ref={area}
@@ -480,10 +285,11 @@ export function AnswerArea({
       }
       // Focused by the screen only; Tab then goes to its first answer.
       {...(existing && { tabIndex: -1 })}
-      className="flex max-w-[40rem] flex-col gap-3 outline-none"
+      className="flex max-w-[40rem] flex-col gap-5 outline-none"
       data-guide="guided-answers"
     >
       {body}
+      {children}
     </section>
   );
 }

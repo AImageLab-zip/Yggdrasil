@@ -7,7 +7,7 @@
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { KEYED, keyWorker } from "../../crypto/keys.ts";
-import type { LogEntry, Memory } from "./driver.ts";
+import { type DecisionId, type LogEntry, type Memory, pass } from "./driver.ts";
 
 export interface Conversation {
   readonly entries: readonly LogEntry[];
@@ -30,6 +30,30 @@ export const EMPTY_CONVERSATION: Conversation = { entries: [], memory: {}, base:
 export const conversationAt = (stored: Conversation | undefined, version: number): Conversation =>
   stored?.base === version ? stored : { ...EMPTY_CONVERSATION, base: version };
 
+/** What a conversation kept before the stages remembered: which parts were complete. */
+interface EarlierMemory {
+  readonly marksDone?: boolean;
+  readonly readersDone?: boolean;
+}
+
+function readMemory(stored: Memory & EarlierMemory): Memory {
+  const { marksDone, readersDone, ...memory } = stored;
+  const passed: DecisionId[] = [
+    ...(marksDone || readersDone ? (["images", "marks"] as const) : []),
+    ...(readersDone ? (["readers"] as const) : []),
+    ...(!stored.passed && stored.models !== undefined ? (["models"] as const) : []),
+  ];
+  return passed.length > 0 ? pass(memory, ...passed) : memory;
+}
+
+/** Questions of today's drivers; one kept from an earlier version closes, and its stage is asked. */
+const ASKED = /^(stage\.|ai\.|marks\.shape$|done$|existing:|change\.)/;
+
+const readEntry = (entry: LogEntry): LogEntry =>
+  entry.kind === "question" && !entry.closed && !ASKED.test(entry.question.key)
+    ? { ...entry, closed: true }
+    : entry;
+
 const KINDS = new Set(["question", "answer", "say", "proposal", "example"]);
 
 /** A stored conversation, or the empty one when the text is none of ours. */
@@ -38,14 +62,17 @@ export function decodeConversation(text: string | null): Conversation {
   try {
     const stored = JSON.parse(text) as Partial<Stored>;
     if (stored.v !== 1 || !Array.isArray(stored.entries)) return EMPTY_CONVERSATION;
-    const entries = stored.entries.filter(
-      (entry): entry is LogEntry =>
-        typeof entry === "object" &&
-        entry !== null &&
-        typeof entry.id === "string" &&
-        KINDS.has(entry.kind),
-    );
-    const memory = typeof stored.memory === "object" && stored.memory !== null ? stored.memory : {};
+    const entries = stored.entries
+      .filter(
+        (entry): entry is LogEntry =>
+          typeof entry === "object" &&
+          entry !== null &&
+          typeof entry.id === "string" &&
+          KINDS.has(entry.kind),
+      )
+      .map(readEntry);
+    const memory =
+      typeof stored.memory === "object" && stored.memory !== null ? readMemory(stored.memory) : {};
     return { entries, memory, base: typeof stored.base === "number" ? stored.base : 0 };
   } catch {
     return EMPTY_CONVERSATION;

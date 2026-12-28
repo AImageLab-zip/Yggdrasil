@@ -163,6 +163,21 @@ test("a label added in conversation is listed, taken back, edited by hand and pu
     ).toHaveAttribute("href", `/projects/${project.id}/people`);
   });
 
+  await test.step("what else is possible is listed behind one button", async () => {
+    await expect(guide(page, "guided-list")).toHaveCount(0);
+    await guide(page, "guided-possible").click();
+    await expect(guide(page, "guided-list")).toHaveAttribute("data-stage", "marks");
+    const points = page.locator('[data-guide="guided-row"][data-row="ygg.geometry.point@1"]');
+    await expect(points).toHaveAttribute("data-on", "true");
+    await previewLoaded(page);
+    await expectNoViolations(page);
+    // The decisions lead to the other stages' lists; folders have their own page.
+    await guide(page, "guided-decision-readers").click();
+    await expect(guide(page, "guided-list")).toContainText("Data page");
+    await guide(page, "guided-possible").click();
+    await expect(guide(page, "guided-list")).toHaveCount(0);
+  });
+
   await test.step("the review publishes version 2", async () => {
     await guide(page, "guided-review-open").click();
     const review = guide(page, "guided-review");

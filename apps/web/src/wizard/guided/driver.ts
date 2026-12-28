@@ -18,7 +18,11 @@ import type { Decisions, Group } from "../migration.ts";
 import type { OperationContext, OperationName, OperationProblem } from "../operations.ts";
 import type { GuidedMessageKey } from "./messages.ts";
 
-/** The five decisions, in the order the conversation walks them. */
+/**
+ * The five decisions, in the order the conversation walks them, each a stage of the screen.
+ * `privacy` is called "Details" on the screen: the title, the sites, retention, the ethics
+ * reference. Kept conversations name it so.
+ */
 export const DECISIONS = ["images", "marks", "readers", "models", "privacy"] as const;
 export type DecisionId = (typeof DECISIONS)[number];
 
@@ -45,8 +49,6 @@ export interface QuestionOption {
   readonly id: string;
   readonly label: Say;
   readonly help?: Say;
-  /** The group it is shown under (what to mark: on the image, answers, in time). */
-  readonly group?: Say;
   /**
    * In a question with several answers, one that cannot go with the others ("Forms only, no
    * images", "No models for now"): it answers on its own, at once.
@@ -56,29 +58,16 @@ export interface QuestionOption {
   readonly recommended?: boolean;
 }
 
-/** A short typed answer the driver reads itself (not free text for a model). */
-export type QuestionInput =
-  /** Names, one per line (labels, options, levels). */
-  | { readonly kind: "names"; readonly label: Say; readonly placeholder?: Say }
-  /** What is measured, and its unit. */
-  | { readonly kind: "measure" }
-  /** The project's privacy and protection, one part at a time (`Privacy.tsx`). */
-  | { readonly kind: "privacy" };
-
 export interface Question {
-  /** The script's key for it (`images`, `marks.names`…), which an answer names. */
+  /** The script's key for it (`stage.images`, `marks.shape`…), which an answer names. */
   readonly key: string;
   readonly decision: DecisionId;
   readonly text: Say;
   readonly help?: Say;
   readonly options?: readonly QuestionOption[];
-  /**
-   * The person may choose several of the options (image types, what to mark, models): every
-   * question is a multiple choice unless its answers exclude each other (one reading plan).
-   */
+  /** The person may choose several of the options, unless they exclude each other. */
   readonly multiple?: boolean;
-  readonly input?: QuestionInput;
-  /** What the driver needs back with the answer (the intent a names question is for). */
+  /** What the driver needs back with the answer (the operation a marking question completes). */
   readonly context?: Readonly<Record<string, string>>;
 }
 
@@ -87,10 +76,32 @@ export interface ProposedOperation {
   readonly input: unknown;
 }
 
+/**
+ * How the work is divided into folders of patients (spec §6), made empty once the project
+ * exists: folders are no part of the manifest, so the conversation keeps the plan.
+ */
+export interface FolderPlan {
+  /** `none`: one open list; a folder for each reader; or a number of batches. */
+  readonly divide: "none" | "readers" | "batches";
+  /** How many folders (1 for an open list, which has none). */
+  readonly count: number;
+  /** One more, small folder that two people read, to measure their agreement. */
+  readonly twice: boolean;
+}
+
+/** What is chosen outside the manifest, kept by the conversation and carried out at creation. */
+export interface Plan {
+  readonly folders?: FolderPlan;
+  /** Models from the installation's catalog, by ID, or none for now. */
+  readonly models?: "none" | readonly string[];
+}
+
 export interface Proposal {
   readonly decision: DecisionId;
   /** Applied in order, all or none. */
   readonly operations: readonly ProposedOperation[];
+  /** What it chooses outside the manifest, applied with the operations. */
+  readonly plan?: Plan;
   /**
    * The person chose it (a quick answer): applied at once, shown as accepted with Undo. Otherwise
    * it waits for Accept, Change or Not now.
@@ -117,23 +128,17 @@ export type Answer =
       readonly options: readonly string[];
       readonly context?: Readonly<Record<string, string>>;
     }
-  | {
-      readonly kind: "input";
-      readonly key: string;
-      readonly values: Readonly<Record<string, string>>;
-      readonly context?: Readonly<Record<string, string>>;
-    }
   /** Free text, only to a driver that `acceptsText`. */
   | { readonly kind: "text"; readonly text: string };
 
 /** What the conversation remembers besides the draft: choices that live outside the manifest. */
-export interface Memory {
-  /** The person said the tasks are complete for now. */
-  readonly marksDone?: boolean;
-  /** The person chose how items are read (also true when a template said so). */
-  readonly readersDone?: boolean;
-  /** The models the person chose from the installation's catalog, or none for now. */
-  readonly models?: "none" | readonly string[];
+export interface Memory extends Plan {
+  /** The stages the person went on from, with "Go on" or by saying what they decide. */
+  readonly passed?: readonly DecisionId[];
+  /** The stage the person went back to, or opened to see what is possible. */
+  readonly stage?: DecisionId;
+  /** The stage already led into in the log: its question, or the assistant's own words. */
+  readonly led?: DecisionId | "done";
   /** The person talked to the assistant (typed free text): it leads the conversation since. */
   readonly assistant?: boolean;
   /**
@@ -141,6 +146,20 @@ export interface Memory {
    * person answered: by group (`migration.ts`), the ID to change them to, or null to archive them.
    */
   readonly existing?: Readonly<Record<string, string | null>>;
+}
+
+/** One open list: how a project without folders is read. */
+export const NO_FOLDERS: FolderPlan = { divide: "none", count: 1, twice: false };
+
+/** The stage a new project's conversation is at; undefined once every one was passed. */
+export function stageOf(memory: Memory): DecisionId | undefined {
+  return memory.stage ?? DECISIONS.find((decision) => !memory.passed?.includes(decision));
+}
+
+/** The person goes on from `decision`: to the first stage not passed yet. */
+export function pass(memory: Memory, ...decisions: readonly DecisionId[]): Memory {
+  const { stage: _stage, ...rest } = memory;
+  return { ...rest, passed: [...new Set([...(memory.passed ?? []), ...decisions])] };
 }
 
 /** `Memory.existing` as the migration reads it. */
@@ -175,6 +194,15 @@ export interface ChangeContext {
   readonly operations: OperationContext;
 }
 
+/** What the driver reads of a row of the screen's lists (`stages.ts`). */
+export interface ListedRow {
+  readonly id: string;
+  readonly stage: DecisionId;
+  readonly label: string;
+  /** Already in the draft or the plan. */
+  readonly on: boolean;
+}
+
 export interface DriverContext {
   /** Set when the project is published and the draft is its next version. */
   readonly change?: ChangeContext;
@@ -186,6 +214,8 @@ export interface DriverContext {
   readonly entries: readonly LogEntry[];
   readonly memory: Memory;
   readonly models: readonly ModelOffer[];
+  /** Everything the screen lists, stage by stage, for this draft or for `text`. */
+  readonly rows: (text?: string) => readonly ListedRow[];
   /** The project's request brief, when it has one. */
   readonly brief?: string;
   /** A message in the interface's language (names the driver writes into the draft). */
@@ -193,11 +223,14 @@ export interface DriverContext {
 }
 
 /** Screens where what this conversation does not change is changed, shown as links in the log. */
-export const PLACES = ["people", "processors", "details", "quota", "editor"] as const;
+export const PLACES = ["people", "folders", "processors", "details", "quota", "editor"] as const;
 export type Place = (typeof PLACES)[number];
 
-/** What a driver is at while the person waits: thinking, or counting saved annotations. */
-export type Busy = boolean | "counting";
+/**
+ * What a driver is at: thinking or counting saved annotations while the person waits, or adding a
+ * word about the stage just opened, which the person need not wait for.
+ */
+export type Busy = boolean | "counting" | "commenting";
 
 /** Where a driver's turns go: the screen's log. */
 export interface ConversationSink {
@@ -208,8 +241,8 @@ export interface ConversationSink {
    * shown as refused, the draft unchanged; the rest of the turn goes on.
    */
   refused(proposal: Proposal, problems: readonly OperationProblem[]): void;
-  /** `places`: links to where it is done, under the sentence. */
-  say(text: Say, places?: readonly Place[]): void;
+  /** `places`: links to where it is done; `row`: the row it is about, whose card opens under it. */
+  say(text: Say, about?: { readonly places?: readonly Place[]; readonly row?: string }): void;
   remember(memory: Memory): void;
   /** Changes taken back: the draft as `text`, and what was done, in the log. */
   replace(text: string, said: Say): void;
@@ -232,6 +265,12 @@ export interface ConversationDriver {
   next(context: DriverContext, sink: ConversationSink): Promise<void>;
   receive(answer: Answer, context: DriverContext, sink: ConversationSink): Promise<void>;
   reopen(decision: DecisionId, context: DriverContext, sink: ConversationSink): Promise<void>;
+  /**
+   * A word about the stage the person just went on to: one sentence, or one proposal. The screen
+   * does not wait for it, and drops it when the person acts first (`interrupt`).
+   */
+  comment?(context: DriverContext, sink: ConversationSink): Promise<void>;
+  interrupt?(): void;
 }
 
 // --- The log ----------------------------------------------------------------------------------
@@ -256,6 +295,8 @@ export interface SayEntry extends EntryBase {
   readonly kind: "say";
   readonly text: Say;
   readonly places?: readonly Place[];
+  /** The row whose "How it works" card shows under it, by ID. */
+  readonly row?: string;
 }
 
 export type ProposalStatus = "pending" | "accepted" | "dismissed" | "refused" | "undone";
@@ -267,6 +308,8 @@ export interface ProposalEntry extends EntryBase {
   /** The draft before and after it was applied (accepted, undone). */
   readonly before?: string;
   readonly after?: string;
+  /** What its `plan` replaced (accepted), for Undo. */
+  readonly planBefore?: Plan;
   /** What the draft's applied operations added (task and modality IDs), for Undo and the preview. */
   readonly added?: { readonly tasks: readonly string[]; readonly modalities: readonly string[] };
   /** Why it was refused (the operation's own problems), the draft unchanged. */

@@ -7,8 +7,8 @@
  *   them, change them to what remains, or keep what was there. The person decides; the assistant
  *   is never asked and never answers this.
  * - Then a waiting proposal, then "Anything else?", which leads to the review.
- * - The scripted questions for images, marks and readers stay behind the decisions strip; models
- *   and privacy are said to be changed elsewhere, with links.
+ * - What is possible for images, marks and readers is listed on demand, the same rows as in a new
+ *   project's set-up (`stages.ts`); models and details are said to be changed elsewhere, with links.
  *
  * Deterministic and without a language model: `assistant.ts` puts the model in front of it, and
  * without one it still asks about saved work.
@@ -238,17 +238,16 @@ export async function nextChange(context: DriverContext, sink: ConversationSink)
   if (pendingProposals(context.entries).length === 0) sink.ask(moreQuestion(context));
 }
 
-/** Selecting a decision in the strip: its scripted question, or where it is changed instead. */
+/** Selecting a decision: what is possible there, listed, or where it is changed instead. */
 export async function reopenChange(
-  scripted: ConversationDriver,
   decision: DecisionId,
   context: DriverContext,
   sink: ConversationSink,
 ): Promise<void> {
-  if (decision === "models") sink.say(say("change.models"), ["processors"]);
+  if (decision === "models") sink.say(say("change.models"), { places: ["processors"] });
   else if (decision === "privacy") {
-    sink.say(say("change.privacy"), ["people", "details"]);
-  } else await scripted.reopen(decision, context, sink);
+    sink.say(say("change.privacy"), { places: ["people", "details"] });
+  } else sink.remember({ ...context.memory, stage: decision });
 }
 
 /** Changing a published project without a language model: no text box, saved work still asked. */
@@ -264,6 +263,6 @@ export function changeDriver(): ConversationDriver {
         receiveExisting(answer, context, sink);
       else await scripted.receive(answer, context, sink);
     },
-    reopen: (decision, context, sink) => reopenChange(scripted, decision, context, sink),
+    reopen: reopenChange,
   };
 }

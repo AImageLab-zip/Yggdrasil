@@ -1,11 +1,14 @@
 /**
  * The tools of the guided setup's assistant (the gateway's `guide` purpose): the typed draft
  * operations (`operations.ts`), each with two more members that say whether the person stated
- * the change or the assistant infers it (`add_task` also which ways to mark would serve), and the two conversation acts, asking a question with
- * quick answers and saying something.
+ * the change or the assistant infers it (`add_task` also which ways to mark would serve); how the
+ * work is divided into folders, which no manifest holds (`divide_work`); and the two conversation
+ * acts, asking a question with quick answers and saying something, which may name the row of the
+ * screen's lists it is about.
  *
- * Changing a published project (`changeTools`) uses the same tools, but `say` can also name the
- * screens where what the conversation does not change is changed (`places`).
+ * Changing a published project (`changeTools`) uses the same tools but `divide_work` (its folders
+ * have their own page), and `say` can also name the screens where what the conversation does not
+ * change is changed (`places`).
  *
  * This is the one source of those definitions. `scripts/guide-gen.ts` (`make gen`) writes them to
  * `apps/api/src/ygg_api/llm/guide_tools.json` (and the tools changing a project replaces to
@@ -19,7 +22,7 @@ import { DECISIONS, type DecisionId, PLACES } from "./driver.ts";
 
 /**
  * Operations the assistant is never given: the project settings (retention, ethics reference,
- * pseudonyms, process log, submission) belong to the Privacy decision, which the person clicks
+ * pseudonyms, process log, submission) belong to the Details decision, which the person clicks
  * through themselves, as the sites (not operations at all). The server refuses a conversation in
  * which one of them was carried out.
  */
@@ -28,6 +31,10 @@ export const GUIDE_EXCLUDED: readonly OperationName[] = ["set_settings"];
 /** The conversation acts. */
 export const ASK = "ask_question";
 export const SAY = "say";
+/** How the patients are divided into folders: the conversation's own choice (`FolderPlan`). */
+export const DIVIDE = "divide_work";
+/** The tools a published project's conversation does not have. */
+export const CREATING_ONLY: readonly string[] = [DIVIDE];
 
 /** The decision each operation belongs to, for the strip and the proposal card. */
 export const OPERATION_DECISION: Readonly<Record<OperationName, DecisionId>> = {
@@ -50,10 +57,11 @@ export const OPERATION_DECISION: Readonly<Record<OperationName, DecisionId>> = {
   remove_form_field: "marks",
   set_intro_guide: "marks",
   set_reading_plan: "readers",
+  set_study_options: "readers",
   set_settings: "privacy",
 };
 
-/** The decisions a question may be about: Privacy is not the assistant's. */
+/** The decisions a question may be about: Details is not the assistant's. */
 export const ASKABLE: readonly DecisionId[] = DECISIONS.filter((d) => d !== "privacy");
 
 export const MAX_OPTIONS = 5;
@@ -99,6 +107,21 @@ export function guideTools(): GuideTool[] {
   return [
     ...operations,
     {
+      name: DIVIDE,
+      description: `How the patients are divided among the readers, in folders made empty with the project: \`readers\`, one folder for each reader (\`folders\`: how many readers); \`batches\`, that many folders, open to every reader; \`none\`, one open list. \`readByTwo\`: one more small folder that two people read, to measure their agreement.${STATED}`,
+      input_schema: {
+        type: "object",
+        properties: {
+          divide: { enum: ["none", "readers", "batches"] },
+          folders: { type: "integer", minimum: 1, maximum: 50 },
+          readByTwo: { type: "boolean" },
+          stated: { type: "boolean" },
+          reason: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        required: ["divide", "stated"],
+      },
+    },
+    {
       name: ASK,
       description: `Ask the person one question about one decision, with up to ${MAX_OPTIONS} short quick answers when the choices are clear (none: they answer in their own words). Set \`multiple\` to true when the answers can go together (several image types, several things to mark, several models), false only when they exclude each other (one reading plan for every task). Ends your turn.`,
       input_schema: {
@@ -126,11 +149,14 @@ export function guideTools(): GuideTool[] {
     {
       name: SAY,
       description:
-        "Say one or two short sentences to the person: what you understood, what you did, or what the platform can do. Plain text, no Markdown.",
+        "Say one or two short sentences to the person, never a question (`ask_question` asks). Plain text, no Markdown. `row`: the ID of the listed row your sentence explains or suggests, whose “How it works” card then opens under it; null when it is about none.",
       input_schema: {
         type: "object",
-        properties: { text: { type: "string", minLength: 1, maxLength: 600 } },
-        required: ["text"],
+        properties: {
+          text: { type: "string", minLength: 1, maxLength: 600 },
+          row: { anyOf: [{ type: "string", maxLength: 120 }, { type: "null" }] },
+        },
+        required: ["text", "row"],
       },
     },
   ];
@@ -147,13 +173,14 @@ function changedTools(): GuideTool[] {
       const input = tool.input_schema as Extract<InputSchema, { type: "object" }>;
       return {
         ...tool,
-        description: `${tool.description} \`places\`: when what the person asks for is not changed in this conversation, the screens where it is, shown as links under your sentence.`,
+        description: `${tool.description} \`places\`: when what the person asks for is not changed in this conversation, the screens where it is, shown as links under your sentence; [] otherwise.`,
         input_schema: {
           ...input,
           properties: {
             ...input.properties,
             places: { type: "array", items: { enum: SAID_PLACES }, maxItems: 3 },
           },
+          required: [...(input.required ?? []), "places"],
         },
       };
     });
@@ -162,7 +189,9 @@ function changedTools(): GuideTool[] {
 /** The tools for changing a published project: the guide's, with those that differ. */
 export function changeTools(): GuideTool[] {
   const changed = new Map(changedTools().map((tool) => [tool.name, tool]));
-  return guideTools().map((tool) => changed.get(tool.name) ?? tool);
+  return guideTools()
+    .filter((tool) => !CREATING_ONLY.includes(tool.name))
+    .map((tool) => changed.get(tool.name) ?? tool);
 }
 
 /**

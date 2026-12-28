@@ -25,7 +25,7 @@ export const decisionNames: Readonly<Record<DecisionId, MessageDescriptor>> = de
   marks: { id: "guided.decision.marks", defaultMessage: "What to mark" },
   readers: { id: "guided.decision.readers", defaultMessage: "Who reads" },
   models: { id: "guided.decision.models", defaultMessage: "Models" },
-  privacy: { id: "guided.decision.privacy", defaultMessage: "Privacy" },
+  privacy: { id: "guided.decision.privacy", defaultMessage: "Details" },
 });
 
 const stateNames: Readonly<Record<DecisionState, MessageDescriptor>> = defineMessages({

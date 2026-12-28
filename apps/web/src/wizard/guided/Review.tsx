@@ -28,12 +28,20 @@ import { manifestCheckQuery, publish } from "../setup.ts";
 import { decisionNames } from "./Decisions.tsx";
 import { type DecisionStatus, type PrivacyFacts, privacyMissing } from "./decisions.ts";
 import { describeManifest } from "./describeManifest.ts";
-import { DECISIONS, type DecisionId } from "./driver.ts";
+import { DECISIONS, type DecisionId, NO_FOLDERS } from "./driver.ts";
+import { folderWords } from "./operationText.ts";
+import { makeFolders, plannedFolders } from "./plannedFolders.ts";
+import { type StageInput, unusedRows } from "./stages.ts";
 import { deleteConversation } from "./store.ts";
 
 const messages = defineMessages({
   title: { id: "guided.review.title", defaultMessage: "Review and create" },
   project: { id: "guided.review.project", defaultMessage: "Your project" },
+  unused: { id: "guided.review.unused", defaultMessage: "What you did not use" },
+  unusedText: {
+    id: "guided.review.unusedText",
+    defaultMessage: "Nothing here is missing. Go back to add any of it, now or in a later version.",
+  },
   before: { id: "guided.review.before", defaultMessage: "Before you create it" },
   checking: { id: "guided.review.checking", defaultMessage: "The server is checking the draft…" },
   ready: {
@@ -54,6 +62,11 @@ const messages = defineMessages({
 const openMessage = defineMessage<{ decision: string }>({
   id: "guided.review.open",
   defaultMessage: "{decision} is still open.",
+});
+const foldersMessage = defineMessage<{ folders: string }>({
+  id: "guided.review.folders",
+  defaultMessage:
+    "Folders: {folders}. They start empty: put people on them on the Data page, and patients in them as you upload.",
 });
 const waitingMessage = defineMessage<{ decision: string }>({
   id: "guided.review.waiting",
@@ -122,6 +135,7 @@ export function Review({
   wizard,
   states,
   facts,
+  input,
   problems,
   onBack,
   onGoTo,
@@ -130,6 +144,8 @@ export function Review({
   wizard: WizardState;
   states: Readonly<Record<DecisionId, DecisionStatus>>;
   facts: PrivacyFacts;
+  /** What the stages list, for what was not used, and what was chosen outside the manifest. */
+  input: StageInput;
   /** The client's blocking problems. */
   problems: readonly DraftProblem[];
   onBack: () => void;
@@ -145,6 +161,9 @@ export function Review({
     () => describeManifest(readDraft(wizard.text), registry, intl, text),
     [wizard.text, intl, text],
   );
+  const folders = input.memory.folders ?? NO_FOLDERS;
+  const divided = folders.divide !== "none" || folders.twice;
+  const unused = useMemo(() => unusedRows(input), [input]);
   const clientBlocking = problems.filter(blocksPublishing);
   const dryRun = useQuery({
     ...manifestCheckQuery(project, wizard.text),
@@ -154,8 +173,17 @@ export function Review({
   const addDictation = useAddSetupDictation(project.id);
   const create = useMutation({
     // What to add is fixed at the press: publishing ends the draft it comes from.
-    mutationFn: ({ manifest }: { manifest: string; dictation: DictationPlan | null }) =>
-      publish(queryClient, project.id, manifest, 1, wizard.encryptText),
+    mutationFn: async ({
+      manifest,
+      folders: names,
+    }: {
+      manifest: string;
+      dictation: DictationPlan | null;
+      folders: readonly string[];
+    }) => {
+      await makeFolders(queryClient, project.id, names);
+      await publish(queryClient, project.id, manifest, 1, wizard.encryptText);
+    },
     onSuccess: async (_, chosen) => {
       await deleteConversation(queryClient, project.id).catch(() => undefined);
       await navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
@@ -213,6 +241,9 @@ export function Review({
           {sentences.map((sentence) => (
             <p key={sentence}>{sentence}</p>
           ))}
+          {divided && (
+            <p>{intl.formatMessage(foldersMessage, { folders: folderWords(folders, intl) })}</p>
+          )}
         </div>
         {dictation && (
           <DictationChoice
@@ -222,6 +253,36 @@ export function Review({
           />
         )}
       </ReviewPart>
+      {unused.length > 0 && (
+        <ReviewPart id="guided-review-unused" title={intl.formatMessage(messages.unused)}>
+          <p className="text-xs text-fg-muted">{intl.formatMessage(messages.unusedText)}</p>
+          <dl
+            className="flex flex-col gap-1.5 text-sm text-fg-muted"
+            data-guide="guided-review-unused"
+          >
+            {unused.map(({ stage, rows }) => (
+              <div key={stage}>
+                <dt className="inline font-medium text-fg">
+                  <button
+                    type="button"
+                    className="rounded-control underline decoration-line-strong underline-offset-2 outline-none hover:decoration-fg focus-visible:focus-ring"
+                    onClick={() => onGoTo(stage)}
+                  >
+                    {intl.formatMessage(decisionNames[stage])}
+                  </button>
+                  {": "}
+                </dt>
+                <dd className="inline">
+                  {intl.formatList(
+                    rows.map((row) => row.label),
+                    { type: "unit" },
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </ReviewPart>
+      )}
       <ReviewPart id="guided-review-before" title={intl.formatMessage(messages.before)}>
         {todo.length > 0 && (
           <ul className="flex flex-col gap-1 text-sm" data-guide="guided-review-todo">
@@ -269,6 +330,7 @@ export function Review({
             create.mutate({
               manifest: wizard.text,
               dictation: wizard.dictation ? dictation : null,
+              folders: plannedFolders(folders, intl),
             })
           }
           data-guide="guided-create"

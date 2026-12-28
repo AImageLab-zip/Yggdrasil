@@ -14,17 +14,19 @@ import { assistantDriver, turnMessage } from "./assistant.ts";
 import { GUIDE_CASES } from "./bench/cases.ts";
 import { scoreTurn } from "./bench/score.ts";
 import { decisionStates, type PrivacyFacts } from "./decisions.ts";
-import type {
-  DriverContext,
-  LogEntry,
-  Memory,
-  ProposalEntry,
-  QuestionEntry,
-  Say,
+import {
+  type DriverContext,
+  type LogEntry,
+  type Memory,
+  type ProposalEntry,
+  pass,
+  type QuestionEntry,
+  type Say,
 } from "./driver.ts";
-import { closeQuestions, takeTurn } from "./engine.ts";
+import { closeQuestions, collect, takeTurn, undoPlan } from "./engine.ts";
 import { partialString, readEvents, type SendGuide } from "./guideStream.ts";
 import { formatSay } from "./say.ts";
+import { allRows } from "./stages.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
@@ -52,6 +54,8 @@ function contextFor(state: State, brief?: string): DriverContext {
     entries: state.entries,
     memory: state.memory,
     models: [],
+    rows: (text) =>
+      allRows({ text: text ?? state.text, registry, memory: state.memory, models: [], intl }),
     ...(brief && { brief }),
     format: (say) => formatSay(intl, registry, say),
   };
@@ -138,6 +142,9 @@ const firstAnswer = () =>
     }),
   ]);
 
+/** The same changes without a word: it says it with the proposal, in a second answer. */
+const changesFirst = () => turnOf(firstAnswer().content.slice(1));
+
 const proposalFor = (task: string) =>
   turnOf([
     call("c4", "set_reading_plan", {
@@ -148,16 +155,20 @@ const proposalFor = (task: string) =>
     }),
   ]);
 
-const proposalAnswer = () => proposalFor("outlines");
+const proposalAnswer = () =>
+  turnOf([
+    call("c1", "say", { text: "CT volumes, with liver and tumour outlines." }),
+    ...proposalFor("outlines").content,
+  ]);
 
 describe("the assistant driver", () => {
   it("asks again, once, after an empty answer", async () => {
-    const { send, sent } = standIn([turnOf([], "end"), firstAnswer(), proposalAnswer()]);
+    const { send, sent } = standIn([turnOf([], "end"), firstAnswer(), turnOf([], "end")]);
     const driver = assistantDriver({ send, locale: "en" });
     const turn = await play(driver, START, { text: SENTENCE });
     expect(sent).toHaveLength(3);
     expect(sent[1]).toEqual(sent[0]);
-    expect(turn.entries.at(-1)).toMatchObject({ kind: "proposal", status: "pending" });
+    expect(readDraft(turn.text).tasks).toHaveLength(1);
   });
 
   it("sets up an area to annotate from one sentence", async () => {
@@ -186,18 +197,135 @@ describe("the assistant driver", () => {
     ]);
   });
 
-  it("asks the scripted question when a turn leaves nothing to answer", async () => {
-    const { send } = standIn([firstAnswer(), turnOf([], "end")]);
+  it("goes on to what to mark once the images are said, in its own words or the screen's", async () => {
+    const spoken = await play(
+      assistantDriver({ send: standIn([firstAnswer()]).send, locale: "en" }),
+      START,
+      { text: SENTENCE },
+    );
+    // It said what it did: that leads into the list, and the screen asks nothing over it.
+    expect(spoken.memory).toMatchObject({ passed: ["images"], led: "marks", assistant: true });
+    expect(spoken.entries.some((entry) => entry.kind === "question")).toBe(false);
+    const { content } = firstAnswer();
+    const { send } = standIn([turnOf(content.slice(1)), turnOf([], "end")]);
+    const silent = await play(assistantDriver({ send, locale: "en" }), START, { text: SENTENCE });
+    expect((silent.entries.at(-1) as QuestionEntry).question.key).toBe("stage.marks");
+  });
+
+  it("calls the model for no tick: only a word on the stage just opened, dropped if it fails", async () => {
+    const { send, sent } = standIn([
+      firstAnswer(),
+      turnOf([], "end"),
+      turnOf([
+        call("s", "say", { text: "Two readers show agreement.", row: "readers-two" }),
+        call("p", "set_reading_plan", {
+          task: "outlines",
+          plan: { kind: "n-independent", n: 2 },
+          stated: true,
+        }),
+        call("q", "ask_question", { decision: "readers", question: "How many?" }),
+      ]),
+      new Error("network"),
+    ]);
     const driver = assistantDriver({ send, locale: "en" });
     const turn = await play(driver, START, { text: SENTENCE });
-    const accepted = turn.entries.filter(
-      (entry) => entry.kind === "proposal" && entry.status === "accepted",
-    );
-    expect(accepted).toHaveLength(2);
-    // The model ended without a question or a proposal: the scripted one for what is open.
-    const question = turn.entries.at(-1) as QuestionEntry;
-    expect(question.kind).toBe("question");
-    expect(question.question.key).toBe("marks.more");
+    await play(driver, turn, "next");
+    expect(sent).toHaveLength(2);
+    const readers = { ...turn, memory: pass(turn.memory, "marks") };
+    const comment = () =>
+      collect((sink) => driver.comment?.(contextFor(readers), sink) ?? Promise.resolve());
+    // The person said nothing new: what it changes is only proposed, and it asks nothing.
+    expect(await comment()).toEqual([
+      { say: { plain: "Two readers show agreement." }, row: "readers-two" },
+      { propose: expect.objectContaining({ decision: "readers", chosen: false }) },
+    ]);
+    expect(await comment()).toEqual([]);
+    // Nobody wrote to it, or nothing to add on the models: not called.
+    const { assistant: _assistant, ...quiet } = readers.memory;
+    for (const memory of [quiet, pass(readers.memory, "readers")]) {
+      const context = contextFor({ ...readers, memory });
+      await collect((sink) => driver.comment?.(context, sink) ?? Promise.resolve());
+    }
+    expect(sent).toHaveLength(4);
+  });
+
+  it("says once what a refused change made untrue, and nothing twice", async () => {
+    const nope = call("c2", "add_task", { type: "ygg.nope@1", name: "Bad", stated: true });
+    const { send } = standIn([
+      turnOf([call("c1", "say", { text: "I added it." }), nope]),
+      turnOf([call("c3", "say", { text: "That type does not exist here." })], "end"),
+      turnOf([call("c4", "say", { text: "I added it." }), { ...nope, id: "c5" } as Block]),
+      turnOf([], "end"),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const saidIn = (turn: { entries: readonly LogEntry[] }) =>
+      turn.entries.flatMap((entry) => (entry.kind === "say" ? [entry.text] : []));
+    expect(saidIn(await play(driver, START, { text: "Add it." }))).toEqual([
+      { plain: "That type does not exist here." },
+    ]);
+    // Nothing truer followed: what it said stays, under the change shown as refused.
+    expect(saidIn(await play(driver, START, { text: "Add it." }))).toEqual([
+      { plain: "I added it." },
+    ]);
+  });
+
+  it("opens the card of a row that exists, and keeps the sentence without one that does not", async () => {
+    const { send, sent } = standIn([
+      turnOf([call("c1", "say", { text: "Two lines.", row: "ygg.geometry.bidirectional@1" })]),
+      turnOf([call("c2", "say", { text: "Holograms.", row: "ygg.hologram@1" })]),
+      turnOf([], "end"),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const text = serialize({
+      manifestVersion: 1,
+      modalities: [{ id: "volume", plugin: "ygg.volume@1" }],
+      tasks: [],
+    });
+    const state = { ...START, text, memory: { passed: ["images" as const] } };
+    const asked = await play(driver, state, { text: "How do diameters work?" });
+    expect(asked.entries.at(-1)).toMatchObject({ row: "ygg.geometry.bidirectional@1" });
+    expect(asked.text).toBe(text);
+    // Explained: the turn ends there.
+    expect(sent).toHaveLength(1);
+    const other = await play(driver, state, { text: "Holograms?" });
+    const said = other.entries.find((entry) => entry.kind === "say");
+    expect(said).toMatchObject({ text: { plain: "Holograms." } });
+    expect(said).not.toHaveProperty("row");
+    expect(sent[2]?.at(-1)?.content[0]).toMatchObject({
+      content: 'Shown, without a card: no row "ygg.hologram@1".',
+    });
+  });
+
+  it("opens the card of the row the person names as the screen does", async () => {
+    const answer = () => turnOf([{ type: "text", text: "Two lines across a lesion." }], "end");
+    const { send } = standIn([answer(), answer()]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const asked = await play(driver, START, { text: "How do the largest diameters work?" });
+    expect(asked.entries[0]).toMatchObject({ row: "ygg.geometry.bidirectional@1" });
+    const other = await play(driver, START, { text: "How do the points work?" });
+    expect(other.entries[0]).not.toHaveProperty("row");
+  });
+
+  it("plans folders the person stated, with Undo, and proposes those it infers", async () => {
+    const divide = (more: object) =>
+      turnOf([call("c1", "divide_work", { divide: "readers", folders: 3, ...more })], "end");
+    const { send } = standIn([
+      divide({ stated: true }),
+      divide({ stated: false, reason: "Three." }),
+    ]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const folders = { divide: "readers", count: 3, twice: false };
+    const stated = await play(driver, START, { text: "Three readers, a folder each." });
+    expect(stated.memory.folders).toEqual(folders);
+    const entry = stated.entries.find((e): e is ProposalEntry => e.kind === "proposal");
+    expect(entry).toMatchObject({ status: "accepted", planBefore: {} });
+    expect(undoPlan(stated.memory, entry as ProposalEntry).folders).toBeUndefined();
+    const inferred = await play(driver, START, { text: "We are three." });
+    expect(inferred.memory.folders).toBeUndefined();
+    expect(inferred.entries.find((e) => e.kind === "proposal")).toMatchObject({
+      status: "pending",
+      proposal: { plan: { folders }, reason: { plain: "Three." } },
+    });
   });
 
   it("leaves the scripted questions until the person types", async () => {
@@ -206,19 +334,18 @@ describe("the assistant driver", () => {
     expect(driver.acceptsText).toBe(true);
     const turn = await play(driver, START, "next");
     const question = turn.entries.at(-1) as QuestionEntry;
-    expect(question.question.key).toBe("images");
+    expect(question.question.key).toBe("stage.images");
     expect(sent).toHaveLength(0);
   });
 
   it("applies what the person stated and leaves what it infers waiting", async () => {
-    const { send, sent } = standIn([firstAnswer(), proposalAnswer()]);
+    const { send, sent } = standIn([changesFirst(), proposalAnswer()]);
     const driver = assistantDriver({ send, locale: "en" });
     const streamed: (string | undefined)[] = [];
     const turn = await play(driver, START, { text: SENTENCE }, streamed);
     // Two calls: the stated changes, then (told they were applied) one proposal.
     expect(sent).toHaveLength(2);
     expect(sent[1]?.at(-1)?.content).toEqual([
-      { type: "tool-result", toolUseId: "c1", content: "Shown.", isError: false },
       expect.objectContaining({ toolUseId: "c2", isError: false }),
       expect.objectContaining({ toolUseId: "c3", isError: false }),
     ]);
@@ -226,7 +353,7 @@ describe("the assistant driver", () => {
       entry.kind === "proposal" ? `${entry.kind}:${entry.status}` : entry.kind,
     );
     // Each stated change is its own card with Undo; the inferred one waits.
-    expect(kinds).toEqual(["say", "proposal:accepted", "proposal:accepted", "proposal:pending"]);
+    expect(kinds).toEqual(["proposal:accepted", "proposal:accepted", "say", "proposal:pending"]);
     const draft = readDraft(turn.text);
     expect(draft.modalities.map((m) => m.plugin)).toEqual(["ygg.volume@1"]);
     expect(draft.tasks.map((t) => t.id)).toEqual(["outlines"]);
@@ -260,7 +387,9 @@ describe("the assistant driver", () => {
     );
     expect(message).toContain("<brief>Brief  text</brief>");
     expect(message).toContain("<person>x do y</person>");
-    expect(message).toContain("Privacy is the person's own");
+    // Every row of the lists, by ID: it can name only these.
+    expect(message).toContain("Stage on the screen: images.");
+    expect(message).toContain("*open-list: One open list");
   });
 
   it("shows a refused change, tells the model why, and lets it try again", async () => {
@@ -280,7 +409,7 @@ describe("the assistant driver", () => {
     expect(readDraft(turn.text).modalities[0]?.plugin).toBe("ygg.video@1");
   });
 
-  it("never carries out the Privacy decision's settings", async () => {
+  it("never carries out the Details stage's settings", async () => {
     const { send, sent } = standIn([
       turnOf([call("c1", "set_settings", { retentionMonths: 12, stated: true })]),
       turnOf([], "end"),
@@ -322,6 +451,14 @@ describe("the assistant driver", () => {
     );
   });
 
+  it("takes a question merely said as one", async () => {
+    const { send } = standIn([turnOf([{ type: "text", text: "Which images are they?" }], "end")]);
+    const turn = await play(assistantDriver({ send, locale: "en" }), START, { text: "Knees." });
+    expect(turn.entries).toMatchObject([
+      { kind: "question", question: { text: { plain: "Which images are they?" } } },
+    ]);
+  });
+
   it("asks a multiple choice when the answers go together, and reads every one chosen", async () => {
     const { send, sent } = standIn([
       turnOf([
@@ -356,12 +493,12 @@ describe("the assistant driver", () => {
     const failed = await play(driver, START, { text: SENTENCE });
     expect(failed.entries.map((e) => e.kind)).toEqual(["say", "question"]);
     expect(failed.entries[0]).toMatchObject({ text: { m: "assistant.failed" } });
-    expect((failed.entries[1] as QuestionEntry).question.key).toBe("images");
+    expect((failed.entries[1] as QuestionEntry).question.key).toBe("stage.images");
     // Typing again tries the model again; its daily limit says so.
     const typed = { ...failed, entries: closeQuestions(failed.entries) };
     const limited = await play(driver, typed, { text: "Try again." });
-    expect(limited.entries.at(-2)).toMatchObject({ text: { m: "assistant.limit" } });
-    expect((limited.entries.at(-1) as QuestionEntry).question.key).toBe("images");
+    // The list is still there: the stage's question is not asked again.
+    expect(limited.entries.at(-1)).toMatchObject({ text: { m: "assistant.limit" } });
     expect(sent).toHaveLength(2);
   });
 });
@@ -406,10 +543,12 @@ describe("how things are marked", () => {
     expect(question.options?.some((option) => option.recommended)).toBe(false);
   });
 
-  it("asks once, in Italian, and the answer adds the task and goes on", async () => {
+  it("asks once, in Italian, and the answer adds the task and what waited for it", async () => {
+    const first = cells({ type: POLYGON, shapes: [POLYGON, POINT, BOX, MASK], level: "asset" });
+    const plan = { task: "cellule", plan: { kind: "n-independent", n: 2 }, stated: true };
     const { send, sent } = standIn([
-      cells({ type: POLYGON, shapes: [POLYGON, POINT, BOX, MASK], level: "asset" }),
-      proposalFor("cellule"),
+      turnOf([...first.content, call("c3", "set_reading_plan", plan)]),
+      turnOf([call("c4", "set_reading_plan", plan)], "end"),
     ]);
     const driver = assistantDriver({ send, locale: "it" });
     const asked = await play(driver, START, { text: NOT_SAID });
@@ -438,16 +577,16 @@ describe("how things are marked", () => {
       { key: question.key, option: POINT, context },
     );
     expect(readDraft(answered.text).tasks).toMatchObject([{ name: "Cellule", type: POINT }]);
-    // The model goes on from the answer, and the question is not asked again.
+    // The model makes what had waited, and the question is not asked again.
     expect(sent).toHaveLength(2);
-    expect(answered.entries.at(-1)).toMatchObject({ kind: "proposal", status: "pending" });
+    expect(readDraft(answered.text).tasks).toMatchObject([{ readers: 2 }]);
     expect(answered.entries.filter((entry) => entry.kind === "question")).toHaveLength(1);
   });
 
   it("does not ask when the person said it", async () => {
     const { send } = standIn([
       cells({ type: POLYGON, shapes: [POLYGON], items: ["Pyramidal", "Interneuron", "Glia"] }),
-      proposalFor("cellule"),
+      turnOf([call("s", "say", { text: "Each cell is outlined." })], "end"),
     ]);
     const driver = assistantDriver({ send, locale: "en" });
     const turn = await play(driver, START, { text: caseOf("cells-outlined").text });

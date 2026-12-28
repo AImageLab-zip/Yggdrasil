@@ -58,6 +58,7 @@ import whatsNewGuides from "./tours/whats-new.guides.json";
 import whatsNewMigration from "./tours/whats-new.migration.json";
 import whatsNewPhase1b from "./tours/whats-new.phase-1b.json";
 import whatsNewReaders from "./tours/whats-new.readers.json";
+import whatsNewSetupLists from "./tours/whats-new.setup-lists.json";
 import whatsNewSignatures from "./tours/whats-new.signatures.json";
 import whatsNewSnapshots from "./tours/whats-new.snapshots.json";
 import whatsNewStatistics from "./tours/whats-new.statistics.json";
@@ -116,6 +117,7 @@ export const TOURS = {
   "whats-new.catalog": whatsNewCatalog as Tour,
   "whats-new.phase-1b": whatsNewPhase1b as Tour,
   "whats-new.folders": whatsNewFolders as Tour,
+  "whats-new.setup-lists": whatsNewSetupLists as Tour,
   "whats-new.readers": whatsNewReaders as Tour,
   "whats-new.statistics": whatsNewStatistics as Tour,
   "whats-new.migration": whatsNewMigration as Tour,
