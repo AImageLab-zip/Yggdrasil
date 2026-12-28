@@ -1026,7 +1026,7 @@ export class FreshProject {
     file: string,
     task: string,
     type: string,
-    target: { kind: "series" | "annotation"; id: string },
+    target: { kind: "series" | "asset" | "annotation"; id: string },
     payloads: readonly unknown[],
   ): Promise<string[]> {
     const seriesId = await this.seriesOf(target);
