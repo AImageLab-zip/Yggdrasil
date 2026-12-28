@@ -106,7 +106,8 @@ class ExportCreateRequest(ApiModel):
     looked_through: bool | None = None
     """The other way to share: instead of stating it, the admin looks through the release's
     pictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).
-    Nothing refuses a release whose pictures are not all checked: `pictures` says how many are."""
+    The start is refused until all of them are checked (409 `pictures-not-checked`), unless it
+    carries the statement after all."""
     covers: ExportCovers | None = None
     """What happens to the covered parts of the pictures: `apply` (also when
     absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless
@@ -116,6 +117,12 @@ class ExportCreateRequest(ApiModel):
     worker, destination, days and parameters. The export worker verifies it against the signed
     log and refuses the export otherwise; the server checks that it is the caller's, an admin's
     of the log, and names this export."""
+
+
+class ExportStartRequest(ApiModel):
+    data_check: DataCheck = None
+    """For a release to share made with `lookedThrough` whose pictures are not all checked: the
+    statement (`ExportCreateRequest.dataCheck`), made now."""
 
 
 class ExportInputIn(ApiModel):
@@ -818,6 +825,26 @@ async def _count_pictures(db: AsyncSession, export: Export) -> None:
         export.pictures, export.pictures_checked = pictures, checked
 
 
+def _check_looked_through(export: Export, data_check: int | None) -> int | None:
+    """Looking through the pictures means every one of them. A release that rests on it alone
+    starts once all are checked; the statement, made now, is enough too. Returns it when made."""
+    if not export.looked_through or export.data_check is not None:
+        return None
+    if data_check is not None:
+        export.data_check = require_check(data_check)
+        return export.data_check
+    total, checked = export.pictures or 0, export.pictures_checked or 0
+    if total and checked == total:
+        return None
+    detail = (
+        f"{checked} of {total} pictures were looked at. Look at the others, or state that you "
+        "checked the data."
+        if total
+        else "The release has no pictures to look at. State that you checked the data."
+    )
+    raise _problem(409, "pictures-not-checked", detail, ["/body/dataCheck"])
+
+
 @router.post("/{export_id}:start")
 async def start_export(
     export_id: uuid.UUID,
@@ -825,6 +852,7 @@ async def start_export(
     auth: CurrentAuth,
     db: Session,
     settings: AppSettings,
+    body: ExportStartRequest | None = None,
 ) -> ExportOut:
     """Queue a draft for its worker; its inputs are fixed from now on."""
     project = access.project
@@ -848,6 +876,7 @@ async def start_export(
         )
     await _check_covers(db, export)
     await _count_pictures(db, export)
+    stated = _check_looked_through(export, body.data_check if body else None)
     active = await db.scalar(
         select(func.count())
         .select_from(Export)
@@ -867,6 +896,7 @@ async def start_export(
         actor_id=auth.user.id,
         object_id=export.id,
         project_id=project.id,
+        note=check_note(stated),
     )
     await db.commit()
     await db.refresh(export)

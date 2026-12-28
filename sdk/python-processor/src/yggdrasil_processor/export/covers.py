@@ -11,10 +11,10 @@ pixel outside the boxes keeps its value:
   nothing is compressed a second time. The icon, a small copy of the picture, is removed.
 - **NIfTI and NRRD:** the voxels' bytes are changed in place, on every volume of the file; the
   header stays, and gzip data is compressed again.
-- **PNG** is written again as PNG, and **JPEG** as PNG, which loses nothing more
+- **PNG** is written again as PNG, and **JPEG** and **HEIC** as PNG, which loses nothing more
   (:func:`covered_meta` says so in the metadata). Previews inside the file go.
 
-Anything else (video, whole slides, HEIC, a compression without a decoder here) raises
+Anything else (video, whole slides, a compression without a decoder here) raises
 :class:`CoverError`: the export stops and names the file. Nothing here ever leaves a box out.
 """
 
@@ -54,12 +54,11 @@ MAX_BYTES = 1 << 30
 """Decoded bytes of one covered file: it is held in memory (the bundled worker has 2 GiB)."""
 
 _NO_DECODER = {
-    "heic": "HEIC photos cannot be written again here",
     "mp4": "videos cannot be written again here",
     "webm": "videos cannot be written again here",
     "tiff": "whole-slide images cannot be written again here",
 }
-_WRITABLE = frozenset({"dicom", "nifti", "nrrd", "png", "jpeg"})
+_WRITABLE = frozenset({"dicom", "nifti", "nrrd", "png", "jpeg", "heic"})
 _POSITION = 0.25
 """How far, in voxels, a DICOM slice may lie from its place on the series' geometry."""
 
@@ -273,8 +272,8 @@ def _slices(meta: Mapping[str, Any], geometry: Geometry) -> Iterator[int]:
 
 
 def covered_meta(meta: Mapping[str, Any]) -> dict[str, Any]:
-    """The metadata of a file :func:`blacken` wrote: a JPEG comes out as PNG."""
-    if meta.get("format") == "jpeg":
+    """The metadata of a file :func:`blacken` wrote: a JPEG or HEIC photo comes out as PNG."""
+    if meta.get("format") in ("jpeg", "heic"):
         return {**meta, "format": "png", "mediaType": "image/png"}
     return dict(meta)
 
@@ -284,7 +283,14 @@ def blacken(
 ) -> bytes:
     """``data`` with ``regions`` black. Raises :class:`CoverError` when it cannot be done, or
     when a region lies outside the image."""
-    write = {"dicom": _dicom, "nifti": _nifti, "nrrd": _nrrd, "png": _picture, "jpeg": _picture}
+    write = {
+        "dicom": _dicom,
+        "nifti": _nifti,
+        "nrrd": _nrrd,
+        "png": _picture,
+        "jpeg": _picture,
+        "heic": _heic,
+    }
     try:
         return write[str(meta["format"])](data, regions, limit)
     except CoverError:
@@ -610,6 +616,14 @@ def _clear_overlays(dataset: Any, regions: Sequence[Region], frames: int) -> boo
 
 # --- PNG and JPEG
 
+_BLACK: dict[str, Any] = {
+    "1": 0,
+    "L": 0,
+    "I;16": 0,
+    "LA": (0, 255),
+    "RGB": (0, 0, 0),
+    "RGBA": (0, 0, 0, 255),
+}
 _COLOUR_CHUNKS = (b"cHRM", b"gAMA", b"sBIT", b"sRGB")
 """What says how a PNG's values look; every other extra chunk (text, previews) goes."""
 
@@ -639,33 +653,48 @@ def _picture(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
             raise CoverError("animated pictures cannot be written again here")
         _fits(image.width * image.height * (2 if image.mode == "I;16" else 4), limit)
         image.load()
-        width, height = image.size
         if image.mode == "P":
             image = _unindexed(image)
-        black: Any = {
-            "1": 0,
-            "L": 0,
-            "I;16": 0,
-            "LA": (0, 255),
-            "RGB": (0, 0, 0),
-            "RGBA": (0, 0, 0, 255),
-        }.get(image.mode)
-        if black is None:
-            raise CoverError(f"{image.mode} pictures cannot be written again here")
-        for region in regions:
-            _clip(region.z, 1)
-            x, y = _clip(region.x, width), _clip(region.y, height)
-            image.paste(black, (x.start, y.start, x.stop, y.stop))
         kept = {k: image.info[k] for k in ("transparency", "dpi") if png and k in image.info}
         chunks = PngInfo()
         for name, chunk in _chunks(data) if png else ():
             if name in _COLOUR_CHUNKS:
                 chunks.add(name, chunk)
-        out = io.BytesIO()
         profile = image.info.get("icc_profile")
-        image.info = {}
-        image.save(out, "PNG", icc_profile=profile, pnginfo=chunks, **kept)
-        return out.getvalue()
+        return _written_png(image, regions, icc_profile=profile, pnginfo=chunks, **kept)
+
+
+def _heic(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
+    """The main picture as viewers show it: cropped, turned and mirrored as the file says, which is
+    the grid its size and its boxes are in. Its previews and depth maps go."""
+    try:
+        import pillow_heif
+    except ImportError:
+        raise CoverError("no decoder here reads HEIC photos: install pillow-heif") from None
+
+    file = pillow_heif.open_heif(io.BytesIO(data), convert_hdr_to_8bit=False)
+    picture = file[file.primary_index]
+    if picture.info.get("bit_depth", 8) != 8:
+        raise CoverError("HEIC photos of more than 8 bits per colour cannot be written again here")
+    width, height = picture.size
+    _fits(width * height * 4, limit)
+    image = picture.to_pillow().convert("RGBA" if picture.has_alpha else "RGB")
+    return _written_png(image, regions, icc_profile=picture.info.get("icc_profile"))
+
+
+def _written_png(image: Any, regions: Sequence[Region], **kept: Any) -> bytes:
+    """A picture in memory with ``regions`` black, as PNG with nothing else in it but ``kept``."""
+    black = _BLACK.get(image.mode)
+    if black is None:
+        raise CoverError(f"{image.mode} pictures cannot be written again here")
+    for region in regions:
+        _clip(region.z, 1)
+        x, y = _clip(region.x, image.width), _clip(region.y, image.height)
+        image.paste(black, (x.start, y.start, x.stop, y.stop))
+    out = io.BytesIO()
+    image.info = {}
+    image.save(out, "PNG", **kept)
+    return out.getvalue()
 
 
 def _unindexed(image: Any) -> Any:

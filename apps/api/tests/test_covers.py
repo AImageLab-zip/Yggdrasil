@@ -686,7 +686,6 @@ async def test_sharing_after_looking_through_the_pictures(rig: Rig) -> None:
     refused = await rig.admin.post(f"{rig.url}/exports", json=body)
     assert refusal(refused) == (422, "anonymize-off")
     await switch(rig)
-    assert (await check(rig, rig.lab.annotator, series)).status_code == 200
     made = await rig.post("/exports", body)
     assert (made["lookedThrough"], made["dataCheck"], made["pictures"]) == (True, None, None)
     root = await rig.root()
@@ -698,11 +697,54 @@ async def test_sharing_after_looking_through_the_pictures(rig: Rig) -> None:
         for item in items
     ]
     await rig.admin.post(f"{rig.url}/exports/{made['id']}/inputs", json={"inputs": inputs})
-    started = await rig.admin.post(f"{rig.url}/exports/{made['id']}:start")
+    start = f"{rig.url}/exports/{made['id']}:start"
+    refused = await rig.admin.post(start)
+    assert refusal(refused) == (409, "pictures-not-checked")
+    assert "0 of 1" in refused.json()["detail"]
+    assert (await check(rig, rig.lab.annotator, series)).status_code == 200
+    started = await rig.admin.post(start)
     assert started.json()["pictures"] == {"total": 1, "checked": 1}
+    assert started.json()["dataCheck"] is None
     events = (await rig.admin.get(f"{rig.url}/audit", params={"limit": 1000})).json()
     [created] = [e for e in events if e["action"] == "export.create"]
     assert created["note"] == "looked-through"
+
+
+async def test_whoever_stops_looking_may_state_it_instead(rig: Rig) -> None:
+    items, _, _, _ = await volume(rig)
+    await switch(rig)
+    body = await draft(rig, {"formats": ["ygg-native"]}, lookedThrough=True)
+    del body["dataCheck"]
+    made = await rig.post("/exports", body)
+    root = await rig.root()
+    start = f"{rig.url}/exports/{made['id']}:start"
+
+    async def add(given: list[dict[str, Any]]) -> None:
+        inputs = [
+            {
+                **{k: v for k, v in item.items() if not k.startswith("_")},
+                "grant": rig.export_grant(item["id"], 1, root, made["id"]),
+            }
+            for item in given
+        ]
+        added = await rig.admin.post(
+            f"{rig.url}/exports/{made['id']}/inputs", json={"inputs": inputs}
+        )
+        assert added.status_code == 200, added.text
+
+    # Without a picture there was nothing to look through.
+    await add(items[:1])
+    refused = await rig.admin.post(start)
+    assert refusal(refused) == (409, "pictures-not-checked")
+    await add(items[1:])
+    unknown = await rig.admin.post(start, json={"dataCheck": 99})
+    assert refusal(unknown) == (422, "data-check-required")
+    started = await rig.admin.post(start, json={"dataCheck": 1})
+    assert started.status_code == 200, started.text
+    assert (started.json()["dataCheck"], started.json()["lookedThrough"]) == (1, True)
+    events = (await rig.admin.get(f"{rig.url}/audit", params={"limit": 1000})).json()
+    [granted] = [e for e in events if e["action"] == "export.grant"]
+    assert granted["note"] == "data-check 1"
 
 
 async def test_thumbnails_are_not_exported(rig: Rig) -> None:

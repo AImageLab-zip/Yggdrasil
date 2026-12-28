@@ -8295,7 +8295,8 @@ export interface components {
              * Lookedthrough
              * @description The other way to share: instead of stating it, the admin looks through the release's
              *     pictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).
-             *     Nothing refuses a release whose pictures are not all checked: `pictures` says how many are.
+             *     The start is refused until all of them are checked (409 `pictures-not-checked`), unless it
+             *     carries the statement after all.
              */
             lookedThrough?: boolean | null;
             /**
@@ -8762,6 +8763,15 @@ export interface components {
          * @enum {string}
          */
         ExportPurpose: "sharing" | "internal";
+        /** ExportStartRequest */
+        ExportStartRequest: {
+            /**
+             * Datacheck
+             * @description For a release to share made with `lookedThrough` whose pictures are not all checked: the
+             *     statement (`ExportCreateRequest.dataCheck`), made now.
+             */
+            dataCheck?: number | null;
+        };
         /**
          * ExportState
          * @description `urn:ygg:schema:export:api:export:1`.
@@ -23708,7 +23718,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportStartRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

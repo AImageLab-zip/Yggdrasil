@@ -65,7 +65,14 @@ formats = [
     "numpy>=1.26",
     # Pictures with covered parts are written again (specs/annotation/covers-v1.md).
     "pillow>=10",
+    # HEIC photos (BSD-3-Clause; its wheels hold libheif, LGPL-3.0).
+    "pillow-heif>=1.1; python_version >= '3.11'",
     "pydicom>=3.0",
+    # What pydicom and Pillow do not decode by themselves: JPEG Lossless, 12-bit JPEG and JPEG-LS
+    # (GPL-3.0, which AGPL-3.0 section 13 lets this package link) and HTJ2K (MIT).
+    "pylibjpeg>=2.0",
+    "pylibjpeg-libjpeg>=2.3",
+    "pylibjpeg-openjpeg>=2.4",
 ]
 
 # `yggdrasil_processor.importer`: posts a dataset's own annotation files (masks as NIfTI or

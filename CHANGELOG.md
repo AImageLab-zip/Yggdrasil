@@ -42,6 +42,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For model developers
 
+- **The dataset layouts read more compressed DICOM.** nnU-Net, MONAI and BIDS exports now hold series in JPEG Lossless and JPEG-LS, which they skipped before.
 - **Boxes over names can go to the pictures instead of a task.** Bind a box output of your processor to `ygg.covers` in the pipeline step: its boxes become suggestions to cover a part of the picture, which a person takes or dismisses. They are no annotations, and count nowhere in the study. Your code does not change; if the output declares labels, rebuild the processor with this SDK. The project must have turned the mode on (`anonymize` in its settings; the app's page for it comes next).
 - **A plugin says how it reads in the project set-up** (plugin API 1.19.0): `card`, with a short title, how readers do it, what data comes out and an optional drawing. A plugin without one is listed too, by its name and description.
 - **A processor can read annotations only if there are any.** Mark an input `"optional": true` in the descriptor and the processor also runs on items that have none; on upload it does not wait for them. Descriptors without the field work as before.

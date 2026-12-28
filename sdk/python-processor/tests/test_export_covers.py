@@ -5,7 +5,6 @@ what it was; the originals keep their bytes; and a box that cannot be applied st
 from __future__ import annotations
 
 import gzip
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -40,6 +39,9 @@ from yggdrasil_processor.export.native import ParameterError, Parameters  # noqa
 from yggdrasil_processor.labelmap import Geometry  # noqa: E402
 from yggdrasil_processor.volumes import labelmap_bytes  # noqa: E402
 
+ENCODED = Path(__file__).with_name("encoded")
+HEIC_SIZE = (64, 48)
+"""The sample's, as `packages/deid/tests/heic.test.ts` reads it."""
 DICOM = {"format": "dicom", "mediaType": "application/dicom"}
 
 
@@ -192,18 +194,61 @@ def test_dicom_without_a_decoder_stops() -> None:
         blacken(raw.getvalue(), DICOM, [box((0, 3), (0, 3))])
 
 
-def test_jpeg_ls_is_written_only_where_its_decoder_is_installed() -> None:
-    """highdicom brings one on some installations; the worker's image has none."""
-    data, region = read("MR_small_jpeg_ls_lossless.dcm"), box((0, 3), (0, 3))
-    if importlib.util.find_spec("jpeg_ls") is None:
-        with pytest.raises(CoverError, match="no decoder"):
-            blacken(data, DICOM, [region])
-        return
-    _, was = pixels(data)
-    _, now = pixels(blacken(data, DICOM, [region]))
+@pytest.mark.parametrize(
+    ("name", "original"),
+    [
+        ("mr-jpeg-lossless.dcm", "MR_small.dcm"),
+        ("mr-jpeg-lossless-sv1.dcm", "MR_small.dcm"),
+        ("mr-jpeg-ls.dcm", "MR_small.dcm"),
+        ("mr-htj2k-lossless.dcm", "MR_small.dcm"),
+        ("rgb-jpeg-lossless-sv1.dcm", "rgb-uncompressed.dcm"),
+    ],
+)
+def test_lossless_dicom_is_exact(name: str, original: str) -> None:
+    """Instances GDCM and OpenJPH encoded, against the pixels they were made from."""
+    pytest.importorskip("libjpeg")
+    data = (ENCODED / name).read_bytes()
+    before = pydicom.dcmread(io.BytesIO(data))
+    assert before.file_meta.TransferSyntaxUID.is_compressed
+    local = ENCODED / original
+    _, was = pixels(local.read_bytes() if local.exists() else read(original))
+    region = box((5, 20), (10, 30))
+    after, now = pixels(blacken(data, DICOM, [region]))
     left = outside(was.shape[:3], region)
     assert (now[left] == was[left]).all()
     assert (now[~left] == min(0, int(was.min()))).all()
+    assert after.file_meta.TransferSyntaxUID == pydicom.uid.ExplicitVRLittleEndian
+    assert after.SOPInstanceUID == before.SOPInstanceUID
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_heic_comes_out_as_png_as_viewers_show_it(turned: bool) -> None:
+    heif = pytest.importorskip("pillow_heif")
+    rng = np.random.default_rng(4)
+    image = Image.fromarray(rng.integers(0, 255, (64, 96, 3), np.uint8), "RGB")
+    raw = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x010E] = "Mario Rossi"
+    if turned:
+        exif[0x0112] = 6  # The encoder writes it as the file's own rotation.
+    heif.from_pillow(image).save(raw, quality=90, exif=exif.tobytes())
+    done = blacken(raw.getvalue(), {"format": "heic"}, [box((0, 9), (0, 4))])
+    assert done.startswith(b"\x89PNG") and b"Rossi" not in done
+    now = np.asarray(Image.open(io.BytesIO(done)))
+    was = np.asarray(heif.open_heif(raw).to_pillow())
+    assert now.shape == was.shape == ((96, 64, 3) if turned else (64, 96, 3))
+    left = outside((1, *was.shape[:2]), box((0, 9), (0, 4)))[0]
+    assert (now[left] == was[left]).all()
+    assert not now[~left].any()
+
+
+def test_a_phones_heic_photo_keeps_the_size_the_app_recorded() -> None:
+    pytest.importorskip("pillow_heif")
+    path = Path(__file__).parents[3] / "packages/deid/tests/heic/photo.heic"
+    if not path.exists():
+        pytest.skip("the web packages' samples are not here")
+    done = blacken(path.read_bytes(), {"format": "heic"}, [box((0, 1), (0, 1))])
+    assert Image.open(io.BytesIO(done)).size == HEIC_SIZE
 
 
 def test_a_box_outside_the_image_stops() -> None:

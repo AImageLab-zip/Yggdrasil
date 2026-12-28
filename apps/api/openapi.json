@@ -6290,7 +6290,7 @@
                 "type": "null"
               }
             ],
-            "description": "The other way to share: instead of stating it, the admin looks through the release's\npictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).\nNothing refuses a release whose pictures are not all checked: `pictures` says how many are.",
+            "description": "The other way to share: instead of stating it, the admin looks through the release's\npictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).\nThe start is refused until all of them are checked (409 `pictures-not-checked`), unless it\ncarries the statement after all.",
             "title": "Lookedthrough"
           },
           "parameters": {
@@ -7374,6 +7374,26 @@
         ],
         "title": "ExportPurpose",
         "type": "string"
+      },
+      "ExportStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataCheck": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a release to share made with `lookedThrough` whose pictures are not all checked: the\nstatement (`ExportCreateRequest.dataCheck`), made now.",
+            "title": "Datacheck"
+          }
+        },
+        "title": "ExportStartRequest",
+        "type": "object"
       },
       "ExportState": {
         "additionalProperties": false,
@@ -33122,6 +33142,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportStartRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

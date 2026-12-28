@@ -1378,17 +1378,17 @@ Owner decision, 28 December 2026. Contracts 1.85.0 (`specs/annotation/covers-v1.
   | File | In the copy |
   | --- | --- |
   | DICOM, uncompressed | The pixels' bytes under the boxes change; no other byte of the file does |
-  | DICOM in RLE, 8-bit JPEG Baseline or Extended, JPEG 2000 | Decoded and written uncompressed (Explicit VR Little Endian), larger, never compressed a second time; colours as RGB. The instance keeps its UID |
+  | DICOM in RLE, JPEG Baseline, Extended or Lossless, JPEG-LS, JPEG 2000, HTJ2K | Decoded and written uncompressed (Explicit VR Little Endian), larger, never compressed a second time; colours as RGB. The instance keeps its UID |
   | NIfTI, NRRD (raw or gzip) | The voxels' bytes change, on every volume of the file; the header stays |
   | PNG | Written again as PNG; text and other extra chunks go |
-  | JPEG | Written as PNG: a second JPEG compression would change every pixel. Its metadata says `png` |
-  | Videos (MP4, WebM, DICOM video), whole slides, HEIC, DICOM in JPEG Lossless, JPEG-LS or HTJ2K, big-endian DICOM, 16-bit colour PNG, CMYK JPEG, animated PNG, NRRD as text | **The release stops** and names the patient and the file |
+  | JPEG, HEIC (8 bits per colour) | Written as PNG: a second lossy compression would change every pixel. A HEIC photo comes out turned and cropped as viewers show it, which is the grid its boxes and masks are in. The metadata says `png` |
+  | Videos (MP4, WebM, DICOM video), whole slides, HEIC of more than 8 bits, big-endian DICOM, 16-bit colour PNG, CMYK JPEG, animated PNG, NRRD as text | **The release stops** and names the patient and the file |
 
-  A DICOM compression stops where the worker has no decoder for it: an institution's own worker with more decoders installed (JPEG-LS, for one) writes those too.
+  The decoders come with the SDK's `formats` extra, which the worker's image installs: `pylibjpeg-libjpeg` for JPEG Lossless, 12-bit JPEG and JPEG-LS (GPL-3.0, which section 13 of the AGPL lets the worker link), `pylibjpeg-openjpeg` for HTJ2K (MIT), `pillow-heif` for HEIC (BSD-3-Clause; its wheels hold libheif, LGPL-3.0; Python 3.11 or later). With them the dataset layouts (nnU-Net, MONAI, BIDS) also read series in JPEG Lossless and JPEG-LS.
 
   "Black" is the darkest stored value: 0, or below it the lowest value found (a CT's air); the highest for `MONOCHROME1`; the black of a palette. In a DICOM file the icon goes, overlay planes are cleared under the boxes, and a second picture inside the instance stops the release. A covered file is held in memory, so one of more than 1 GiB of pixels stops it too (the bundled worker has 2 GiB).
 - **Stops rather than guesses for video and slides.** Both need a new encoder in the worker's image and a decision about quality that is the owner's: a video would be compressed again, or grow several times to stay exact.
-- **Exports** gain `covers` (`apply`, `leave`: internal only, held by a check constraint), `looked_through` (the other way to share, spec §7) and `pictures`/`pictures_checked`, counted at the start. The manifest says `covers`; the archive never lists the boxes.
+- **Exports** gain `covers` (`apply`, `leave`: internal only, held by a check constraint), `looked_through` (the other way to share, spec §7: the start is refused, 409 `pictures-not-checked`, until every picture is checked, unless it carries the statement) and `pictures`/`pictures_checked`, counted at the start. The manifest says `covers`; the archive never lists the boxes.
 - **Demo projects** and covers exclude each other (409 `covered-pictures`, `project-demo`): a visitor's browser downloads the original, and drawing black over it would hide nothing.
 - **Downgrade** refuses while a person's box exists: the release before would export those pictures uncovered without a word.
 - **Existing box tasks** that mark names stay as they are. Nothing is migrated.
