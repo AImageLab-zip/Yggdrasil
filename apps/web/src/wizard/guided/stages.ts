@@ -1164,7 +1164,11 @@ export function unusedRows(input: StageInput): { stage: DecisionId; rows: StageR
     const all = stageRows(stage, input);
     const folders = all.some((row) => row.on && row.id.startsWith("folders-"));
     const rows = all.filter(
-      (row) => !row.on && (!row.single || (row.id.startsWith("folders-") && !folders)),
+      (row) =>
+        !row.on &&
+        (!row.single || (row.id.startsWith("folders-") && !folders)) &&
+        // The images are what the study is about: the other kinds are not missing from it.
+        !(stage === "images" && row.id.includes("@")),
     );
     return rows.length > 0 ? [{ stage, rows }] : [];
   });

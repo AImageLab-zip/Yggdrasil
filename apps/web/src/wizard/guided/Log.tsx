@@ -725,7 +725,10 @@ export function Log({
   const notices = DECISIONS.flatMap((decision) =>
     states[decision].problems.slice(0, 1).map((problem) => ({ decision, problem })),
   );
-  const list = turns(entries);
+  // A line replaced by a later choice of the same is not shown: that one says how it stands.
+  const list = turns(
+    entries.filter((entry) => entry.kind !== "proposal" || entry.status !== "replaced"),
+  );
   // The turn in progress continues its speaker's last lines, or starts under its name.
   const continuing = list.at(-1)?.speaker === (thinking === "counting" ? "guide" : "assistant");
   return (

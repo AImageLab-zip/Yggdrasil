@@ -2517,6 +2517,7 @@
   "guided.review.ready": "Nothing is missing. The server checked the draft.",
   "guided.review.title": "Review and create",
   "guided.review.unused": "What you did not use",
+  "guided.review.unusedStage": "{stage}: {count, number} more",
   "guided.review.unusedText": "Nothing here is missing. Go back to add any of it, now or in a later version.",
   "guided.review.waiting": "{decision} has a proposal waiting.",
   "guided.reviewAndCreate": "Review and create",

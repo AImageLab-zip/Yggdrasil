@@ -147,7 +147,10 @@ function withoutExisting(entries: readonly LogEntry[]): LogEntry[] {
 /** The log as the model reads it: what was asked, answered, proposed, and what became of it. */
 export function logText(context: DriverContext, entries: readonly LogEntry[]): string {
   const lines: string[] = [];
-  for (const entry of withoutExisting(entries).slice(-MAX_LOG)) {
+  const shown = withoutExisting(entries).filter(
+    (entry) => entry.kind !== "proposal" || entry.status !== "replaced",
+  );
+  for (const entry of shown.slice(-MAX_LOG)) {
     switch (entry.kind) {
       case "question": {
         const options = entry.question.options?.map((o) => sayText(context, o.label)) ?? [];
@@ -519,6 +522,14 @@ function readAnswer(
     // One proposal at a time: a second, different one waits for the next turn.
     const [waiting] = outcome.inferred;
     const asks = open.types.length > 1 && !again;
+    const { plan: reading } = operation.input as { plan?: { kind?: string } };
+    const divide = (outcome.divided?.plan ?? context.memory.folders)?.divide;
+    if (!stated && reading?.kind === "n-independent" && divide === "readers") {
+      outcome.results.push(
+        result(block, "Not shown: with a folder for each reader, one person reads each patient."),
+      );
+      continue;
+    }
     const dividing = outcome.divided && !outcome.divided.stated;
     if ((asks || !stated) && (shape || dividing || (waiting && !together(waiting, operation)))) {
       outcome.results.push(

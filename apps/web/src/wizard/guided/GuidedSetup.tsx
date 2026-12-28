@@ -966,6 +966,7 @@ export function GuidedSetup({ project }: { project: Project }) {
                           open={openRow}
                           onOpen={setOpenRow}
                           onAct={act}
+                          onKeep={(kept) => conversation.keep(stage, kept)}
                           onReshape={reshape}
                           disabled={conversation.busy}
                           foot={

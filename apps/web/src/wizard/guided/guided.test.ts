@@ -30,7 +30,9 @@ import {
   startOverLoses,
   startOverText,
   takeTurn,
+  undoneChoice,
   undoOperations,
+  undoPlan,
 } from "./engine.ts";
 import { applyExample, exampleLine, exampleParts } from "./examples.ts";
 import { formatSay } from "./say.ts";
@@ -379,6 +381,63 @@ describe("moves on the log", () => {
     const undone = applyOperations(state.text, reverse, operations);
     expect(undone.applied).toBe(true);
     expect(readDraft(undone.text).tasks[0]?.readers).toBeUndefined();
+  });
+});
+
+describe("a choice made on the list", () => {
+  const TWO = { kind: "n-independent" as const, n: 2 };
+  const statuses = (state: State) =>
+    state.entries.flatMap((entry) => (entry.kind === "proposal" ? [entry.status] : []));
+  const withTask = async () => {
+    const images = await tick(await begin(), "ygg.volume@1");
+    return tick(images, "ygg.value.text@1", { name: "Notes" });
+  };
+  const proposing = (state: State, operation: string, input: unknown): State =>
+    playTurn(
+      state,
+      [
+        {
+          propose: {
+            decision: "readers",
+            chosen: false,
+            operations: [{ name: operation as "set_reading_plan", input }],
+          },
+        },
+      ],
+      operations,
+      newId,
+    );
+
+  it("sets aside the waiting proposal that would set the same, and only that", async () => {
+    const plan = { task: "notes", plan: TWO };
+    const known = { task: "notes", knownAnswers: true };
+    const base = proposing(
+      proposing(await withTask(), "set_reading_plan", plan),
+      "set_study_options",
+      known,
+    );
+    const read = await tick(base, "readers-two");
+    expect(statuses(read).slice(2)).toEqual(["dismissed", "pending", "accepted"]);
+    // One person reads each patient of a reader's folder: two readers are no longer proposed.
+    const folders = await tick(base, "folders-readers", { count: "2" });
+    expect(statuses(folders).slice(2)).toEqual(["dismissed", "pending", "accepted"]);
+    // Batches say nothing of how many read.
+    const batches = await tick(base, "folders-batches", { count: "2" });
+    expect(statuses(batches).slice(2)).toEqual(["pending", "pending", "accepted"]);
+  });
+
+  it("replaces the line of an earlier choice of the same, which Undo brings back", async () => {
+    const one = await tick(await withTask(), "folders-readers", { count: "2" });
+    const two = await tick(one, "twice");
+    expect(statuses(two).slice(2)).toEqual(["replaced", "accepted"]);
+    const last = two.entries.at(-1) as ProposalEntry;
+    expect(statuses({ ...two, entries: undoneChoice(two.entries, last.id) }).slice(2)).toEqual([
+      "accepted",
+      "undone",
+    ]);
+    expect(undoPlan(two.memory, last).folders).toEqual(one.memory.folders);
+    const read = await tick(await tick(two, "readers-two"), "readers-one");
+    expect(statuses(read).slice(2)).toEqual(["replaced", "accepted", "replaced", "accepted"]);
   });
 });
 

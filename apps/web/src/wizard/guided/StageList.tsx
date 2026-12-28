@@ -437,6 +437,7 @@ export function StageList({
   open,
   onOpen,
   onAct,
+  onKeep,
   onReshape,
   disabled,
   foot,
@@ -446,6 +447,8 @@ export function StageList({
   open: OpenRow | undefined;
   onOpen: (open: OpenRow | undefined) => void;
   onAct: (act: Act) => void;
+  /** A choice already made, pressed again: it stands against a proposal to change it. */
+  onKeep: (act: Act) => void;
   onReshape: (task: string) => void;
   disabled: boolean;
   foot?: ReactNode;
@@ -474,6 +477,7 @@ export function StageList({
   }, [id, part]);
   const press = (row: StageRow) => {
     const does = pressed(row);
+    if (row.single && row.on && row.apply) onKeep(row.apply);
     if (does === "apply" && row.apply) onAct(row.apply);
     else if (does === "open") {
       onOpen(

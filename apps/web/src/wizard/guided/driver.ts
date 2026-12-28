@@ -299,7 +299,17 @@ export interface SayEntry extends EntryBase {
   readonly row?: string;
 }
 
-export type ProposalStatus = "pending" | "accepted" | "dismissed" | "refused" | "undone";
+/**
+ * `replaced`: accepted, then chosen again (another folder plan): the newer line stands for both,
+ * and undoing that one brings this back.
+ */
+export type ProposalStatus =
+  | "pending"
+  | "accepted"
+  | "dismissed"
+  | "refused"
+  | "undone"
+  | "replaced";
 
 export interface ProposalEntry extends EntryBase {
   readonly kind: "proposal";
@@ -308,6 +318,8 @@ export interface ProposalEntry extends EntryBase {
   /** The draft before and after it was applied (accepted, undone). */
   readonly before?: string;
   readonly after?: string;
+  /** The line that took its place (`replaced`). */
+  readonly replacedBy?: string;
   /** What its `plan` replaced (accepted), for Undo. */
   readonly planBefore?: Plan;
   /** What the draft's applied operations added (task and modality IDs), for Undo and the preview. */

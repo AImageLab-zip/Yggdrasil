@@ -31,6 +31,7 @@ import { describeManifest } from "./describeManifest.ts";
 import { DECISIONS, type DecisionId, NO_FOLDERS } from "./driver.ts";
 import { folderWords } from "./operationText.ts";
 import { makeFolders, plannedFolders } from "./plannedFolders.ts";
+import { formatValues } from "./say.ts";
 import { type StageInput, unusedRows } from "./stages.ts";
 import { deleteConversation } from "./store.ts";
 
@@ -62,6 +63,10 @@ const messages = defineMessages({
 const openMessage = defineMessage<{ decision: string }>({
   id: "guided.review.open",
   defaultMessage: "{decision} is still open.",
+});
+const unusedMessage = defineMessage<{ stage: string; count: number }>({
+  id: "guided.review.unusedStage",
+  defaultMessage: "{stage}: {count, number} more",
 });
 const foldersMessage = defineMessage<{ folders: string }>({
   id: "guided.review.folders",
@@ -253,36 +258,6 @@ export function Review({
           />
         )}
       </ReviewPart>
-      {unused.length > 0 && (
-        <ReviewPart id="guided-review-unused" title={intl.formatMessage(messages.unused)}>
-          <p className="text-xs text-fg-muted">{intl.formatMessage(messages.unusedText)}</p>
-          <dl
-            className="flex flex-col gap-1.5 text-sm text-fg-muted"
-            data-guide="guided-review-unused"
-          >
-            {unused.map(({ stage, rows }) => (
-              <div key={stage}>
-                <dt className="inline font-medium text-fg">
-                  <button
-                    type="button"
-                    className="rounded-control underline decoration-line-strong underline-offset-2 outline-none hover:decoration-fg focus-visible:focus-ring"
-                    onClick={() => onGoTo(stage)}
-                  >
-                    {intl.formatMessage(decisionNames[stage])}
-                  </button>
-                  {": "}
-                </dt>
-                <dd className="inline">
-                  {intl.formatList(
-                    rows.map((row) => row.label),
-                    { type: "unit" },
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </ReviewPart>
-      )}
       <ReviewPart id="guided-review-before" title={intl.formatMessage(messages.before)}>
         {todo.length > 0 && (
           <ul className="flex flex-col gap-1 text-sm" data-guide="guided-review-todo">
@@ -315,6 +290,40 @@ export function Review({
           </p>
         )}
       </ReviewPart>
+      {unused.length > 0 && (
+        <ReviewPart id="guided-review-unused" title={intl.formatMessage(messages.unused)}>
+          <p className="text-xs text-fg-muted">{intl.formatMessage(messages.unusedText)}</p>
+          <div className="flex flex-col border-y border-line" data-guide="guided-review-unused">
+            {unused.map(({ stage, rows }) => (
+              <details key={stage} className="border-b border-line last:border-b-0">
+                <summary className="cursor-pointer px-2 py-1.5 text-sm outline-none hover:bg-subtle focus-visible:focus-ring pointer-coarse:py-2.5">
+                  {formatValues(intl, unusedMessage, {
+                    stage: intl.formatMessage(decisionNames[stage]),
+                    count: rows.length,
+                  })}
+                </summary>
+                <div className="flex flex-col items-start gap-1 px-2 pb-2 ps-6 text-sm">
+                  <p className="text-fg-muted">
+                    {intl.formatList(
+                      rows.map((row) => row.label),
+                      { type: "unit" },
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="rounded-control underline outline-none focus-visible:focus-ring"
+                    onClick={() => onGoTo(stage)}
+                  >
+                    {intl.formatMessage(goToMessage, {
+                      decision: intl.formatMessage(decisionNames[stage]),
+                    })}
+                  </button>
+                </div>
+              </details>
+            ))}
+          </div>
+        </ReviewPart>
+      )}
       <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
         <p className="text-xs text-fg-muted">
           <FormattedMessage {...messages.permanent} />

@@ -296,6 +296,25 @@ describe("the assistant driver", () => {
     });
   });
 
+  it("proposes no second reader where each has a folder", async () => {
+    const { send } = standIn([proposalFor("outlines")]);
+    const driver = assistantDriver({ send, locale: "en" });
+    const text = serialize({
+      manifestVersion: 1,
+      modalities: [{ id: "volume", plugin: "ygg.volume@1" }],
+      tasks: [{ id: "outlines", name: "Notes", type: "ygg.value.text@1", level: "patient" }],
+    });
+    const memory: Memory = {
+      assistant: true,
+      passed: ["images", "marks"],
+      folders: { divide: "readers", count: 3, twice: false },
+    };
+    const context = contextFor({ ...START, text, memory });
+    expect(await collect((sink) => driver.comment?.(context, sink) ?? Promise.resolve())).toEqual(
+      [],
+    );
+  });
+
   it("opens the card of the row the person names as the screen does", async () => {
     const answer = () => turnOf([{ type: "text", text: "Two lines across a lesion." }], "end");
     const { send } = standIn([answer(), answer()]);

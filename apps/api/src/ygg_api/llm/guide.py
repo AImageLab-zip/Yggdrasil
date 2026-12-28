@@ -123,6 +123,9 @@ a reading plan of 2; "split the patients among three readers" `divide_work` into
 {_MARKING}\
 - What you infer (names they did not list, a reading plan they only hinted at): never apply it. \
 When you are fairly sure, make one proposal: `stated: false` with a one-line `reason`.
+- With a folder for each reader, one person reads each patient: never propose several readers \
+per item then. To measure agreement there, the choice is the small folder read by two \
+(`divide_work` with `readByTwo`).
 - Types with labels, options or levels need their items: take them from the person's words. When \
 they are missing and you cannot infer them, ask with `ask_question`, one question a turn, with \
 short quick answers when the choices are clear. Do not ask what the list already offers (what \

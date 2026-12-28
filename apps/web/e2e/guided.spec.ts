@@ -217,7 +217,9 @@ test("five questions make a project, each answer a change with Undo, then versio
       "Folders: A folder for each of 2 readers and a small folder read by two.",
     );
     const unused = page.locator('[data-guide="guided-review-unused"]');
-    await expect(unused).toContainText("Largest diameters");
+    await expect(unused.getByText("Largest diameters")).toBeHidden();
+    await unused.locator("summary").filter({ hasText: "What to mark" }).click();
+    await expect(unused.getByText("Largest diameters")).toBeVisible();
     await expect(unused).not.toContainText("Paint structures");
     await expect(page.locator('[data-guide="guided-review-ready"]')).toBeVisible();
     await expectNoViolations(page);

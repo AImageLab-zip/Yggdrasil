@@ -285,7 +285,8 @@ it("lists what the project does not use, stage by stage, without the choices mad
   );
   const unused = new Map(unusedRows(input(text)).map(({ stage, rows }) => [stage, rows]));
   const ids = (stage: DecisionId) => unused.get(stage)?.map(({ id }) => id) ?? [];
-  expect(ids("images")).toContain("visits");
+  // Another kind of image is not something a CT study lacks.
+  expect(ids("images")).toEqual(["sequences", "visits"]);
   expect(ids("marks")).toContain("ygg.geometry.bidirectional@1");
   expect(ids("marks")).not.toContain("ygg.segmentation.labelmap@1");
   expect(ids("readers")).toEqual(

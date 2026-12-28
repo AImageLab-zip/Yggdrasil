@@ -70,6 +70,94 @@ export function undoPlan(memory: Memory, entry: ProposalEntry): Memory {
   };
 }
 
+/**
+ * What a proposal decides, as keys two proposals share when the later one settles the earlier:
+ * the same task's reading or option, the folders, the models.
+ */
+function decidesOf({ operations, plan }: Proposal): Set<string> {
+  const keys = new Set<string>();
+  for (const { name, input } of operations) {
+    const given = (input ?? {}) as Record<string, unknown>;
+    const about =
+      given.task ?? given.field ?? given.modality ?? given.type ?? given.plugin ?? given.regionOf;
+    keys.add(name === "set_reading_plan" ? `reading:${given.task}` : `${name}:${about ?? ""}`);
+  }
+  if (plan?.folders) keys.add("folders");
+  if (plan?.models) keys.add("models");
+  return keys;
+}
+
+/** Whether `made`, now the person's choice, answers what `waiting` proposes. */
+function settles(made: Proposal, waiting: Proposal): boolean {
+  const decided = decidesOf(made);
+  // A folder for each reader says that one person reads each patient.
+  const alone = made.plan?.folders?.divide === "readers";
+  return [...decidesOf(waiting)].some(
+    (key) => decided.has(key) || (alone && key.startsWith("reading:")),
+  );
+}
+
+/** The waiting proposals that `made` answers, set aside as "Not now" would. */
+export function settleProposals(entries: readonly LogEntry[], made: Proposal): LogEntry[] {
+  return entries.map((entry) =>
+    entry.kind === "proposal" && entry.status === "pending" && settles(made, entry.proposal)
+      ? { ...entry, status: "dismissed" }
+      : entry,
+  );
+}
+
+/** Whether a proposal only sets one thing as a whole, which a later one then replaces. */
+function replaceable({ operations, plan }: Proposal): boolean {
+  if (plan) return operations.length === 0;
+  return (
+    operations.length > 0 &&
+    operations.every(
+      ({ name, input }) =>
+        name === "set_reading_plan" && (input as { correction?: unknown }).correction === undefined,
+    )
+  );
+}
+
+/**
+ * The log once `made` is accepted as the line `id`: the waiting proposals it answers set aside,
+ * and the earlier line that set the same as a whole replaced by it.
+ */
+function madeChoice(entries: readonly LogEntry[], made: Proposal, id: string): LogEntry[] {
+  const settled = settleProposals(entries, made);
+  if (!replaceable(made)) return settled;
+  const keys = decidesOf(made);
+  return settled.map((entry) =>
+    entry.kind === "proposal" &&
+    entry.status === "accepted" &&
+    replaceable(entry.proposal) &&
+    [...decidesOf(entry.proposal)].every((key) => keys.has(key))
+      ? { ...entry, status: "replaced", replacedBy: id }
+      : entry,
+  );
+}
+
+/** The log once the accepted line `id` is undone: what it had replaced stands again. */
+export const undoneChoice = (entries: readonly LogEntry[], id: string): LogEntry[] =>
+  entries.map((entry) => {
+    if (entry.kind !== "proposal") return entry;
+    if (entry.id === id) return { ...entry, status: "undone" };
+    if (entry.status !== "replaced" || entry.replacedBy !== id) return entry;
+    const { replacedBy: _by, ...back } = entry;
+    return { ...back, status: "accepted" };
+  });
+
+/** An accepted proposal in the log: what it changed, and what it settles or replaces. */
+export function acceptedChoice(entries: readonly LogEntry[], accepted: ProposalEntry): LogEntry[] {
+  const others = madeChoice(
+    entries.filter((entry) => entry.id !== accepted.id),
+    accepted.proposal,
+    accepted.id,
+  );
+  // One accepted from the log keeps its place.
+  const at = entries.findIndex((entry) => entry.id === accepted.id);
+  return at === -1 ? [...others, accepted] : others.toSpliced(at, 0, accepted);
+}
+
 /** Applies `operations` in turn to `text`: all of them, or none when one is refused. */
 export function applyOperations(
   text: string,
@@ -313,7 +401,7 @@ export function playTurn(
         return { entries, memory, text, refused: true };
       }
       const planned = applyPlan(memory, event.propose.plan ?? {});
-      entries.push({
+      entries = acceptedChoice(entries, {
         id: newId(),
         kind: "proposal",
         proposal: event.propose,

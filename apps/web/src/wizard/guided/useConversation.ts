@@ -30,13 +30,16 @@ import {
   stageOf,
 } from "./driver.ts";
 import {
+  acceptedChoice,
   applyOperations,
   applyPlan,
   asksSomething,
   closeQuestions,
   collect,
   playTurn,
+  settleProposals,
   takeTurn,
+  undoneChoice,
   undoOperations,
   undoPlan,
 } from "./engine.ts";
@@ -79,6 +82,8 @@ export interface ConversationApi {
   reopen(decision: DecisionId): Promise<void>;
   /** A row of the screen's lists: its operations and choices, applied at once with Undo. */
   act(decision: DecisionId, act: Act): Promise<void>;
+  /** A choice already made, pressed again: the proposals that would change it are set aside. */
+  keep(decision: DecisionId, act: Act): void;
   /** Asks a question of the screen's own (how a task is marked). */
   ask(question: Question): Promise<void>;
   /** On from the stage shown, to the first one not passed yet. */
@@ -256,24 +261,22 @@ export function useConversation({
       const result = applyOperations(state.text, operationsToApply, operations);
       const proposal = { ...entry.proposal, operations: operationsToApply };
       const planned = applyPlan(state.memory, proposal.plan ?? {});
-      const entries = update(id, (current) =>
-        result.applied
-          ? {
-              ...(current as ProposalEntry),
-              proposal,
-              status: "accepted",
-              before: state.text,
-              after: result.text,
-              added: result.added,
-              ...(proposal.plan && { planBefore: planned.before }),
-            }
-          : {
-              ...(current as ProposalEntry),
-              proposal,
-              status: "refused",
-              problems: result.problems,
-            },
-      );
+      const entries = result.applied
+        ? acceptedChoice(state.entries, {
+            ...entry,
+            proposal,
+            status: "accepted",
+            before: state.text,
+            after: result.text,
+            added: result.added,
+            ...(proposal.plan && { planBefore: planned.before }),
+          })
+        : update(id, (current) => ({
+            ...(current as ProposalEntry),
+            proposal,
+            status: "refused",
+            problems: result.problems,
+          }));
       await continueFrom({
         ...state,
         entries,
@@ -353,9 +356,7 @@ export function useConversation({
         }
         next = result.text;
       }
-      const entries = afterChange(
-        update(id, (e) => ({ ...(e as ProposalEntry), status: "undone" })),
-      );
+      const entries = afterChange(undoneChoice(state.entries, id));
       await continueFrom({ entries, memory, text: next });
     },
     async example(template) {
@@ -391,6 +392,20 @@ export function useConversation({
           ...(act.plan && { plan: act.plan }),
         }),
       );
+    },
+    keep(decision, act) {
+      if (readOnly || busy.current) return;
+      const state = latest.current;
+      const entries = settleProposals(state.entries, {
+        decision,
+        chosen: true,
+        operations: act.operations ?? [],
+        ...(act.plan && { plan: act.plan }),
+      });
+      if (entries.some((entry, at) => entry !== state.entries[at])) {
+        interrupt();
+        commit({ ...state, entries });
+      }
     },
     async ask(question) {
       if (readOnly || busy.current) return;

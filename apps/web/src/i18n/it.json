@@ -2517,6 +2517,7 @@
   "guided.review.ready": "Non manca nulla. Il server ha controllato la bozza.",
   "guided.review.title": "Rivedi e crea",
   "guided.review.unused": "Che cosa non hai usato",
+  "guided.review.unusedStage": "{stage}: altri {count, number}",
   "guided.review.unusedText": "Non manca nulla. Torna indietro per aggiungere qualcosa, ora o in una versione successiva.",
   "guided.review.waiting": "{decision}: c'è una proposta in attesa.",
   "guided.reviewAndCreate": "Rivedi e crea",
