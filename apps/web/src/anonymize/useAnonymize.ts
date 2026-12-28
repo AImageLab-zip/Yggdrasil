@@ -275,6 +275,7 @@ export function useAnonymize({
           editable: item.mine,
           own: item.mine,
           kind: "box",
+          outline: true,
           ...(item.processor && { proposal: true }),
         },
       ];

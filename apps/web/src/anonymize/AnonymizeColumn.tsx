@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { defineMessage, useIntl } from "react-intl";
 import type { Folders } from "../folders/model.ts";
 import { processorsQuery } from "../processors/api.ts";
 import { useRegisteredNames } from "../processors/names.tsx";
@@ -11,8 +12,12 @@ import { picturesQuery, refreshCovers, setChecked, setDismissed } from "./data.t
 import { checkedOf, nextToCheck, patientBeside, within } from "./order.ts";
 import type { Anonymize } from "./useAnonymize.ts";
 
+/** "Checked by you": inside a sentence, unlike the "You" of a list. */
+const you = defineMessage({ id: "anonymize.byYou", defaultMessage: "you" });
+
 export function AnonymizeColumn({
   project,
+  userId,
   anonymize,
   seriesId,
   folders,
@@ -20,6 +25,7 @@ export function AnonymizeColumn({
   onOpen,
 }: {
   project: Project;
+  userId: string;
   anonymize: Anonymize;
   seriesId: string | undefined;
   folders: Folders | undefined;
@@ -27,6 +33,7 @@ export function AnonymizeColumn({
   look: ReadonlySet<string> | null | undefined;
   onOpen: (seriesId: string) => void;
 }) {
+  const intl = useIntl();
   const client = useQueryClient();
   const navigate = useNavigate();
   const all = useQuery(picturesQuery(project.id)).data;
@@ -66,7 +73,7 @@ export function AnonymizeColumn({
             }
           : null
       }
-      nameOf={(userId) => folders?.people.get(userId)}
+      nameOf={(id) => (id === userId ? intl.formatMessage(you) : folders?.people.get(id))}
       processorName={(entry) => {
         const found = processors?.find(({ processor }) => processor === entry);
         return found ? named(found) : entry;

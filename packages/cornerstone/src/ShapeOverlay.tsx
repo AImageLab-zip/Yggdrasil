@@ -2153,18 +2153,31 @@ function Overlay({
                     handleProps(item, "centre", shape.label, pickedHere !== undefined))}
                 />
               ) : (
-                <path
-                  // Every ring in one path, filled even-odd: holes show (and take no presses).
-                  d={item.view.rings.map((r) => `M${points(r).replaceAll(" ", "L")}Z`).join("")}
-                  fillRule="evenodd"
-                  fill={shape.color}
-                  fillOpacity={selected ? 0.18 : 0.08}
-                  stroke={shape.color}
-                  strokeWidth={width}
-                  strokeDasharray={dash}
-                  style={{ pointerEvents: live ? "visiblePainted" : "none", cursor }}
-                  onPointerDown={press(item, undefined)}
-                />
+                <>
+                  {shape.outline && (
+                    // Dark under the line, which has one colour for every picture.
+                    <path
+                      d={item.view.rings.map((r) => `M${points(r).replaceAll(" ", "L")}Z`).join("")}
+                      fill="none"
+                      stroke="#000000"
+                      strokeOpacity={0.7}
+                      strokeWidth={width + 2}
+                      style={{ pointerEvents: "none" }}
+                    />
+                  )}
+                  <path
+                    // Every ring in one path, filled even-odd: holes show (and take no presses).
+                    d={item.view.rings.map((r) => `M${points(r).replaceAll(" ", "L")}Z`).join("")}
+                    fillRule="evenodd"
+                    fill={shape.color}
+                    fillOpacity={shape.outline ? 0 : selected ? 0.18 : 0.08}
+                    stroke={shape.color}
+                    strokeWidth={width}
+                    strokeDasharray={dash}
+                    style={{ pointerEvents: live ? "visiblePainted" : "none", cursor }}
+                    onPointerDown={press(item, undefined)}
+                  />
+                </>
               )}
               {shape.caption && !item.view.open && item.view.geometry !== "Point" && (
                 <LabelOnShape

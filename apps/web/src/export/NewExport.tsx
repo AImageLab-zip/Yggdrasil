@@ -1420,14 +1420,6 @@ export function NewExport({
               {failureText(start.error ?? resume.error ?? discard.error)}
             </p>
           )}
-          {purpose !== null && !pendingRow && (
-            <PictureNotes
-              project={project}
-              state={pictures}
-              limits={purpose === "sharing" ? limitsOf(released, takenTasks) : null}
-              applied={purpose === "sharing" || covers === "apply"}
-            />
-          )}
           {purpose === null ? (
             <p className="text-sm text-fg-muted">
               <FormattedMessage {...messages.purposeFirst} />
@@ -1437,13 +1429,6 @@ export function NewExport({
               <p className="text-sm" data-guide="export-internal-text">
                 <FormattedMessage {...messages.internalText} />
               </p>
-              {pictures.boxes > 0 && (
-                <CoveredChoice
-                  value={covers}
-                  onChange={setCovers}
-                  isDisabled={busy || pendingRow !== undefined}
-                />
-              )}
             </>
           ) : (
             <>
@@ -1533,6 +1518,21 @@ export function NewExport({
         <Radio value="sharing">{intl.formatMessage(messages.sharing)}</Radio>
         <Radio value="internal">{intl.formatMessage(messages.internal)}</Radio>
       </RadioGroup>
+      {purpose === "internal" && pictures.boxes > 0 && (
+        <CoveredChoice
+          value={covers}
+          onChange={setCovers}
+          isDisabled={busy || pendingRow !== undefined}
+        />
+      )}
+      {purpose !== null && !pendingRow && (
+        <PictureNotes
+          project={project}
+          state={pictures}
+          limits={purpose === "sharing" ? limitsOf(released, takenTasks) : null}
+          applied={purpose === "sharing" || covers === "apply"}
+        />
+      )}
       <Group title={<FormattedMessage {...messages.what} />} guide="export-source">
         <Select
           label={intl.formatMessage(messages.source)}

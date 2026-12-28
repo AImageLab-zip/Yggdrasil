@@ -2354,6 +2354,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                           {anonymizing && (
                             <AnonymizeColumn
                               project={project}
+                              userId={userId}
                               anonymize={anonymize}
                               seriesId={series?.id}
                               folders={folders}

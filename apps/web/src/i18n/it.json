@@ -1118,6 +1118,7 @@
   "anonymize.allPatients": "Tutti i pazienti",
   "anonymize.backToRelease": "Torna al rilascio",
   "anonymize.box": "Copertura",
+  "anonymize.byYou": "te",
   "anonymize.checkedBy": "Controllata da {name}, {date}",
   "anonymize.choose": "Scegli un’immagine dall’elenco.",
   "anonymize.covered": "Coperto",
