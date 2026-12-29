@@ -119,7 +119,7 @@ export function Meter({
       className={cn("flex flex-col gap-1", className)}
     >
       {(label || valueEl || levelEl) && (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
           {label && (
             <span id={labelId} className="font-medium text-fg">
               {label}
@@ -127,7 +127,7 @@ export function Meter({
           )}
           {label ? (
             (valueEl || levelEl) && (
-              <span className="ms-auto flex flex-wrap items-baseline justify-end gap-x-2">
+              <span className="ms-auto flex flex-wrap items-center justify-end gap-x-2">
                 {valueEl}
                 {levelEl}
               </span>
