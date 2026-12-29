@@ -8,7 +8,7 @@ const intl = createIntl({ locale: "en", messages: {} });
 function project(id: string, over: Partial<AdminProject["usage"]>): AdminProject {
   return {
     id,
-    slug: id,
+    title: id,
     quotas: { storageBytes: 100, members: 10, processors: 1 },
     usage: { storageBytes: 0, ...over },
   } as unknown as AdminProject;
@@ -42,7 +42,7 @@ describe("needs attention", () => {
       project("full", { storageBytes: 95 }),
       project("half", { storageBytes: 50 }),
     ]);
-    expect(found.map((t) => [t.project?.slug ?? null, t.text])).toEqual([
+    expect(found.map((t) => [t.project?.title ?? null, t.text])).toEqual([
       [null, "The export worker is not running"],
       [null, "Server-managed keys are missing"],
       ["full", "Storage at 95% of its quota"],

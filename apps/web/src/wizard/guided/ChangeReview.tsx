@@ -72,7 +72,7 @@ const messages = defineMessages({
   },
   ready: {
     id: "guided.changeReview.ready",
-    defaultMessage: "Nothing is missing. The server checked the draft.",
+    defaultMessage: "Nothing is missing.",
   },
 });
 

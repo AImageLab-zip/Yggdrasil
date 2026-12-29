@@ -30,10 +30,6 @@ const messages = defineMessages({
   progressList: { id: "project.home.progressList", defaultMessage: "Progress by task" },
   workspace: { id: "project.workspace", defaultMessage: "Open the workspace" },
   setUp: { id: "project.setUp", defaultMessage: "Set up the project" },
-  setUpText: {
-    id: "project.home.setUpText",
-    defaultMessage: "Define tasks, sites and structure, then publish.",
-  },
   progressTitle: { id: "project.home.annotationProgress", defaultMessage: "Annotation progress" },
   progressLoading: { id: "project.home.progressCounting", defaultMessage: "Counting annotations…" },
   noTasks: { id: "project.home.noTasks", defaultMessage: "The manifest has no tasks." },
@@ -43,7 +39,6 @@ const messages = defineMessages({
   processors: { id: "project.home.figureProcessors", defaultMessage: "Active processors" },
   export: { id: "project.home.figureReleases", defaultMessage: "Releases ready" },
   snapshots: { id: "project.home.figureSnapshots", defaultMessage: "Sealed snapshots" },
-  manifest: { id: "project.home.figureManifest", defaultMessage: "Manifest version" },
   noTargets: {
     id: "project.home.noTargets",
     defaultMessage: "No items to annotate in your sites yet.",
@@ -173,7 +168,16 @@ function TaskLine({ row }: { row: ProgressRow }) {
  * The tasks' progress from the server's counts, within the reader's site scope: the required
  * tasks (every task when none is), in a list that scrolls when long.
  */
-export function ProgressCard({ project, className }: { project: Project; className?: string }) {
+export function ProgressCard({
+  project,
+  className,
+  linked = true,
+}: {
+  project: Project;
+  className?: string;
+  /** The link to Statistics: not on that page itself. */
+  linked?: boolean;
+}) {
   const intl = useIntl();
   const progress = useQuery(progressQuery(project.id));
   const manifest = usePublishedManifest(project);
@@ -214,7 +218,7 @@ export function ProgressCard({ project, className }: { project: Project; classNa
         </ul>
       );
   }
-  const statistics = (manifest && (project.manifestVersion ?? 0) > 0) || false;
+  const statistics = linked && !!manifest && (project.manifestVersion ?? 0) > 0;
   return (
     <Card
       title={<FormattedMessage {...messages.progressTitle} />}
@@ -275,17 +279,6 @@ export function ProjectAction({ project }: { project: Project }) {
     );
   }
   return null;
-}
-
-/** What the setup wizard is for, while the project has none of its data yet. */
-export function SetUpNote({ project }: { project: Project }) {
-  const readOnly = usePhoneReadOnly();
-  if (primaryAction(project) !== "setup" || readOnly) return null;
-  return (
-    <p className="text-sm text-fg-muted" data-guide="project-setup-note">
-      <FormattedMessage {...messages.setUpText} />
-    </p>
-  );
 }
 
 function Figure({
@@ -440,7 +433,7 @@ export function ProjectFigures({
   return (
     <ul
       aria-label={intl.formatMessage(messages.figures)}
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
+      className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5"
       data-guide="project-figures"
     >
       {shown("upload") && <PatientsFigure project={project} />}
@@ -448,16 +441,6 @@ export function ProjectFigures({
       {shown("processors") && <ProcessorsFigure projectId={project.id} />}
       {shown("export") && <ExportsFigure projectId={project.id} />}
       {shown("snapshots") && <SnapshotsFigure projectId={project.id} />}
-      {shown("manifest") && (
-        <Figure
-          to="/projects/$projectId/setup"
-          projectId={project.id}
-          search={{ step: "review" }}
-          title={<FormattedMessage {...messages.manifest} />}
-          value={intl.formatNumber(project.manifestVersion ?? 0)}
-          guide="project-figure-manifest"
-        />
-      )}
     </ul>
   );
 }

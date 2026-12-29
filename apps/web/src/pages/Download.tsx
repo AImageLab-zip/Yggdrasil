@@ -49,10 +49,6 @@ const messages = defineMessages({
     defaultMessage: "Verify with `sha256sum`.",
   },
   title: { id: "download.title", defaultMessage: "Release download" },
-  intro: {
-    id: "download.intro",
-    defaultMessage: "A zip archive from a Yggdrasil project.",
-  },
   loading: { id: "download.loading", defaultMessage: "Reading the link…" },
   unknown: {
     id: "download.unknown",
@@ -492,9 +488,6 @@ export function DownloadPage() {
         <h1 className="text-xl font-semibold">
           <FormattedMessage {...messages.title} />
         </h1>
-        <p className="text-sm text-fg-muted">
-          <FormattedMessage {...messages.intro} />
-        </p>
         {outcome.isPending && !result && (
           <p role="status" className="text-sm text-fg-muted">
             <FormattedMessage {...messages.loading} />

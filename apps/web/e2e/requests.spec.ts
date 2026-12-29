@@ -209,9 +209,6 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   await expectNoViolations(page);
   await row.getByRole("link", { name: email }).click();
   await expect(page.getByRole("heading", { name: email })).toBeVisible();
-  // Which identity the keys are on stays behind Details, for verification.
-  await page.locator('[data-guide="console-user-details"] summary').click();
-  await expect(page.locator('[data-guide="console-user-details"]')).toContainText("Identity 1");
   const status = page.locator('[data-guide="console-user"] [data-guide="user-status"]');
   await expect(status).toHaveText("Active");
   await expect(page.locator('[data-guide="console-user-project"]')).toContainText(project.title);

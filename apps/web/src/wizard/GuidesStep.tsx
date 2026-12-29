@@ -135,7 +135,7 @@ const exampleMessages = defineMessages({
   },
   hint: {
     id: "wizard.guides.exampleHint",
-    defaultMessage: "PNG or JPEG, up to 4; encrypted on this device.",
+    defaultMessage: "PNG or JPEG, up to 4.",
   },
 });
 const exampleLabel = defineMessage<{ name: string; number: number }>({

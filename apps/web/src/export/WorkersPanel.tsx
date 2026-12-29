@@ -50,15 +50,7 @@ import {
 
 const messages = defineMessages({
   title: { id: "export.workers.title", defaultMessage: "Export workers" },
-  intro: {
-    id: "export.workers.intro",
-    defaultMessage: "Workers get only the keys you choose.",
-  },
   none: { id: "export.workers.none", defaultMessage: "No workers yet" },
-  noneNext: {
-    id: "export.workers.noneNext",
-    defaultMessage: "Register this server's worker or your institution's.",
-  },
   registerBundled: {
     id: "export.workers.registerBundled",
     defaultMessage: "Use this server's worker",
@@ -842,9 +834,6 @@ export function WorkersPanel({ project, className }: { project: Project; classNa
           </Button>
         )}
       </div>
-      <p className="text-xs text-fg-muted">
-        <FormattedMessage {...messages.intro} />
-      </p>
       {workers.isError && (
         <p role="alert" className="text-sm text-error-fg">
           {errorMessage(intl, workers.error)}
@@ -866,7 +855,6 @@ export function WorkersPanel({ project, className }: { project: Project; classNa
               <EmptyState
                 size="compact"
                 title={<FormattedMessage {...messages.none} />}
-                description={<FormattedMessage {...messages.noneNext} />}
                 data-guide="export-workers-empty"
               />
             </li>

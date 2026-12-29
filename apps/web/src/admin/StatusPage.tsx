@@ -28,20 +28,12 @@ const route = getRouteApi("/app/admin/status");
 
 const messages = defineMessages({
   heading: { id: "admin.status.heading", defaultMessage: "Status" },
-  help: {
-    id: "admin.status.help",
-    defaultMessage: "Services, activity, maintenance and audit.",
-  },
   refresh: { id: "admin.health.refresh", defaultMessage: "Check again" },
   services: { id: "admin.status.services", defaultMessage: "Services" },
   maintenance: { id: "admin.status.maintenance", defaultMessage: "Maintenance" },
   online: { id: "admin.status.online", defaultMessage: "Online now" },
   pattern: { id: "admin.activity.pattern", defaultMessage: "Weekly pattern" },
   audit: { id: "admin.status.audit", defaultMessage: "Audit log" },
-  auditHelp: {
-    id: "admin.status.auditHelp",
-    defaultMessage: "Admin and account events, newest first.",
-  },
   showAudit: { id: "admin.status.showAudit", defaultMessage: "Show the events" },
   hideAudit: { id: "admin.status.hideAudit", defaultMessage: "Hide the events" },
   loading: { id: "admin.activity.loading", defaultMessage: "Loading activity…" },
@@ -118,12 +110,9 @@ function Audit({ open }: { open: boolean }) {
       data-guide="console-audit"
     >
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
-        <h2 id="status-audit" className="text-sm font-semibold">
+        <h2 id="status-audit" className="me-auto text-sm font-semibold">
           <FormattedMessage {...messages.audit} />
         </h2>
-        <p className="me-auto min-w-0 wrap-break-word text-xs text-fg-muted">
-          <FormattedMessage {...messages.auditHelp} />
-        </p>
         <ExportButton compact />
         <Button
           variant="ghost"
@@ -157,7 +146,6 @@ export function AdminStatusPage() {
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
       badges={health.data && <HealthBadge health={health.data} />}
-      help={<FormattedMessage {...messages.help} />}
       actions={
         <Button
           variant="ghost"

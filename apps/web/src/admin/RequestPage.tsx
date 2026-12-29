@@ -130,11 +130,6 @@ const messages = defineMessages({
   declined: { id: "admin.request.declined", defaultMessage: "Request declined." },
 });
 
-const fromMessage = defineMessage<{ name: string; institution: string; when: string }>({
-  id: "admin.request.from",
-  defaultMessage: "From {name}, {institution}, received {when}",
-});
-
 const askText = defineMessage<{ address: string }>({
   id: "admin.request.askReplyTo",
   defaultMessage: "Emailed to the requester. Answers go to {address}. The request stays open.",
@@ -627,17 +622,11 @@ export function AdminRequestPage() {
       </p>
     );
   }
-  const when = (value: string | null) => formatWhen(intl, value, "");
   const open = isOpen(request);
   return (
     <ConsolePage
       title={request.projectTitle}
       badges={<RequestStatusBadge status={request.status} />}
-      help={intl.formatMessage(fromMessage, {
-        name: request.requesterName,
-        institution: request.institution,
-        when: when(request.createdAt),
-      })}
       back={back}
       actions={open && <RequestActions request={request} />}
       guide="console-request"

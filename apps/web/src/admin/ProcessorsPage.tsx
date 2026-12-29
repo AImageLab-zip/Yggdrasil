@@ -73,10 +73,6 @@ const messages = defineMessages({
     defaultMessage: "Leave empty to offer it to every project.",
   },
   heading: { id: "admin.catalog.heading", defaultMessage: "Processors" },
-  intro: {
-    id: "admin.catalog.intro",
-    defaultMessage: "Offered to every project. No data access until connected.",
-  },
   add: { id: "admin.catalog.add", defaultMessage: "Add descriptor" },
   loading: { id: "admin.catalog.loading", defaultMessage: "Loading the catalog…" },
   none: { id: "admin.catalog.none", defaultMessage: "The catalog is empty." },
@@ -595,10 +591,9 @@ export function AdminProcessorsPage() {
 
   return (
     <ConsolePage
-      title={<FormattedMessage {...messages.heading} />}
-      help={
+      title={
         <span data-guide="console-catalog-intro">
-          <FormattedMessage {...messages.intro} />
+          <FormattedMessage {...messages.heading} />
         </span>
       }
       actions={

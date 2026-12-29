@@ -50,10 +50,6 @@ export const messages = defineMessages({
     id: "members.readers.none",
     defaultMessage: "No task assigns readers. Assign them in Settings, Tasks.",
   },
-  autoAccess: {
-    id: "members.autoAccess",
-    defaultMessage: "Access is granted while an admin has the app open.",
-  },
   needsYouTitle: { id: "members.needsYou.title", defaultMessage: "Needs you" },
   needsYouText: {
     id: "members.needsYou.text",

@@ -37,10 +37,6 @@ const route = getRouteApi("/app/admin/projects");
 
 const messages = defineMessages({
   heading: { id: "admin.projects.heading", defaultMessage: "Projects" },
-  help: {
-    id: "admin.projects.help",
-    defaultMessage: "All projects and their usage.",
-  },
   loading: { id: "admin.projects.loading", defaultMessage: "Loading projects…" },
   filter: { id: "admin.projects.filter", defaultMessage: "Filter by title or slug" },
   status: { id: "admin.projects.status", defaultMessage: "Status" },
@@ -171,11 +167,7 @@ export function AdminProjectsPage() {
   const number = (value: number) => intl.formatNumber(value);
 
   return (
-    <ConsolePage
-      title={<FormattedMessage {...messages.heading} />}
-      help={<FormattedMessage {...messages.help} />}
-      actions={<NewProjectButton />}
-    >
+    <ConsolePage title={<FormattedMessage {...messages.heading} />} actions={<NewProjectButton />}>
       <Toolbar>
         <TextField
           label={intl.formatMessage(messages.filter)}

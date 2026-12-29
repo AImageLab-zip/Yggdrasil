@@ -71,7 +71,6 @@ test("an admin describes the project, then translates the draft", async ({ page 
     // What the draft changes, not the model's text.
     await expect(result).toContainText("Quality of life", { timeout: 60_000 });
     await expect(result).not.toContainText(SUMMARY);
-    await expect(result).toContainText("Tokens used: 3,000 in, 300 out.");
     await expectNoViolations(page);
     await dialog.getByRole("button", { name: "Use this draft" }).click();
     await expect(dialog).toBeHidden();

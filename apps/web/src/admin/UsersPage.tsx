@@ -16,7 +16,7 @@ import {
 } from "@yggdrasil/ui";
 import { FolderPlus, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -46,10 +46,6 @@ const messages = defineMessages({
   never: { id: "admin.users.never", defaultMessage: "Never" },
   noKeys: { id: "admin.users.noKeys", defaultMessage: "Not set up" },
   keysSet: { id: "admin.users.keysSet", defaultMessage: "Set up" },
-  help: {
-    id: "admin.users.help",
-    defaultMessage: "All accounts.",
-  },
   superadmin: { id: "admin.users.superadmin", defaultMessage: "Superadmin" },
   demo: { id: "admin.users.demo", defaultMessage: "Demo" },
   creates: { id: "admin.users.creates", defaultMessage: "Creates projects" },
@@ -60,12 +56,6 @@ const messages = defineMessages({
 export const userStatusMessages = defineMessages({
   active: { id: "admin.users.status.active", defaultMessage: "Active" },
   suspended: { id: "admin.users.status.suspended", defaultMessage: "Suspended" },
-});
-
-/** Which identity an account is on: a new one follows each reset (for the user's Details). */
-export const identityMessage = defineMessage<{ generation: number }>({
-  id: "admin.users.identity",
-  defaultMessage: "Identity {generation, number}",
 });
 
 const STATUSES: readonly UserStatus[] = ["active", "suspended"];
@@ -162,7 +152,6 @@ export function AdminUsersPage() {
   return (
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
-      help={<FormattedMessage {...messages.help} />}
       actions={
         <>
           <Link

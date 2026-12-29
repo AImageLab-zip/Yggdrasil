@@ -49,10 +49,6 @@ const messages = defineMessages({
   },
   loading: { id: "admin.plugins.loading", defaultMessage: "Loading the plugins…" },
   none: { id: "admin.plugins.none", defaultMessage: "No plugins." },
-  noneNext: {
-    id: "admin.plugins.noneNext",
-    defaultMessage: "Add a package to offer it to all projects.",
-  },
   files: {
     id: "admin.plugins.problem.files",
     defaultMessage: "Select the manifest, one module (.js/.mjs) and its listed files.",
@@ -621,7 +617,6 @@ export function AdminPluginsPage() {
             <EmptyState
               size="compact"
               title={<FormattedMessage {...messages.none} />}
-              description={<FormattedMessage {...messages.noneNext} />}
               data-guide="console-plugins-empty"
             />
           </Panel>

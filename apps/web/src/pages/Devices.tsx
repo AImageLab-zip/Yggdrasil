@@ -36,10 +36,6 @@ import { toasts } from "../toasts.ts";
 
 const messages = defineMessages({
   title: { id: "devices.title", defaultMessage: "Your devices" },
-  intro: {
-    id: "devices.intro",
-    defaultMessage: "Browsers signed in or remembered.",
-  },
   listLabel: { id: "devices.listLabel", defaultMessage: "Your devices" },
   thisDevice: { id: "devices.thisDevice", defaultMessage: "This device" },
   signedOut: { id: "devices.signedOut", defaultMessage: "Signed out" },
@@ -173,14 +169,9 @@ export function DevicesPage() {
       aria-labelledby="devices-title"
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 id="devices-title" className="text-sm font-semibold">
-            <FormattedMessage {...messages.title} />
-          </h2>
-          <p className="text-xs text-fg-muted">
-            <FormattedMessage {...messages.intro} />
-          </p>
-        </div>
+        <h2 id="devices-title" className="min-w-0 flex-1 text-sm font-semibold">
+          <FormattedMessage {...messages.title} />
+        </h2>
         <Button
           onPress={() => signOutOthers.mutate()}
           isPending={signOutOthers.isPending}

@@ -48,10 +48,6 @@ import {
 
 const messages = defineMessages({
   heading: { id: "admin.updates.heading", defaultMessage: "Emails about updates" },
-  help: {
-    id: "admin.updates.help",
-    defaultMessage: "News about Yggdrasil, to the people you pick.",
-  },
   back: { id: "admin.updates.back", defaultMessage: "Users" },
   write: { id: "admin.updates.write", defaultMessage: "Write" },
   preview: { id: "admin.updates.preview", defaultMessage: "Preview" },
@@ -224,7 +220,6 @@ export function AdminUpdatesPage() {
   return (
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
-      help={<FormattedMessage {...messages.help} />}
       back={{ to: "/admin/users", label: <FormattedMessage {...messages.back} /> }}
       guide="console-updates"
       className="overflow-auto"

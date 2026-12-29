@@ -36,4 +36,4 @@ Yggdrasil è software libero distribuito con licenza [GNU AGPL v3.0](https://www
 | Centro | Un centro partecipante all'interno di un progetto. I membri possono essere limitati ai pazienti del proprio centro. |
 | Processore | Un programma esterno che prende in carico i job, decifra i propri input e invia i risultati. |
 | Worker di esportazione | Un programma a cui un progetto affida la decifratura e il confezionamento delle esportazioni: quello di questo server, o uno gestito dall'istituzione del progetto. |
-| Superamministratore | Un gestore dell'istanza. I superamministratori gestiscono progetti e account ma non possono leggere i dati dei progetti. |
+| Superamministratore | Un gestore dell'istanza. I superamministratori gestiscono progetti e account. La Console non mostra loro immagini né annotazioni, ma chi gestisce il server può leggere un progetto cifrato lato server; nessuno fuori da un progetto cifrato end-to-end può leggerlo. |
