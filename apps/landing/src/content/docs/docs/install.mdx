@@ -276,6 +276,8 @@ docker compose -f deploy/compose.yml run --rm --no-deps -v /srv/yggdrasil-backup
 
 It prints its progress and a summary, and exits with an error if anything failed. Files of objects the bucket no longer holds stay unless you add `--prune`. Use the same `-f` options as for your other `docker compose` commands: the command reaches the database and storage as the API does, RustFS, Garage or external S3 alike.
 
+To keep the past in the directory too, set `YGG_BACKUP_RETENTION_DAYS` in `deploy/.env` (for example `90`): with `--prune`, the dumps of earlier runs move to `history/`, and the files of objects deleted since stay, each until it is that many days old. `ygg-admin restore /backup --at <name under history/> --yes` goes back to one of them. If something else also keeps versions of the directory, such as a NAS's snapshots, the two periods add up; your privacy notice states the sum.
+
 **Schedule it and copy it off this machine.** The directory is the unit: after each backup, copy it with any tool, together with `deploy/.env` and `deploy/secrets/`, preferably one that keeps past versions (restic, borg, a versioned bucket through rclone). For example, nightly with cron from the directory that holds `deploy/`:
 
 ```bash

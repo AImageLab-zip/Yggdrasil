@@ -17,6 +17,12 @@ whose objects the bucket no longer holds stay unless ``prune``. Until the new ma
 the directory still holds the previous complete backup (the new dump replaces the old one only
 once every object is copied; pruning comes after that).
 
+With ``prune`` and a retention period (``YGG_BACKUP_RETENTION_DAYS``) the directory also holds the
+past: each run moves the dump and manifest it replaces to ``history/{time}/``, and a file whose
+object is gone from the bucket stays, marked in ``objects.json`` with the time a backup first missed
+it. Both are deleted once older than the period, so a deleted patient leaves the backups with the
+last dump that names them. ``restore --at {time}`` goes back to one of those states.
+
 ``restore`` puts a backup back into the instance the settings name: it checks the manifest, the
 dump's checksum and the object files' sizes, refuses while anything else is connected to the
 database (stop ``api``, ``worker`` and ``export-worker`` first), replaces the database's ``public``
@@ -40,7 +46,7 @@ import tempfile
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
@@ -61,6 +67,9 @@ MANIFEST = "manifest.json"
 DUMP = "database.dump"
 OBJECTS = "objects"
 INDEX = "objects.json"
+HISTORY = "history"
+"""Past dumps with their manifests, one directory each, named by `HISTORY_NAME`."""
+HISTORY_NAME = "%Y%m%dT%H%M%SZ"
 EXCLUDED = (EXPORT_PREFIX,)
 """Key prefixes a backup never holds."""
 TRANSFERS = 8
@@ -95,7 +104,8 @@ class ObjectCounts:
     skipped: int
     removed: int
     kept: int
-    """Files whose objects the bucket no longer holds, left in place (no ``prune``)."""
+    """Files whose objects the bucket no longer holds, left in place: no ``prune``, or not gone
+    for the retention period yet."""
 
 
 # --- Paths and files ------------------------------------------------------------------------
@@ -351,6 +361,8 @@ def backup_objects(
     for remote in remotes:
         path = objects / _safe_path(remote.key)
         known = index.get(remote.key)
+        if known is not None:
+            known.pop("gone", None)
         if (
             known is not None
             and known.get("etag") == remote.etag
@@ -387,22 +399,65 @@ def backup_objects(
     )
 
 
-def prune_objects(directory: Path, wanted: set[str]) -> int:
-    """Delete the object files whose keys are not ``wanted``; returns how many."""
+def prune_objects(
+    directory: Path, wanted: set[str], *, now: datetime, keep: timedelta | None = None
+) -> tuple[int, int]:
+    """Delete the object files whose keys are not ``wanted``, or with ``keep`` only those first
+    missed longer ago than that, marking the others; returns how many it (deleted, kept)."""
     objects = directory / OBJECTS
     index_path = directory / INDEX
     index: dict[str, dict[str, Any]] = _read_json(index_path) or {}
-    removed = 0
+    removed = kept = 0
     for key in list(_local_files(objects)):
-        if key not in wanted:
-            (objects / key).unlink()
-            index.pop(key, None)
-            removed += 1
+        if key in wanted:
+            continue
+        if keep is not None:
+            entry = index.setdefault(key, {"size": (objects / key).stat().st_size})
+            if datetime.fromisoformat(entry.setdefault("gone", now.isoformat())) >= now - keep:
+                kept += 1
+                continue
+        (objects / key).unlink()
+        index.pop(key, None)
+        removed += 1
     for path in sorted(objects.rglob("*"), reverse=True):
         if path.is_dir() and not any(path.iterdir()):
             path.rmdir()
     _write_json(index_path, index)
-    return removed
+    return removed, kept
+
+
+# --- History ---------------------------------------------------------------------------------
+
+
+def history(directory: Path) -> list[str]:
+    """The past states the directory holds, oldest first (`restore --at`)."""
+    return sorted(path.parent.name for path in (directory / HISTORY).glob(f"*/{MANIFEST}"))
+
+
+def _taken_at(name: str) -> datetime:
+    return datetime.strptime(name, HISTORY_NAME).replace(tzinfo=UTC)
+
+
+def _shelve(directory: Path) -> None:
+    """Move the directory's complete backup (its dump and manifest) into the history."""
+    manifest = _read_json(directory / MANIFEST)
+    if manifest is None or not (directory / DUMP).is_file():
+        return
+    taken = datetime.fromisoformat(manifest["created_at"]).astimezone(UTC)
+    past = directory / HISTORY / taken.strftime(HISTORY_NAME)
+    if past.exists():  # The dump beside this manifest is a later run's that did not finish.
+        return
+    past.mkdir(parents=True)
+    os.replace(directory / DUMP, past / DUMP)
+    _write_json(past / MANIFEST, manifest)
+
+
+def _prune_history(directory: Path, cutoff: datetime) -> int:
+    """Delete the past dumps taken before ``cutoff``; returns how many."""
+    old = [p for p in (directory / HISTORY).glob("[0-9]*Z") if _taken_at(p.name) < cutoff]
+    for path in old:
+        shutil.rmtree(path)
+    return len(old)
 
 
 # --- Backup ----------------------------------------------------------------------------------
@@ -424,6 +479,8 @@ def backup(
 ) -> BackupResult:
     """Back the instance up into ``directory`` (created if missing). ``root`` limits the objects
     to the keys under a prefix (tests; ``exports/`` is excluded below it)."""
+    days = settings.backup_retention_days
+    keep = timedelta(days=days) if prune and days is not None else None
     directory.mkdir(parents=True, exist_ok=True)
     if not os.access(directory, os.W_OK):
         raise BackupError(f"cannot write to {directory}")
@@ -440,17 +497,26 @@ def backup(
     report(f"database: {dump_bytes} bytes")
 
     counts = backup_objects(storage, directory, report=report, root=root)
+    if keep is not None:
+        _shelve(directory)
     os.replace(partial, directory / DUMP)
     if prune:
         # Only now: until the new dump is in place, the files are the previous backup's too.
         wanted = {remote.key for remote in _list_bucket(storage, root)}
-        removed = prune_objects(directory, wanted)
+        removed, kept = prune_objects(directory, wanted, now=started, keep=keep)
         report(f"objects: removed {removed} files whose objects the bucket no longer holds")
+        # Without a period nothing past stays: the files its dumps name are gone.
+        dropped = _prune_history(directory, started - (keep or timedelta()))
+        if keep is not None:
+            report(
+                f"history: {len(history(directory))} past dumps and {kept} files of deleted "
+                f"objects kept for {days} days; removed {dropped} older dumps"
+            )
         counts = replace(
             counts,
             removed=removed,
-            kept=0,
-            total=counts.total - counts.kept,
+            kept=kept,
+            total=counts.total - counts.kept + kept,
             bytes=_files_bytes(directory / OBJECTS),
         )
 
@@ -506,11 +572,11 @@ def read_manifest(directory: Path) -> dict[str, Any]:
     return manifest
 
 
-def verify(directory: Path, manifest: dict[str, Any]) -> list[str]:
+def verify(directory: Path, manifest: dict[str, Any], dump: Path) -> list[str]:
     """Check the dump's checksum and the object files against the backup's record; returns the
-    object keys to restore."""
+    object keys to restore: those the bucket held when the dump was taken."""
     database = manifest["database"]
-    dump = directory / DUMP
+    taken = datetime.fromisoformat(manifest["created_at"])
     if not dump.is_file():
         raise BackupError(f"{DUMP} is missing")
     if _sha256(dump) != database["sha256"]:
@@ -533,6 +599,9 @@ def verify(directory: Path, manifest: dict[str, Any]) -> list[str]:
         _safe_path(key)
         if _excluded(key):
             raise BackupError(f"objects/{key}: a backup never holds {EXPORT_PREFIX}")
+        gone = index.get(key, {}).get("gone")
+        if gone is not None and datetime.fromisoformat(gone) <= taken:
+            continue
         known_size = index.get(key, {}).get("size")
         if known_size is not None and (objects / key).stat().st_size != known_size:
             raise BackupError(f"objects/{key} is not the size the backup recorded")
@@ -578,15 +647,24 @@ async def _sweep(settings: Settings) -> dict[str, int]:
 
 
 def restore(
-    settings: Settings, directory: Path, *, report: Report = stderr, root: str = ""
+    settings: Settings,
+    directory: Path,
+    *,
+    at: str | None = None,
+    report: Report = stderr,
+    root: str = "",
 ) -> RestoreResult:
-    """Restore a backup into the database and bucket the settings name (see the module)."""
-    manifest = read_manifest(directory)
+    """Restore a backup into the database and bucket the settings name (see the module); ``at``
+    names a past state of the directory's `history`."""
+    if at is not None and at not in (held := history(directory)):
+        raise BackupError(f"no past state {at!r}; the directory holds: {', '.join(held) or 'none'}")
+    source = directory if at is None else directory / HISTORY / at
+    manifest = read_manifest(source)
     report(
         f"backup of {manifest['created_at']} (Yggdrasil {manifest['yggdrasil_version']}, "
         f"revision {manifest['database'].get('revision')})"
     )
-    keys = verify(directory, manifest)
+    keys = verify(directory, manifest, source / DUMP)
     report(f"verified: {DUMP} checksum, {len(keys)} object files")
     storage = Storage.from_settings(settings)
     if not asyncio.run(storage.bucket_exists()):
@@ -604,7 +682,7 @@ def restore(
         )
 
     report("database: restoring")
-    restore_database(settings, directory / DUMP)
+    restore_database(settings, source / DUMP)
     migrations.upgrade(settings.database_dsn)
     revision = _database_revision(settings)
     report(f"database: restored, at revision {revision}")

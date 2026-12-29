@@ -138,7 +138,8 @@ def _backup(settings: Settings, args: argparse.Namespace) -> None:
         f"{objects.skipped} unchanged"
         + (f", {objects.removed} removed" if args.prune else "")
         + (
-            f", {objects.kept} kept that the bucket no longer holds (--prune removes them)"
+            f", {objects.kept} kept that the bucket no longer holds"
+            + ("" if args.prune else " (--prune removes them)")
             if objects.kept
             else ""
         ),
@@ -154,7 +155,7 @@ def _restore(settings: Settings, args: argparse.Namespace) -> None:
             "to its bucket. Stop api, worker and export-worker, then run it again with --yes."
         )
     try:
-        result = backup.restore(settings, args.directory)
+        result = backup.restore(settings, args.directory, at=args.at)
     except (backup.BackupError, OSError) as exc:
         sys.exit(f"ygg-admin: restore: {exc}")
     print(
@@ -634,7 +635,9 @@ def parser() -> argparse.ArgumentParser:
     backup_command.add_argument(
         "--prune",
         action="store_true",
-        help="Delete the files of objects the bucket no longer holds (kept by default).",
+        help="Delete the files of objects the bucket no longer holds (kept by default). With "
+        "YGG_BACKUP_RETENTION_DAYS set, they and the dumps of earlier runs are kept that many "
+        "days first.",
     )
     backup_command.set_defaults(run=_backup)
 
@@ -646,6 +649,12 @@ def parser() -> argparse.ArgumentParser:
         "else is connected to the database.",
     )
     restore_command.add_argument("directory", type=Path)
+    restore_command.add_argument(
+        "--at",
+        metavar="TIME",
+        help="Go back to a past state, by its name under history/ (for example 20270115T213000Z), "
+        "instead of the last backup.",
+    )
     restore_command.add_argument(
         "--yes",
         action="store_true",

@@ -79,6 +79,7 @@ RETENTION_SETTINGS = (
     "project_request_retention_days",
     "demo_account_retention_days",
     "account_retention_days",
+    "backup_retention_days",
 )
 DEMO_ACCOUNT_RETENTION_MIN = 30
 """The shortest period idle demo accounts may be kept, when their deletion is on."""
@@ -260,6 +261,14 @@ class Settings(BaseSettings):
         False,
         description="Email and delete unused accounts (YGG_ACCOUNT_RETENTION_DAYS). Off by "
         "default: they are only listed.",
+    )
+    backup_retention_days: int | None = Field(
+        None,
+        ge=0,
+        description="Days `ygg-admin backup --prune` keeps the past in its directory: the dumps "
+        "it replaces, and the files of objects deleted since. Unset, 0 or an empty value (the "
+        "default): only the last state is kept, for a tool that keeps past versions of the "
+        "directory itself.",
     )
 
     # --- Processors -----------------------------------------------------------------------
