@@ -57,6 +57,7 @@ RUN if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
       .venv/bin/ygg-export-worker descriptor > /dev/null \
       && .venv/bin/python -c "import pyarrow.parquet" \
       && .venv/bin/python -c "import highdicom, nibabel" \
+      && .venv/bin/python -c "import libjpeg, openjpeg, pillow_heif" \
       && .venv/bin/python -c "from yggdrasil_processor.export.bundled import BUNDLED_DESCRIPTOR; \
 BUNDLED_DESCRIPTOR.read_bytes()"; \
     fi

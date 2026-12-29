@@ -4,6 +4,7 @@
  * anchor they name exists in the source and every message they name in `messages.ts`.
  */
 import type { Tour } from "@yggdrasil/specs";
+import anonymize from "./tours/anonymize.json";
 import app from "./tours/app.json";
 import archive from "./tours/archive.json";
 import consoleFeedback from "./tours/console.feedback.json";
@@ -65,6 +66,8 @@ import whatsNewStatistics from "./tours/whats-new.statistics.json";
 
 /** Every built-in tour, by ID. */
 export const TOURS = {
+  /** The Workspace in its Anonymize mode. */
+  anonymize: anonymize as Tour,
   app: app as Tour,
   "console.feedback": consoleFeedback as Tour,
   "console.processors": consoleProcessors as Tour,

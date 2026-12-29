@@ -5,6 +5,7 @@
  */
 import { Enums, type StackViewport, type Types } from "@cornerstonejs/core";
 import { useEffect, useRef } from "react";
+import { onCovers } from "./covers.ts";
 import { detailPixels, type PixelBox, type Shading, shownImage } from "./largeImage.ts";
 import { exposeDetailCanvas } from "./testHooks.ts";
 
@@ -144,10 +145,16 @@ export function DetailOverlay({
       Enums.Events.IMAGE_RENDERED,
     ];
     for (const event of events) element.addEventListener(event, redraw);
+    // Another part covered, or shown again: the kept tile is of the pixels before.
+    const leave = onCovers(() => {
+      tile = null;
+      redraw();
+    });
     exposeDetailCanvas(seriesId, target);
     redraw();
     return () => {
       for (const event of events) element.removeEventListener(event, redraw);
+      leave();
       exposeDetailCanvas(seriesId, null);
       cancelAnimationFrame(frame);
     };

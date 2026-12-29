@@ -928,6 +928,8 @@ def _derived(row: Patient | Study | Series, given: Any) -> dict[str, Any]:
 def _output_task(document: Any, binding: dict[str, Any], version: int) -> OutputTask:
     """A lease's view of an output binding: a task ref, or a series output's modality entry
     and its plugin (contracts 1.28.0)."""
+    if binding.get("task") == tasks.COVERS_TASK:
+        return OutputTask(output=binding["output"], task=tasks.COVERS_REF)
     if "task" in binding:
         return OutputTask(output=binding["output"], task=f"{binding['task']}@{version}")
     plugins = {m["id"]: m["plugin"] for m in document.get("modalities", [])}

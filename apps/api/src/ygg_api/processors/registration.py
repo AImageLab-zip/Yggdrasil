@@ -229,6 +229,8 @@ def check_step(entry: dict[str, Any], document: Any, descriptor: Any, access: st
         )
     outputs = {output["id"]: output for output in descriptor["outputs"]}
     types = {task["id"]: task["type"] for task in document.get("tasks", [])}
+    # Boxes that suggest covering a part of a picture go to no task of the manifest.
+    written_to = {**types, tasks.COVERS_TASK: tasks.COVERS_TYPE}
     labels = {
         task["id"]: {label.get("id") for label in task.get("config", {}).get("labels", [])}
         for task in document.get("tasks", [])
@@ -258,7 +260,7 @@ def check_step(entry: dict[str, Any], document: Any, descriptor: Any, access: st
         if (
             output is None
             or output.get("kind", "annotation") != "annotation"
-            or types.get(binding["task"]) != output["type"]
+            or written_to.get(binding["task"]) != output["type"]
         ):
             raise ProblemError(
                 422,
@@ -273,6 +275,8 @@ def check_step(entry: dict[str, Any], document: Any, descriptor: Any, access: st
                 f"Output {binding['output']!r}",
                 f"the processor writes no label {', '.join(unknown)}.",
             )
+        if binding["task"] == tasks.COVERS_TASK:
+            continue  # A cover's label has no meaning (covers-v1 §2).
         # The task has every label the output writes, once mapped: the processor's results
         # name them, and a task without them refuses each result after the work is done.
         lacking = sorted(

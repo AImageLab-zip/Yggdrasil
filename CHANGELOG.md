@@ -19,8 +19,13 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 - **The workspace opens on a patient.** You start on the first patient of your folders that still waits for you, or on your next item. With nothing left to annotate, or if you only view, the first patient of the list opens; before, the viewer stayed empty.
 - **You see who has already read a patient.** In a project with folders, each patient says "Read by Marco", also where opinions are independent. Never what Marco answered: that still opens only once you have submitted yours.
 
+- **Cover names and faces on the pictures.** Where a project has it on, the Workspace has a third mode, **Anonymize**, beside View and Annotate. Drag a box over what identifies the patient: that part turns black at once, for everybody, on every slice you choose or for a whole clip. **Nothing else to hide** marks the picture as checked and opens the next. The uploaded file never changes. A picture whose boxes your browser cannot read is not shown at all.
+- **Models can suggest what to cover.** Their boxes are dashed and hide nothing until somebody presses **Cover**.
+
 ### For project admins
 
+- **Anonymize pictures** is a switch in the project's settings and in the set-up's Details, off unless you turn it on. Under it, **Check pictures before readers see them** keeps a picture out of the readers' queue until somebody has checked it. The Folders page says how many pictures of each folder are checked.
+- **A release says how many boxes it applies, and what no box solves:** faces in 3D, photos, free text, voices, attached files, only where the release has them. To share one, state that you checked the data, or **look through the pictures** one by one. A release for your own work can keep the covered parts as they are. Videos and slides with boxes stop a release for now.
 - **Setting up a project shows everything you can choose.** You still describe your study in your own words, or answer the questions. Now each step also lists all that can be done there: the kinds of images, every way to mark or measure on them (there were 10, now all of about 26), questions, facts about the patient, written guidelines, questions that appear only after an answer, and who reads. Tick a row to add it; every change has Undo. What your images cannot take is left out. **Go on** leads to the next step.
 - **"How it works" on every row** opens a short explanation in place: a small drawing, how readers do it, and what data you get. Ask the assistant how something works and it opens the same one.
 - **Folders are part of the set-up.** Under "Who reads" you say how to divide the work: a folder for each reader, folders by batch, or one open list, and a small folder read by two if you want to measure agreement. They are made empty with the project; you add people and patients later.
@@ -44,6 +49,8 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For model developers
 
+- **The dataset layouts read more compressed DICOM.** nnU-Net, MONAI and BIDS exports now hold series in JPEG Lossless and JPEG-LS, which they skipped before.
+- **Boxes over names can go to the pictures instead of a task.** Bind a box output of your processor to `ygg.covers` in the pipeline step: its boxes become suggestions to cover a part of the picture, which a person takes or dismisses. They are no annotations, and count nowhere in the study. Your code does not change; if the output declares labels, rebuild the processor with this SDK. The project must have turned the mode on (`anonymize` in its settings; the app's page for it comes next).
 - **A plugin says how it reads in the project set-up** (plugin API 1.19.0): `card`, with a short title, how readers do it, what data comes out and an optional drawing. A plugin without one is listed too, by its name and description.
 - **A processor can read annotations only if there are any.** Mark an input `"optional": true` in the descriptor and the processor also runs on items that have none; on upload it does not wait for them. Descriptors without the field work as before.
 
@@ -51,6 +58,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For admins and operators
 
+- **Update your own export worker** if you run one: releases of pictures with covered parts need it (contracts 1.85.0). One from before refuses them, rather than show what was covered. It holds a covered file in memory: one of more than 1 GiB of pixels stops its release.
 - **The data is checked when it is shared.** Setting a project up no longer asks to declare that its data is anonymized: a server-encrypted project has nothing to declare, and one that waited for it can be published. Whoever creates a release to share, or shows data to the visitors of a public demo, ticks one statement that they checked it for names, dates, labels and faces. The release shows who checked it and when, and the audit log keeps it. Releases made before are unchanged.
 - **A release says first what it is for:** to share with others, with that statement, or for your own work, without it. An internal one is marked "Internal, not checked: may contain personal data" in the list, on its download page and in the archive's `manifest.json`. To share it later, make it anew. An export worker your institution runs has to be updated before it packages internal releases.
 - **An internal release opens only for members of its project,** signed in, who may see everything in it. Its link shows anyone else nothing, links made before included. A member limited to one site cannot open one. The audit log names who downloaded it. For curl, the download page gives a command for each part. Links of releases to share work as before.

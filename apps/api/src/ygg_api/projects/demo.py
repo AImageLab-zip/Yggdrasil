@@ -32,6 +32,7 @@ from ygg_api.auth import ratelimit
 from ygg_api.auth.models import User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
 from ygg_api.auth.users import profile_of
+from ygg_api.covers.models import Cover
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.i18n import catalog, pick
@@ -87,8 +88,24 @@ async def set_demo(
             project, "Only an open project, with public data, can be a demo."
         )
     if project.demo != body.demo:
+        if body.demo and await db.scalar(
+            select(Cover.id)
+            .where(Cover.project_id == project.id, Cover.deleted_at.is_(None))
+            .limit(1)
+        ):
+            raise ProblemError(
+                409,
+                "covered-pictures",
+                "Somebody covered parts of these pictures, or a processor suggests to. Visitors of "
+                "a demo get the uploaded files, so they would see what is under the boxes. Make a "
+                "release, which blacks the parts out, and start a demo from its files.",
+            )
         data_check = require_check(body.data_check) if body.demo else None
         project.demo = body.demo
+        if body.demo:
+            # A demo's pictures are shown as they are: nothing can be covered or checked there
+            # (and `projects.update` refuses to turn it on again while it is one).
+            project.anonymize = project.check_first = False
         await audit.append(
             db,
             audit.AuditAction.PROJECT_DEMO,

@@ -130,11 +130,13 @@ function Page({
   view,
   snapshot,
   report,
+  looked,
 }: {
   project: Project;
   view: ReleaseView;
   snapshot: string | undefined;
   report: boolean;
+  looked: boolean;
 }) {
   const intl = useIntl();
   const navigate = route.useNavigate();
@@ -227,6 +229,7 @@ function Page({
                     manifest={manifest}
                     snapshot={snapshot}
                     report={report}
+                    looked={looked}
                     again={again}
                   />
                 </div>
@@ -282,6 +285,7 @@ function Loaded({ projectId }: { projectId: string }) {
       view={view}
       snapshot={search.snapshot}
       report={search.report === true}
+      looked={search.looked === true}
     />
   );
 }

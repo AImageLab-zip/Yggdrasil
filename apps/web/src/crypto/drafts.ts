@@ -27,6 +27,8 @@ const TYPE = "draft-store";
  *   (`processors/keptDescriptors.ts`);
  * - `snapshot-form`: the New snapshot form (`snapshots/form.ts`);
  * - `describe-form`: the wizard's "Describe your project" texts (`wizard/describeForm.ts`);
+ * - `covers`: covered parts of pictures not on the server yet (`anonymize/store.ts`);
+ * - `look-through`: the pictures of a release being looked through (`anonymize/lookThrough.ts`);
  * - `conversation`: guided project creation's conversation log (`wizard/guided/store.ts`).
  *
  * `help-form` (the in-app help's question) was withdrawn with the help assistant (2026-12-19):
@@ -41,6 +43,8 @@ export const DRAFT_KINDS = [
   "snapshot-form",
   "describe-form",
   "conversation",
+  "covers",
+  "look-through",
 ] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 

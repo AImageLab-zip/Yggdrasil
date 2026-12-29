@@ -72,6 +72,7 @@ class Project(IdMixin, TimestampMixin, Base):
             "(status = 'suspended') = (resume_status IS NOT NULL)", name="suspension_resumes"
         ),
         CheckConstraint("server_admin_at IS NULL OR open", name="server_admin_only_open"),
+        CheckConstraint("anonymize OR NOT check_first", name="check_first"),
         one_of("encryption", Encryption),
         CheckConstraint(
             "epoch = 0 OR open = (encryption = 'server')", name="open_is_server_encrypted"
@@ -117,6 +118,11 @@ class Project(IdMixin, TimestampMixin, Base):
     demo: Mapped[bool] = mapped_column(server_default=false(), default=False)
     """A demo project (spec §9): open, and readable by every demo account without membership,
     which annotates in its browser's memory only. Its admins turn it on and off."""
+    anonymize: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    """Whether the Workspace has the Anonymize mode (spec §7), in which annotators cover parts of
+    the pictures (`ygg_api.covers`). Turned off, every box stays and exports apply it."""
+    check_first: Mapped[bool] = mapped_column(server_default=false(), default=False)
+    """With `anonymize`: whether a picture must be checked before readers annotate it."""
     public_tasks: Mapped[list[str]] = mapped_column(
         ARRAY(String(64)), default=list, server_default=text("'{}'")
     )

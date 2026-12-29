@@ -26,6 +26,7 @@ from ygg_api.auth import (
     signup,
 )
 from ygg_api.auth.cookies import SessionCookieMiddleware
+from ygg_api.covers import routes as cover_routes
 from ygg_api.data import assets
 from ygg_api.data import routes as data
 from ygg_api.errors import PROBLEM_JSON, Problem, install_error_handlers
@@ -161,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dismissals.router,
         assignments.router,
         folder_routes.router,
+        cover_routes.router,
         annotation_sessions.router,
         process_log.router,
         registration.router,

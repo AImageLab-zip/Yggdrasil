@@ -21,6 +21,8 @@ from ygg_api.annotations import service as annotations
 from ygg_api.annotations import tasks
 from ygg_api.annotations.models import Annotation
 from ygg_api.auth.sessions import CurrentAuth
+from ygg_api.covers.checks import remove_covers
+from ygg_api.covers.models import Cover
 from ygg_api.data.models import Asset, EncryptedRow, Folder, Patient, Series, Study
 from ygg_api.data.rows import (
     Cursor,
@@ -409,6 +411,7 @@ async def delete_patient(
     await _tombstone(db, Study, moment, Study.patient_id == row.id)
     await _tombstone(db, Patient, moment, Patient.id == row.id)
     await annotations.tombstone(db, Annotation.patient_id == row.id, at=moment)
+    await remove_covers(db, moment, Cover.series_id.in_(_series_of_studies(studies)))
     await _record(db, audit.AuditAction.PATIENT_DELETE, auth, row)
     await db.commit()
     return Response(status_code=204)
@@ -486,6 +489,7 @@ async def delete_study(
     await _tombstone(db, Series, moment, Series.study_id == row.id)
     await _tombstone(db, Study, moment, Study.id == row.id)
     await annotations.tombstone(db, Annotation.study_id == row.id, at=moment)
+    await remove_covers(db, moment, Cover.series_id.in_(series))
     await _record(db, audit.AuditAction.STUDY_DELETE, auth, row)
     await db.commit()
     return Response(status_code=204)
@@ -587,6 +591,7 @@ async def delete_series(
     await _tombstone(db, Asset, moment, Asset.series_id.in_(ids))
     await _tombstone(db, Series, moment, Series.id.in_(ids))
     await annotations.tombstone(db, Annotation.series_id.in_(ids), at=moment)
+    await remove_covers(db, moment, Cover.series_id.in_(ids))
     for series in gone:
         await _record(db, audit.AuditAction.SERIES_DELETE, auth, series)
     await db.commit()

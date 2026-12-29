@@ -14,6 +14,7 @@
  * `slide` selectors are those pixels (`slideLayer` turns them into the overlay's pixel selectors
  * and back). Not Cornerstone: a slide is no one image a GPU texture holds.
  */
+
 import { Enums, getWebWorkerManager, type Types } from "@cornerstonejs/core";
 import type { ViewerProps } from "@yggdrasil/plugin-api";
 import type { Selector, SlideAssetStructure, Target } from "@yggdrasil/specs";
@@ -35,6 +36,7 @@ import {
 import { ChevronDown, ChevronUp, Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { defineMessage, defineMessages, useIntl } from "react-intl";
+import { coversOn, onCovers } from "./covers.ts";
 import { startCornerstone } from "./engine.ts";
 import { OVERLAY_TEXT, OVERLAY_VIEW, OverlayDetail } from "./overlayDetail.tsx";
 import {
@@ -44,6 +46,7 @@ import {
   type ShapeView,
   useShapeEditing,
 } from "./ShapeOverlay.tsx";
+import { useShown } from "./shown.ts";
 import {
   allTiles,
   type CanvasSize,
@@ -167,6 +170,8 @@ class SlideView {
   private readout: Readout = { plane: 0, level: 0, zoom: 1, cx: 0, cy: 0, drawn: 0, failed: 0 };
   private fitted = false;
 
+  private readonly leaveCovers: () => void;
+
   constructor(element: HTMLDivElement, canvas: HTMLCanvasElement, source: SlideSource) {
     this.element = element;
     this.canvas = canvas;
@@ -174,6 +179,9 @@ class SlideView {
     this.structure = source.structure;
     this.mm = this.structure.mpp ? this.structure.mpp / 1000 : 1;
     this.planes = this.structure.planes ?? 1;
+    this.leaveCovers = onCovers((assets) => {
+      if (assets.has(source.assetId)) this.render();
+    });
   }
 
   // --- ViewportLike, for the shape overlay ---
@@ -328,6 +336,13 @@ class SlideView {
         if (at === level) drawn++;
       }
     }
+    // Covered parts, over every level: `slide` coordinates are level-0 pixels, centres whole.
+    context.fillStyle = "#000";
+    for (const { x, y } of coversOn(this.source.assetId, this.plane)) {
+      const [cx, cy] = imageToCanvas(this.camera, this.size, [x[0], y[0]]);
+      const { zoom } = this.camera;
+      context.fillRect(cx, cy, (x[1] - x[0] + 1) * zoom, (y[1] - y[0] + 1) * zoom);
+    }
     // The coarsest level is the backdrop: all of it, first; then what the view needs.
     const wanted = [
       ...allTiles(this.structure, levels - 1),
@@ -404,6 +419,7 @@ class SlideView {
   }
 
   close(): void {
+    this.leaveCovers();
     this.closed = true;
     if (this.frame) cancelAnimationFrame(this.frame);
     for (const { bitmap } of this.cache.values()) bitmap?.close();
@@ -666,6 +682,7 @@ export default function SlideViewer({ target, assets, read }: ViewerProps) {
   const planes = structure?.planes ?? 1;
 
   const ready = status.kind === "ready";
+  useShown(target.id, assets, ready);
   const controls = ready && active;
   const group = intl.formatMessage(messages.group);
   const shortcut = (id: string, keys: string, label: keyof typeof messages, run: () => void) =>

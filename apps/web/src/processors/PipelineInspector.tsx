@@ -9,7 +9,7 @@
  */
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { Manifest, PipelineStep } from "@yggdrasil/specs";
+import { COVERS_TASK, type Manifest, type PipelineStep } from "@yggdrasil/specs";
 import { Badge, type BadgeTone, Button, cn } from "@yggdrasil/ui";
 import { ArrowRight, ChevronRight, Play, Plug } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -416,7 +416,7 @@ function OtherDetails(props: PipelineInspectorProps) {
           )}
         </dl>
       </Section>
-      {node.kind === "task" && canManage && (
+      {node.kind === "task" && node.task !== COVERS_TASK && canManage && (
         <SetupLink project={project} step="tasks">
           <FormattedMessage {...messages.editTask} />
         </SetupLink>
@@ -485,6 +485,7 @@ function StepDetails(
           manifest={manifest}
           naming={naming}
           editable={!!editing}
+          anonymize={project.anonymize}
           onChange={(next) => editing?.change(next)}
           onRemove={() => editing?.remove(step.id)}
         />

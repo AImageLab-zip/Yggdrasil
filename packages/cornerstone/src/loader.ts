@@ -19,6 +19,7 @@ import { cache, Enums, imageLoader, metaData, type Types, utilities } from "@cor
 import { prefetchPart10Instance, wadouri } from "@cornerstonejs/dicom-image-loader";
 import { Enums as MetadataEnums, utilities as metadataUtilities } from "@cornerstonejs/metadata";
 import type { AssetMeta } from "@yggdrasil/specs";
+import { coverImage, followCovers } from "./coverEngine.ts";
 import { type DecodedImage, decodeImage } from "./decode.ts";
 import { checkImageSize } from "./imageSize.ts";
 import { drawable } from "./largeImage.ts";
@@ -435,13 +436,14 @@ export function registerYggLoader(): void {
   imageLoader.registerImageLoader(SCHEME, (imageId, options) => {
     const load = async () => {
       const { mediaType } = source(assetOf(imageId));
-      const { image, plane } = drawable(
-        await (mediaType === "application/dicom"
-          ? loadDicom(imageId, options ?? {})
-          : mediaType.startsWith("video/")
-            ? loadVideoFrame(imageId)
-            : loadPicture(imageId)),
-      );
+      const decoded = await (mediaType === "application/dicom"
+        ? loadDicom(imageId, options ?? {})
+        : mediaType.startsWith("video/")
+          ? loadVideoFrame(imageId)
+          : loadPicture(imageId));
+      // Its covered parts go black before anything draws or reads it.
+      coverImage(imageId, assetOf(imageId), (frameOf(imageId) ?? 1) - 1, decoded);
+      const { image, plane } = drawable(decoded);
       // The copy of an image larger than a texture answers its own plane from now on.
       if (plane) planes.set(imageId, plane);
       const volumeId = pinned.get(imageId);
@@ -453,6 +455,7 @@ export function registerYggLoader(): void {
     });
     return { promise };
   });
+  followCovers();
   if (typeof window !== "undefined") {
     window.addEventListener("unhandledrejection", quietFrameLoadErrors);
   }

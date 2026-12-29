@@ -31,6 +31,8 @@ export interface Shape {
   readonly pending?: boolean;
   /** A processor's proposal (dashed, read-only), which the reader may take over. */
   readonly proposal?: boolean;
+  /** Drawn as a line alone, dark-edged: what it holds shows as it is (a covered part, black). */
+  readonly outline?: boolean;
   /**
    * A tracked object between two keyframes on a video (dotted): moving or reshaping it, where
    * it is `editable`, makes a keyframe there (`ShapeLayer.change` with its key).

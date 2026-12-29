@@ -12,6 +12,7 @@
  *
  * Loaded lazily (`lazy.tsx`) with Cornerstone.
  */
+
 import {
   cache,
   Enums,
@@ -116,6 +117,7 @@ import {
 } from "./ShapeOverlay.tsx";
 import { type Slab, SlabButton } from "./Slab.tsx";
 import StackViewer from "./StackViewer.tsx";
+import { useShown } from "./shown.ts";
 import {
   edgeLabels,
   NEAREST_FROM,
@@ -1241,6 +1243,7 @@ function VolumeViews({
   }, [target.id, assets, read, layout, link, order, volumeIndex, canonical]);
 
   const ready = status.kind === "ready";
+  useShown(target.id, assets, ready && complete);
   // The view as the reader moves (the address keeps it): the first plane's slice and the window.
   const reportView = useRef(onView);
   reportView.current = onView;

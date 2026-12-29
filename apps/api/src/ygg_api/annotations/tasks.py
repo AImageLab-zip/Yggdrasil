@@ -28,6 +28,13 @@ LEVEL_TARGETS: Mapping[str, TargetKind] = {
 }
 """What one annotation of a task at each level targets."""
 
+COVERS_TASK = "ygg.covers"
+"""The reserved task ID of covers (specs/annotation/covers-v1.md, `ygg_api.covers`): a
+processor's box output may be bound to it, and no manifest defines a task with it."""
+COVERS_REF = f"{COVERS_TASK}@1"
+"""The task ref of every cover: the version is the format's, not a manifest's."""
+COVERS_TYPE = "ygg.geometry.box@1"
+
 IDENTITY = ("type", "level", "modality", "regionOf")
 """The members that make a task what its annotations are about. A version that changes one of
 them for a task in use would orphan its annotations, as removing the task would."""

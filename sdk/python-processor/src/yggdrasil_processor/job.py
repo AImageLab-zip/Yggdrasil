@@ -289,6 +289,11 @@ class OutputAnnotation:
 Targetable = Entity | Asset | Annotation | Mapping[str, str]
 
 
+COVERS_REF = "ygg.covers@1"
+"""The task ref of covers, boxes that suggest what an export should black out: no manifest
+defines the task (specs/annotation/covers-v1.md)."""
+
+
 def missing_labels(
     descriptor: Mapping[str, Any],
     manifest: Mapping[str, Any],
@@ -307,6 +312,8 @@ def missing_labels(
         ref = bound.get(str(output.get("id")))
         if not declared or ref is None:
             continue
+        if ref == COVERS_REF:
+            continue  # A cover's label has no meaning (specs/annotation/covers-v1.md §2).
         task_id = ref.rsplit("@", 1)[0]
         config = tasks.get(task_id, {}).get("config", {})
         have = {label.get("id") for label in config.get("labels", [])}
@@ -470,11 +477,14 @@ class Job:
         return InputLabelmap(read_labelmap(asset.read_bytes(), geometry), labels)
 
     def task(self, output: str) -> dict[str, Any]:
-        """The manifest task an output is bound to."""
+        """The manifest task an output is bound to. For one that suggests what to cover, a
+        stand-in without labels: no manifest defines the reserved task."""
         ref = self.output_tasks.get(output)
         if ref is None:
             raise KeyError(f"output {output!r} is not bound to a task in this project")
         task_id = ref.rsplit("@", 1)[0]
+        if ref == COVERS_REF:
+            return {"id": task_id, "type": self.output_type(output), "config": {}}
         for task in self.manifest.get("tasks", []):
             if task.get("id") == task_id:
                 return dict(task)
@@ -744,8 +754,8 @@ class Job:
                     "or add_frame_mask, which map them"
                 )
             return dict(body)
-        if not kind.startswith(_LABELLED_TYPES):
-            return dict(body)
+        if not kind.startswith(_LABELLED_TYPES) or self.output_tasks.get(output) == COVERS_REF:
+            return dict(body)  # A cover's label has no meaning, and no task defines it.
 
         def to(label: Any) -> Any:
             return mapping.get(label, label) if isinstance(label, str) else label

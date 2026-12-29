@@ -7,7 +7,12 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { Manifest, PipelineStep, ProcessorDescriptor } from "@yggdrasil/specs";
+import {
+  COVERS_TASK,
+  type Manifest,
+  type PipelineStep,
+  type ProcessorDescriptor,
+} from "@yggdrasil/specs";
 import {
   Badge,
   Button,
@@ -28,6 +33,7 @@ import { registry } from "../plugins.ts";
 import { modalityName, typeName } from "../pluginText.ts";
 import type { Project } from "../projects/data.ts";
 import { draftQuery } from "../wizard/draft.ts";
+import { mayCover } from "./descriptor.ts";
 import {
   addNeededTasks,
   type Need,
@@ -47,7 +53,7 @@ import {
   taskLabels,
   writableTasks,
 } from "./pipelineDraft.ts";
-import { modalityLabel, type Naming, taskLabel, taskLine } from "./pipelineText.ts";
+import { coverMessages, modalityLabel, type Naming, taskLabel, taskLine } from "./pipelineText.ts";
 
 const messages = defineMessages({
   add: { id: "pipelineEditor.add", defaultMessage: "Add processor" },
@@ -660,6 +666,7 @@ export function StepPanel({
   manifest,
   naming,
   editable,
+  anonymize,
   onChange,
   onRemove,
 }: {
@@ -668,12 +675,15 @@ export function StepPanel({
   manifest: Manifest | undefined;
   naming: Naming;
   editable: boolean;
+  /** The project covers parts of its pictures: a box may suggest what to cover. */
+  anonymize: boolean;
   onChange: (step: PipelineStep) => void;
   onRemove: () => void;
 }) {
   const intl = useIntl();
   const triggers = descriptor?.triggers ?? [step.trigger];
-  const taskName = (id: string) => taskLabel(naming, id);
+  const taskName = (id: string) =>
+    id === COVERS_TASK ? intl.formatMessage(coverMessages.target) : taskLabel(naming, id);
   // Each replaces the whole binding: one without `labels` has no mapping any more (merging it
   // into the current binding would keep the old mapping).
   const setOutput = (index: number, binding: NonNullable<PipelineStep["outputs"]>[number]) => {
@@ -752,8 +762,18 @@ export function StepPanel({
             </div>
           );
         }
-        const tasks = descriptor ? writableTasks(descriptor, binding.output, manifest) : [];
-        const from = descriptor ? outputLabels(descriptor, binding.output) : [];
+        const output = descriptor?.outputs.find(({ id }) => id === binding.output);
+        const covers =
+          binding.task === COVERS_TASK || (anonymize && output !== undefined && mayCover(output));
+        const tasks: { readonly id: string }[] = [
+          ...(descriptor ? writableTasks(descriptor, binding.output, manifest) : []),
+          ...(covers ? [{ id: COVERS_TASK }] : []),
+        ];
+        // What a cover is called means nothing: it has no labels to map.
+        const from =
+          descriptor && binding.task !== COVERS_TASK
+            ? outputLabels(descriptor, binding.output)
+            : [];
         const to = taskLabels(manifest, binding.task);
         return (
           // One output may write several tasks (a dictated text).
@@ -764,7 +784,13 @@ export function StepPanel({
               isDisabled={!editable || tasks.length < 2}
               onChange={(key) => {
                 if (typeof key !== "string" || key === binding.task) return;
-                const labels = guessMapping(from, taskLabels(manifest, key));
+                const labels =
+                  key === COVERS_TASK || !descriptor
+                    ? undefined
+                    : guessMapping(
+                        outputLabels(descriptor, binding.output),
+                        taskLabels(manifest, key),
+                      );
                 const { labels: _, ...rest } = binding;
                 setOutput(
                   index,

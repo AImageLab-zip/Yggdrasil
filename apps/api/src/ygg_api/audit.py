@@ -188,6 +188,21 @@ class AuditAction(StrEnum):
     """The names on a folder changed; the note says when one left the project."""
     FOLDER_MOVE = "folder.move"
     """Patients moved into the folder (none: into no folder); the note says how many."""
+    COVER_CREATE = "cover.create"
+    """A member covered a part of a picture (spec §7)."""
+    COVER_REVISE = "cover.revise"
+    COVER_REMOVE = "cover.remove"
+    """Who drew a box, or an admin, removed it: the part shows again."""
+    COVER_SUGGEST = "cover.suggest"
+    """A processor suggested covering a part of a picture."""
+    COVER_ANSWER = "cover.answer"
+    """A suggestion was taken (note `accepted`), or waits again (`proposal`)."""
+    COVER_DISMISS = "cover.dismiss"
+    COVER_REPLACE = "cover.replace"
+    """A later job of the same run replaced a suggestion that waited."""
+    PICTURE_CHECK = "picture.check"
+    """A member said that nothing else needs hiding in a picture."""
+    PICTURE_UNCHECK = "picture.uncheck"
     PROCESSOR_REGISTER = "processor.register"
     PROCESSOR_WRAP = "processor.wrap"
     PROCESSOR_TOKEN = "processor.token"  # noqa: S105 (an action name)
@@ -310,7 +325,7 @@ class AuditAction(StrEnum):
     """A superadmin undid the last change of a group of installation settings."""
 
 
-SITE_SCOPED = ("patient", "study", "series", "asset", "annotation", "job")
+SITE_SCOPED = ("patient", "study", "series", "asset", "annotation", "job", "cover", "picture")
 """The kinds of objects that lie in one site: what their actions start with."""
 SITE_ACTIONS = frozenset(
     action.value for action in AuditAction if action.value.split(".")[0] in SITE_SCOPED

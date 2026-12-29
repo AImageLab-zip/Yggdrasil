@@ -297,7 +297,8 @@ const archiveRoute = createRoute({
  * The annotation workspace: immersive (no app chrome), with the selected worklist item, for
  * asset-level tasks the image of its series, and the volume shown of a series that holds several
  * (`volume`, from 0; volume-v1.md §7), the worklist's clinical-form filters (`form`: choices and
- * number ranges), annotation mode (`mode=annotate`, spec §12), a second reading the queue
+ * number ranges), annotation mode (`mode=annotate`, spec §12) or the Anonymize mode (`mode=anonymize`, §7), a
+ * release being looked through (`look=release`), a second reading the queue
  * brought back (`repeat`: its target and tasks, manifest `repeat`), and the video frame to show
  * on opening (`frame`, from 1 as the player counts: the statistics' hard examples link a video's
  * frame), the
@@ -319,7 +320,8 @@ const workspaceRoute = createRoute({
     asset?: string;
     volume?: number;
     form?: UrlFormFilters;
-    mode?: "annotate";
+    mode?: "annotate" | "anonymize";
+    look?: "release";
     repeat?: RepeatReading;
     frame?: number;
     status?: StatusFilter;
@@ -343,7 +345,8 @@ const workspaceRoute = createRoute({
     const repeat = parseRepeat(search.repeat);
     return {
       ...(repeat && { repeat }),
-      ...(search.mode === "annotate" && { mode: "annotate" as const }),
+      ...((search.mode === "annotate" || search.mode === "anonymize") && { mode: search.mode }),
+      ...(search.look === "release" && { look: "release" as const }),
       ...(typeof search.item === "string" && { item: search.item }),
       ...(typeof search.asset === "string" && { asset: search.asset }),
       ...(search.volume !== undefined && Number.isSafeInteger(volume) && volume > 0 && { volume }),

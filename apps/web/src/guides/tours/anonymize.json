@@ -1,0 +1,61 @@
+{
+  "id": "anonymize",
+  "steps": [
+    {
+      "anchor": "anonymize-progress",
+      "body": [
+        {
+          "message": "guide.anonymize.progress"
+        }
+      ]
+    },
+    {
+      "anchor": "anonymize-draw",
+      "body": [
+        {
+          "message": "guide.anonymize.draw"
+        }
+      ]
+    },
+    {
+      "anchor": "anonymize-covered",
+      "body": [
+        {
+          "message": "guide.anonymize.covered"
+        }
+      ]
+    },
+    {
+      "anchor": "anonymize-suggested",
+      "body": [
+        {
+          "message": "guide.anonymize.suggested"
+        }
+      ]
+    },
+    {
+      "anchor": "anonymize-peek",
+      "body": [
+        {
+          "message": "guide.anonymize.peek"
+        }
+      ]
+    },
+    {
+      "anchor": "anonymize-done",
+      "body": [
+        {
+          "message": "guide.anonymize.done"
+        }
+      ]
+    },
+    {
+      "anchor": "anonymize-next",
+      "body": [
+        {
+          "message": "guide.anonymize.patients"
+        }
+      ]
+    }
+  ]
+}

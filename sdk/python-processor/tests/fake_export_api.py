@@ -41,7 +41,7 @@ HOST_DESCRIPTOR = (
     + "\n"
 ).encode()
 """An institution's descriptor that also allows `host`, as most tests here use it."""
-KINDS = ("patient", "study", "series", "annotation", "asset")
+KINDS = ("cover", "patient", "study", "series", "annotation", "asset")
 _EXPORT = re.compile(r"^/exports/([0-9a-f-]{36})(.*)$")
 
 
@@ -114,7 +114,7 @@ class FakeExportApi(FakeApi):
         clean = {k: v for k, v in obj.items() if not k.startswith("_")}
         access = obj["key"]
         if "_key" in access:
-            object_id = obj["envelope"]["id"] if obj["kind"] == "annotation" else obj["id"]
+            object_id = obj["envelope"]["id"] if "envelope" in obj else obj["id"]
             clean["key"] = {
                 "epoch": access["epoch"],
                 "grant": self.export_grant(
@@ -463,7 +463,7 @@ class FakeExportApi(FakeApi):
             limit = int(params.get("limit", "1000"))
 
             def object_id(obj: dict[str, Any]) -> str:
-                return str(obj["envelope"]["id"] if obj["kind"] == "annotation" else obj["id"])
+                return str(obj["envelope"]["id"] if "envelope" in obj else obj["id"])
 
             found = sorted(
                 (o for o in self.inputs[export] if kind is None or o["kind"] == kind),

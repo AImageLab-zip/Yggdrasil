@@ -18,6 +18,8 @@ type Permission = Schemas["Permission"];
 
 function project(overrides: Partial<Project>, permissions: Permission[] = []): Project {
   return {
+    anonymize: false,
+    checkFirst: false,
     bannerAssetId: null,
     createdAt: "2026-01-01T00:00:00Z",
     demo: false,

@@ -5,7 +5,7 @@
  * renders each panel's content with `RailPanel`, from wherever that content lives.
  */
 import { cn, selectedCellClasses, Tooltip } from "@yggdrasil/ui";
-import { Eye, type LucideIcon, PenLine, X } from "lucide-react";
+import { Eye, type LucideIcon, PenLine, VenetianMask, X } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect, useState } from "react";
 import { ToggleButton as RACToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { createPortal } from "react-dom";
@@ -21,6 +21,7 @@ const messages = defineMessages({
   mode: { id: "viewerShell.mode", defaultMessage: "Mode" },
   view: { id: "viewerShell.mode.view", defaultMessage: "View" },
   annotate: { id: "viewerShell.mode.annotate", defaultMessage: "Annotate" },
+  anonymize: { id: "viewerShell.mode.anonymize", defaultMessage: "Anonymize" },
 });
 
 /** An item of the side bar: an icon, named in its tooltip, that opens its panel. */
@@ -191,14 +192,15 @@ function RailKey({
 }
 
 /**
- * View | Annotate (spec §12): which mode the workspace is in, where the page's header puts it.
+ * View | Annotate, and Anonymize where the project has it (spec §7, §12): which mode the workspace is in, where the page's header puts it.
  * Nothing where the page has no annotation mode for this member.
  */
 export function ModeSwitch() {
   const intl = useIntl();
-  const { mode, annotating } = useShell();
+  const { mode } = useShell();
   const annotateKeys = useShortcutKeys("shell.annotate");
   const viewKeys = useShortcutKeys("shell.exit-annotate");
+  const anonymizeKeys = useShortcutKeys("shell.anonymize");
   const closedId = useId();
   if (!mode) return null;
   const segment = cn(
@@ -210,11 +212,11 @@ export function ModeSwitch() {
       aria-label={intl.formatMessage(messages.mode)}
       selectionMode="single"
       disallowEmptySelection
-      selectedKeys={[annotating ? "annotate" : "view"]}
+      selectedKeys={[mode.current]}
       onSelectionChange={(keys) => {
         const [key] = [...keys];
         if (key === "annotate" && mode.closed !== undefined) return;
-        if (key !== undefined) mode.onChange(key === "annotate");
+        if (key === "view" || key === "annotate" || key === "anonymize") mode.onChange(key);
       }}
       className="flex shrink-0 gap-0.5 rounded-control border border-line-strong/60 bg-canvas p-0.5"
       data-guide="mode-switch"
@@ -266,6 +268,28 @@ export function ModeSwitch() {
           )}
         </RACToggleButton>
       </Tooltip>
+      {mode.anonymize && (
+        <Tooltip
+          content={
+            <ToolTip
+              label={intl.formatMessage(messages.anonymize)}
+              keys={anonymizeKeys ?? "Shift+X"}
+            />
+          }
+          placement="bottom"
+          delay={300}
+        >
+          <RACToggleButton
+            id="anonymize"
+            aria-keyshortcuts="Shift+X"
+            className={segment}
+            data-guide="anonymize-mode"
+          >
+            <VenetianMask aria-hidden />
+            <FormattedMessage {...messages.anonymize} />
+          </RACToggleButton>
+        </Tooltip>
+      )}
     </ToggleButtonGroup>
   );
 }

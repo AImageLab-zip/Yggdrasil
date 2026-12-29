@@ -36,7 +36,7 @@ import type { TaskTypes } from "../projects/published.ts";
 import type { Resolved } from "./selection.ts";
 
 /** The kinds of data an export packages; the process log's batches are added on their own. */
-export type InputKind = Exclude<Schemas["ExportInputKind"], "annotation-log">;
+export type InputKind = Exclude<Schemas["ExportInputKind"], "annotation-log" | "cover">;
 
 /** A task taken, with the labels taken (`null`: every label, or a task without labels). */
 export interface TaskChoice {
