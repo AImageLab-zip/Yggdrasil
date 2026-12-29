@@ -7,3 +7,5 @@ c21245095b3a001e72453dc321993523ddac51f0:packages/crypto/scripts/gen-key-vectors
 # Keyboard shortcuts (`keys: "shift+arrow…"`), not keys.
 50e5171842700e170b4afd4cf80df6d6a625c1f0:apps/web/src/anonymize/AnonymizePanel.tsx:generic-api-key:192
 50e5171842700e170b4afd4cf80df6d6a625c1f0:apps/web/src/anonymize/AnonymizePanel.tsx:generic-api-key:203
+d4448c32dadd75b67e987e9b1d9de9f7b6482350:apps/web/src/anonymize/AnonymizePanel.tsx:generic-api-key:234
+d4448c32dadd75b67e987e9b1d9de9f7b6482350:apps/web/src/anonymize/AnonymizePanel.tsx:generic-api-key:245
