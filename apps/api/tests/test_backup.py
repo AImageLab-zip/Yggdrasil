@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import uuid
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import psycopg
@@ -146,6 +147,95 @@ async def test_backup_leaves_exports_out_and_copies_only_what_changed(
     assert (pruned.objects.copied, pruned.objects.skipped, pruned.objects.removed) == (0, 1, 1)
     assert _files(tmp_path / "objects") == {"p/one/a/2"}
     assert json.loads((tmp_path / "manifest.json").read_text())["objects"]["count"] == 1
+
+
+@pytest.mark.usefixtures("pg_client")
+async def test_retention_keeps_the_past_and_then_drops_it(
+    settings: Settings,
+    scratch_settings: Settings,
+    storage: Storage,
+    s3_prefix: str,
+    tmp_path: Path,
+) -> None:
+    keeping = settings.model_copy(update={"backup_retention_days": 30})
+    lines: list[str] = []
+
+    async def run(with_settings: Settings = keeping) -> backup.BackupResult:
+        return await asyncio.to_thread(
+            backup.backup,
+            with_settings,
+            tmp_path,
+            prune=True,
+            report=lines.append,
+            root=s3_prefix,
+        )
+
+    def age(days: int) -> None:
+        """Make everything the directory holds ``days`` older."""
+        for path in [*sorted(tmp_path.glob("history/*/manifest.json")), tmp_path / "manifest.json"]:
+            manifest = json.loads(path.read_text())
+            taken = datetime.fromisoformat(manifest["created_at"]) - timedelta(days=days)
+            path.write_text(json.dumps(manifest | {"created_at": taken.isoformat()}))
+            if path.parent != tmp_path:
+                path.parent.rename(path.parent.with_name(taken.strftime(backup.HISTORY_NAME)))
+        index = json.loads((tmp_path / "objects.json").read_text())
+        for entry in index.values():
+            if "gone" in entry:
+                gone = datetime.fromisoformat(entry["gone"]) - timedelta(days=days)
+                entry["gone"] = gone.isoformat()
+        (tmp_path / "objects.json").write_text(json.dumps(index))
+
+    async def restored(at: str | None) -> set[str]:
+        # Under exports/, which the backups of this prefix leave out.
+        target = f"{s3_prefix}exports/{uuid.uuid4().hex}/"
+        await asyncio.to_thread(
+            backup.restore, scratch_settings, tmp_path, at=at, report=print, root=target
+        )
+        return {remote.key for remote in backup._list_bucket(storage, target)}
+
+    _put(storage, f"{s3_prefix}p/a/1", b"deleted later")
+    _put(storage, f"{s3_prefix}p/a/2", b"kept")
+    await _add_marker(settings, "past@example.org")
+    await run()
+    assert backup.history(tmp_path) == []
+    age(1)
+
+    # The object goes: its file stays for the dump that names it, which moves to the history.
+    await storage.delete(f"{s3_prefix}p/a/1")
+    with psycopg.connect(settings.database_url) as conn:
+        conn.execute("DELETE FROM users WHERE email = 'past@example.org'")
+    second = await run()
+    assert (second.objects.total, second.objects.removed, second.objects.kept) == (2, 0, 1)
+    [past] = backup.history(tmp_path)
+    assert await restored(None) == {"p/a/2"}
+    assert not _has_marker(scratch_settings, "past@example.org")
+    assert await restored(past) == {"p/a/1", "p/a/2"}
+    assert _has_marker(scratch_settings, "past@example.org")
+    with pytest.raises(backup.BackupError, match=past):
+        await restored("20200101T000000Z")
+
+    # An object that comes back is no longer counted as gone.
+    _put(storage, f"{s3_prefix}p/a/1", b"deleted later")
+    await run()
+    assert "gone" not in json.loads((tmp_path / "objects.json").read_text())["p/a/1"]
+    await storage.delete(f"{s3_prefix}p/a/1")
+    age(1)
+    await run()
+
+    # Past the period, the file and every dump from before go.
+    age(29)
+    await run()
+    assert (tmp_path / "objects/p/a/1").exists()
+    age(2)
+    last = await run()
+    assert (last.objects.removed, last.objects.kept) == (1, 0)
+    assert _files(tmp_path / "objects") == {"p/a/2"}
+    assert past not in (left := backup.history(tmp_path))
+    assert len(left) == 1
+
+    # Without a period, only the last state is left.
+    await run(settings)
+    assert backup.history(tmp_path) == []
 
 
 @pytest.mark.usefixtures("pg_client")
