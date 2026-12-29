@@ -18,6 +18,7 @@ import {
 } from "@cornerstonejs/core";
 import type { ViewerAsset, ViewerData } from "@yggdrasil/plugin-api";
 import type { VolumeGeometry } from "@yggdrasil/specs";
+import { coverImage } from "./coverEngine.ts";
 import { dicomVolume, type NotAVolume } from "./geometry.ts";
 import {
   baseImageId,
@@ -467,6 +468,11 @@ function cached(
   // A local volume's texture is uploaded only for frames marked as changed.
   (volume as unknown as { invalidate(): void }).invalidate();
   const { imageIds } = volume;
+  // Its covered parts, slice by slice, before a view draws it.
+  imageIds.forEach((imageId, k) => {
+    const image = cache.getImage(imageId);
+    if (image) coverImage(imageId, asset.id, k, image);
+  });
   const { range, window, hounsfield, volumes, size } = values;
   const [lower, upper] = window;
   return {

@@ -79,6 +79,7 @@ from ygg_api.annotations.service import (
     TaskRef,
 )
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
+from ygg_api.covers.checks import require_checked
 from ygg_api.data.models import KeyMode
 from ygg_api.data.routes import PluginRef
 from ygg_api.data.rows import Cursor, Limit, UpdatedSince, page, scoped
@@ -895,6 +896,10 @@ async def create_annotation(
     if corrects and second:
         raise ProblemError(
             422, "not-repeated", "A second reading is the reader's own, not a correction."
+        )
+    if body.consensus is None and not reference:
+        await require_checked(
+            db, access.project, placement.patient_id, placement.study_id, placement.series_id
         )
     row, _ = await service.insert(
         db,

@@ -10,6 +10,7 @@
 import { imageLoader, type Types } from "@cornerstonejs/core";
 import type { ViewerAsset } from "@yggdrasil/plugin-api";
 import type { VolumeGeometry } from "@yggdrasil/specs";
+import { CoveredPixels, coversOn } from "./covers.ts";
 import { startCornerstone } from "./engine.ts";
 import { imageIdOf, registerSource, releaseAsset } from "./loader.ts";
 import { stackImages } from "./stack.ts";
@@ -43,6 +44,7 @@ export async function seriesPicture(
   if (!first || assets.some(({ meta }) => meta.slide || meta.mesh || meta.signal)) return null;
   if (assets.length === 1 && (first.meta.format === "nifti" || first.meta.format === "nrrd")) {
     const { geometry, scalars } = await readVolumeFile(await read(first.id), first.meta.format);
+    coverScalars(first.id, geometry.dimensions, scalars);
     return axialPlane(geometry, scalars);
   }
   const images = stackImages(assets);
@@ -68,6 +70,18 @@ export async function seriesPicture(
     return pictureOf(await imageLoader.loadImage(imageId));
   } finally {
     releaseAsset(asset.id, [imageId]);
+  }
+}
+
+/** Blacks out the covered voxels of a volume file. */
+function coverScalars(assetId: string, [i, j, k]: readonly number[], scalars: Scalars): void {
+  const [columns = 0, rows = 0, slices = 0] = [i, j, k];
+  const size = columns * rows;
+  for (let at = 0; at < slices && coversOn(assetId).length > 0; at++) {
+    const boxes = coversOn(assetId, at);
+    if (boxes.length === 0) continue;
+    const slice = scalars.subarray(at * size, (at + 1) * size) as Uint8Array;
+    new CoveredPixels(slice, columns, rows, 1).paint(boxes);
   }
 }
 

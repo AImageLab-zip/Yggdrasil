@@ -9,6 +9,8 @@ export interface ReleasesSearch {
   readonly snapshot?: string;
   /** Open the new release with the statistics report among its formats (the Statistics page). */
   readonly report?: true;
+  /** Back from looking through a release's pictures: its form as it was, sharing chosen. */
+  readonly looked?: true;
 }
 
 /** The route's search parameters: anything else, or malformed, is dropped. */
@@ -23,6 +25,9 @@ export function parseReleasesSearch(search: Record<string, unknown>): ReleasesSe
     ...(snapshot && { snapshot }),
     ...((search.report === true || search.report === 1 || search.report === "1") && {
       report: true as const,
+    }),
+    ...((search.looked === true || search.looked === 1 || search.looked === "1") && {
+      looked: true as const,
     }),
   };
 }

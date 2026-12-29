@@ -131,6 +131,34 @@
       },
       "additionalProperties": false
     },
+    "covers": {
+      "title": "ExportCovers",
+      "description": "Since 1.85.0: what happens to the covered parts of the pictures (annotation/covers-v1.md, native-v1 §14). `apply` true: the worker blacks them out in its copy; `count` and `sha256` are those of the export's `cover` inputs, so covers a server left out fail the export. `apply` false: the pictures are packaged as they are, only with `internal`. Absent when no exported picture has a cover. A worker that predates it refuses the parameter, so it never packages covered pictures uncovered.",
+      "oneOf": [
+        {
+          "title": "ExportCoversApplied",
+          "type": "object",
+          "required": ["apply", "count", "sha256"],
+          "properties": {
+            "apply": { "const": true },
+            "count": { "type": "integer", "minimum": 1 },
+            "sha256": {
+              "description": "SHA-256, lowercase hexadecimal, over the covers in ID order: each one's ID (16 bytes) and revision (4 bytes, big-endian).",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "title": "ExportCoversLeft",
+          "type": "object",
+          "required": ["apply"],
+          "properties": { "apply": { "const": false } },
+          "additionalProperties": false
+        }
+      ]
+    },
     "texts": {
       "description": "Encrypted manifest texts the admin's client opened for the worker, by `EncryptedText` ID: the names of the selected tasks, their options and labels and the clinical form's fields, and, when the admin includes the protocol, their guidelines. The worker uses them in the tables and the dataset card; a text it is not given appears as its ID. Since 1.84.0 also the names of the project's folders of patients, by folder ID (native-v1 §13).",
       "type": "object",

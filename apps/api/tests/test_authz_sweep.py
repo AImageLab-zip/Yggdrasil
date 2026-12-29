@@ -378,6 +378,18 @@ GATES: dict[str, GateSpec] = {
     "data_rename_folder": P.MANIFEST_EDIT,
     "data_delete_folder": P.MANIFEST_EDIT,
     "data_set_folder_readers": P.MANIFEST_EDIT,
+    # Covered parts of pictures (the Anonymize mode): members who read data see them, every
+    # annotator draws and checks; removing somebody else's box asks for an admin in the handler.
+    "covers_list_covers": P.DATA_READ,
+    "covers_create_cover": P.ANNOTATIONS_WRITE,
+    "covers_revise_cover": P.ANNOTATIONS_WRITE,
+    "covers_remove_cover": P.ANNOTATIONS_WRITE,
+    "covers_dismiss_suggestion": P.ANNOTATIONS_WRITE,
+    "covers_restore_suggestion": P.ANNOTATIONS_WRITE,
+    "covers_list_pictures": P.DATA_READ,
+    "covers_check_progress": P.DATA_READ,
+    "covers_check_picture": P.ANNOTATIONS_WRITE,
+    "covers_uncheck_picture": P.ANNOTATIONS_WRITE,
     "processors_list_processors": P.PROJECT_READ,
     "processors_list_proposal_runs": P.PROCESSORS_MANAGE,
     "processors_offer_proposal_run": P.PROCESSORS_MANAGE,
@@ -862,11 +874,12 @@ class World:
     """A labelmap asset another annotator saved, which `labelmap` references."""
     labelmap: str
     finding: str
+    cover: str
 
     @property
     def hidden(self) -> set[str]:
         ids = {self.patient, self.study, self.series, self.source, self.mask}
-        return ids | {self.labelmap, self.finding}
+        return ids | {self.labelmap, self.finding, self.cover}
 
 
 async def other_site(lab: Lab) -> World:  # noqa: F811
@@ -879,6 +892,10 @@ async def other_site(lab: Lab) -> World:  # noqa: F811
         author, "mask", "series", series, assets=[mask], status="submitted"
     )
     finding = await lab.annotate(author, "finding", "series", series, status="submitted")
+    # A covered part of the picture, in a project that turned the Anonymize mode on.
+    assert (await lab.admin.patch(lab.url, json={"anonymize": True})).status_code == 200
+    drawn = await author.post(f"{lab.url}/covers", json=cover_body(lab, author, series))
+    assert drawn.status_code == 201, drawn.text
     return World(
         lab,
         lab.data.sites[0],
@@ -889,7 +906,17 @@ async def other_site(lab: Lab) -> World:  # noqa: F811
         mask,
         labelmap["id"],
         finding["id"],
+        drawn.json()["id"],
     )
+
+
+def cover_body(lab: Lab, http: httpx2.AsyncClient, series: str) -> dict[str, Any]:  # noqa: F811
+    target = {"kind": "series", "id": series}
+    sealed = {"enc": b64(os.urandom(64)), "epoch": 1}
+    body = {"id": str(uuid.uuid7()), "target": target, "task": "ygg.covers@1", "payload": sealed}
+    signed = lab.signed_body(http, body)
+    del signed["task"]
+    return signed
 
 
 WORLD_BODIES: dict[str, Callable[[World], Any]] = {
@@ -936,6 +963,11 @@ WORLD_BODIES: dict[str, Callable[[World], Any]] = {
         "payload": {"enc": b64(os.urandom(64)), "epoch": 1},
         "assets": [w.mask],
     },
+    "covers_create_cover": lambda w: cover_body(w.lab, w.lab.scoped.http, w.series),
+    "covers_revise_cover": lambda w: {
+        "revision": 2,
+        "payload": cover_body(w.lab, w.lab.scoped.http, w.series)["payload"],
+    },
     "annotations_set_status": lambda w: {"status": "submitted", "revision": 1},
     "jobs_create_job": lambda w: {
         "processor": str(uuid.uuid7()),
@@ -954,6 +986,7 @@ def world_urls(op: Operation, world: World) -> list[str]:
         "series_id": [world.series],
         "asset_id": [world.mask, world.source],
         "annotation_id": [world.labelmap, world.finding],
+        "cover_id": [world.cover],
         "site_id": [world.site],
         "user_id": [str(world.lab.annotator.id)],
         "version": ["2"],

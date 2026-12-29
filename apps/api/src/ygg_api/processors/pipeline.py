@@ -192,6 +192,8 @@ def _rules(pipeline: Json, manifest: Json, latest_version: int) -> Iterator[Inva
                         "reference",
                     )
                 continue
+            if binding["task"] == tasks.COVERS_TASK:
+                continue
             if binding["task"] not in tasks_by_id:
                 yield _problem(
                     [*path, "task"], f"The manifest has no task {binding['task']!r}.", "reference"
@@ -279,6 +281,8 @@ def manifest_problems(project: Project, steps_: list[Json], manifest: Json) -> l
     }
     for entry in steps_:
         for binding in [*entry.get("outputs", []), *entry.get("inputs", [])]:
+            if "output" in binding and binding.get("task") == tasks.COVERS_TASK:
+                continue
             if "task" in binding and binding["task"] not in task_ids:
                 problems.append(_used(f"task {binding['task']!r}", entry["id"]))
             elif "modality" in binding and binding["modality"] not in modality_ids:

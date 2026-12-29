@@ -59,6 +59,10 @@ import { namedIn } from "./failure.ts";
 import { LinkFields } from "./LinkFields.tsx";
 
 const messages = defineMessages({
+  coversChanged: {
+    id: "export.list.coversChanged",
+    defaultMessage: "Boxes on its pictures changed after it started. It does not have the changes.",
+  },
   title: { id: "export.list.title", defaultMessage: "Releases" },
   help: {
     id: "export.list.help",
@@ -173,6 +177,10 @@ const TONES: Record<ExportStatus, BadgeTone> = {
 const startedBy = defineMessage<{ when: string; who: string }>({
   id: "export.list.startedBy",
   defaultMessage: "{when}, by {who}",
+});
+const lookedMessage = defineMessage<{ checked: number; total: number }>({
+  id: "export.list.looked",
+  defaultMessage: "{checked} of {total} pictures looked at",
 });
 const checkedBy = defineMessage<{ when: string; who: string }>({
   id: "export.list.checkedBy",
@@ -551,6 +559,16 @@ export function ExportsList({
                         when: when(row.created),
                         who: people.get(row.createdBy) ?? row.createdBy.slice(0, 8),
                       })}
+                    </span>
+                  )}
+                  {row.lookedThrough && row.pictures && (
+                    <span className="text-xs text-fg-muted" data-guide="export-looked-through">
+                      {intl.formatMessage(lookedMessage, row.pictures)}
+                    </span>
+                  )}
+                  {row.coversChanged && row.revoked === null && row.purged === null && (
+                    <span className="text-xs text-warn-fg" data-guide="export-covers-changed">
+                      <FormattedMessage {...messages.coversChanged} />
                     </span>
                   )}
                   {row.purpose === "internal" && <InternalMark />}

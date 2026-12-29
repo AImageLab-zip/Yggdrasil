@@ -4,3 +4,6 @@
 c21245095b3a001e72453dc321993523ddac51f0:packages/crypto/scripts/gen-key-vectors.ts:generic-api-key:302
 0a98f9e079ee40f3ebc5114755fa3f8c078ad2ab:sdk/python-processor/src/yggdrasil_processor/crypto.py:generic-api-key:904
 5bceac71a6c31125de0eeac3e634dae11e6a9203:sdk/python-processor/src/yggdrasil_processor/crypto.py:generic-api-key:904
+# Keyboard shortcuts (`keys: "shift+arrow…"`), not keys.
+50e5171842700e170b4afd4cf80df6d6a625c1f0:apps/web/src/anonymize/AnonymizePanel.tsx:generic-api-key:192
+50e5171842700e170b4afd4cf80df6d6a625c1f0:apps/web/src/anonymize/AnonymizePanel.tsx:generic-api-key:203

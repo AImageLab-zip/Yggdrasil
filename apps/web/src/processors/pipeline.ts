@@ -13,7 +13,12 @@
  * Only verified descriptors (by registration ID) are read: a registration whose descriptor does
  * not check shows only what its manifest entry binds (review finding R1-M4).
  */
-import type { Manifest, ManifestProcessor, ProcessorDescriptor } from "@yggdrasil/specs";
+import {
+  COVERS_TASK,
+  type Manifest,
+  type ManifestProcessor,
+  type ProcessorDescriptor,
+} from "@yggdrasil/specs";
 import type { Processor } from "./api.ts";
 import {
   annotationInputs,
@@ -222,7 +227,7 @@ function shapeOf(
       }
     }
   }
-  const known = new Set(tasks.map((t) => t.id));
+  const known = new Set([...tasks.map((t) => t.id), COVERS_TASK]);
   const writes = (entry.outputs ?? []).flatMap(
     (binding): { task?: string; modality?: string }[] => {
       // A series output binds a modality entry; with the descriptor, trust its kind.

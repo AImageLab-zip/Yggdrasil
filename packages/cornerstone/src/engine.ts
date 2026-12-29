@@ -31,6 +31,7 @@ import {
 } from "@cornerstonejs/tools";
 import { logging } from "@cornerstonejs/utils";
 import { SizeObserver } from "@yggdrasil/viewer-shell";
+import { forgetCovers } from "./covers.ts";
 import { CACHE_BYTES } from "./largeImage.ts";
 import { registerYggLoader, releaseAll } from "./loader.ts";
 import { forgetVolumeFiles } from "./volumes.ts";
@@ -179,6 +180,7 @@ export function followSize(element: HTMLElement): () => void {
 export function purge(): void {
   if (!started) return;
   releaseAll();
+  forgetCovers();
   forgetVolumeFiles();
   cache.purgeCache();
 }

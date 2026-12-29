@@ -45,6 +45,29 @@
       "uniqueItems": true,
       "items": { "$ref": "urn:ygg:schema:common:1#/$defs/manifestVersion" }
     },
+    "covers": {
+      "title": "ExportManifestCovers",
+      "description": "Since 1.85.0: whether the pictures' covered parts are black in this archive (native-v1 §14). Absent when no exported picture has a cover.",
+      "type": "object",
+      "required": ["applied"],
+      "properties": {
+        "applied": {
+          "description": "True: blacked out. False: an internal release with the pictures as they are.",
+          "type": "boolean"
+        },
+        "boxes": {
+          "description": "How many covers were applied.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "files": {
+          "description": "How many files were written with black parts.",
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "internal": {
       "description": "Since 1.82.0: present when the parameters say `internal`: the release was made for the project's own work, and nobody checked its data for what identifies a person.",
       "const": "Internal, not checked: may contain personal data"

@@ -11,6 +11,7 @@ import type { Condition, FormField, Manifest, Task } from "./generated/types.ts"
 
 export type ManifestRuleCode =
   | "duplicate-id"
+  | "reserved-id"
   | "unknown-ref"
   | "show-if-self"
   | "show-if-cycle"
@@ -241,6 +242,12 @@ function* encryptedEpochs(value: unknown, path: Path): Generator<[number, Path]>
   }
 }
 
+/**
+ * The reserved task ID of covers, the boxes that black out parts of pictures in exports
+ * (annotation/covers-v1.md): processors' outputs may be bound to it, and no task may have it.
+ */
+export const COVERS_TASK = "ygg.covers";
+
 /** The client-side manifest rules for a schema-valid `manifest`. */
 export function manifestRuleProblems(
   manifest: Manifest,
@@ -266,6 +273,11 @@ export function manifestRuleProblems(
   }
   add(unique(timepoints, ["structure", "timepoints"], "timepoint"));
   add(unique(tasks, ["tasks"], "task"));
+  for (const [index, task] of tasks.entries()) {
+    if (task.id === COVERS_TASK) {
+      add([problem(["tasks", index, "id"], "reserved-id", `${COVERS_TASK} is not a task's ID.`)]);
+    }
+  }
   add(unique(form, ["structure", "clinicalForm"], "form field"));
   add(unique(processors, ["processors"], "processor entry"));
   for (const [index, task] of tasks.entries()) add(configured(task, ["tasks", index]));
@@ -339,7 +351,8 @@ export function manifestRuleProblems(
   for (const [index, processor] of processors.entries()) {
     for (const [o, output] of (processor.outputs ?? []).entries()) {
       const path = ["processors", index, "outputs", o];
-      if (output.task !== undefined && !byId.has(output.task)) {
+      const covers = output.task === COVERS_TASK;
+      if (output.task !== undefined && !covers && !byId.has(output.task)) {
         add([problem([...path, "task"], "unknown-ref", "No such task.")]);
       }
       // A series output's binding names the modality entry its derived series go to (1.28.0).

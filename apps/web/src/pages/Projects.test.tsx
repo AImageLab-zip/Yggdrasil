@@ -26,6 +26,8 @@ afterEach(() => {
 
 function projects(count: number): Project[] {
   return Array.from({ length: count }, (_, i) => ({
+    anonymize: false,
+    checkFirst: false,
     bannerAssetId: null,
     createdAt: "2026-01-01T00:00:00Z",
     demo: false,

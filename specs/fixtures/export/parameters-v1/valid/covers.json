@@ -1,0 +1,8 @@
+{
+  "formats": ["ygg-native"],
+  "covers": {
+    "apply": true,
+    "count": 2,
+    "sha256": "abababababababababababababababababababababababababababababababab"
+  }
+}

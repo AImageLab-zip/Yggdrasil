@@ -512,7 +512,7 @@ export function PipelineView({
     [published, draft, project.pipelineVersion],
   );
   const offered = useQuery({ ...projectOffersQuery(project.id), enabled: canManage });
-  const offers = offersFor(offered.data ?? [], published, steps);
+  const offers = offersFor(offered.data ?? [], published, steps, undefined, project.anonymize);
   const apply = useMutation({
     mutationFn: () => applyPipeline(queryClient, project.id, published, steps, offered.data ?? []),
     onSuccess: () => setDraft(null),

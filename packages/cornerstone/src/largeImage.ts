@@ -175,6 +175,21 @@ export function drawable(
   return { image: copy, plane: reducedPlane(plane, factor, columns, rows) };
 }
 
+/** Draws the reduced copy of an image again, whose own pixels changed (a part covered). */
+export function redrawReduced(copy: Types.IImage): void {
+  const full = stored.get(copy);
+  if (!full) return;
+  const { image, factor } = full;
+  const pixels = reducedPixels(
+    image.getPixelData(),
+    image.columns,
+    image.rows,
+    samplesOf(image),
+    factor,
+  );
+  (copy.getPixelData() as Uint8Array).set(pixels as Uint8Array);
+}
+
 /** The image a stack viewport shows, in its stored pixels: its size, and where they lie. */
 export interface ShownImage {
   readonly size: readonly [columns: number, rows: number];

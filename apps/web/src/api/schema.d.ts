@@ -3367,6 +3367,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/covers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Covers
+         * @description Covers and suggestions, of the project or of one picture, in `(updatedAt, id)` order.
+         */
+        get: operations["covers_list_covers"];
+        put?: never;
+        /**
+         * Create Cover
+         * @description Cover a part of a picture; a retry returns it (200). It says nothing about the rest of the
+         *     picture, which stays as it was, to check or checked.
+         */
+        post: operations["covers_create_cover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/covers/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pictures
+         * @description The pictures the caller may see, patient by patient, each to check or checked. With
+         *     `state=to-check`, `after` and `limit=1` it answers the next one to look at.
+         */
+        get: operations["covers_list_pictures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/covers/pictures/{series_id}/checked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Check Picture
+         * @description "Nothing else to hide": the picture is checked, by the caller, now. One already checked
+         *     keeps who checked it first. 409 `picture-changed` when the files the caller saw are not those
+         *     it has: nobody checks what they did not see.
+         */
+        put: operations["covers_check_picture"];
+        post?: never;
+        /**
+         * Uncheck Picture
+         * @description Put a picture back to check.
+         */
+        delete: operations["covers_uncheck_picture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/covers/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Progress
+         * @description How many pictures and patients are checked, in all and per folder.
+         */
+        get: operations["covers_check_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/covers/{cover_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Cover
+         * @description Remove a box: who drew it, or an admin. The suggestions it took wait again, and so does the
+         *     picture, when somebody had checked it.
+         */
+        delete: operations["covers_remove_cover"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/covers/{cover_id}/dismissed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Dismiss Suggestion
+         * @description Say that a processor's box hides nothing that needs it, for everybody.
+         */
+        put: operations["covers_dismiss_suggestion"];
+        post?: never;
+        /**
+         * Restore Suggestion
+         * @description Let a dismissed suggestion wait again.
+         */
+        delete: operations["covers_restore_suggestion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/covers/{cover_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revise Cover
+         * @description Move or resize a box, or change the slices or frames it holds for. Only who drew it. A
+         *     picture somebody checked is to check again: a part they saw covered may show now.
+         */
+        post: operations["covers_revise_cover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/declarations": {
         parameters: {
             query?: never;
@@ -6658,7 +6816,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
+        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "cover.create" | "cover.revise" | "cover.remove" | "cover.suggest" | "cover.answer" | "cover.dismiss" | "cover.replace" | "picture.check" | "picture.uncheck" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
         /**
          * AuditEventOut
          * @description One audit event, with the hashes that chain it.
@@ -6878,6 +7036,15 @@ export interface components {
             /** Seq */
             seq: number;
         };
+        /** CheckIn */
+        CheckIn: {
+            /**
+             * Files
+             * @description What the caller had on screen: SHA-256, lowercase hexadecimal, over the IDs (16 bytes each)
+             *     of the picture's source files, in ID order. A client sends it only once they are shown.
+             */
+            files: string;
+        };
         /** CheckManifest */
         CheckManifest: {
             /**
@@ -6885,6 +7052,45 @@ export interface components {
              * @description The draft as the exact JSON text the client would publish.
              */
             manifest: string;
+        };
+        /** CheckProgress */
+        CheckProgress: {
+            /**
+             * Folders
+             * @description Folders (and no folder) that hold a picture the caller may see.
+             */
+            folders: components["schemas"]["FolderChecks"][];
+            total: components["schemas"]["Checks"];
+        };
+        /** Checked */
+        Checked: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * By
+             * Format: uuid
+             */
+            by: string;
+        };
+        /** Checks */
+        Checks: {
+            /**
+             * Patients
+             * @description Patients with a picture.
+             */
+            patients: number;
+            /**
+             * Patientschecked
+             * @description Those whose pictures are all checked.
+             */
+            patientsChecked: number;
+            /** Pictures */
+            pictures: number;
+            /** Pictureschecked */
+            picturesChecked: number;
         };
         /**
          * ClaimResponse
@@ -7143,6 +7349,133 @@ export interface components {
             /** Objects */
             objects: number;
         };
+        /** CoverIn */
+        CoverIn: {
+            /**
+             * Derivedfrom
+             * @description The suggestions it takes: they stop waiting.
+             */
+            derivedFrom?: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            payload: components["schemas"]["CoverPayload"];
+            /** @description The picture's file, or a volume's series. */
+            target: components["schemas"]["Target"];
+        };
+        /**
+         * CoverObject
+         * @description A cover among an export's inputs (contracts 1.85.0): the lease schema's `CoverObject`.
+         */
+        CoverObject: {
+            envelope: components["schemas"]["Envelope"];
+            key: components["schemas"]["KeyAccess"];
+            /**
+             * Kind
+             * @default cover
+             * @constant
+             */
+            kind: "cover";
+            /** Payload */
+            payload: string;
+            signedBy: components["schemas"]["MemberSignature"];
+        };
+        /**
+         * CoverOut
+         * @description A cover or a suggestion at its current revision, in an annotation envelope's words.
+         */
+        CoverOut: {
+            /**
+             * Created
+             * Format: date-time
+             */
+            created: string;
+            /**
+             * Deletedat
+             * @description Set on removed ones, which only lists with `updatedSince` return.
+             */
+            deletedAt: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Modified
+             * Format: date-time
+             */
+            modified: string;
+            payload: components["schemas"]["Payload"];
+            provenance: components["schemas"]["Provenance"];
+            /** Revision */
+            revision: number;
+            /**
+             * Seriesid
+             * Format: uuid
+             */
+            seriesId: string;
+            /**
+             * Siteid
+             * Format: uuid
+             */
+            siteId: string;
+            /**
+             * @description `submitted`: covered by a person. A processor's: `proposal` waits, `accepted` was taken,
+             *     `rejected` was dismissed.
+             */
+            status: components["schemas"]["CoverStatus"];
+            target: components["schemas"]["Target"];
+            /** Task */
+            task: string;
+            /** Type */
+            type: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+        };
+        /** CoverPage */
+        CoverPage: {
+            /** Items */
+            items: components["schemas"]["CoverOut"][];
+            /** Next */
+            next: string | null;
+        };
+        /**
+         * CoverPayload
+         * @description A cover's sealed box: an annotation revision's payload (covers-v1 §2), signed by the member
+         *     (YGG1 §6.5) for the task ref `ygg.covers@1`.
+         */
+        CoverPayload: {
+            /** Enc */
+            enc: string;
+            /** Epoch */
+            epoch: number;
+            signedBy: components["schemas"]["MemberSignature"];
+        };
+        /** CoverRevisionIn */
+        CoverRevisionIn: {
+            /**
+             * Derivedfrom
+             * @description As in the revision before.
+             */
+            derivedFrom?: string[];
+            payload: components["schemas"]["CoverPayload"];
+            /**
+             * Revision
+             * @description The current one + 1.
+             */
+            revision: number;
+        };
+        /**
+         * CoverStatus
+         * @description An annotation envelope's words for the state of a cover (covers-v1 §1).
+         * @enum {string}
+         */
+        CoverStatus: "submitted" | "proposal" | "accepted" | "rejected";
         /** CreateProject */
         CreateProject: {
             /**
@@ -7934,8 +8267,20 @@ export interface components {
             /** Parts */
             parts: components["schemas"]["ArchivePartIn"][];
         };
+        /**
+         * ExportCovers
+         * @description What a release does with the covered parts of its pictures (spec §7).
+         * @enum {string}
+         */
+        ExportCovers: "apply" | "leave";
         /** ExportCreateRequest */
         ExportCreateRequest: {
+            /**
+             * @description What happens to the covered parts of the pictures: `apply` (also when
+             *     absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless
+             *     `purpose` is `internal`).
+             */
+            covers?: components["schemas"]["ExportCovers"] | null;
             /**
              * Datacheck
              * @description Required to share (422 `data-check-required`): the version of the text by which the admin
@@ -7958,6 +8303,14 @@ export interface components {
              *     its `export-key-grant` grants and its statement are bound to it.
              */
             id: string;
+            /**
+             * Lookedthrough
+             * @description The other way to share: instead of stating it, the admin looks through the release's
+             *     pictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).
+             *     The start is refused until all of them are checked (409 `pictures-not-checked`), unless it
+             *     carries the statement after all.
+             */
+            lookedThrough?: boolean | null;
             /**
              * @description The parameters (formats, selected tasks, labels and statuses, licence, card text): a
              *     `bound-export-parameters` small object sealed at the current epoch, bound to the export ID
@@ -7998,6 +8351,15 @@ export interface components {
         };
         /** ExportDetail */
         ExportDetail: {
+            /** @description What it does with covered parts; null for exports from before there were any. */
+            covers: components["schemas"]["ExportCovers"] | null;
+            /**
+             * Coverschanged
+             * @description Boxes on its pictures were drawn, changed or removed since it started: it does not have
+             *     them as they are now.
+             * @default false
+             */
+            coversChanged: boolean;
             /**
              * Created
              * Format: date-time
@@ -8011,7 +8373,8 @@ export interface components {
             /**
              * Datacheck
              * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
-             *     null for an internal release, and for exports from before it was asked.
+             *     null for an internal release, one whose pictures were looked through instead, and for exports
+             *     from before it was asked.
              */
             dataCheck: number | null;
             /** Days */
@@ -8051,6 +8414,11 @@ export interface components {
             /** @description `worker` destination: the sealed, signed note of where the worker stored the archive. */
             location: components["schemas"]["JobError"] | null;
             /**
+             * Lookedthrough
+             * @description Shared after looking through its pictures, without that statement.
+             */
+            lookedThrough: boolean;
+            /**
              * Next
              * @description Pass as `after` for the next page of inputs; null on the last.
              */
@@ -8067,6 +8435,8 @@ export interface components {
              * @description The completed archive parts (for `worker`, as the worker listed them).
              */
             parts: components["schemas"]["PartOut"][];
+            /** @description Its pictures, and how many were checked; null for a draft, and for exports from before. */
+            pictures: components["schemas"]["PictureCounts"] | null;
             /** @description What the worker reported done. */
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
             /** Purged */
@@ -8167,7 +8537,7 @@ export interface components {
             kind: components["schemas"]["ExportInputKind"];
             /**
              * Revision
-             * @description For annotations (required): the current revision, whose payload the admin's client
+             * @description For annotations and covers (required): the current revision, whose payload the admin's client
              *     verified; for an export of a snapshot, the revision the snapshot names.
              */
             revision?: number | null;
@@ -8176,7 +8546,7 @@ export interface components {
          * ExportInputKind
          * @enum {string}
          */
-        ExportInputKind: "patient" | "study" | "series" | "asset" | "annotation" | "annotation-log";
+        ExportInputKind: "patient" | "study" | "series" | "asset" | "annotation" | "annotation-log" | "cover";
         /** ExportInputOut */
         ExportInputOut: {
             /**
@@ -8201,7 +8571,7 @@ export interface components {
             /** Next */
             next?: string | null;
             /** Objects */
-            objects: (components["schemas"]["InputObject"] | components["schemas"]["AnnotationLogObject"])[];
+            objects: (components["schemas"]["InputObject"] | components["schemas"]["AnnotationLogObject"] | components["schemas"]["CoverObject"])[];
         };
         /** ExportInputsRequest */
         ExportInputsRequest: {
@@ -8271,6 +8641,15 @@ export interface components {
          * @description An export as admins list it.
          */
         ExportOut: {
+            /** @description What it does with covered parts; null for exports from before there were any. */
+            covers: components["schemas"]["ExportCovers"] | null;
+            /**
+             * Coverschanged
+             * @description Boxes on its pictures were drawn, changed or removed since it started: it does not have
+             *     them as they are now.
+             * @default false
+             */
+            coversChanged: boolean;
             /**
              * Created
              * Format: date-time
@@ -8284,7 +8663,8 @@ export interface components {
             /**
              * Datacheck
              * @description The version of the statement that its data was checked (`createdBy` made it, at `created`);
-             *     null for an internal release, and for exports from before it was asked.
+             *     null for an internal release, one whose pictures were looked through instead, and for exports
+             *     from before it was asked.
              */
             dataCheck: number | null;
             /** Days */
@@ -8315,6 +8695,11 @@ export interface components {
              */
             linkProtected: boolean;
             /**
+             * Lookedthrough
+             * @description Shared after looking through its pictures, without that statement.
+             */
+            lookedThrough: boolean;
+            /**
              * Operatorvisible
              * @description Whether the hosting server's worker packages it: the operator can see the data.
              */
@@ -8324,6 +8709,8 @@ export interface components {
              * @description The completed archive parts (for `worker`, as the worker listed them).
              */
             parts: components["schemas"]["PartOut"][];
+            /** @description Its pictures, and how many were checked; null for a draft, and for exports from before. */
+            pictures: components["schemas"]["PictureCounts"] | null;
             /** @description What the worker reported done. */
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
             /** Purged */
@@ -8402,6 +8789,15 @@ export interface components {
          * @enum {string}
          */
         ExportPurpose: "sharing" | "internal";
+        /** ExportStartRequest */
+        ExportStartRequest: {
+            /**
+             * Datacheck
+             * @description For a release to share made with `lookedThrough` whose pictures are not all checked: the
+             *     statement (`ExportCreateRequest.dataCheck`), made now.
+             */
+            dataCheck?: number | null;
+        };
         /**
          * ExportState
          * @description `urn:ygg:schema:export:api:export:1`.
@@ -8721,6 +9117,28 @@ export interface components {
              */
             githubIssueUrl?: string | null;
             status?: components["schemas"]["FeedbackStatus"] | null;
+        };
+        /** FolderChecks */
+        FolderChecks: {
+            /**
+             * Folderid
+             * @description Null: the patients in no folder.
+             */
+            folderId: string | null;
+            /**
+             * Patients
+             * @description Patients with a picture.
+             */
+            patients: number;
+            /**
+             * Patientschecked
+             * @description Those whose pictures are all checked.
+             */
+            patientsChecked: number;
+            /** Pictures */
+            pictures: number;
+            /** Pictureschecked */
+            picturesChecked: number;
         };
         /** FolderIn */
         FolderIn: {
@@ -11232,6 +11650,64 @@ export interface components {
          * @enum {string}
          */
         Permission: "project.read" | "audit.read" | "usage.read" | "data.read" | "manifest.edit" | "members.manage" | "data.upload" | "annotations.write" | "annotations.consensus" | "annotations.import" | "processors.manage" | "jobs.run" | "data.export";
+        /**
+         * Picture
+         * @description A series with pixels, and what has been done to anonymize it.
+         */
+        Picture: {
+            /** @description Who said that nothing else needs hiding, and when; null: to check. */
+            checked: components["schemas"]["Checked"] | null;
+            /**
+             * Covers
+             * @description Parts people covered.
+             */
+            covers: number;
+            /** Folderid */
+            folderId: string | null;
+            /**
+             * Patientid
+             * Format: uuid
+             */
+            patientId: string;
+            /**
+             * Seriesid
+             * Format: uuid
+             */
+            seriesId: string;
+            /**
+             * Studyid
+             * Format: uuid
+             */
+            studyId: string;
+            /**
+             * Suggestions
+             * @description Processors' boxes that wait for a person.
+             */
+            suggestions: number;
+        };
+        /** PictureCounts */
+        PictureCounts: {
+            /**
+             * Checked
+             * @description Those somebody had checked in the Anonymize mode when the release started.
+             */
+            checked: number;
+            /** Total */
+            total: number;
+        };
+        /** PicturePage */
+        PicturePage: {
+            /**
+             * Items
+             * @description Patient by patient, in the worklist's order.
+             */
+            items: components["schemas"]["Picture"][];
+            /**
+             * Next
+             * @description Pass as `after` for the next page; null on the last.
+             */
+            next: string | null;
+        };
         /** Pipeline */
         Pipeline: {
             /**
@@ -11651,6 +12127,11 @@ export interface components {
         /** ProjectOut */
         ProjectOut: {
             /**
+             * Anonymize
+             * @description Whether annotators have the Anonymize mode (spec §7), to cover parts of the pictures.
+             */
+            anonymize: boolean;
+            /**
              * Bannerassetid
              * @description The project's banner image (spec §4): an encrypted asset of role `banner`, the project's;
              *     null for none, when clients draw a generated one.
@@ -11663,6 +12144,18 @@ export interface components {
              *     there is none, and for everyone else.
              */
             brief?: string | null;
+            /**
+             * Checkfirst
+             * @description Whether a picture must be checked in that mode before it is annotated.
+             */
+            checkFirst: boolean;
+            /**
+             * Covered
+             * @description Whether some picture has a covered part: with the mode off and none, clients need not ask
+             *     for boxes before they show a picture. Null where it was not looked up (`GET …/projects/{id}`
+             *     does): ask.
+             */
+            covered?: boolean | null;
             /**
              * Createdat
              * Format: date-time
@@ -14277,6 +14770,16 @@ export interface components {
          * @description Members present are changed; `protocol` or `notes` set to null are removed.
          */
         UpdateProject: {
+            /**
+             * Anonymize
+             * @description Turns the Anonymize mode on or off (spec §7). Boxes drawn stay, and exports apply them.
+             */
+            anonymize?: boolean | null;
+            /**
+             * Checkfirst
+             * @description With the mode on: readers get a picture only once somebody checked it.
+             */
+            checkFirst?: boolean | null;
             notes?: components["schemas"]["EncryptedText"] | null;
             protocol?: components["schemas"]["EncryptedText"] | null;
             /** Summary */
@@ -22031,6 +22534,449 @@ export interface operations {
             };
         };
     };
+    covers_list_covers: {
+        parameters: {
+            query?: {
+                seriesId?: string | null;
+                /** @description `next` of the previous page, to continue from it. */
+                cursor?: string | null;
+                limit?: number;
+                /** @description Rows changed at or after this time, tombstones included. Older than the instance's sync horizon (deleted rows are kept for a limited time): 410 `sync-expired`; list everything again without it. */
+                updatedSince?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverPage"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_create_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverIn"];
+            };
+        };
+        responses: {
+            /** @description Already created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_list_pictures: {
+        parameters: {
+            query?: {
+                /** @description Only pictures in this state. */
+                state?: ("to-check" | "checked") | null;
+                folderId?: string | null;
+                patientId?: string | null;
+                /** @description Pictures after this one (a series ID), in any state. */
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicturePage"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_check_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checked"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_uncheck_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_check_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckProgress"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_remove_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cover_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_dismiss_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cover_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_restore_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cover_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    covers_revise_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cover_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverRevisionIn"];
+            };
+        };
+        responses: {
+            /** @description Already added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverOut"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     projects_declare: {
         parameters: {
             query?: never;
@@ -22809,7 +23755,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExportStartRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

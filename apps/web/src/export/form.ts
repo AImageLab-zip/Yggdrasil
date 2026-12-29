@@ -28,6 +28,8 @@ export interface PendingExport {
   readonly protect: boolean;
   /** The process log was included (absent in drafts kept before). */
   readonly processLog?: boolean;
+  /** The digest its sealed parameters state of the boxes it applies; absent: none. */
+  readonly covers?: string;
 }
 
 export interface ExportForm {
@@ -130,10 +132,17 @@ export function decodeForm(text: string | null): ExportForm | null {
  */
 function pendingOf(value: unknown): PendingExport | null {
   if (typeof value !== "object" || value === null) return null;
-  const { id, worker, destination, protect } = value as Record<string, unknown>;
+  const { id, worker, destination, protect, processLog, covers } = value as Record<string, unknown>;
   if (typeof id !== "string" || typeof worker !== "string") return null;
   if (destination !== "host" && destination !== "worker") return null;
-  return { id, worker, destination, protect: protect === true };
+  return {
+    id,
+    worker,
+    destination,
+    protect: protect === true,
+    ...(typeof processLog === "boolean" && { processLog }),
+    ...(typeof covers === "string" && { covers }),
+  };
 }
 
 export async function loadForm(projectId: string): Promise<ExportForm | null> {

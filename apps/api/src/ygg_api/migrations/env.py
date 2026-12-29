@@ -13,6 +13,7 @@ import ygg_api.annotations.assignments
 import ygg_api.annotations.models
 import ygg_api.audit
 import ygg_api.auth.models
+import ygg_api.covers.models
 import ygg_api.data.models
 import ygg_api.exports.models
 import ygg_api.instance.models

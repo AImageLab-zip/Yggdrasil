@@ -6,12 +6,15 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./counter": "./src/counter.ts",
+    "./covers": "./src/covers.ts",
     "./geometry": "./src/geometry.ts",
     "./image-size": "./src/imageSize.ts",
     "./labelmap": "./src/labelmapFile.ts",
     "./measure": "./src/measure.ts",
     "./picture": "./src/seriesPicture.ts",
     "./png": "./src/png.ts",
+    "./shown": "./src/shown.ts",
     "./slide": "./src/slide.ts",
     "./stack": "./src/stack.ts",
     "./volume-file": "./src/volumeFile.ts"

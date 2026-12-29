@@ -95,6 +95,35 @@ const messages = defineMessages({
     id: "errors.proofInvalid",
     defaultMessage: "Browser check failed. Send the code again.",
   },
+  coversUnsaved: {
+    id: "errors.coversUnsaved",
+    defaultMessage:
+      "A box you drew, moved or removed is not on the server yet, so others do not have it. Open its picture in Anonymize, then try again.",
+  },
+  pictureChanged: {
+    id: "errors.pictureChanged",
+    defaultMessage:
+      "This picture has other files now than those on screen. Reload the page and look again.",
+  },
+  coveredPictures: {
+    id: "errors.coveredPictures",
+    defaultMessage:
+      "Parts of these pictures are covered, or a processor suggests to. Visitors of a demo would see what is under the boxes. Make a release, which blacks the parts out, and start a demo from its files.",
+  },
+  projectDemo: {
+    id: "errors.projectDemo",
+    defaultMessage: "Not in a public demo: visitors get the pictures as they are.",
+  },
+  coversChanged: {
+    id: "errors.coversChanged",
+    defaultMessage:
+      "Covered parts of the pictures changed meanwhile. Delete this release and start again.",
+  },
+  picturesNotChecked: {
+    id: "errors.picturesNotChecked",
+    defaultMessage:
+      "Not every picture was looked at. Look at the others, or state that you checked the data.",
+  },
   slugTaken: { id: "errors.slugTaken", defaultMessage: "Another project uses this slug." },
   notAllowedToCreate: {
     id: "errors.notAllowedToCreate",
@@ -245,6 +274,9 @@ const unexpectedMessage = defineMessage<{ detail: string }>({
 
 /** A short, literal sentence for an error from an API call or the crypto worker. */
 export function errorMessage(intl: IntlShape, error: unknown): string {
+  if (error instanceof Error && error.name === "CoversUnsaved") {
+    return intl.formatMessage(messages.coversUnsaved);
+  }
   if (error instanceof ApiError) {
     switch (error.slug) {
       case "otp-invalid":
@@ -269,6 +301,16 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.signUpClosed);
       case "proof-invalid":
         return intl.formatMessage(messages.proofInvalid);
+      case "picture-changed":
+        return intl.formatMessage(messages.pictureChanged);
+      case "covered-pictures":
+        return intl.formatMessage(messages.coveredPictures);
+      case "project-demo":
+        return intl.formatMessage(messages.projectDemo);
+      case "covers-changed":
+        return intl.formatMessage(messages.coversChanged);
+      case "pictures-not-checked":
+        return intl.formatMessage(messages.picturesNotChecked);
       case "slug-taken":
         return intl.formatMessage(messages.slugTaken);
       case "not-allowed-to-create":

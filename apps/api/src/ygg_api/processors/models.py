@@ -97,6 +97,8 @@ class OutputKind(StrEnum):
     ANNOTATION = "annotation"
     SERIES = "series"
     """A derived series (architecture §39)."""
+    COVER = "cover"
+    """A suggestion to cover a part of a picture (specs/annotation/covers-v1.md)."""
 
 
 class JobTrigger(StrEnum):

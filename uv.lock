@@ -1767,6 +1767,49 @@ wheels = [
 ]
 
 [[package]]
+name = "pillow-heif"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pillow" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/46/b8/bef426073bdb089d30e053bcc6b2800d2be756ff2cf93eea34fa68bc92f0/pillow_heif-1.9.0.tar.gz", hash = "sha256:8a13d15106c9dbbd66a65966edee2ee0de3950c18dc3ea42912442cda803ea4c", size = 17430038, upload-time = "2026-11-24T21:39:59.171Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/73/55/56daa3636991d8c49212fcc644161d56b19f15db93faf54ec8c55b606b62/pillow_heif-1.9.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:85c50dd72a00582d7cf0f879ca17778a94d3f792a7f7b2e009707585d812b9e6", size = 4836821, upload-time = "2026-11-24T21:38:35.54Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/ac/a840756910b78b7782acb4b5be132eb5fe49e7c0fa6914a4c9d9e6b71dde/pillow_heif-1.9.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:bc0a3161136ac578e98e5b09d09634209b5e66a7790360676c8c314616a4c084", size = 4329211, upload-time = "2026-11-24T21:38:37.181Z" },
+    { url = "https://files.pythonhosted.org/packages/91/33/c236621fef571cbd365981d99ab3c247139c0b489e0661a4acb22e716b79/pillow_heif-1.9.0-cp314-cp314-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c9c652c73b08ff080947029a2a74dd031f2800a414e6a2b6c835c644181f87fc", size = 6453717, upload-time = "2026-11-24T21:38:38.994Z" },
+    { url = "https://files.pythonhosted.org/packages/36/30/a5a02edebec0d3023918a0feb42b2b7f9c0e7be9ca4d8534b97369bc471e/pillow_heif-1.9.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1ffd5b00570bdd686b9a120b0859b97504065eb2a364f71c292d1a5a6b9705a1", size = 5745130, upload-time = "2026-11-24T21:38:40.988Z" },
+    { url = "https://files.pythonhosted.org/packages/30/ce/83f982cafdae4517098f8248682e94eb25c311475e7918737ef18525d49e/pillow_heif-1.9.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:1a932911e5ed7742b40fba05aa3295c7335df3bff3e0a6ba01425efb2cb700a8", size = 7486004, upload-time = "2026-11-24T21:38:43.323Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/4f/8fdc2a51019503f69728f369f5024b0650e5ee83c9c701280f24eea4f0a6/pillow_heif-1.9.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:7f44978641c37aace820e7f58023335098133051c7a13ec6dbc5118b29724f59", size = 6782891, upload-time = "2026-11-24T21:38:45.596Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/c8/aa002a6f1d872262c2e53b5ecf6f0b0e511cce9b6b066daeecfccc5f3375/pillow_heif-1.9.0-cp314-cp314-win_amd64.whl", hash = "sha256:d662256ccc7648909d6240b7b399c9f3e64cb44bc717045cbd39114577299e36", size = 6813248, upload-time = "2026-11-24T21:38:48.271Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/fd/d3097859cdd2f458401935a395ec7de8ae971d746cc3de242890a5b2ac04/pillow_heif-1.9.0-cp314-cp314-win_arm64.whl", hash = "sha256:3b6b128085bd9a660957ace9e3990d13a3454628a84414d5929941ff9ba9147f", size = 4104282, upload-time = "2026-11-24T21:38:50.051Z" },
+    { url = "https://files.pythonhosted.org/packages/50/7d/5d4c6f05c599af7a6ae4f4d4356419b44274efeb3fe80ccb3a71dd03fe0a/pillow_heif-1.9.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:8d96c884a433fdd80ab83a8c5dbe1f32a0c1e2b658cc70211d60d15a5c12d054", size = 4837864, upload-time = "2026-11-24T21:38:51.858Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/fa/ad27db6fd0afc6e1764d5cf405da9e4f26dda06dbf0278aa149c92f25f26/pillow_heif-1.9.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:8f0c2675f8267a4d128a88d1ff9c337427912b78e5f30e0b46d0ef23685a7633", size = 4330119, upload-time = "2026-11-24T21:38:53.601Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/a5/a495c52b124658a984e3575ebfb4972d548709bd968db6fa044656749e3c/pillow_heif-1.9.0-cp314-cp314t-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1df183254966a899fea37a95eee3568596e0047dd2d26207afbea40244cccff3", size = 6462431, upload-time = "2026-11-24T21:38:55.374Z" },
+    { url = "https://files.pythonhosted.org/packages/50/8d/e3ff6a0c8895a91ae9832d793d17695d4bc3831b9db1449a469c8290de30/pillow_heif-1.9.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4282dfc74e4152a7d77dc87c6df76f5211dfe68c0ae460412c7ed096513c0825", size = 5753312, upload-time = "2026-11-24T21:38:57.247Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/85/458e3e0f5dc6b943e910647de9145e77ed57ac1c3d5a33d84d8d062c5dd0/pillow_heif-1.9.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:c17b50666065c8295b8a4f3c360da1cb269891b7c955b14a22ea6f820133e282", size = 7495087, upload-time = "2026-11-24T21:38:59.034Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/bb/7a9638db860891e60bf79793435caa1c88f690f892154521eae5adec5d03/pillow_heif-1.9.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:d6e670320f14b75f879c21f0aea6fe8c40992662c4b5390b791a6e2799914b1a", size = 6790656, upload-time = "2026-11-24T21:39:00.985Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/0f/388d2d619f91741d17584f8ec624ccfce287eeade5972f4112995a8e7fcc/pillow_heif-1.9.0-cp314-cp314t-win_amd64.whl", hash = "sha256:18e5829e39af77e92b7365ee9ba3bdd28f3cb28e9ec88bb606730ec477573c1e", size = 6814871, upload-time = "2026-11-24T21:39:03.174Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/75/2ddba523bdd96edec6b3e89fd864070d45c8d6ac0c16c2f65caf9a9ba07f/pillow_heif-1.9.0-cp314-cp314t-win_arm64.whl", hash = "sha256:df146685b629b651261ba9f6c459a4bbe03c2211f5176b78e31e499831a52a51", size = 4104698, upload-time = "2026-11-24T21:39:05.082Z" },
+    { url = "https://files.pythonhosted.org/packages/57/e3/ce5a5e2470e489e761f6ead751d7f4d1e439b3aec9a0be4a7845620ff479/pillow_heif-1.9.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:bf855453f9f0bf4144377660dde6b44a54a3999e54ad332926e62249be8a2199", size = 4836814, upload-time = "2026-11-24T21:39:06.965Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/ff/fdd188c18329c34ff0ee70fe853970c1edd92e7444b80eb9f64947d7f504/pillow_heif-1.9.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:b360eb849f4bd5237d3e2b434c447077d182bc1f9ecad93e1e9564f06642840c", size = 4329094, upload-time = "2026-11-24T21:39:08.789Z" },
+    { url = "https://files.pythonhosted.org/packages/09/75/5b39f99de0356e853fb165fc4c05506783374002befbdb1d32c6ce36b9c2/pillow_heif-1.9.0-cp315-cp315-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:0e109a50a74ed80066413c432d6ab9ebcfd998cf7919ea28e158685875dcf19c", size = 6454297, upload-time = "2026-11-24T21:39:10.621Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/89/a1d19671de127723d7b856c021fe69e067b66f25c55cff57497bf784fbf5/pillow_heif-1.9.0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f66f56973d61ef5f247a1d03a2c14fdd6263c52d254eec6cbe4817ae6492ce7d", size = 5745899, upload-time = "2026-11-24T21:39:12.597Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/8d/c463413d96b974b7d0d1beab0b35f49c041e91accd19a08b710e1c58371c/pillow_heif-1.9.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:f2ce1549f7cf99852882c80b484279997ee5a231197ca94f9147051618e1b4a6", size = 7486635, upload-time = "2026-11-24T21:39:14.788Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/9f/61196a5e158885d4f5269389315036bee61b7342c43939038286efdbb6de/pillow_heif-1.9.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:8ce185f19bdad574a10ca6265edf785284ced5f8a42266d995869e0ab68fd3fb", size = 6783496, upload-time = "2026-11-24T21:39:17.283Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/1c/f343f61bc524675f9df446fe14ca1db9070d9b748d298fa8c69eab21074e/pillow_heif-1.9.0-cp315-cp315-win_amd64.whl", hash = "sha256:1caba2d6530d604ba11f4b2f39940048ee2bfc0f0375330790d13c2e289024ae", size = 6813250, upload-time = "2026-11-24T21:39:19.812Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/7c/a2c6321a8253678c31c605ba777438ce7923423ad3ba918607d82411dc32/pillow_heif-1.9.0-cp315-cp315-win_arm64.whl", hash = "sha256:eb01bd5ed8dd2e793ac20ca7a9e0cca58e99060855f7653e682391e68e0abe5d", size = 4104283, upload-time = "2026-11-24T21:39:21.57Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/a2/1512e633d34f97ef11a15f460817389b82cd71585686d0c9ef412b7a02f0/pillow_heif-1.9.0-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:6562dacaa4c6054de0f5c7b253f1c18c9526b30987baf550bb0c24dfca49e6b6", size = 4837854, upload-time = "2026-11-24T21:39:23.343Z" },
+    { url = "https://files.pythonhosted.org/packages/80/00/178d9127377b92d4419c74f5b6d7af40af2560309a890637cf6473239a7f/pillow_heif-1.9.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:f5b0600477dcac2acf7126e5ebf577b6a18dc27a9adb903d710afbe82952be60", size = 4330038, upload-time = "2026-11-24T21:39:25.396Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/8c/e14ce0cb34b36ced6b44294c397f0882bffa4684f6a9179a87013a94dc5f/pillow_heif-1.9.0-cp315-cp315t-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2a193b6dcdeda29004cf2d1febb896023dc95c22c840a0fda025a28b46109621", size = 6463098, upload-time = "2026-11-24T21:39:27.438Z" },
+    { url = "https://files.pythonhosted.org/packages/42/44/56d2f4da036b8f205b1f584caede2d770df5769732c256ef6e659da87299/pillow_heif-1.9.0-cp315-cp315t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8ee97601fd24c38e2b8b654c5be3add7161e16be9a53316d945be7b02c0a2217", size = 5753675, upload-time = "2026-11-24T21:39:29.274Z" },
+    { url = "https://files.pythonhosted.org/packages/31/9f/002aaaf5712b17c0331e7b210cfd2b0da02aa316250814aaeffafcb28ffb/pillow_heif-1.9.0-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:36e77054710ae2dd61dcf53371eee4afd4cf2a18382e3393ce528d4ef1d76f1a", size = 7495551, upload-time = "2026-11-24T21:39:31.207Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/fc/9216c53d0e60448b4db5b0e26de86ac160a09b58ee45a9999c6cca4bca5e/pillow_heif-1.9.0-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:0a3764d9bedd15392c23eb9d3832ace9c95aa17f1e1dffd8ba69ee19a3937883", size = 6791132, upload-time = "2026-11-24T21:39:33.072Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/d2/831196b98477650b2699e5ac3818e68e13a71e0597c45179ab8c9307b2b9/pillow_heif-1.9.0-cp315-cp315t-win_amd64.whl", hash = "sha256:5630c79025d103b079bf19645b600af9946249adb418ba3dd6ad1f17c9fff6ed", size = 6814867, upload-time = "2026-11-24T21:39:35.238Z" },
+    { url = "https://files.pythonhosted.org/packages/42/96/f2b49fa3a50eef9891ebe336fefb05cbf6a146381703d7ba263b6c520dba/pillow_heif-1.9.0-cp315-cp315t-win_arm64.whl", hash = "sha256:270240b3552de1e57d385dba13e7204a0f07dc0ba635a5d1b8d0c01aefa6d972", size = 4104700, upload-time = "2026-11-24T21:39:37.318Z" },
+]
+
+[[package]]
 name = "pluggy"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2130,6 +2173,64 @@ dependencies = [
     { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/59/98f5e19752ae8ffea9b0d15b4ad3b20022d96479201b9674d4708e3293d1/pyjpegls-1.5.1.tar.gz", hash = "sha256:d0fe09dfb7f75ce78e3b1e0519912a42f1827d68bbc3609652f4f8743c956025", size = 1103288, upload-time = "2024-10-28T11:23:24.705Z" }
+
+[[package]]
+name = "pylibjpeg"
+version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1a/39/51c543a27592f3e9a92a3769d4cb1ef675488b79a90fef56af9071358b07/pylibjpeg-2.1.0.tar.gz", hash = "sha256:2decda24982394533f16f1c6a17a6242f3391b95f69fac56c6a598a6b1362105", size = 22074, upload-time = "2025-09-01T23:08:23.662Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3c/31/86c111e81c113e74ac1b0afde27755088b2db394579370c893d252d9615a/pylibjpeg-2.1.0-py3-none-any.whl", hash = "sha256:25df9496a69e64e98c887fddee12a1271e275b5f74ba804f9bf98a08bb80993e", size = 25472, upload-time = "2025-09-01T23:08:22.28Z" },
+]
+
+[[package]]
+name = "pylibjpeg-libjpeg"
+version = "2.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/62/a2/3e34efeb0f3decd6df3cec210ebb4862d54b8956e0924045abb46c570587/pylibjpeg_libjpeg-2.5.0.tar.gz", hash = "sha256:fa78f090632aa712ac7c235d2d4bee30b85b19f9c6801375ec3b36558550e1d7", size = 676443, upload-time = "2026-10-24T18:49:10.388Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7e/c4/825f032a2c9f9f13807726b0a6222c448d87200c09a47a34f7a70f0fd67b/pylibjpeg_libjpeg-2.5.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:2b4f648dc9523faa2950b109eb6e5c08cb854a86b2410b3d035c49d026686e8e", size = 648158, upload-time = "2026-10-24T18:48:52.476Z" },
+    { url = "https://files.pythonhosted.org/packages/81/05/ae0a5cd60f965d1e0069cc0edc04bdb09c3222c1bf18d2e739ed04a037e6/pylibjpeg_libjpeg-2.5.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c2489cef6f9964279e424175011ed2aeeda9aaee5adeedb2f6a33fa148885854", size = 601454, upload-time = "2026-10-24T18:48:53.803Z" },
+    { url = "https://files.pythonhosted.org/packages/04/29/9cda22ad298362702eca13a6fff2dd10ec70eeb45b34eea0ec0e765ef6e8/pylibjpeg_libjpeg-2.5.0-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:5a04170a923469ea35b845df60f7ecb16cbd5c6c98172018b639b6a6aacab1f9", size = 3306905, upload-time = "2026-10-24T18:48:55.23Z" },
+    { url = "https://files.pythonhosted.org/packages/97/7b/05495c4ae8a1abefec9b6409807cddfd2d90602136422a7739a979f07199/pylibjpeg_libjpeg-2.5.0-cp314-cp314-manylinux_2_31_x86_64.manylinux_2_34_x86_64.whl", hash = "sha256:1c6404ae312a1b15b92384ea1e5f1eb19728b80ab23c409d983bbd1bdbc8a1b1", size = 3231083, upload-time = "2026-10-24T18:48:56.807Z" },
+    { url = "https://files.pythonhosted.org/packages/da/1a/4dada3cfd12ae38ebc72c941cedfb6bebf2ccf0cf0758844841c61284d0c/pylibjpeg_libjpeg-2.5.0-cp314-cp314-win32.whl", hash = "sha256:ebb35898040e8fec9e7ae3abf104074fe7e61bb4b0810f15f055a920d3d34f8b", size = 736433, upload-time = "2026-10-24T18:48:58.167Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/87/0d8422341798ddc9739b927e384b80e6b11b2449148beb169fc32997db8a/pylibjpeg_libjpeg-2.5.0-cp314-cp314-win_amd64.whl", hash = "sha256:f63010114dc1bfd1dd7dbfc0c2913caf96dac2a13a78835a50ad69e12557082a", size = 751848, upload-time = "2026-10-24T18:48:59.622Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/da/bd95f3b2c547b2a328335c499aecd2c717d5f61a98e8e087b73b8a3754ff/pylibjpeg_libjpeg-2.5.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:239c426a6e843d49928bb98a7e473a186cd43b5b121cd6aa03ecd1afcced9302", size = 648248, upload-time = "2026-10-24T18:49:00.983Z" },
+    { url = "https://files.pythonhosted.org/packages/57/a5/c059ea2f619c38c198e3e7b667ca02c045fcd789608c5bc52a1c6a85795e/pylibjpeg_libjpeg-2.5.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:cf31f509f4e25019ee3af3e8431a0d97886211993e0eb61a9f49b5abb604aeb2", size = 601267, upload-time = "2026-10-24T18:49:02.549Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/6d/8a776ba926b75095a708f50556c2d184cda2be304d51e8fa88c8fcae97ae/pylibjpeg_libjpeg-2.5.0-cp315-cp315-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:431748a7c9aa2e248f928b4796018ca7ff23986f86151f83a1aeb2284a9fb85d", size = 3315627, upload-time = "2026-10-24T18:49:04.179Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/dc/104aab4d046f5960d6797b883ba5257c6c404bb753aa5b445808cb86818f/pylibjpeg_libjpeg-2.5.0-cp315-cp315-manylinux_2_31_x86_64.manylinux_2_34_x86_64.whl", hash = "sha256:f4be9c3973f3115c7eb42a111d47e2d552d2ce6e1b60427b0500de32d8abf627", size = 3240532, upload-time = "2026-10-24T18:49:05.904Z" },
+    { url = "https://files.pythonhosted.org/packages/54/33/1a876a5ca026631110e5ca4d63123a11fd206d973098d02e58cd9f9d582a/pylibjpeg_libjpeg-2.5.0-cp315-cp315-win32.whl", hash = "sha256:f335443f09a44a13a170e16724686eb7d9b09a23e93d4cda1675da9a000c2644", size = 736343, upload-time = "2026-10-24T18:49:07.394Z" },
+    { url = "https://files.pythonhosted.org/packages/32/47/858b3f6527f8d71b694c617e79a96259ff87cbf6e8ac1f2930a2ea5a2f6c/pylibjpeg_libjpeg-2.5.0-cp315-cp315-win_amd64.whl", hash = "sha256:927b08e92c43334c8cfe80b51e6ae7874d496c7ed947108202bf35e301e5a185", size = 751798, upload-time = "2026-10-24T18:49:08.787Z" },
+]
+
+[[package]]
+name = "pylibjpeg-openjpeg"
+version = "2.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/91/99/e9b373caebb260101e5ca78371085436fd44196a6bbeb8528624fbcf7504/pylibjpeg_openjpeg-2.6.0.tar.gz", hash = "sha256:ee6630c860263f34088c60b98bb343b1649b78d1299fe9a5c7ef60b88c6626ff", size = 2195394, upload-time = "2026-09-23T18:42:00.827Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cf/82/6cc2aca373882198e9d270734d8fb77063df4133840577ad3ddcfca6a31a/pylibjpeg_openjpeg-2.6.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:826d29eccb9c2263d36144591d8db891be93f09d2bdc597d16e13ed5665619a7", size = 490265, upload-time = "2026-09-23T18:41:41.717Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/e7/80f203e2227d38714061b96b88aac7ef80d5d7598f9aba1e4a38eccdc809/pylibjpeg_openjpeg-2.6.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c1adc9964d1231508519d8074889d96a38d23dd8ec7ecd2b54e37c28cbd8d2b1", size = 433882, upload-time = "2026-09-23T18:41:43.34Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/f2/b24c86ee758be1a33f6320a4575fa76af7abd83d5339f3601a08fe9566b0/pylibjpeg_openjpeg-2.6.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:8f6619e57011e4513845601f1788c90046eb06d03ca69aaa1f919913031eb2f5", size = 1927546, upload-time = "2026-09-23T18:41:44.832Z" },
+    { url = "https://files.pythonhosted.org/packages/30/72/cb83b6df15d339450367417435482acaf7b737d719e9fc86e28ae19d0614/pylibjpeg_openjpeg-2.6.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:69fca4af8144dd2f6920d74d8907e0b305302f6cebba3fcb1ac68e37e10e082f", size = 1993698, upload-time = "2026-09-23T18:41:46.331Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/48/7d90c6b3c1fa20a36a7df0727c85a570691d620d23366012087cfce3351d/pylibjpeg_openjpeg-2.6.0-cp314-cp314-win32.whl", hash = "sha256:79a484b99b734cf1255570120472e1fffe374c3f578834eeba8b22e40c05af2b", size = 311926, upload-time = "2026-09-23T18:41:47.817Z" },
+    { url = "https://files.pythonhosted.org/packages/06/10/ba4878173bb9015468e82b0e5b88e993ac1f175d5e93694023a813902d5f/pylibjpeg_openjpeg-2.6.0-cp314-cp314-win_amd64.whl", hash = "sha256:905cc93e67eaa6af810cd31b81ad9a76863f40c071ec96261a9949925eb8b7bf", size = 366929, upload-time = "2026-09-23T18:41:49.224Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/21/098fab1d6b5246b473cef847dc4fcceb7eccc5bd99557a67c01adb60e5ab/pylibjpeg_openjpeg-2.6.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:60f28e776ceb8cd53873c53452f54b98e6a11b2777512fc0401bc19660f296aa", size = 490132, upload-time = "2026-09-23T18:41:51.05Z" },
+    { url = "https://files.pythonhosted.org/packages/70/14/b8c05f791bd120b4e37adf5b84f36085179eff5cf1d2fce882d97c7d410c/pylibjpeg_openjpeg-2.6.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:a2175b35abbe2d328c9db66f8b03e3b0f0fb629aec038df7b782a401b3f9fa1d", size = 434650, upload-time = "2026-09-23T18:41:52.511Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/c1/a3f7995bf5d8e71361e945f4e251a8140c993ddea75592922aa13f34a6ae/pylibjpeg_openjpeg-2.6.0-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:992a65f1898286fd6ecf06aaf9a40426740ff6fb90202036e7eed67dfd631b72", size = 1933218, upload-time = "2026-09-23T18:41:54.098Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/3b/de5a5a3f9b298ce299d99eeb92e6f1c78f9babcf4f6b486f6ccfa5489d52/pylibjpeg_openjpeg-2.6.0-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:80662c9de26570845380ca3c64b47c2124510b1e28dd9f3ffcdf8e1fb1a5ab1e", size = 2002377, upload-time = "2026-09-23T18:41:55.907Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/60/e3c28ec80dd47db48a6bf01687830d7ed1366e526dd8ce88578210b410a0/pylibjpeg_openjpeg-2.6.0-cp315-cp315-win32.whl", hash = "sha256:32ff796c63bec2f7ced61583b4e8f9e6d9e912e85d8c99914b1d256059eb2be7", size = 311944, upload-time = "2026-09-23T18:41:57.746Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/d4/e23536aa111fc4e28cd289170d819f9cf163df1a24a16e1937ef12c398c7/pylibjpeg_openjpeg-2.6.0-cp315-cp315-win_amd64.whl", hash = "sha256:dacb4ec2007ec2584cdaa3c080e83d4cbb83981fbb42b30892a2106887060af5", size = 366987, upload-time = "2026-09-23T18:41:59.188Z" },
+]
 
 [[package]]
 name = "pynacl"
@@ -3080,7 +3181,12 @@ formats = [
     { name = "highdicom" },
     { name = "nibabel" },
     { name = "numpy" },
+    { name = "pillow" },
+    { name = "pillow-heif" },
     { name = "pydicom" },
+    { name = "pylibjpeg" },
+    { name = "pylibjpeg-libjpeg" },
+    { name = "pylibjpeg-openjpeg" },
 ]
 import = [
     { name = "nibabel" },
@@ -3115,10 +3221,15 @@ requires-dist = [
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.27" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.27" },
+    { name = "pillow", marker = "extra == 'formats'", specifier = ">=10" },
     { name = "pillow", marker = "extra == 'import'", specifier = ">=10" },
+    { name = "pillow-heif", marker = "python_full_version >= '3.11' and extra == 'formats'", specifier = ">=1.1" },
     { name = "pyarrow", marker = "extra == 'parquet'", specifier = ">=21" },
     { name = "pydicom", marker = "extra == 'formats'", specifier = ">=3.0" },
     { name = "pydicom", marker = "extra == 'volumes'", specifier = ">=3.0" },
+    { name = "pylibjpeg", marker = "extra == 'formats'", specifier = ">=2.0" },
+    { name = "pylibjpeg-libjpeg", marker = "extra == 'formats'", specifier = ">=2.3" },
+    { name = "pylibjpeg-openjpeg", marker = "extra == 'formats'", specifier = ">=2.4" },
     { name = "pynacl", specifier = ">=1.6" },
     { name = "referencing", specifier = ">=0.36" },
     { name = "websockets", specifier = ">=13" },

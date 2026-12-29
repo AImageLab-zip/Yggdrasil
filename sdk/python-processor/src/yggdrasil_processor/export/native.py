@@ -115,6 +115,10 @@ class Parameters:
     """``internal`` (since 1.82.0): for the project's own work; the manifest says that nobody
     checked its data for what identifies a person."""
 
+    covers: dict[str, Any] | None = None
+    """``covers`` (since 1.85.0): whether the pictures' covered parts are blacked out, and the
+    count and digest of the covers the admin's client granted (§14)."""
+
     def labels_of(self, task: str) -> set[str] | None:
         """The labels selected for ``task``; None when every label is."""
         for item in self.tasks:
@@ -146,6 +150,7 @@ class Parameters:
             "snapshot",
             "trackFrames",
             "internal",
+            "covers",
         }
         if unknown := sorted(set(raw) - known):
             raise ParameterError(f"unknown parameters: {', '.join(unknown)}")
@@ -207,6 +212,7 @@ class Parameters:
             snapshot,
             track_frames,
             "internal" in raw,
+            _covers(raw.get("covers"), "internal" in raw),
         )
 
 
@@ -241,6 +247,24 @@ def _snapshot(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw["statementSha256"], str) or not _SHA256.match(raw["statementSha256"]):
         raise ParameterError("snapshot.statementSha256 is 64 lowercase hexadecimal digits")
     return {key: raw[key] for key in _SNAPSHOT_KEYS}
+
+
+def _covers(raw: Any, internal: bool) -> dict[str, Any] | None:
+    """The parameters' ``covers`` (``ExportCovers``)."""
+    if raw is None:
+        return None
+    if raw == {"apply": False} and raw["apply"] is False:
+        if not internal:
+            raise ParameterError("only an internal export leaves covered parts visible")
+        return {"apply": False}
+    if not isinstance(raw, dict) or set(raw) != {"apply", "count", "sha256"}:
+        raise ParameterError("covers is {apply, count, sha256}, or {apply: false}")
+    count = raw["count"]
+    if raw["apply"] is not True or not isinstance(count, int) or isinstance(count, bool):
+        raise ParameterError("covers.apply is true and covers.count an integer")
+    if count < 1 or not isinstance(raw["sha256"], str) or not _SHA256.match(raw["sha256"]):
+        raise ParameterError("covers states how many there are and their SHA-256")
+    return dict(raw)
 
 
 def safe_segment(text: Any) -> str | None:

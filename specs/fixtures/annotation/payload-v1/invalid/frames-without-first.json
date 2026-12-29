@@ -1,0 +1,16 @@
+{
+  "body": {
+    "label": "cover"
+  },
+  "selector": {
+    "space": "pixel",
+    "geometry": {
+      "type": "Box",
+      "min": [0, 0],
+      "max": [120, 18.5]
+    }
+  },
+  "frames": {
+    "last": 3
+  }
+}

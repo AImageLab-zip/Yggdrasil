@@ -95,8 +95,7 @@ yggdrasil-processor = { workspace = true }
 # highdicom (the export worker's DICOM SEG and SR) depends on pyjpegls, a JPEG-LS codec
 # pydicom loads only when it meets JPEG-LS pixel data, and pyjpegls has no wheel for Python 3.14:
 # its source build would need a compiler in the image's build stage, for each target platform.
-# The worker writes uncompressed DICOM, so it goes; JPEG-LS compressed series are then not
-# converted to NIfTI (their layouts list them as skipped).
+# The worker writes uncompressed DICOM and reads JPEG-LS with pylibjpeg-libjpeg, so it goes.
 override-dependencies = ["pyjpegls; sys_platform == 'never'"]
 
 # Reviewed exceptions of the dependency audit (`uv audit`, .github/workflows/security.yml).

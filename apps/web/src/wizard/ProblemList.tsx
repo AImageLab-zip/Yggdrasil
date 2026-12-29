@@ -4,6 +4,10 @@ import type { DraftProblem, DraftUses } from "./manifest.ts";
 
 const ruleMessages: Readonly<Record<string, MessageDescriptor>> = defineMessages({
   "duplicate-id": { id: "wizard.problem.duplicateId", defaultMessage: "This ID is used twice." },
+  "reserved-id": {
+    id: "wizard.problem.reservedId",
+    defaultMessage: "The platform uses this ID itself. Choose another.",
+  },
   "unknown-ref": {
     id: "wizard.problem.unknownRef",
     defaultMessage: "Refers to something the manifest does not define.",

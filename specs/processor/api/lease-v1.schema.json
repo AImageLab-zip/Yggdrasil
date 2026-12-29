@@ -152,7 +152,8 @@
         { "$ref": "#/$defs/entityObject" },
         { "$ref": "#/$defs/assetObject" },
         { "$ref": "#/$defs/annotationObject" },
-        { "$ref": "#/$defs/annotationLogObject" }
+        { "$ref": "#/$defs/annotationLogObject" },
+        { "$ref": "#/$defs/coverObject" }
       ]
     },
     "entityObject": {
@@ -240,6 +241,23 @@
         "metaRevision": { "$ref": "#/$defs/metaRevision" },
         "key": { "$ref": "#/$defs/keyAccess" },
         "writtenBy": { "$ref": "#/$defs/writtenBy" }
+      },
+      "additionalProperties": false
+    },
+    "coverObject": {
+      "title": "CoverObject",
+      "description": "Since 1.85.0, export inputs only: a cover (annotation/covers-v1.md), a box over a part of a picture the export must black out. Its envelope and payload are an annotation's, of the reserved task `ygg.covers@1`.",
+      "type": "object",
+      "required": ["kind", "envelope", "payload", "key", "signedBy"],
+      "properties": {
+        "kind": { "const": "cover" },
+        "envelope": { "$ref": "urn:ygg:schema:annotation:envelope:1" },
+        "payload": {
+          "description": "The cover's `annotation-payload` small object.",
+          "$ref": "urn:ygg:schema:common:1#/$defs/base64"
+        },
+        "key": { "$ref": "#/$defs/keyAccess" },
+        "signedBy": { "$ref": "urn:ygg:schema:common:1#/$defs/memberSignature" }
       },
       "additionalProperties": false
     },

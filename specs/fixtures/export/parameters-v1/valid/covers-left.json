@@ -1,0 +1,7 @@
+{
+  "formats": ["ygg-native"],
+  "internal": true,
+  "covers": {
+    "apply": false
+  }
+}

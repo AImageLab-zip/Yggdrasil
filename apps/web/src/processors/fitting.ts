@@ -20,8 +20,9 @@ import type {
   PipelineStep,
   ProcessorDescriptor,
 } from "@yggdrasil/specs";
+import { COVERS_TASK } from "@yggdrasil/specs";
 import type { OfferedProcessor } from "./catalog.ts";
-import { entryIdOf, isSeriesOutput, newEntry, requiredInputs } from "./descriptor.ts";
+import { entryIdOf, isSeriesOutput, mayCover, newEntry, requiredInputs } from "./descriptor.ts";
 
 /** A task's labels as the editor lists them: ID and display name. */
 export interface LabelRef {
@@ -232,12 +233,15 @@ function boundTasks(
  * The installation's models that read images the project has, each with the step it would add
  * (its results bound to tasks, labels mapped by `guessMapping`) and what it lacks: those that fit
  * first, in the catalog's order. `chosen`: the tasks somebody picked for an entry, by its ID.
+ * With `covers` (the project anonymizes its pictures) a box that no task holds, or that somebody
+ * chose for it, suggests what to cover.
  */
 export function offers(
   offered: readonly OfferedProcessor[],
   manifest: Partial<Manifest> | undefined,
   steps: readonly PipelineStep[],
   chosen: ReadonlyMap<string, readonly string[]> = new Map(),
+  covers = false,
 ): Offer[] {
   const plugins = manifestPlugins(manifest);
   const tasks = manifest?.tasks ?? [];
@@ -260,6 +264,15 @@ export function offers(
         continue;
       }
       const holding = tasks.filter((task) => records(descriptor, output, task, manifest));
+      const suggests = covers && mayCover(output) && entry.trigger !== "interactive";
+      if (suggests) {
+        candidates.add(COVERS_TASK);
+        const picked = chosen.get(offer.id);
+        if (picked ? picked.includes(COVERS_TASK) : holding.length === 0) {
+          outputs.push({ output: output.id, task: COVERS_TASK });
+          continue;
+        }
+      }
       if (holding.length === 0) {
         lacking.push(output);
         continue;

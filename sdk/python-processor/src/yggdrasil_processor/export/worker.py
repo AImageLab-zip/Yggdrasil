@@ -83,6 +83,7 @@ from ..trust import (
 )
 from . import geojson, native, plugins, tables
 from .api import ExportApi
+from .covers import MAX_BYTES, Cover, CoverError, CoverPlan, blacken, covered_meta, covers_digest
 from .labelmaps import frame_png, restrict
 from .native import LABELMAPS, NATIVE, Names, Parameters, dumps
 from .plugins import (
@@ -180,6 +181,8 @@ class WorkerSettings:
     part_max_bytes: int = 50 << 30
     """Used when a lease names no limits (the reference server always does)."""
     part_max_entries: int = 100_000
+    cover_max_bytes: int = MAX_BYTES
+    """Decoded bytes of a picture with covered parts, which is held in memory (§14)."""
     purge_seconds: float = 300.0
     """How often the worker looks for archives of its own to delete (``worker`` destination)."""
 
@@ -323,6 +326,11 @@ class _Plan:
     """The exported patients: the process log keeps only their items' events (§12)."""
     patient_folders: dict[str, str] = field(default_factory=dict)
     """The folder of each exported patient that is in one (§13)."""
+    pseudonyms: dict[str, str] = field(default_factory=dict)
+    """The exported patients' pseudonyms, only when there are covers: an error names whose file
+    it is about."""
+    covers: CoverPlan = field(default_factory=CoverPlan)
+    """The boxes to black out, and the files they fall on (§14)."""
     logs: list[_LogBatch] = field(default_factory=list)
     """The process log's batches, by session and place (§12)."""
     spool_tables: bool = False
@@ -366,11 +374,16 @@ class _View(ExportView):
     async def read(self, asset_id: str) -> bytes:
         obj, before = self._wanted(asset_id)
         key = self._run.open_grant(asset_id, obj["key"])
+        if self._plan.covers.covered(asset_id):
+            return await self._run.covered(self._plan, key, obj, before)
         return await self._run.decrypted(key, obj, before)
 
     async def head(self, asset_id: str, limit: int) -> bytes:
         obj, before = self._wanted(asset_id)
         key = self._run.open_grant(asset_id, obj["key"])
+        if self._plan.covers.covered(asset_id):
+            # The first bytes of a picture may hold pixels, or an icon of it.
+            return (await self._run.covered(self._plan, key, obj, before))[:limit]
         return await self._run.decrypted(key, obj, before, limit=limit)
 
     def check(self) -> None:
@@ -713,6 +726,7 @@ class _Export:
             plan.exporters.append(cls(frozenset(f for f in params.formats if found.get(f) is cls)))
         plan.spool_tables = bool(plan.table_formats) or any(e.tables for e in plan.exporters)
         self.view = _View(self, plan)
+        await self.read_covers(plan)
         for phase, kind in enumerate(PHASES):
             async for obj, before in self.objects(phase, None):
                 entries, size = await self.survey(plan, kind, obj, before)
@@ -721,6 +735,10 @@ class _Export:
                 plan.names.finish()
             if kind == "annotation":
                 await self.load_manifests(plan)
+        try:
+            plan.covers.check()
+        except CoverError as error:
+            raise ExportFailure(f"A covered part cannot be blacked out. {error}") from None
         await self.read_logs(plan)
         if not plan.parts:
             plan.parts.append(PartPlan(1, None))
@@ -777,6 +795,7 @@ class _Export:
         key = self.open_grant(str(obj["id"]), obj["key"])
         meta = self.meta(key, obj)
         if kind == "asset":
+            meta = self.place_covers(plan, obj, meta)
             asset_id = str(obj["id"])
             if asset_id in plan.derived:
                 plan.counts["derivedAssets"] += 1
@@ -832,6 +851,8 @@ class _Export:
                 exporter.entity(self.view, entity_info)
         if kind == "patient":
             plan.patient_ids.add(str(obj["id"]))
+            if plan.covers.covers:
+                plan.pseudonyms[str(obj["id"])] = str(meta.get("pseudonym") or "")
             if obj.get("folder"):
                 plan.patient_folders[str(obj["id"])] = str(obj["folder"])
             plan.sites[str(obj.get("site") or "")] += 1
@@ -877,6 +898,101 @@ class _Export:
                     if isinstance(receipt.get("pixelCheck"), dict):
                         plan.pixel_checked += 1
         return 1, 0
+
+    async def read_covers(self, plan: _Plan) -> None:
+        """The boxes over parts of the pictures (native-v1 §14), before any file is surveyed:
+        opened and checked as annotations are, and exactly those the admin's client granted."""
+        found: list[tuple[str, int]] = []
+        stated = plan.params.covers
+        after: str | None = None
+        while True:
+            self.check()
+            try:
+                page = await self.page("cover", after)
+            except ApiError as error:
+                if stated is None and error.status == 422:
+                    return  # A server from before covers (1.85.0) knows no such inputs.
+                raise
+            for obj in page["objects"]:
+                if obj["kind"] != "cover":
+                    raise TrustError(f"an input page of covers lists a {obj['kind']}")
+                envelope, payload = self.payload(obj)
+                if envelope["provenance"]["actor"]["kind"] != "user":
+                    raise TrustError(f"cover {envelope['id']} is not a person's")
+                try:
+                    plan.covers.add(Cover.parse(envelope, payload))
+                except CoverError as error:
+                    raise ExportFailure(str(error)) from None
+                found.append((str(envelope["id"]), int(envelope["revision"])))
+            following = page.get("next")
+            if following is None:
+                break
+            after = str(following)
+        if stated is not None and stated["apply"]:
+            if (len(found), covers_digest(found)) != (stated["count"], stated["sha256"]):
+                raise TrustError(
+                    "the boxes over parts of the pictures are not those the admin's client "
+                    "listed: some are missing or changed; start a new export"
+                )
+        elif found:
+            raise TrustError("the export lists covered parts that its parameters do not state")
+
+    def place_covers(
+        self, plan: _Plan, obj: dict[str, Any], meta: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Works out which covers fall on an asset; the metadata of the file as it is exported."""
+        asset_id, series_id = str(obj["id"]), str(obj["parent"])
+        if plan.covers.covers and asset_id not in plan.derived:
+            try:
+                plan.covers.asset(
+                    asset_id,
+                    series_id,
+                    self.file_name(plan, obj, meta),
+                    meta,
+                    plan.geometries.get(series_id),
+                )
+            except CoverError as error:
+                raise self.not_covered(plan, obj, meta, error) from None
+        return self.exported_meta(plan, asset_id, meta)
+
+    @staticmethod
+    def exported_meta(
+        plan: _Plan, asset_id: str, meta: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        if meta is None or not plan.covers.covered(asset_id):
+            return meta
+        return covered_meta(meta)
+
+    def file_name(self, plan: _Plan, obj: dict[str, Any], meta: dict[str, Any] | None) -> str:
+        """A file as an error names it: its patient's pseudonym and its path in the archive."""
+        patient = self.ancestry(plan, "series", str(obj["parent"]))["patient"]
+        path = self.asset_path(plan, obj, meta)
+        pseudonym = plan.pseudonyms.get(str(patient))
+        return f"{path} (patient {pseudonym})" if pseudonym else path
+
+    def not_covered(
+        self, plan: _Plan, obj: dict[str, Any], meta: dict[str, Any] | None, error: CoverError
+    ) -> ExportFailure:
+        return ExportFailure(
+            f"A covered part of {self.file_name(plan, obj, meta)} cannot be blacked out: {error}. "
+            "Leave the file out of the release, or remove its boxes."
+        )
+
+    async def covered(
+        self, plan: _Plan, key: bytes, obj: dict[str, Any], before: str | None
+    ) -> bytes:
+        """A picture's plaintext with its covered parts black (§14), in memory. The only place
+        a covered file is read for the archive: the native copy and every exporter come here."""
+        meta = self.meta(key, obj) or {}
+        limit = self.worker.settings.cover_max_bytes
+        try:
+            if int(obj["size"]) > limit:
+                raise CoverError(f"the file is larger than {limit >> 20} MiB")
+            plaintext = await self.decrypted(key, obj, before)
+            regions = plan.covers.regions[str(obj["id"])]
+            return await asyncio.to_thread(blacken, plaintext, meta, regions, limit)
+        except CoverError as error:
+            raise self.not_covered(plan, obj, meta, error) from None
 
     async def read_logs(self, plan: _Plan) -> None:
         """The process log's batches (native-v1 §12): each opened with its session and place
@@ -1165,7 +1281,7 @@ class _Export:
             await sink.pump()
             return
         key = self.open_grant(str(obj["id"]), obj["key"])
-        meta = self.meta(key, obj)
+        meta = self.exported_meta(plan, str(obj["id"]), self.meta(key, obj))
         if kind != "asset":
             folder = plan.names.folder(str(obj["id"]))
             path = f"{folder}/{kind}.json"
@@ -1191,12 +1307,19 @@ class _Export:
             await self.write_labelmap_asset(
                 plan, number, stream, sink, records, path, key, obj, before
             )
+        elif plan.covers.covered(str(obj["id"])):
+            data = await self.covered(plan, key, obj, before)
+            size, digest = stream.add(path, data, compress=False)
+            records.add(path, number, size, digest, role)
+            await sink.pump()
         else:
             size, digest = await self.write_asset(stream, sink, path, key, obj, before)
             records.add(path, number, size, digest, role)
         if meta is not None:
             meta_path = path.rsplit("/", 1)[0] + f"/{obj['id']}.json"
             described = {"id": obj["id"], "kind": "asset", **self.filed(plan, obj), "meta": meta}
+            if plan.covers.covered(str(obj["id"])):
+                described["covered"] = True
             size, digest = stream.add(meta_path, dumps(described))
             records.add(meta_path, number, size, digest, "metadata")
             await sink.pump()
@@ -1948,6 +2071,7 @@ class _Export:
             records.add("annotation_log.schema.json", 1, size, digest, "process-log")
             self.objects_done += len(plan.logs)
             await sink.pump()
+        self.objects_done += len(plan.covers.covers)
         await self.write_exporters(plan, stream, sink, records)
         card = self.card(plan)
         for path, data in (
@@ -2124,6 +2248,23 @@ class _Export:
             "worker": self.worker.runner.processor_id,
         }
 
+    @staticmethod
+    def stated_covers(plan: _Plan) -> dict[str, Any]:
+        """What the manifest says of the covered parts (§14); nothing without any."""
+        if plan.params.covers is None:
+            return {}
+        if not plan.params.covers["apply"]:
+            return {"covers": {"applied": False}}
+        if not plan.covers.regions:
+            return {}  # Every covered file was deleted since the export started.
+        return {
+            "covers": {
+                "applied": True,
+                "boxes": len(plan.covers.placed),
+                "files": len(plan.covers.regions),
+            }
+        }
+
     async def write_manifest(
         self, plan: _Plan, stream: ZipStream, sink: Sink, records: _Records
     ) -> None:
@@ -2136,6 +2277,7 @@ class _Export:
             "generator": self.generator(),
             "project": self.project_info(),
             **({"internal": native.INTERNAL} if params.internal else {}),
+            **self.stated_covers(plan),
             "manifestVersions": sorted(plan.manifests),
             "selection": {
                 "names": params.names,
