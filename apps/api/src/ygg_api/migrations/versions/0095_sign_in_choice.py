@@ -1,11 +1,10 @@
 """Signing in with either code
 
-`sessions.emailed`: whether an emailed code opened the session (true for every one so far), or a
-code from the account's authenticator app alone. Such a session cannot start over or change the
-second step.
+`sessions.step_confirmed_at`: when a code of its own last confirmed the second step in the session,
+which starting over and changing the step ask for; the code that signed in does not count.
 
 The release before takes every session of an account whose second step is on as one that passed it.
-The downgrade ends those that did not, and those the app alone opened.
+The downgrade ends those that did not.
 
 Revision ID: 0095
 Revises: 0094
@@ -25,17 +24,17 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.add_column(
-        "sessions", sa.Column("emailed", sa.Boolean(), server_default=sa.true(), nullable=False)
+        "sessions", sa.Column("step_confirmed_at", sa.DateTime(timezone=True), nullable=True)
     )
 
 
 def downgrade() -> None:
     ended = (
         "SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id "
-        "WHERE NOT s.emailed OR (u.second_step_at IS NOT NULL AND s.second_step_at IS NULL)"
+        "WHERE u.second_step_at IS NOT NULL AND s.second_step_at IS NULL"
     )
     op.execute(f"DELETE FROM access_tokens WHERE session_id IN ({ended})")  # noqa: S608
     op.execute(
         f"UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL AND id IN ({ended})"  # noqa: S608
     )
-    op.drop_column("sessions", "emailed")
+    op.drop_column("sessions", "step_confirmed_at")

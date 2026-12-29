@@ -183,7 +183,6 @@ async def test_others_just_sign_in_and_an_app_already_set_up_stays(
                 "due": None,
                 "required": False,
                 "passed": False,
-                "emailed": True,
                 "replacesPasskey": False,
             }
             assert (await fresh.get("/v1/projects")).status_code == 200

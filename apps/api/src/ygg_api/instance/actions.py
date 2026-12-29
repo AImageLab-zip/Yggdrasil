@@ -24,6 +24,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
+from ygg_api.auth import assurance
 from ygg_api.auth.models import User, UserStatus
 from ygg_api.auth.sessions import AppSettings, Superadmin
 from ygg_api.auth.users import Email, get_or_create_user
@@ -31,9 +32,9 @@ from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.instance import purge
 from ygg_api.instance.usage import AdminProject, admin_project
-from ygg_api.projects import log, notices, policy, status
+from ygg_api.projects import appointments, log, notices, policy, status
 from ygg_api.projects.authz import Role
-from ygg_api.projects.models import Project, ProjectStatus
+from ygg_api.projects.models import Membership, MembershipState, Project, ProjectStatus
 from ygg_api.projects.notify import INVITATION_TASK, send_invitation_email
 from ygg_api.schema import ApiModel
 from ygg_api.settings import Settings
@@ -154,23 +155,23 @@ class Appointment(ApiModel):
 async def appoint_admin(
     project_id: uuid.UUID, body: Appointment, auth: Superadmin, settings: AppSettings, db: Session
 ) -> AdminProject:
-    """Make someone an admin of a server-encrypted project, without its admins (owner decision of
-    23 December 2026): for a project whose admins left or cannot be reached. The server signs it in
-    the project's log; both audit chains name the superadmin, and every admin of the project gets
-    an email, as does the person. Never in an end-to-end encrypted project (409
-    `project-not-open`), and in an open one only once the server is an admin of its log (409
-    `server-not-admin`)."""
+    """Make someone an admin of a server-encrypted project, without its admins (owner decision of 23
+    December 2026): for a project whose admins left or cannot be reached. The server signs it in the
+    project's log; both audit chains name the superadmin. Every superadmin and every admin of the
+    project gets an email with a button that takes it back (``projects.appointments``), and the
+    person one that says so. Never in an end-to-end encrypted project (409 `project-not-open`), and
+    in an open one only once the server is an admin of its log (409 `server-not-admin`)."""
     project = await _locked(db, project_id)
     if project.status is S.SUSPENDED:
         raise ProblemError(409, "project-status", "The project is suspended.")
     state = await log.log_state(db, project.id)
     user = await get_or_create_user(db, body.email)
+    before = await db.get(Membership, (project.id, user.id))
+    was = before.role if before and before.state is MembershipState.ACTIVE else None
     if user.status is not UserStatus.ACTIVE:
         raise ProblemError(409, "account-suspended", "This account is suspended.")
     active = await policy.policy_of(state).appoint(db, settings, project, state, user)
-    await notices.notify_admins(
-        db, project, "appointed", person=notices.person_name(user), except_id=user.id
-    )
+    await appointments.announce(db, project, user, was=was)
     if active:
         await notices.notify(db, project.id, user.id, "appointed-you")
     else:
@@ -249,11 +250,13 @@ async def confirm_admin(
 ) -> AdminProject:
     """Let an admin of a server-encrypted project who started over back in, once the superadmin
     made sure it was them: an email code was all it took to start over, since their second sign-in
-    step was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another
+    step was not on (``policy.needs_confirmation``). The superadmin confirms their own second step
+    first (403 `second-step-required`). Never for oneself (409 `own-account`: another
     superadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409
     `project-not-open`)."""
     if user_id == auth.user.id:
         raise ProblemError(409, "own-account", "Another superadmin has to let you back in.")
+    assurance.require_fresh(auth.user, auth.session)
     project = await _locked(db, project_id)
     if project.status is S.SUSPENDED:
         raise ProblemError(409, "project-status", "The project is suspended.")

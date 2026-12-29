@@ -157,10 +157,6 @@ const messages = defineMessages({
     id: "errors.secondStepRequired",
     defaultMessage: "This needs a code from your authenticator app. Reload the page to type it.",
   },
-  emailedCodeRequired: {
-    id: "errors.emailedCodeRequired",
-    defaultMessage: "This also takes a code by email. Sign in again with one.",
-  },
   authenticatorClosed: {
     id: "errors.authenticatorClosed",
     defaultMessage: "Too many wrong codes for this address. Get a code by email instead.",
@@ -341,8 +337,6 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.stepUpRequired);
       case "second-step-required":
         return intl.formatMessage(messages.secondStepRequired);
-      case "emailed-code-required":
-        return intl.formatMessage(messages.emailedCodeRequired);
       case "authenticator-closed":
         return intl.formatMessage(messages.authenticatorClosed);
       case "second-step-invalid":

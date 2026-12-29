@@ -474,8 +474,8 @@ async def start_over(
     """Replace the account's identity with a new one, for a person who lost every way to unlock (no
     data password, no trusted device, no device to approve this one): the email code that opened
     this session is all it takes, so the server cannot tell the person from someone who took over
-    their mailbox. An account whose second step is on takes both codes, the app's in the last
-    minutes (403 `second-step-required`, `emailed-code-required`). In end-to-end encrypted projects
+    their mailbox. An account whose second step is on takes a new
+    code from its app (403 `second-step-required`). In end-to-end encrypted projects
     their memberships wait for an admin to confirm the new keys after comparing a safety code with
     them (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,
     which wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).
@@ -483,7 +483,7 @@ async def start_over(
     (specs/ygg1 §10, §14.4).
     """
     user = await db.get_one(User, auth.user.id, with_for_update=True, populate_existing=True)
-    assurance.require_both(user, auth.session)
+    assurance.require_fresh(user, auth.session)
     stored = _identity(user)
     if stored is None:
         raise ProblemError(404, "keys-not-set", "This account has no identity keys yet.")

@@ -3066,6 +3066,7 @@
           "member.invite",
           "member.key",
           "member.appoint",
+          "member.appoint-undo",
           "member.confirm",
           "member.role",
           "member.update",
@@ -11691,12 +11692,6 @@
             "description": "Off, and this admin has to turn it on by then; null for everybody else.",
             "title": "Due"
           },
-          "emailed": {
-            "default": true,
-            "description": "An emailed code opened this session. One that a code from the authenticator app opened\ncannot start over or change the second step (403 `emailed-code-required`).",
-            "title": "Emailed",
-            "type": "boolean"
-          },
           "mayTurnOff": {
             "description": "Admins may not.",
             "title": "Mayturnoff",
@@ -16544,12 +16539,6 @@
             "description": "Off, and this admin has to turn it on by then; null for everybody else.",
             "title": "Due"
           },
-          "emailed": {
-            "default": true,
-            "description": "An emailed code opened this session. One that a code from the authenticator app opened\ncannot start over or change the second step (403 `emailed-code-required`).",
-            "title": "Emailed",
-            "type": "boolean"
-          },
           "on": {
             "title": "On",
             "type": "boolean"
@@ -19163,6 +19152,22 @@
           "input"
         ],
         "title": "ToolUseBlock",
+        "type": "object"
+      },
+      "Undo": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "What the link of the \"has a new admin\" email carries.",
+            "maxLength": 300,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "Undo",
         "type": "object"
       },
       "UpdateProject": {
@@ -22226,7 +22231,7 @@
     },
     "/v1/admin/projects/{project_id}/admins": {
       "post": {
-        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of\n23 December 2026): for a project whose admins left or cannot be reached. The server signs it in\nthe project's log; both audit chains name the superadmin, and every admin of the project gets\nan email, as does the person. Never in an end-to-end encrypted project (409\n`project-not-open`), and in an open one only once the server is an admin of its log (409\n`server-not-admin`).",
+        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of\n23 December 2026): for a project whose admins left or cannot be reached. The server signs it in\nthe project's log; both audit chains name the superadmin. Every superadmin and every admin of the\nproject gets an email with a button that takes it back (``projects.appointments``), and the\nperson one that says so. Never in an end-to-end encrypted project (409\n`project-not-open`), and in an open one only once the server is an admin of its log (409\n`server-not-admin`).",
         "operationId": "admin_appoint_admin",
         "parameters": [
           {
@@ -22571,7 +22576,7 @@
     },
     "/v1/admin/projects/{project_id}/members/{user_id}/confirm": {
       "post": {
-        "description": "Let an admin of a server-encrypted project who started over back in, once the superadmin\nmade sure it was them: an email code was all it took to start over, since their second sign-in\nstep was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another\nsuperadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409\n`project-not-open`).",
+        "description": "Let an admin of a server-encrypted project who started over back in, once the superadmin\nmade sure it was them: an email code was all it took to start over, since their second sign-in\nstep was not on (``policy.needs_confirmation``). The superadmin confirms their own second step\nfirst (403 `second-step-required`). Never for oneself (409 `own-account`: another\nsuperadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409\n`project-not-open`).",
         "operationId": "admin_confirm_admin",
         "parameters": [
           {
@@ -23739,6 +23744,51 @@
         "summary": "Change Superadmin",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/appointments/undo": {
+      "post": {
+        "description": "Take back an admin a superadmin appointed: they get the role they had, or leave the project.\nThe link of the email about it is the credential (404 when it is not the server's, 410\n`link-expired` after a week). Again, or once they are no admin any more, it changes nothing.",
+        "operationId": "projects_undo_appointment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Undo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Undo Appointment",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -25303,7 +25353,7 @@
     },
     "/v1/me/keys/start-over": {
       "post": {
-        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock (no\ndata password, no trusted device, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. An account whose second step is on takes both codes, the app's in the last\nminutes (403 `second-step-required`, `emailed-code-required`). In end-to-end encrypted projects\ntheir memberships wait for an admin to confirm the new keys after comparing a safety code with\nthem (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,\nwhich wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).\nThe account's other sessions stay signed in and show a notice, and its address gets one\n(specs/ygg1 \u00a710, \u00a714.4).",
+        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock (no\ndata password, no trusted device, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. An account whose second step is on takes a new\ncode from its app (403 `second-step-required`). In end-to-end encrypted projects\ntheir memberships wait for an admin to confirm the new keys after comparing a safety code with\nthem (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,\nwhich wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).\nThe account's other sessions stay signed in and show a notice, and its address gets one\n(specs/ygg1 \u00a710, \u00a714.4).",
         "operationId": "me_start_over",
         "requestBody": {
           "content": {
@@ -25625,7 +25675,7 @@
     },
     "/v1/me/second-step/authenticator": {
       "post": {
-        "description": "Turn the second step on with an authenticator app, or move it to another one, with the first\ncode the app shows. Changing it needs both codes: a session an emailed one opened (403\n`emailed-code-required`), and the step passed in the last minutes (403\n`second-step-required`).",
+        "description": "Turn the second step on with an authenticator app, or move it to another one, with the first\ncode the app shows. Changing it needs the step confirmed in the last minutes (403\n`second-step-required`).",
         "operationId": "me_set_authenticator",
         "requestBody": {
           "content": {

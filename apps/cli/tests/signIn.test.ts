@@ -140,7 +140,6 @@ it("tells an admin without a second step where to set it up, and stops once they
         due: null,
         required: false,
         passed: false,
-        emailed: true,
         replacesPasskey: false,
         ...step,
       },

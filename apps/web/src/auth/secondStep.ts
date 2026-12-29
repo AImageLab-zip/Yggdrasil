@@ -24,11 +24,6 @@ export function actsAsAdmin(me: Me): boolean {
   return !me.secondStep?.on || me.secondStep.passed;
 }
 
-/** Whether only a sign-in with the emailed code can start over or change the second step here. */
-export function needsEmailedCode(me: Me | null | undefined): boolean {
-  return !!me?.secondStep?.on && !me.secondStep.emailed;
-}
-
 /**
  * Where somebody lands who signs in: a superadmin in the console, unless it would ask for a second
  * code at once.
@@ -77,11 +72,9 @@ export async function settleSecondStep(
   { secondStep }: TurnedOn,
 ): Promise<void> {
   queryClient.setQueryData(secondStepQuery.queryKey, secondStep);
-  const { on, due, required, passed, emailed, replacesPasskey } = secondStep;
+  const { on, due, required, passed, replacesPasskey } = secondStep;
   queryClient.setQueryData(meQuery.queryKey, (me: Me | null | undefined) =>
-    me
-      ? { ...me, secondStep: { on, due: due ?? null, required, passed, emailed, replacesPasskey } }
-      : me,
+    me ? { ...me, secondStep: { on, due: due ?? null, required, passed, replacesPasskey } } : me,
   );
 }
 

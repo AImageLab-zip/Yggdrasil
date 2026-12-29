@@ -6,11 +6,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button } from "@yggdrasil/ui";
 import { useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
-import { EmailedCodeNeeded } from "../auth/EmailedCodeNeeded.tsx";
 import { AuthenticatorApp, RecoveryCodes, SecondStepSetup } from "../auth/SecondStepSetup.tsx";
 import {
   asksSecondStep,
-  needsEmailedCode,
   renewRecoveryCodes,
   secondStepQuery,
   settleSecondStep,
@@ -57,7 +55,6 @@ export function SecondStepCard() {
   const me = useQuery(meQuery).data;
   const wanted = !!me && (asksSecondStep(me) || !!me.secondStep?.on);
   const step = useQuery({ ...secondStepQuery, enabled: wanted });
-  const byAppOnly = needsEmailedCode(me);
   const [doing, setDoing] = useState<"set-up" | "app" | "codes">();
   const [codes, setCodes] = useState<readonly string[]>([]);
   const renew = useMutation({
@@ -149,30 +146,27 @@ export function SecondStepCard() {
             <FormattedMessage {...messages.withApp} />{" "}
             <FormattedMessage {...leftMessage} values={{ count: step.data.recoveryCodes }} />
           </p>
-          {byAppOnly && <EmailedCodeNeeded to="change" />}
-          {!byAppOnly && (
-            <div className="flex flex-wrap gap-2">
-              <Button onPress={() => setDoing("app")} data-guide="second-step-change-app">
-                <FormattedMessage {...messages.moveApp} />
-              </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onPress={() => setDoing("app")} data-guide="second-step-change-app">
+              <FormattedMessage {...messages.moveApp} />
+            </Button>
+            <Button
+              onPress={() => renew.mutate()}
+              isPending={renew.isPending}
+              data-guide="second-step-new-codes"
+            >
+              <FormattedMessage {...messages.newCodes} />
+            </Button>
+            {step.data.mayTurnOff && (
               <Button
-                onPress={() => renew.mutate()}
-                isPending={renew.isPending}
-                data-guide="second-step-new-codes"
+                onPress={() => off.mutate()}
+                isPending={off.isPending}
+                data-guide="second-step-turn-off"
               >
-                <FormattedMessage {...messages.newCodes} />
+                <FormattedMessage {...messages.turnOff} />
               </Button>
-              {step.data.mayTurnOff && (
-                <Button
-                  onPress={() => off.mutate()}
-                  isPending={off.isPending}
-                  data-guide="second-step-turn-off"
-                >
-                  <FormattedMessage {...messages.turnOff} />
-                </Button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
           <p role="alert" className="text-xs text-error-fg empty:hidden">
             {failure ? errorMessage(intl, failure) : null}
           </p>

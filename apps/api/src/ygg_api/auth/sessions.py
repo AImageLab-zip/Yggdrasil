@@ -191,7 +191,7 @@ async def start_session(
     remember: bool = True,
 ) -> Me:
     """Open a session for ``user`` and set its cookies. ``by_app``: a code from the account's
-    authenticator app opened it, which passes the second step, and not an emailed one. ``remember``:
+    authenticator app opened it, which passes the second step. ``remember``:
     whether the person asked to be remembered on this browser; the account is emailed when the
     browser is new to it (``browsers``). The caller commits."""
     session_id = uuid.uuid7()
@@ -206,7 +206,6 @@ async def start_session(
         expires_at=_session_end(timestamp, timestamp, settings, remembered=remember),
         remembered=remember,
         second_step_at=timestamp if by_app else None,
-        emailed=not by_app,
         user_agent=(request.headers.get("user-agent") or "")[:MAX_USER_AGENT] or None,
         ip_prefix=ip_prefix(request),
         last_seen_at=timestamp,

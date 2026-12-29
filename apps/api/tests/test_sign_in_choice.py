@@ -19,7 +19,6 @@ from test_authz_sweep import GATES, Gate, call, operations
 from test_second_step import (
     Sessions,
     account,
-    both,
     by_app,
     change,
     confirm,
@@ -71,7 +70,7 @@ async def test_an_emailed_code_signs_in_and_the_console_asks_for_the_app_once(
         assert opened.status_code == 200, opened.text
         assert opened.json()["purpose"] == "sign-in"
         state = opened.json()["user"]["secondStep"]
-        assert (state["on"], state["passed"], state["emailed"]) == (True, False, True)
+        assert (state["on"], state["passed"]) == (True, False)
         assert (await fresh.get("/v1/projects")).status_code == 200
         assert problem(await fresh.get(CONSOLE)) == "second-step-required"
         # A new access token does not pass it either.
@@ -230,7 +229,7 @@ async def test_the_app_signs_in_alone_and_each_code_once(
         opened = await by_app(fresh, owner.email, f"{code[:3]} {code[3:]}")
         assert opened.status_code == 200, opened.text
         state = opened.json()["secondStep"]
-        assert (state["on"], state["passed"], state["emailed"]) == (True, True, False)
+        assert (state["on"], state["passed"]) == (True, True)
         assert (await fresh.get(CONSOLE)).status_code == 200
     # Somebody who saw it type it again.
     async with make_client(ip="10.8.0.2") as thief:
@@ -265,7 +264,7 @@ async def test_not_remembered_the_session_ends_with_the_browser(
         assert opened.status_code == 200, opened.text
         assert "__Host-ygg_browser" not in shared.cookies
     async with sessionmaker() as db:
-        row = await db.scalar(select(SessionRow).where(SessionRow.emailed.is_(False)))
+        row = await db.scalar(select(SessionRow).order_by(SessionRow.created_at.desc()).limit(1))
         assert row is not None and row.remembered is False
 
 
@@ -394,53 +393,70 @@ async def test_nothing_tells_who_has_an_account_or_an_app(
     assert seen[0] == seen[1] == seen[2] == seen[3]
 
 
-# --- Whose account it is: both codes --------------------------------------------------------------
+# --- Whose account it is: a new code from the app ---------------------------------------------------
 
 
 @pytest.mark.parametrize("way", ["email", "app"])
-async def test_neither_code_alone_starts_over_or_changes_the_step(
+async def test_the_code_that_signed_in_neither_starts_over_nor_changes_the_step(
     owner: Owner, make_client: ClientFactory, queued_code: CodeReader, way: str
 ) -> None:
-    async with make_client() as thief:
+    """Whichever it was: a code of its own does, and never an emailed one."""
+    async with make_client() as fresh:
         if way == "email":
-            assert (await emailed(thief, owner.email, queued_code)).status_code == 200
-            refusal = "second-step-required"
+            assert (await emailed(fresh, owner.email, queued_code)).status_code == 200
         else:
-            assert (await by_app(thief, owner.email, totp(owner.secret))).status_code == 200
-            refusal = "emailed-code-required"
-        fresh = await new_keys(thief)
-        for method, path, body in (
-            ("POST", "/v1/me/keys/start-over", fresh),
+            assert (await by_app(fresh, owner.email, totp(owner.secret))).status_code == 200
+        body = await new_keys(fresh)
+        for method, path, sent in (
+            ("POST", "/v1/me/keys/start-over", body),
             ("POST", "/v1/me/second-step/authenticator/options", None),
             ("POST", "/v1/me/second-step/authenticator", {"setup": "AAAA", "code": "123456"}),
             ("POST", "/v1/me/second-step/recovery-codes", None),
             ("DELETE", "/v1/me/second-step", None),
         ):
-            assert problem(await thief.request(method, path, json=body)) == refusal, path
-        if way == "app":
-            # Another code from the app does not stand in for the emailed one.
-            assert (await confirm(thief, owner.codes[0])).status_code == 204
-            assert problem(await thief.post("/v1/me/keys/start-over", json=fresh)) == refusal
-
-
-async def test_with_both_codes_the_owner_starts_over(
-    owner: Owner, make_client: ClientFactory, queued_code: CodeReader, sessionmaker: Sessions
-) -> None:
-    async with make_client() as fresh:
-        assert (await both(fresh, owner.email, queued_code, totp(owner.secret))).status_code == 204
-        body = await new_keys(fresh)
-        async with sessionmaker() as db:
-            await db.execute(
-                update(SessionRow).values(second_step_at=datetime.now(UTC) - timedelta(minutes=11))
-            )
-            await db.commit()
-        # Passed a while ago is not now.
-        late = await fresh.post("/v1/me/keys/start-over", json=body)
-        assert problem(late) == "second-step-required"
-        assert (await confirm(fresh, owner.codes[1])).status_code == 204
+            answer = await fresh.request(method, path, json=sent)
+            assert problem(answer) == "second-step-required", path
+        assert (await confirm(fresh, owner.codes[0])).status_code == 204
         started = await fresh.post("/v1/me/keys/start-over", json=body)
         assert started.status_code == 200, started.text
+
+
+async def test_a_code_confirmed_a_while_ago_is_not_now(
+    owner: Owner, make_client: ClientFactory, sessionmaker: Sessions
+) -> None:
+    async with make_client() as fresh:
+        assert (await by_app(fresh, owner.email, totp(owner.secret))).status_code == 200
+        assert (await confirm(fresh, owner.codes[1])).status_code == 204
+        async with sessionmaker() as db:
+            await db.execute(
+                update(SessionRow).values(
+                    step_confirmed_at=datetime.now(UTC) - timedelta(minutes=11)
+                )
+            )
+            await db.commit()
+        late = await fresh.post("/v1/me/keys/start-over", json=await new_keys(fresh))
+        assert problem(late) == "second-step-required"
     assert (await account(sessionmaker, owner.email)).keys_vouched is True
+
+
+# --- What one code from a superadmin's app does -----------------------------------------------------
+
+
+async def test_one_code_from_a_superadmins_app_makes_no_operator_and_lets_nobody_back_in(
+    owner: Owner, sign_in: SignIn, make_client: ClientFactory
+) -> None:
+    _, other = await sign_in()
+    user, code = other["user"], totp(owner.secret)
+    async with make_client() as thief:
+        assert (await by_app(thief, owner.email, code)).status_code == 200
+        users, projects = "/v1/admin/users", "/v1/admin/projects"
+        grant = {"superadmin": True, "confirmEmail": user["email"], "code": code}
+        again = await thief.post(f"{users}/{user['id']}/superadmin", json=grant)
+        assert problem(again) == "second-step-invalid"
+        confirmed = await thief.post(
+            f"{projects}/{uuid.uuid4()}/members/{user['id']}/confirm", json={"keyGeneration": 1}
+        )
+        assert problem(confirmed) == "second-step-required"
 
 
 async def test_after_a_reset_of_the_keys_the_mailbox_alone_sets_none(

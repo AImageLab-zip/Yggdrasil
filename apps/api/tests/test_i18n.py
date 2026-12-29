@@ -27,6 +27,7 @@ EMAIL_MODULES = (
     "ygg_api.projects.demo",
     "ygg_api.instance.alerts",
     "ygg_api.plugins.notify",
+    "ygg_api.projects.appointments",
     "ygg_api.projects.notices",
 )
 
@@ -43,6 +44,7 @@ CATALOG_NAMES = {
     "join-request",
     "superadmin-alerts",
     "plugin-enabled",
+    "appointments",
     "project-notices",
 }
 """Every email the API sends: a new one is listed here (and its module above), so its catalog is

@@ -132,7 +132,6 @@ async def test_only_admins_are_asked_and_their_time_starts_when_they_become_one(
         "due": None,
         "required": False,
         "passed": False,
-        "emailed": True,
         "replacesPasskey": False,
     }
 
@@ -317,7 +316,7 @@ async def test_the_set_up_shows_what_authenticator_apps_read(admin: Admin) -> No
 async def forget_step_up(sessionmaker: Sessions) -> None:
     async with sessionmaker() as db:
         await db.execute(
-            update(SessionRow).values(second_step_at=datetime.now(UTC) - timedelta(minutes=11))
+            update(SessionRow).values(step_confirmed_at=datetime.now(UTC) - timedelta(minutes=11))
         )
         await db.commit()
 

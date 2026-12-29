@@ -24,8 +24,8 @@ not keep the owner out.
 **What it starts from.** Before it is on, an emailed code opens sessions, and turns it on. So the
 moment it is turned on, every other session of the account ends.
 
-**Changes** (another authenticator app, new recovery codes, turning it off) need a session an
-emailed code opened and the second step passed in the last minutes (``assurance.require_both``), and
+**Changes** (another authenticator app, new recovery codes, turning it off) need the second step
+confirmed in the last minutes with a code of its own (``assurance.require_fresh``), and
 are emailed to the account, as is a reset. **A superadmin resets** another person's
 (``instance.users``), and ``ygg-admin reset-second-step`` anybody's: then the emailed code is enough
 again, and an admin, whose time is over at once, turns it on again before anything else.
@@ -373,7 +373,7 @@ async def start_authenticator(
     """A new secret for an authenticator app. Nothing changes until its first code is sent back. For
     admins (403 `second-step-admins-only`), and whoever has the second step on."""
     await _require_may_turn_on(db, auth.user)
-    assurance.require_both(auth.user, auth.session)
+    assurance.require_fresh(auth.user, auth.session)
     secret = secrets.token_bytes(SECRET_BYTES)
     encoded = base64.b32encode(secret).decode()
     # The app lists it by this name: the host tells two installations apart.
@@ -421,12 +421,11 @@ async def set_authenticator(
     body: AuthenticatorCode, auth: SettingUpAuth, db: Session, settings: AppSettings
 ) -> SecondStepOn:
     """Turn the second step on with an authenticator app, or move it to another one, with the first
-    code the app shows. Changing it needs both codes: a session an emailed one opened (403
-    `emailed-code-required`), and the step passed in the last minutes (403
+    code the app shows. Changing it needs the step confirmed in the last minutes (403
     `second-step-required`)."""
     user, session = await _locked(db, auth)
     await _require_may_turn_on(db, user)
-    assurance.require_both(user, session)
+    assurance.require_fresh(user, session)
     secret = _secret_of(settings, user, body.setup)
     code = _spelled(body.code)
     step = _matching_step(secret, code, now(), None) if len(code) == DIGITS else None
@@ -441,7 +440,7 @@ async def set_authenticator(
         await revoke_other_sessions(db, session)
         codes = await _new_recovery_codes(db, user)
         user.second_step_at = now()
-    session.second_step_at = now()
+    session.second_step_at = session.step_confirmed_at = now()
     await audit.append(
         db,
         audit.AuditAction.USER_SECOND_STEP_ON,
@@ -473,7 +472,7 @@ async def renew_recovery_codes(auth: SettingUpAuth, db: Session) -> RecoveryCode
     """New recovery codes; the earlier ones stop working."""
     user, session = await _locked(db, auth)
     _require_on(user)
-    assurance.require_both(user, session)
+    assurance.require_fresh(user, session)
     codes = await _new_recovery_codes(db, user)
     await second_step_notices.notify(db, user, "changed")
     await db.commit()
@@ -511,7 +510,7 @@ async def confirm(
     _require_on(auth.user)
     await step_up(db, settings, auth.user, body.code, recovery=True)
     _, session = await _locked(db, auth)
-    session.second_step_at = now()
+    session.second_step_at = session.step_confirmed_at = now()
     await db.commit()
     return Response(status_code=204)
 
@@ -549,7 +548,7 @@ async def turn_off_mine(auth: SettingUpAuth, db: Session) -> Response:
     """Turn the second step off, for someone who is not an admin (409 `second-step-needed`)."""
     user, session = await _locked(db, auth)
     _require_on(user)
-    assurance.require_both(user, session)
+    assurance.require_fresh(user, session)
     if await assurance.is_admin(db, user):
         raise ProblemError(409, "second-step-needed", "Admins sign in with a second step.")
     await turn_off(db, user)

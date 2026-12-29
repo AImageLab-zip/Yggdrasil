@@ -73,7 +73,6 @@ async def test_past_the_deadline_nobody_is_asked_whose_step_it_is(
         "due": None,
         "required": False,
         "passed": True,
-        "emailed": True,
         "replacesPasskey": False,
     }
     for path in (CONSOLE, f"{ring.url}/members", f"{ring.url}/audit"):

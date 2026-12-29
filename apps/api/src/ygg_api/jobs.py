@@ -45,6 +45,7 @@ TASK_MODULES = [
     "ygg_api.auth.housekeeping",
     "ygg_api.auth.notices",
     "ygg_api.projects.notify",
+    "ygg_api.projects.appointments",
     "ygg_api.projects.notices",
     "ygg_api.projects.demo",
     "ygg_api.projects.server",

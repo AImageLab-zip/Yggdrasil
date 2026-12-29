@@ -167,7 +167,7 @@ test("an admin sets the app up while signing in, then signs in with either code"
   await expect(third.locator('[data-guide="step-up"]')).toHaveCount(0);
   await third.goto("/admin/users");
   const asks = third.locator('[data-guide="step-up"]');
-  await expect(asks).toContainText("this needs a code from your authenticator app too.");
+  await expect(asks).toContainText("needs a new code from your authenticator app.");
   await expectNoViolations(third);
   await picture(third, "asked-in-console");
   // Closed, the page says what it needs and does not insist.
@@ -186,13 +186,12 @@ test("an admin sets the app up while signing in, then signs in with either code"
   // Once per session.
   await third.goto("/admin");
   await expect(console_(third)).toBeVisible();
-  // What decides whose account it is takes the emailed code too.
+  // Signed in with the app, a change of the step asks for a new code of it, never an emailed one.
   await other.goto("/account/security");
-  await expect(other.locator('[data-guide="emailed-code-needed"]')).toBeVisible();
-  await expect(other.locator('[data-guide="second-step-new-codes"]')).toHaveCount(0);
-  await picture(other, "app-only-security");
-  await other.getByRole("button", { name: "Sign in again" }).click();
-  await expect(other).toHaveURL(/\/sign-in/);
+  await other.locator('[data-guide="second-step-new-codes"]').click();
+  await expect(other.locator('[data-guide="step-up"]')).toContainText("needs a new code");
+  await picture(other, "asked-security");
+  await other.keyboard.press("Escape");
 
   // The address the second step had before.
   await third.goto("/account/passkeys");
@@ -348,7 +347,7 @@ test("a new browser is told by email, whose button signs it out", async ({ brows
   await expect(phone.getByRole("heading", { name: "Was it not you?" })).toBeVisible();
   await expectNoViolations(phone);
   await picture(phone, "new-browser");
-  await phone.locator('[data-guide="new-browser-sign-out"]').click();
+  await phone.locator('[data-guide="new-browser-act"]').click();
   await expect(phone.getByRole("heading", { name: "That browser is signed out" })).toBeVisible();
   await picture(phone, "new-browser-done");
   await other.reload();
@@ -557,7 +556,7 @@ test("an admin signed in by email reads and works, and is asked once before an a
   await page.context().close();
 });
 
-test("starting over takes both codes", async ({ browser }) => {
+test("starting over takes a new code from the app, and no emailed one", async ({ browser }) => {
   test.setTimeout(120_000);
   const account = await Account.create(uniqueEmail("root"));
   createUser(account.email, { superadmin: true });
@@ -569,21 +568,13 @@ test("starting over takes both codes", async ({ browser }) => {
   const { secret } = await useApp(own);
   await own.context().close();
 
-  // With the app alone the page says what else it takes.
   const page = await fresh(browser);
   await page.goto("/sign-in");
+  const before = new Date();
   await page.getByLabel("Email").fill(account.email);
   await page.getByRole("button", { name: "Use my authenticator app" }).click();
   await page.getByLabel("6-digit code from your authenticator app").fill(appCode(secret));
   await page.keyboard.press("Enter");
-  await expect(page.locator('[data-guide="unlock-password"]')).toBeVisible();
-  await openOtherWays(page);
-  await expect(page.locator('[data-guide="start-over-button"]')).toHaveCount(0);
-  await expect(page.locator('[data-guide="emailed-code-needed"]')).toBeVisible();
-  await picture(page, "start-over-app-only");
-  await page.getByRole("button", { name: "Sign in again" }).click();
-
-  await enterEmailCode(page, account.email);
   await expect(page.locator('[data-guide="unlock-password"]')).toBeVisible();
   await openOtherWays(page);
   await page.locator('[data-guide="start-over-button"]').click();
@@ -593,5 +584,6 @@ test("starting over takes both codes", async ({ browser }) => {
   await picture(page, "start-over-asked");
   await asks.locator("input").first().fill(appCode(secret, 1));
   await expect(page.getByText("Started over").first()).toBeVisible();
+  expect(await mailsSince(account.email, before, /sign-in code/i)).toBe(0);
   await page.context().close();
 });

@@ -2,9 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, DialogTrigger, Modal } from "@yggdrasil/ui";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ApiError } from "../api/client.ts";
-import { EmailedCodeNeeded } from "../auth/EmailedCodeNeeded.tsx";
-import { needsEmailedCode } from "../auth/secondStep.ts";
-import { meQuery } from "../auth/session.ts";
 import {
   keyWorker,
   persistStorage,
@@ -93,7 +90,7 @@ export const isLastAdmin = (error: unknown): boolean =>
 /**
  * Starting over (specs/ygg1 §10): a new identity for a person who lost every way to unlock,
  * replacing the stored one. The email code that opened the session is all it takes, and an account
- * whose second step is on takes the app's code too, which the app asks for (`StepUpHost`). So the
+ * whose second step is on takes a new code from its authenticator app too (`StepUpHost`). So the
  * admins of end-to-end encrypted projects accept the new keys only after comparing a safety code with the
  * person; server-encrypted projects take them at once, but for their admins'.
  */
@@ -105,7 +102,6 @@ export function StartOver({ bundle }: { bundle: StoredBundle }) {
   // server's refusal stays the rule.
   const soleAdmin = useSoleAdminOf(userId).filter((project) => !project.serverAdmin);
   const projects = useQuery(projectsQuery);
-  const byAppOnly = needsEmailedCode(useQuery(meQuery).data);
   const waiting = (projects.data ?? []).filter(
     (project) =>
       project.membership &&
@@ -168,59 +164,55 @@ export function StartOver({ bundle }: { bundle: StoredBundle }) {
               : messages.text)}
         />
       </p>
-      {byAppOnly ? (
-        <EmailedCodeNeeded to="startOver" />
-      ) : (
-        <DialogTrigger>
-          <Button variant="secondary" data-guide="start-over-button">
-            <FormattedMessage {...messages.button} />
-          </Button>
-          <Modal>
-            <Dialog title={intl.formatMessage(messages.confirmTitle)} role="alertdialog">
-              {({ close }) => (
-                <>
-                  <p className="text-sm">
-                    {waiting.length > 0
-                      ? intl.formatMessage(confirmWaits, { projects: titles(waiting) })
-                      : intl.formatMessage(messages.confirmText)}
+      <DialogTrigger>
+        <Button variant="secondary" data-guide="start-over-button">
+          <FormattedMessage {...messages.button} />
+        </Button>
+        <Modal>
+          <Dialog title={intl.formatMessage(messages.confirmTitle)} role="alertdialog">
+            {({ close }) => (
+              <>
+                <p className="text-sm">
+                  {waiting.length > 0
+                    ? intl.formatMessage(confirmWaits, { projects: titles(waiting) })
+                    : intl.formatMessage(messages.confirmText)}
+                </p>
+                {administered.length > 0 && (
+                  <p className="text-sm" data-guide="start-over-admin">
+                    {intl.formatMessage(confirmAdmin, { projects: titles(administered) })}
                   </p>
-                  {administered.length > 0 && (
-                    <p className="text-sm" data-guide="start-over-admin">
-                      {intl.formatMessage(confirmAdmin, { projects: titles(administered) })}
-                    </p>
-                  )}
-                  <p role="alert" className="text-xs text-error-fg empty:hidden">
-                    {soleAdmin.length > 0
-                      ? intl.formatMessage(lastAdminOfMessage, { projects: titles(soleAdmin) })
-                      : startOver.isError
-                        ? isLastAdmin(startOver.error)
-                          ? intl.formatMessage(messages.lastAdmin)
-                          : errorMessage(intl, startOver.error)
-                        : null}
-                  </p>
-                  {(soleAdmin.length > 0 || isLastAdmin(startOver.error)) && (
-                    <OperatorContact className="text-xs" />
-                  )}
-                  <div className="flex justify-end gap-2">
-                    <Button onPress={close} autoFocus>
-                      <FormattedMessage {...messages.cancel} />
-                    </Button>
-                    <Button
-                      variant="danger"
-                      onPress={() => startOver.mutate()}
-                      isDisabled={soleAdmin.length > 0 || isLastAdmin(startOver.error)}
-                      isPending={startOver.isPending}
-                      data-guide="start-over-confirm"
-                    >
-                      <FormattedMessage {...messages.confirm} />
-                    </Button>
-                  </div>
-                </>
-              )}
-            </Dialog>
-          </Modal>
-        </DialogTrigger>
-      )}
+                )}
+                <p role="alert" className="text-xs text-error-fg empty:hidden">
+                  {soleAdmin.length > 0
+                    ? intl.formatMessage(lastAdminOfMessage, { projects: titles(soleAdmin) })
+                    : startOver.isError
+                      ? isLastAdmin(startOver.error)
+                        ? intl.formatMessage(messages.lastAdmin)
+                        : errorMessage(intl, startOver.error)
+                      : null}
+                </p>
+                {(soleAdmin.length > 0 || isLastAdmin(startOver.error)) && (
+                  <OperatorContact className="text-xs" />
+                )}
+                <div className="flex justify-end gap-2">
+                  <Button onPress={close} autoFocus>
+                    <FormattedMessage {...messages.cancel} />
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onPress={() => startOver.mutate()}
+                    isDisabled={soleAdmin.length > 0 || isLastAdmin(startOver.error)}
+                    isPending={startOver.isPending}
+                    data-guide="start-over-confirm"
+                  >
+                    <FormattedMessage {...messages.confirm} />
+                  </Button>
+                </div>
+              </>
+            )}
+          </Dialog>
+        </Modal>
+      </DialogTrigger>
     </div>
   );
 }

@@ -40,7 +40,7 @@ const messages = defineMessages({
   password: { id: "unlock.password", defaultMessage: "Data password" },
   passwordHint: {
     id: "unlock.passwordHint",
-    defaultMessage: "This browser is new. The emailed code does not open your data.",
+    defaultMessage: "This browser is new. The sign-in code does not open your data.",
   },
   otherWays: { id: "unlock.otherWays", defaultMessage: "Forgot it, or another way in?" },
   withPassword: { id: "unlock.withPassword", defaultMessage: "Continue" },

@@ -32,6 +32,7 @@ import processors from "./tours/processors.json";
 import profile from "./tours/profile.json";
 import project from "./tours/project.json";
 import projects from "./tours/projects.json";
+import removeAdmin from "./tours/remove-admin.json";
 import request from "./tours/request.json";
 import security from "./tours/security.json";
 import setupBasics from "./tours/setup.basics.json";
@@ -109,6 +110,7 @@ export const TOURS = {
   "setup.tasks": setupTasks as Tour,
   "sign-in": signIn as Tour,
   "new-browser": newBrowser as Tour,
+  "remove-admin": removeAdmin as Tour,
   "sign-up": signUp as Tour,
   snapshots: snapshots as Tour,
   statistics: statistics as Tour,

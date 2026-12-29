@@ -416,8 +416,9 @@ class Session(IdMixin, Base):
     """The remembered browser it runs in."""
     second_step_at: Mapped[datetime | None] = _ts(nullable=True)
     """When this session last passed the second step: at sign-in, or to confirm a change."""
-    emailed: Mapped[bool] = mapped_column(server_default=true(), default=True)
-    """An emailed code opened it; false for a code from the authenticator app alone."""
+    step_confirmed_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When a code of its own last confirmed the second step in this session; never the code that
+    signed in (``assurance.require_fresh``)."""
 
 
 class ActivityHour(Base):

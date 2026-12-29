@@ -1,16 +1,19 @@
 """How much stands behind an account beyond its mailbox (spec §9).
 
-**The second sign-in step** is for admins: superadmins and the admins of projects. Whoever has it
-on signs in with either of two codes (owner decision of 29 December 2026): the emailed one, or one
-from their authenticator app (``auth.second_step``). A session the emailed code alone opened has not
+**The second sign-in step** is for admins: superadmins and the admins of projects. Whoever has it on
+signs in with either of two codes (owner decision of 29 December 2026): the emailed one, or one from
+their authenticator app (``auth.second_step``). A session the emailed code alone opened has not
 passed the step, so it reads and annotates and no more: **what only an admin may do** asks for the
 app's code first, once per session (``require_passed``; ``projects.authz.ADMIN_ACTS`` and
-``auth.sessions.Superadmin``). **What decides whose account it is** (starting over, another app, new
-recovery codes) takes both, the app's within the last minutes (``require_both``), so that neither a
-stolen mailbox nor one code read over a shoulder is enough. An admin
-who has not turned it on may put it off until ``users.second_step_due``: 30 days after the upgrade
-that brought it, or ``second_step_grace_days`` after they first use Yggdrasil as an admin. From then
-on their session can do nothing but turn it on (``auth.sessions.CurrentAuth``), which they do on the
+``auth.sessions.Superadmin``). **What decides whose account it is, or who is an operator**, takes a
+new code from the app at that moment (``require_fresh``): starting over, another app, new recovery
+codes, letting an admin back in (making a superadmin and resetting another person's step take theirs
+with the request). The code that signed in does not count, so one code read over a shoulder or typed
+into a false page is not enough. Nobody is ever asked for both an emailed code and the app's to sign
+in, nor for an emailed one after the app's (owner decision of 29 December 2026). An admin who has
+not turned it on may put it off until ``users.second_step_due``: 30 days after the upgrade that
+brought it, or ``second_step_grace_days`` after they first use Yggdrasil as an admin. From then on
+their session can do nothing but turn it on (``auth.sessions.CurrentAuth``), which they do on the
 spot, so nobody is locked out.
 
 **Once it is on, it counts**, whoever turned it on (owner decision of 24 December 2026): nobody
@@ -37,7 +40,7 @@ from ygg_api.settings import Settings
 _ADMIN = "admin"
 """``projects.authz.Role.ADMIN``, whose module needs this one."""
 RECENT = timedelta(minutes=10)
-"""How long passing the second step lets a session change it."""
+"""How long confirming the second step lets a session change it."""
 
 
 class SecondStepState(ApiModel):
@@ -51,9 +54,6 @@ class SecondStepState(ApiModel):
     passed: bool = False
     """On, and this session passed it, at sign-in or since. While it is on and not passed, what
     only an admin may do answers 403 `second-step-required`."""
-    emailed: bool = True
-    """An emailed code opened this session. One that a code from the authenticator app opened
-    cannot start over or change the second step (403 `emailed-code-required`)."""
     replaces_passkey: bool = False
     """A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
     set-up page says so."""
@@ -95,9 +95,7 @@ async def settle(
     they became an admin or no longer are one. Stored as a session opens and at each refresh, whose
     routes commit; `GET /v1/me` only reads it."""
     if user.second_step_at is not None:
-        return SecondStepState(
-            on=True, passed=session.second_step_at is not None, emailed=session.emailed
-        )
+        return SecondStepState(on=True, passed=session.second_step_at is not None)
     if not await is_admin(db, user):
         user.second_step_due = None
         return SecondStepState(on=False)
@@ -160,18 +158,12 @@ def require_passed(user: User, session: Session) -> None:
         raise step_required()
 
 
-def require_both(user: User, session: Session) -> None:
-    """Refuse what decides whose account it is unless, once its second step is on, an emailed code
-    opened this session and the step was passed in the last minutes: not the mailbox alone, not a
-    code from the app alone, not an unattended session."""
+def require_fresh(user: User, session: Session) -> None:
+    """Refuse what decides whose account it is unless its second step, once on, was confirmed in
+    this session in the last minutes, with a code of its own: neither the one that signed in nor an
+    unattended session is enough."""
     if user.second_step_at is None:
         return
-    if not session.emailed:
-        raise ProblemError(
-            403,
-            "emailed-code-required",
-            "This takes an emailed code too: sign in again with the code we email you.",
-        )
-    passed = session.second_step_at
-    if passed is None or passed < datetime.now(UTC) - RECENT:
+    confirmed = session.step_confirmed_at
+    if confirmed is None or confirmed < datetime.now(UTC) - RECENT:
         raise step_required()

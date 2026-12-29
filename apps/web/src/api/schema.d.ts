@@ -624,8 +624,9 @@ export interface paths {
          * Appoint Admin
          * @description Make someone an admin of a server-encrypted project, without its admins (owner decision of
          *     23 December 2026): for a project whose admins left or cannot be reached. The server signs it in
-         *     the project's log; both audit chains name the superadmin, and every admin of the project gets
-         *     an email, as does the person. Never in an end-to-end encrypted project (409
+         *     the project's log; both audit chains name the superadmin. Every superadmin and every admin of the
+         *     project gets an email with a button that takes it back (``projects.appointments``), and the
+         *     person one that says so. Never in an end-to-end encrypted project (409
          *     `project-not-open`), and in an open one only once the server is an admin of its log (409
          *     `server-not-admin`).
          */
@@ -692,7 +693,8 @@ export interface paths {
          * Confirm Admin
          * @description Let an admin of a server-encrypted project who started over back in, once the superadmin
          *     made sure it was them: an email code was all it took to start over, since their second sign-in
-         *     step was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another
+         *     step was not on (``policy.needs_confirmation``). The superadmin confirms their own second step
+         *     first (403 `second-step-required`). Never for oneself (409 `own-account`: another
          *     superadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409
          *     `project-not-open`).
          */
@@ -1077,6 +1079,28 @@ export interface paths {
          *     operator).
          */
         post: operations["admin_change_superadmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/appointments/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Appointment
+         * @description Take back an admin a superadmin appointed: they get the role they had, or leave the project.
+         *     The link of the email about it is the credential (404 when it is not the server's, 410
+         *     `link-expired` after a week). Again, or once they are no admin any more, it changes nothing.
+         */
+        post: operations["projects_undo_appointment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1691,8 +1715,8 @@ export interface paths {
          * @description Replace the account's identity with a new one, for a person who lost every way to unlock (no
          *     data password, no trusted device, no device to approve this one): the email code that opened
          *     this session is all it takes, so the server cannot tell the person from someone who took over
-         *     their mailbox. An account whose second step is on takes both codes, the app's in the last
-         *     minutes (403 `second-step-required`, `emailed-code-required`). In end-to-end encrypted projects
+         *     their mailbox. An account whose second step is on takes a new
+         *     code from its app (403 `second-step-required`). In end-to-end encrypted projects
          *     their memberships wait for an admin to confirm the new keys after comparing a safety code with
          *     them (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,
          *     which wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).
@@ -1824,8 +1848,7 @@ export interface paths {
         /**
          * Set Authenticator
          * @description Turn the second step on with an authenticator app, or move it to another one, with the first
-         *     code the app shows. Changing it needs both codes: a session an emailed one opened (403
-         *     `emailed-code-required`), and the step passed in the last minutes (403
+         *     code the app shows. Changing it needs the step confirmed in the last minutes (403
          *     `second-step-required`).
          */
         post: operations["me_set_authenticator"];
@@ -6825,7 +6848,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "cover.create" | "cover.revise" | "cover.remove" | "cover.suggest" | "cover.answer" | "cover.dismiss" | "cover.replace" | "picture.check" | "picture.uncheck" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
+        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.appoint-undo" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "cover.create" | "cover.revise" | "cover.remove" | "cover.suggest" | "cover.answer" | "cover.dismiss" | "cover.replace" | "picture.check" | "picture.uncheck" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
         /**
          * AuditEventOut
          * @description One audit event, with the hashes that chain it.
@@ -11015,13 +11038,6 @@ export interface components {
              */
             due?: string | null;
             /**
-             * Emailed
-             * @description An emailed code opened this session. One that a code from the authenticator app opened
-             *     cannot start over or change the second step (403 `emailed-code-required`).
-             * @default true
-             */
-            emailed: boolean;
-            /**
              * Mayturnoff
              * @description Admins may not.
              */
@@ -13450,13 +13466,6 @@ export interface components {
              * @description Off, and this admin has to turn it on by then; null for everybody else.
              */
             due?: string | null;
-            /**
-             * Emailed
-             * @description An emailed code opened this session. One that a code from the authenticator app opened
-             *     cannot start over or change the second step (403 `emailed-code-required`).
-             * @default true
-             */
-            emailed: boolean;
             /** On */
             on: boolean;
             /**
@@ -14783,6 +14792,14 @@ export interface components {
              * @enum {string}
              */
             type: "tool-use";
+        };
+        /** Undo */
+        Undo: {
+            /**
+             * Token
+             * @description What the link of the "has a new admin" email carries.
+             */
+            token: string;
         };
         /**
          * UpdateProject
@@ -17600,6 +17617,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminUserDetail"];
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    projects_undo_appointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Undo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

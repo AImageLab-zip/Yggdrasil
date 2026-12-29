@@ -580,6 +580,10 @@ const pageTours = defineMessages({
     id: "guide.signIn.otherWays",
     defaultMessage: "Another browser of yours, or starting over with a new password.",
   },
+  "guide.removeAdmin.act": {
+    id: "guide.removeAdmin.act",
+    defaultMessage: "Takes back only the admin the email names, in that one project.",
+  },
   "guide.newBrowser.signOut": {
     id: "guide.newBrowser.signOut",
     defaultMessage: "Signs out only the browser the email names.",

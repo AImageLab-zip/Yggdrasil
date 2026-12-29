@@ -104,6 +104,9 @@ class AuditAction(StrEnum):
     MEMBER_KEY = "member.key"
     MEMBER_APPOINT = "member.appoint"
     """A superadmin made someone an admin of a server-encrypted project (both chains)."""
+    MEMBER_APPOINT_UNDO = "member.appoint-undo"
+    """Somebody took such an appointment back with the link of the email about it (both chains; the
+    link does not say who)."""
     MEMBER_CONFIRM = "member.confirm"
     """A superadmin let an admin of a server-encrypted project who started over back in (both
     chains)."""
