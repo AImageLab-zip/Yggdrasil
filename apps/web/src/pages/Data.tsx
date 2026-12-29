@@ -280,9 +280,11 @@ function Data({ project }: { project: Project }) {
     <>
       <PageHeader
         title={<FormattedMessage {...messages.title} />}
-        subtitle={intl.formatMessage(subtitleMessage, {
-          patients: data.patients.size,
-          series: data.series.size,
+        {...(!empty && {
+          subtitle: intl.formatMessage(subtitleMessage, {
+            patients: data.patients.size,
+            series: data.series.size,
+          }),
         })}
         data-guide="data-page"
         actions={

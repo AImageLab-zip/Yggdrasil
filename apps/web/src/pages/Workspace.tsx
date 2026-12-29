@@ -166,7 +166,7 @@ import { usePhone } from "../shell/phone.tsx";
 import { toasts } from "../toasts.ts";
 import { AdjudicateButton } from "../workspace/AdjudicateButton.tsx";
 import { DerivedFrom, useDerivedNames } from "../workspace/DerivedFrom.tsx";
-import { firstOwnItem, firstPatient } from "../workspace/entry.ts";
+import { firstOwnItem, firstToSee } from "../workspace/entry.ts";
 import { fieldTypes, formFilterControls, type UrlFormFilters } from "../workspace/formFilters.ts";
 import { useIncompleteText } from "../workspace/IncompleteUpload.tsx";
 import { loadCounter } from "../workspace/loadProgress.ts";
@@ -198,13 +198,7 @@ import {
   useWorkShowsOthers,
   workQuery,
 } from "../workspace/work.ts";
-import {
-  firstSeriesOf,
-  itemsInOrder,
-  type Located,
-  locate,
-  studyToOpen,
-} from "../workspace/worklist.ts";
+import { firstSeriesOf, itemsInOrder, type Located, locate } from "../workspace/worklist.ts";
 
 const route = getRouteApi("/app/keys/projects/$projectId/workspace");
 
@@ -2076,8 +2070,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         return () => void navigate({ search, replace: true });
       }
     }
-    const patient = firstPatient(shown);
-    const first = patient && studyToOpen(index.data, patient, (id) => work.get(id));
+    const first = firstToSee(shown, work);
     if (first) return () => void navigate({ search: { item: first }, replace: true });
   };
   const enterRef = useRef(enter);
