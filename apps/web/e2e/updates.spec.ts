@@ -172,6 +172,13 @@ test("a superadmin writes an email, picks people and sends it, and its link stop
   await expect(all).toBeDisabled();
   await row(demo).locator("label").click();
   await expect(send).toHaveText("Send to 1 person");
+
+  // The page works on a phone, without scrolling sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row(demo).getByRole("checkbox")).toBeChecked();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(wide).toBeLessThanOrEqual(390);
+  await expectNoViolations(page);
 });
 
 test("the Console counts demo accounts, and lists them", async ({ page }) => {
