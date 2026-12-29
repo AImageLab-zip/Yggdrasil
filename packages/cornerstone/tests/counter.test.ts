@@ -110,8 +110,8 @@ describe("frames, as their viewer counts them", () => {
   const asset = (id: string, meta: object) =>
     ({ id, meta: { kind: "asset", ...meta } }) as unknown as ViewerAsset;
 
-  it("counts a video's from 1", () => {
-    const counter = frameCounter([asset("v", { video: { frames: 30 } })], "v");
+  it("counts a loop's from 1", () => {
+    const counter = frameCounter([asset("v", { dicom: { frames: 30, frameTime: 40 } })], "v");
     expect(counter).toMatchObject({ from: 1, to: 30, ordered: true });
     expect(counter.shown(0, 9)).toEqual([1, 10]);
     expect(counter.indices(3, 5)).toEqual([2, 4]);

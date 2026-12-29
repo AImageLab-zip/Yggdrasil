@@ -1,6 +1,6 @@
 /**
  * The covered parts of pictures (`specs/annotation/covers-v1.md`), as every viewer shows them: black
- * in the decoded pixels themselves, so the planes of a volume, its 3D rendering, a stack, a clip
+ * in the decoded pixels themselves, so the planes of a volume, its 3D rendering, a stack
  * and a thumbnail drawn from them are covered without knowing of it. The host states a series'
  * boxes before it mounts a viewer ({@link setSeriesCovers}) and again when they change; the image
  * loader covers each image as it decodes it (`coverEngine.ts`).
@@ -15,7 +15,7 @@ export interface CoverBox {
   readonly id: string;
   /** The picture's file; null for a box on the series' volume. */
   readonly asset: string | null;
-  /** `[x, y]` in stored pixels (level 0 of a slide), or `[i, j, k]` in the volume's voxels. */
+  /** `[x, y]` in stored pixels, or `[i, j, k]` in the volume's voxels. */
   readonly min: readonly number[];
   readonly max: readonly number[];
   /** The frames it holds for, both included; `last` null: to the end. A volume's box has none. */

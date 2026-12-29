@@ -33,7 +33,7 @@ import { registry } from "../plugins.ts";
 import { modalityName, typeName } from "../pluginText.ts";
 import type { Project } from "../projects/data.ts";
 import { draftQuery } from "../wizard/draft.ts";
-import { mayCover } from "./descriptor.ts";
+import { mayCover } from "./fitting.ts";
 import {
   addNeededTasks,
   type Need,
@@ -764,7 +764,8 @@ export function StepPanel({
         }
         const output = descriptor?.outputs.find(({ id }) => id === binding.output);
         const covers =
-          binding.task === COVERS_TASK || (anonymize && output !== undefined && mayCover(output));
+          binding.task === COVERS_TASK ||
+          (anonymize && descriptor && output && mayCover(output, descriptor, manifest));
         const tasks: { readonly id: string }[] = [
           ...(descriptor ? writableTasks(descriptor, binding.output, manifest) : []),
           ...(covers ? [{ id: COVERS_TASK }] : []),

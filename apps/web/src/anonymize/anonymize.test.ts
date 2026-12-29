@@ -117,10 +117,23 @@ describe("which picture comes next", () => {
   });
 
   it("steps by patient and stops at the ends", () => {
-    expect(patientBeside(list, "a", 1)?.seriesId).toBe("c");
-    expect(patientBeside(list, "d", -1)?.seriesId).toBe("c");
-    expect(patientBeside(list, "d", 1)).toBeUndefined();
-    expect(patientBeside(list, "a", -1)).toBeUndefined();
+    const of = (id: string) => list.find(({ seriesId }) => seriesId === id)?.patientId;
+    expect(patientBeside(list, of("a"), 1)?.seriesId).toBe("c");
+    expect(patientBeside(list, of("d"), -1)?.seriesId).toBe("c");
+    expect(patientBeside(list, of("d"), 1)).toBeUndefined();
+    expect(patientBeside(list, of("a"), -1)).toBeUndefined();
+  });
+
+  it("goes on from an item that is no picture, by its patient's place", () => {
+    const pictures = [picture("a", "p1", "f"), picture("b", "p3", null), picture("c", "p4", "f")];
+    const video = { id: "p2" };
+    expect(patientBeside(pictures, video.id, 1)?.seriesId).toBe("b");
+    expect(patientBeside(pictures, video.id, -1)?.seriesId).toBe("a");
+    expect(nextToCheck(pictures, "video", video)?.seriesId).toBe("b");
+    // Its folder comes first.
+    expect(nextToCheck(pictures, "video", { ...video, folderId: "f" })?.seriesId).toBe("c");
+    // The patient's own pictures before it come round again.
+    expect(nextToCheck([picture("a", "p2", null)], "video", video)?.seriesId).toBe("a");
   });
 
   it("goes through a release's pictures only", () => {

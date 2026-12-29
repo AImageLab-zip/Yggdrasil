@@ -8355,8 +8355,9 @@ export interface components {
              * Lookedthrough
              * @description The other way to share: instead of stating it, the admin looks through the release's
              *     pictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).
-             *     The start is refused until all of them are checked (409 `pictures-not-checked`), unless it
-             *     carries the statement after all.
+             *     The start is refused until all of them are checked (409 `pictures-not-checked`), and when the
+             *     release holds items the mode does not support (409 `statement-needed`), unless it carries the
+             *     statement after all.
              */
             lookedThrough?: boolean | null;
             /**
@@ -8483,7 +8484,10 @@ export interface components {
              * @description The completed archive parts (for `worker`, as the worker listed them).
              */
             parts: components["schemas"]["PartOut"][];
-            /** @description Its pictures, and how many were checked; null for a draft, and for exports from before. */
+            /**
+             * @description Its pictures (what the Anonymize mode supports), and how many were checked; null for a
+             *     draft, and for exports from before.
+             */
             pictures: components["schemas"]["PictureCounts"] | null;
             /** @description What the worker reported done. */
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
@@ -8520,6 +8524,12 @@ export interface components {
             title: components["schemas"]["EncryptedText"] | null;
             /** @description The inputs and their ciphertext bytes (fixed once started). */
             totals: components["schemas"]["ygg_api__exports__routes__Counters"];
+            /**
+             * Unsupported
+             * @description For a release to share: its series the Anonymize mode does not support, by modality plugin.
+             *     Nobody checked them in Yggdrasil. Counted from its inputs when asked, kept in no column.
+             */
+            unsupported?: components["schemas"]["UnsupportedCount"][];
             /**
              * Updated
              * Format: date-time
@@ -8757,7 +8767,10 @@ export interface components {
              * @description The completed archive parts (for `worker`, as the worker listed them).
              */
             parts: components["schemas"]["PartOut"][];
-            /** @description Its pictures, and how many were checked; null for a draft, and for exports from before. */
+            /**
+             * @description Its pictures (what the Anonymize mode supports), and how many were checked; null for a
+             *     draft, and for exports from before.
+             */
             pictures: components["schemas"]["PictureCounts"] | null;
             /** @description What the worker reported done. */
             progress: components["schemas"]["ygg_api__exports__routes__Counters"];
@@ -8789,6 +8802,12 @@ export interface components {
             title: components["schemas"]["EncryptedText"] | null;
             /** @description The inputs and their ciphertext bytes (fixed once started). */
             totals: components["schemas"]["ygg_api__exports__routes__Counters"];
+            /**
+             * Unsupported
+             * @description For a release to share: its series the Anonymize mode does not support, by modality plugin.
+             *     Nobody checked them in Yggdrasil. Counted from its inputs when asked, kept in no column.
+             */
+            unsupported?: components["schemas"]["UnsupportedCount"][];
             /**
              * Updated
              * Format: date-time
@@ -8841,8 +8860,9 @@ export interface components {
         ExportStartRequest: {
             /**
              * Datacheck
-             * @description For a release to share made with `lookedThrough` whose pictures are not all checked: the
-             *     statement (`ExportCreateRequest.dataCheck`), made now.
+             * @description For a release to share made with `lookedThrough` whose pictures are not all checked, or that
+             *     holds what cannot be checked there: the statement (`ExportCreateRequest.dataCheck`), made
+             *     now.
              */
             dataCheck?: number | null;
         };
@@ -11707,7 +11727,7 @@ export interface components {
         Permission: "project.read" | "audit.read" | "usage.read" | "data.read" | "manifest.edit" | "members.manage" | "data.upload" | "annotations.write" | "annotations.consensus" | "annotations.import" | "processors.manage" | "jobs.run" | "data.export";
         /**
          * Picture
-         * @description A series with pixels, and what has been done to anonymize it.
+         * @description A series the mode supports, and what has been done to anonymize it.
          */
         Picture: {
             /** @description Who said that nothing else needs hiding, and when; null: to check. */
@@ -14799,6 +14819,13 @@ export interface components {
              * @description What the link of the "has a new admin" email carries.
              */
             token: string;
+        };
+        /** UnsupportedCount */
+        UnsupportedCount: {
+            /** Items */
+            items: number;
+            /** Plugin */
+            plugin: string;
         };
         /**
          * UpdateProject
