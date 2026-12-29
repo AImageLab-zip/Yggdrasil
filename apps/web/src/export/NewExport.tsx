@@ -99,6 +99,7 @@ import {
   LookThrough,
   limitsOf,
   PictureNotes,
+  UnsupportedNote,
   useReleasePictures,
 } from "./ReleasePictures.tsx";
 import {
@@ -1432,6 +1433,7 @@ export function NewExport({
             </>
           ) : (
             <>
+              <UnsupportedNote counts={pictures.unsupported} />
               <DataCheck
                 shared="release"
                 isSelected={stated}

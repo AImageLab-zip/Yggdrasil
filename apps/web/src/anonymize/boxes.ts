@@ -47,10 +47,6 @@ export function boxOf(
       last: frames ? (frames.last ?? null) : frame,
     };
   }
-  if (selector.space === "slide") {
-    const plane = selector.plane ?? 0;
-    return { id, asset: target.id, min, max, first: plane, last: plane };
-  }
   return undefined;
 }
 
@@ -121,20 +117,13 @@ export function withReach(
   return { ...box, min: at(box.min, from), max: at(box.max, to) };
 }
 
-/** The payload of `box`, on a slide or not. */
-export function payloadOf(box: CoverBox, slide = false): AnnotationPayload {
+export function payloadOf(box: CoverBox): AnnotationPayload {
   const geometry = { type: "Box", min: [...box.min], max: [...box.max] };
   const body = { label: LABEL };
   if (box.asset === null) {
     return {
       body,
       selector: { space: "voxel", frameOfReference: "series", geometry },
-    } as unknown as AnnotationPayload;
-  }
-  if (slide) {
-    return {
-      body,
-      selector: { space: "slide", plane: box.first, geometry },
     } as unknown as AnnotationPayload;
   }
   const one = box.last === box.first;
@@ -184,8 +173,8 @@ export function drawnBox(
   if (selector.space === "voxel") {
     return { id, asset: null, min: box.min, max: box.max, first: 0, last: 0 };
   }
-  if (target.kind !== "asset") return undefined;
-  const at = selector.space === "pixel" ? (selector.frame ?? 0) : slidePlane(selector);
+  if (selector.space !== "pixel" || target.kind !== "asset") return undefined;
+  const at = selector.frame ?? 0;
   return {
     id,
     asset: target.id,
@@ -196,15 +185,12 @@ export function drawnBox(
   };
 }
 
-const slidePlane = (selector: Selector) => (selector.space === "slide" ? (selector.plane ?? 0) : 0);
-
 /** The selector viewers draw `box` with on the frame on screen; undefined where it is not on it. */
-export function shapeSelector(box: CoverBox, slide: boolean, frame: number): Selector | undefined {
+export function shapeSelector(box: CoverBox, frame: number): Selector | undefined {
   const geometry = { type: "Box", min: [...box.min], max: [...box.max] };
   if (box.asset === null) {
     return { space: "voxel", frameOfReference: "series", geometry } as unknown as Selector;
   }
-  if (slide) return { space: "slide", plane: box.first, geometry } as unknown as Selector;
   if (frame < box.first || (box.last !== null && frame > box.last)) return undefined;
   return { space: "pixel", frame, geometry } as unknown as Selector;
 }

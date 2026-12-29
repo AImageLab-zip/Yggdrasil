@@ -26,7 +26,7 @@ from sqlalchemy import create_engine, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_annotations import Lab, lab, payload  # noqa: F401
-from test_data import _bucket_configured, data  # noqa: F401 (fixtures)
+from test_data import RECEIPT, _bucket_configured, data  # noqa: F401 (fixtures)
 from test_export_links import run_jobs
 from test_export_worker import NIFTI_GZ, Rig, rig  # noqa: F401
 from test_folders import folder, move, publish, queued, read
@@ -38,6 +38,7 @@ from test_projects import problem_type
 
 from ygg_api import migrations
 from ygg_api.data.assets import object_key
+from ygg_api.data.models import Series
 from ygg_api.projects.models import Project
 from ygg_api.settings import Settings
 from yggdrasil_processor.crypto import BoundContext, seal_bound_object
@@ -124,6 +125,23 @@ async def pictures(setup: Any, http: httpx2.AsyncClient, **params: Any) -> list[
 
 def refusal(response: httpx2.Response) -> tuple[int, str]:
     return response.status_code, problem_type(response)
+
+
+Sessions = async_sessionmaker[AsyncSession]
+
+
+async def become(
+    db: Sessions, series: str, plugin: str, receipt: dict[str, Any] | None = None
+) -> str:
+    """Makes a series one of another modality, which its project's manifest need not have."""
+    async with db() as session:
+        await session.execute(
+            update(Series)
+            .where(Series.id == uuid.UUID(series))
+            .values(plugin=plugin, deid_receipt=receipt)
+        )
+        await session.commit()
+    return series
 
 
 # --- The mode -----------------------------------------------------------------------------------
@@ -246,6 +264,59 @@ async def test_what_a_cover_must_be(lab: Lab) -> None:
         422,
         "unknown-suggestion",
     )
+
+
+FILE_RECEIPT = {k: v for k, v in RECEIPT.items() if k != "standard"}
+"""What a client writes for files that are no DICOM."""
+
+
+@pytest.mark.parametrize(
+    ("plugin", "receipt", "target"),
+    [
+        ("ygg.volume@1", None, "series"),
+        ("ygg.image2d@1", FILE_RECEIPT, "asset"),
+        ("ygg.ultrasound@1", RECEIPT, "asset"),
+        ("ygg.ultrasound@1", FILE_RECEIPT, None),
+        ("ygg.ultrasound@1", None, None),
+        ("ygg.video@1", FILE_RECEIPT, None),
+        ("ygg.slide@1", RECEIPT, None),
+        ("ygg.mesh@1", FILE_RECEIPT, None),
+        ("ygg.signal@1", RECEIPT, None),
+        ("ygg.forms@1", None, None),
+        # A catalogue plugin: this server has no descriptor of it.
+        ("org.example.scan@1", RECEIPT, None),
+    ],
+)
+async def test_what_can_be_covered(
+    lab: Lab,
+    sessionmaker: Sessions,
+    plugin: str,
+    receipt: dict[str, Any] | None,
+    target: str | None,
+) -> None:
+    """Pictures, and volumes one scrolls through: nothing else is covered, checked or counted."""
+    await switch(lab)
+    series = await become(sessionmaker, (await lab.tree()).series[0], plugin, receipt)
+    asset = await lab.asset(series)
+    http = lab.annotator.http
+    for kind, object_id in (("series", series), ("asset", asset)):
+        body = signed(lab, http, {"kind": kind, "id": object_id})
+        answer = await http.post(f"{lab.url}/covers", json=body)
+        if kind == target:
+            assert answer.status_code == 201, answer.text
+        else:
+            slug = "not-a-picture" if target else "anonymize-unsupported"
+            assert refusal(answer) == (422, slug)
+    done = await check(lab, lab.annotator, series)
+    listed = [p["seriesId"] for p in await pictures(lab, http)]
+    total = (await http.get(f"{lab.url}/covers/progress")).json()["total"]
+    if target:
+        assert done.status_code == 200, done.text
+        assert (listed, total["pictures"], total["picturesChecked"]) == ([series], 1, 1)
+    else:
+        assert refusal(done) == (422, "anonymize-unsupported")
+        assert "Videos" in done.json()["detail"]
+        assert (listed, total["pictures"], total["patients"]) == ([], 0, 0)
 
 
 async def test_covers_are_no_annotations(lab: Lab) -> None:
@@ -397,6 +468,20 @@ async def test_checked_first_keeps_pictures_from_the_queue(lab: Lab) -> None:
     assert work.status_code == 200
 
 
+async def test_checked_first_does_not_hold_what_cannot_be_checked(
+    lab: Lab, sessionmaker: Sessions
+) -> None:
+    await publish(lab, readers=1)
+    video = await become(sessionmaker, (await lab.tree()).series[0], "ygg.video@1")
+    mesh = await become(sessionmaker, (await lab.tree()).series[0], "ygg.mesh@1")
+    scan = (await lab.tree()).series[0]
+    await switch(lab, checkFirst=True)
+    assert await queued(lab, lab.annotator) == {video, mesh}
+    await read(lab, lab.annotator, video)
+    refused = await lab.create(lab.annotator.http, "finding", "series", scan, version=3)
+    assert refusal(refused) == (409, "not-checked")
+
+
 async def test_deleted_data_takes_its_covers(lab: Lab) -> None:
     await switch(lab)
     tree = await lab.tree(studies=2)
@@ -493,6 +578,19 @@ async def test_processors_suggest_and_people_decide(bench: Bench) -> None:
     assert await states() == {second["id"]: "rejected", third["id"]: "proposal"}
     actions = await audit_actions(setup.admin, setup.url)
     assert {"cover.suggest", "cover.answer", "cover.dismiss", "cover.replace"} <= set(actions)
+
+
+async def test_a_processor_cannot_suggest_on_a_video(bench: Bench, sessionmaker: Sessions) -> None:
+    setup = bench.lab
+    await switch(setup)
+    proc, series, assets = await suggesting(bench)
+    run = await claimed(bench, proc, series, [series, *assets])
+    await become(sessionmaker, series, "ygg.video@1")
+    refused = await run.results(suggestion(run, series))
+    assert refusal(refused) == (422, "anonymize-unsupported")
+    assert refused.json()["errors"][0]["pointer"] == "/body/annotations/0/target"
+    listed = await setup.annotator.http.get(f"{setup.url}/covers")
+    assert listed.json()["items"] == []
 
 
 # --- Demo projects ------------------------------------------------------------------------------
@@ -781,6 +879,42 @@ async def test_sharing_after_looking_through_the_pictures(rig: Rig) -> None:
     events = (await rig.admin.get(f"{rig.url}/audit", params={"limit": 1000})).json()
     [created] = [e for e in events if e["action"] == "export.create"]
     assert created["note"] == "looked-through"
+
+
+async def test_looking_through_is_not_enough_for_a_video(rig: Rig, sessionmaker: Sessions) -> None:
+    """Nobody can look at one in the Anonymize mode, so its release needs the statement."""
+    items, series, _, _ = await volume(rig)
+    await switch(rig)
+    assert (await check(rig, rig.lab.annotator, series)).status_code == 200
+    study = items[1]["id"]
+    video = await rig.series(study, "Laparoscopy")
+    film = await rig.asset(video, os.urandom(200))
+    await become(sessionmaker, video, "ygg.video@1", FILE_RECEIPT)
+    body = await draft(rig, {"formats": ["ygg-native"]}, lookedThrough=True)
+    del body["dataCheck"]
+    made = await rig.post("/exports", body)
+    root = await rig.root()
+    inputs = [
+        {
+            **{k: v for k, v in item.items() if not k.startswith("_")},
+            "grant": rig.export_grant(item["id"], 1, root, made["id"]),
+        }
+        for item in [*items, rig.grant("series", video, root), rig.grant("asset", film, root)]
+    ]
+    added = await rig.admin.post(f"{rig.url}/exports/{made['id']}/inputs", json={"inputs": inputs})
+    assert added.status_code == 200, added.text
+    start = f"{rig.url}/exports/{made['id']}:start"
+    refused = await rig.admin.post(start)
+    assert refusal(refused) == (409, "statement-needed")
+    assert "1 of the items" in refused.json()["detail"]
+    started = await rig.admin.post(start, json={"dataCheck": 1})
+    assert started.status_code == 200, started.text
+    # The video is no picture that was left out: it is counted apart, in the list too.
+    [listed] = (await rig.admin.get(f"{rig.url}/exports")).json()["items"]
+    for shown in (started.json(), listed):
+        assert shown["pictures"] == {"total": 1, "checked": 1}
+        assert shown["unsupported"] == [{"plugin": "ygg.video@1", "items": 1}]
+        assert shown["dataCheck"] == 1
 
 
 async def test_whoever_stops_looking_may_state_it_instead(rig: Rig) -> None:

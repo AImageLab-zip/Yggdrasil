@@ -71,7 +71,7 @@ describe("where a box falls", () => {
       { x: [1, 3], y: [2, 4], z: [1, 2] },
     ]);
     const clip = box({ asset: "p", min: [0, 0], max: [1, 1], first: 3, last: null });
-    expect(placeCovers([file("p", "mp4")], undefined, [clip]).placed.get("p")).toEqual([
+    expect(placeCovers([file("p", "dicom")], undefined, [clip]).placed.get("p")).toEqual([
       { x: [0, 1], y: [0, 1], z: [3, null] },
     ]);
   });

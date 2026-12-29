@@ -31,6 +31,7 @@ import {
 import { type Cover, type CoverRow, refreshCovers, removeCover, setDismissed } from "./data.ts";
 import { isPending, type PendingCover } from "./store.ts";
 import { useCoverStore } from "./stores.ts";
+import { type Unsupported, unsupported as unsupportedKind } from "./supported.ts";
 import { useCovers } from "./useSeriesCovers.ts";
 
 const messages = defineMessages({
@@ -75,10 +76,8 @@ export interface Anonymize {
   readonly accept: (id: string) => void;
   readonly dismiss: (id: string) => Promise<void>;
   readonly forget: (id: string) => void;
-  /** The picture has no pixels to cover (a surface, a recording). */
-  readonly noPicture: boolean;
-  /** Releases cannot black this kind of file out yet: a release that holds it stops. */
-  readonly stops: "video" | "slide" | null;
+  /** What is open, when the mode does not support it: nothing to draw or check. */
+  readonly unsupported: Unsupported | null;
   /** The file on screen can be moved through: slices or frames. */
   readonly kind: "slices" | "frames" | null;
   readonly unreadable: boolean;
@@ -121,16 +120,13 @@ export function useAnonymize({
   const spaces = series && registry.modality(series.plugin)?.descriptor.coordinateSpaces;
   const volume = series?.meta.geometry;
   const onVolume = spaces?.includes("voxel") === true;
-  const slide = spaces?.includes("slide") === true;
-  const noPicture =
-    spaces !== undefined && !(["pixel", "voxel", "slide"] as const).some((s) => spaces.includes(s));
+  const unsupported = series ? unsupportedKind(series) : null;
   const metaOf = useMemo(
     () => new Map((assets ?? []).map(({ row, meta }) => [row.id, meta])),
     [assets],
   );
   const framesOf = (asset: string | null) => {
-    const meta = asset === null ? undefined : metaOf.get(asset);
-    return meta?.video?.frames ?? meta?.dicom?.frames ?? 1;
+    return (asset === null ? undefined : metaOf.get(asset))?.dicom?.frames ?? 1;
   };
   const files = useMemo(
     () => (assets ?? []).map(({ row, meta }) => ({ id: row.id, meta })),
@@ -205,12 +201,12 @@ export function useAnonymize({
         seriesId,
         target: target(box),
         derivedFrom,
-        want: payloadOf(box, slide),
+        want: payloadOf(box),
         box,
         ...(known?.row && { row: known.row }),
       });
     },
-    [store, seriesId, slide],
+    [store, seriesId],
   );
   const erase = useCallback(
     (box: CoverBox) => {
@@ -278,13 +274,13 @@ export function useAnonymize({
     [erase, write, undo, intl],
   );
 
-  /** How long the reader last held a box on a clip: text burnt in one is usually on all of it. */
+  /** Where the reader last held a box: text burnt into several frames is usually on all of them. */
   const lastReach = useRef<"one" | "all">("all");
   const shapes = useMemo((): Shape[] => {
     const label = intl.formatMessage(messages.cover);
     const suggested = intl.formatMessage(messages.suggestion);
     return (listed ?? []).flatMap((item): Shape[] => {
-      const selector = shapeSelector(item.box, slide, onScreen);
+      const selector = shapeSelector(item.box, onScreen);
       if (!selector) return [];
       return [
         {
@@ -302,7 +298,7 @@ export function useAnonymize({
         },
       ];
     });
-  }, [listed, slide, onScreen, intl, seriesId]);
+  }, [listed, onScreen, intl, seriesId]);
 
   const layer = useMemo(
     (): ShapeLayer => ({
@@ -313,7 +309,7 @@ export function useAnonymize({
       selected,
       select: setSelected,
       tool:
-        armed && seriesId && !noPicture
+        armed && seriesId && !unsupported
           ? {
               taskId: COVERS_TASK,
               geometry: "Box",
@@ -330,11 +326,7 @@ export function useAnonymize({
         const box = drawnBox(id, on, selector, volume);
         if (!box) return;
         const frames = framesOf(box.asset);
-        draw(
-          frames > 1 && !slide && lastReach.current === "all"
-            ? { ...box, first: 0, last: null }
-            : box,
-        );
+        draw(frames > 1 && lastReach.current === "all" ? { ...box, first: 0, last: null } : box);
       },
       change: (key: string, selector: Selector, _measured, how) => {
         const cover = current.current.get(key);
@@ -353,10 +345,9 @@ export function useAnonymize({
       seriesId,
       selected,
       armed,
-      noPicture,
+      unsupported,
       onVolume,
       volume,
-      slide,
       intl,
       draw,
       replace,
@@ -392,7 +383,6 @@ export function useAnonymize({
   );
 
   const several = (assets?.length ?? 0) > 0 && [...metaOf.keys()].some((id) => framesOf(id) > 1);
-  const film = [...metaOf.values()].some((meta) => meta.video !== undefined);
   return {
     layer,
     armed,
@@ -406,8 +396,7 @@ export function useAnonymize({
     accept,
     dismiss,
     forget: (id) => store.forget(id),
-    noPicture,
-    stops: slide ? "slide" : film ? "video" : null,
+    unsupported,
     kind: onVolume ? "slices" : several ? "frames" : null,
     unreadable: error || unread.length > 0,
     unread: unread.map((row) => ({

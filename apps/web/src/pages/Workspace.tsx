@@ -122,7 +122,7 @@ import {
 } from "../annotate/tasks.ts";
 import { storeTransform, transformOf } from "../annotate/transform.ts";
 import { AnonymizeColumn } from "../anonymize/AnonymizeColumn.tsx";
-import { CoversUnread, drawsCovers } from "../anonymize/CoversUnread.tsx";
+import { CoversUnread } from "../anonymize/CoversUnread.tsx";
 import { useLookThrough } from "../anonymize/lookThrough.ts";
 import { useAnonymize } from "../anonymize/useAnonymize.ts";
 import { useSeriesCovers } from "../anonymize/useSeriesCovers.ts";
@@ -667,10 +667,6 @@ function SeriesViewer({
     return <CanvasNote alert>{errorMessage(intl, query.error)}</CanvasNote>;
   }
   if (covers.status === "unreadable") return <CoversUnread onRetry={covers.retry} />;
-  // A viewer from the catalogue draws its own pixels: it cannot be trusted with a covered picture.
-  if (covers.status === "ready" && covers.boxes > 0 && !drawsCovers(plugin)) {
-    return <CoversUnread />;
-  }
   if (!loading || covers.status === "loading") {
     return (
       <ViewerSpinner label={intl.formatMessage(messages.decryptingSeries)} className="h-full p-6" />
@@ -2392,6 +2388,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
                               userId={userId}
                               anonymize={anonymize}
                               seriesId={series?.id}
+                              patient={located.patient}
                               folders={folders}
                               look={look}
                               onOpen={openItem}

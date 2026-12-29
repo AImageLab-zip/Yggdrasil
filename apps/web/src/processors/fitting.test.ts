@@ -44,6 +44,28 @@ describe("what fits", () => {
     expect(only(box, LIVER)?.fits).toBe(false);
   });
 
+  it("offers to suggest covers only for images that can be covered", () => {
+    const BOX = "ygg.geometry.box@1";
+    const finder = (modalities: string[]) =>
+      entry({
+        inputs: { level: "series", modalities } as never,
+        outputs: [{ id: "boxes", type: BOX }],
+      });
+    const outputs = (modalities: string[]) => {
+      const manifest = project(
+        [],
+        modalities.map((plugin, n) => ({ id: `m${n}`, plugin })),
+      );
+      return offers([finder(modalities)], manifest, [], new Map(), true)[0]?.step.outputs;
+    };
+    const covers = [{ output: "boxes", task: "ygg.covers" }];
+    expect(outputs(["ygg.image2d@1"])).toEqual(covers);
+    expect(outputs(["ygg.ultrasound@1"])).toEqual(covers);
+    expect(outputs(["ygg.video@1", "ygg.volume@1"])).toEqual(covers);
+    expect(outputs(["ygg.video@1"])).toBeUndefined();
+    expect(outputs(["ygg.slide@1"])).toBeUndefined();
+  });
+
   it("matches labels by name, and leaves out those the task lacks", () => {
     const model = entry({ labels: ["a1", "a2"], labelNames: { a1: "Liver", a2: "Spleen" } });
     expect(only(model, LIVER)?.step.outputs).toEqual([
