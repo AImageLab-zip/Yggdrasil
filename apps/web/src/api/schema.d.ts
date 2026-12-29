@@ -622,13 +622,12 @@ export interface paths {
         put?: never;
         /**
          * Appoint Admin
-         * @description Make someone an admin of a server-encrypted project, without its admins (owner decision of
-         *     23 December 2026): for a project whose admins left or cannot be reached. The server signs it in
-         *     the project's log; both audit chains name the superadmin. Every superadmin and every admin of the
+         * @description Make someone an admin of a server-encrypted project, without its admins (owner decision of 23
+         *     December 2026): for a project whose admins left or cannot be reached. The server signs it in the
+         *     project's log; both audit chains name the superadmin. Every superadmin and every admin of the
          *     project gets an email with a button that takes it back (``projects.appointments``), and the
-         *     person one that says so. Never in an end-to-end encrypted project (409
-         *     `project-not-open`), and in an open one only once the server is an admin of its log (409
-         *     `server-not-admin`).
+         *     person one that says so. Never in an end-to-end encrypted project (409 `project-not-open`), and
+         *     in an open one only once the server is an admin of its log (409 `server-not-admin`).
          */
         post: operations["admin_appoint_admin"];
         delete?: never;

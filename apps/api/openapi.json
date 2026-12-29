@@ -22231,7 +22231,7 @@
     },
     "/v1/admin/projects/{project_id}/admins": {
       "post": {
-        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of\n23 December 2026): for a project whose admins left or cannot be reached. The server signs it in\nthe project's log; both audit chains name the superadmin. Every superadmin and every admin of the\nproject gets an email with a button that takes it back (``projects.appointments``), and the\nperson one that says so. Never in an end-to-end encrypted project (409\n`project-not-open`), and in an open one only once the server is an admin of its log (409\n`server-not-admin`).",
+        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of 23\nDecember 2026): for a project whose admins left or cannot be reached. The server signs it in the\nproject's log; both audit chains name the superadmin. Every superadmin and every admin of the\nproject gets an email with a button that takes it back (``projects.appointments``), and the\nperson one that says so. Never in an end-to-end encrypted project (409 `project-not-open`), and\nin an open one only once the server is an admin of its log (409 `server-not-admin`).",
         "operationId": "admin_appoint_admin",
         "parameters": [
           {

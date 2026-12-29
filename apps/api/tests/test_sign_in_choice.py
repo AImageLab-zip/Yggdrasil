@@ -393,7 +393,7 @@ async def test_nothing_tells_who_has_an_account_or_an_app(
     assert seen[0] == seen[1] == seen[2] == seen[3]
 
 
-# --- Whose account it is: a new code from the app ---------------------------------------------------
+# --- Whose account it is: a new code from the app -------------------------------------------------
 
 
 @pytest.mark.parametrize("way", ["email", "app"])
@@ -439,7 +439,7 @@ async def test_a_code_confirmed_a_while_ago_is_not_now(
     assert (await account(sessionmaker, owner.email)).keys_vouched is True
 
 
-# --- What one code from a superadmin's app does -----------------------------------------------------
+# --- What one code from a superadmin's app does ---------------------------------------------------
 
 
 async def test_one_code_from_a_superadmins_app_makes_no_operator_and_lets_nobody_back_in(
