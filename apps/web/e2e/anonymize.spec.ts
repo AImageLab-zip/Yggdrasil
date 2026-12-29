@@ -198,7 +198,8 @@ test("a project turns the mode on; a box drawn is black everywhere", async ({ br
   await page.goto(`/projects/${project.id}/workspace?mode=anonymize`);
   await unlockHere(page);
   await expect(page.locator('[data-guide="workspace"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('[data-guide="view-mode"][data-selected]')).toBeVisible();
+  await expect(page.locator('[data-guide="view-mode"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-guide="anonymize-mode"][data-selected]')).toHaveCount(0);
   await expect(panel).toHaveCount(0);
   await page.goto(`${workspace}&mode=anonymize`);
   await unlockHere(page);
@@ -388,13 +389,29 @@ test("an app without the covers cannot start a release", async ({ browser }) => 
   await page.close();
 });
 
-test("the folders say how many pictures were checked", async ({ browser }) => {
-  test.setTimeout(120_000);
+test("a box removed reopens its picture, and the release says it is out of date", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const { api } = project.admin.session;
+  const { data } = await api.GET("/v1/projects/{project_id}/covers", {
+    params: { path: { project_id: project.id }, query: { seriesId: of("ANO-001").series } },
+  });
+  const [cover] = data?.items ?? [];
+  if (!cover) throw new Error("no box to remove");
+  await api.DELETE("/v1/projects/{project_id}/covers/{cover_id}", {
+    params: { path: { project_id: project.id, cover_id: cover.id } },
+  });
+  const releases = await open(browser, `/projects/${project.id}/releases`);
+  await expect(
+    releases.locator('[data-guide="export-row"][data-status="ready"]').last(),
+  ).toContainText("Boxes on its pictures changed after it started.", { timeout: 60_000 });
+  await releases.close();
   const page = await open(browser, `/projects/${project.id}/data?view=folders`);
   await page.locator('[data-guide="folder-new"]').click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("Batch 1");
   await dialog.getByRole("button", { name: /Create|Save/ }).click();
-  await expect(page.locator('[data-guide="folder-checked"]')).toHaveText("3 of 3 pictures checked");
+  await expect(page.locator('[data-guide="folder-checked"]')).toHaveText("2 of 3 pictures checked");
   await page.close();
 });

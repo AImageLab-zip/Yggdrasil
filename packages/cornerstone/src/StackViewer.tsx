@@ -11,6 +11,7 @@
  *
  * Loaded lazily (`lazy.tsx`) with Cornerstone.
  */
+
 import {
   Enums,
   eventTarget,
@@ -83,6 +84,7 @@ import {
   useShapeEditing,
 } from "./ShapeOverlay.tsx";
 import { stackHalfSpacing } from "./shapes.ts";
+import { useShown } from "./shown.ts";
 import {
   type Cine,
   dicomCine,
@@ -792,6 +794,7 @@ function StackView({
   }, [target.id, assets, read, unsupportedAsset, link, placedSeries, transformOf]);
 
   const ready = status.kind === "ready";
+  useShown(target.id, assets, ready && !loadFailed);
   // A load that failed is tried again by itself once the connection is back.
   const failedLoad = (status.kind === "error" && status.message === "failed") || loadFailed;
   useEffect(() => {

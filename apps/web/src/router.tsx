@@ -345,10 +345,7 @@ const workspaceRoute = createRoute({
     const repeat = parseRepeat(search.repeat);
     return {
       ...(repeat && { repeat }),
-      ...(search.mode === "annotate" && { mode: "annotate" as const }),
-      // Chosen on a picture, never where somebody lands: without one the workspace opens as ever.
-      ...(search.mode === "anonymize" &&
-        typeof search.item === "string" && { mode: "anonymize" as const }),
+      ...((search.mode === "annotate" || search.mode === "anonymize") && { mode: search.mode }),
       ...(search.look === "release" && { look: "release" as const }),
       ...(typeof search.item === "string" && { item: search.item }),
       ...(typeof search.asset === "string" && { asset: search.asset }),

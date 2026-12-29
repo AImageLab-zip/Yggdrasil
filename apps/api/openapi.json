@@ -3716,6 +3716,22 @@
         "title": "ChainEventOut",
         "type": "object"
       },
+      "CheckIn": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "description": "What the caller had on screen: SHA-256, lowercase hexadecimal, over the IDs (16 bytes each)\nof the picture's source files, in ID order. A client sends it only once they are shown.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Files",
+            "type": "string"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "CheckIn",
+        "type": "object"
+      },
       "CheckManifest": {
         "additionalProperties": false,
         "properties": {
@@ -6367,6 +6383,12 @@
             ],
             "description": "What it does with covered parts; null for exports from before there were any."
           },
+          "coversChanged": {
+            "default": false,
+            "description": "Boxes on its pictures were drawn, changed or removed since it started: it does not have\nthem as they are now.",
+            "title": "Coverschanged",
+            "type": "boolean"
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -7047,6 +7069,12 @@
               }
             ],
             "description": "What it does with covered parts; null for exports from before there were any."
+          },
+          "coversChanged": {
+            "default": false,
+            "description": "Boxes on its pictures were drawn, changed or removed since it started: it does not have\nthem as they are now.",
+            "title": "Coverschanged",
+            "type": "boolean"
           },
           "created": {
             "format": "date-time",
@@ -31542,7 +31570,7 @@
         ]
       },
       "put": {
-        "description": "\"Nothing else to hide\": the picture is checked, by the caller, now. One already checked\nkeeps who checked it first.",
+        "description": "\"Nothing else to hide\": the picture is checked, by the caller, now. One already checked\nkeeps who checked it first. 409 `picture-changed` when the files the caller saw are not those\nit has: nobody checks what they did not see.",
         "operationId": "covers_check_picture",
         "parameters": [
           {
@@ -31566,6 +31594,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -31660,7 +31698,7 @@
     },
     "/v1/projects/{project_id}/covers/{cover_id}": {
       "delete": {
-        "description": "Remove a box: who drew it, or an admin. The suggestions it took wait again.",
+        "description": "Remove a box: who drew it, or an admin. The suggestions it took wait again, and so does the\npicture, when somebody had checked it.",
         "operationId": "covers_remove_cover",
         "parameters": [
           {
@@ -31843,7 +31881,7 @@
     },
     "/v1/projects/{project_id}/covers/{cover_id}/revisions": {
       "post": {
-        "description": "Move or resize a box, or change the slices or frames it holds for. Only who drew it.",
+        "description": "Move or resize a box, or change the slices or frames it holds for. Only who drew it. A\npicture somebody checked is to check again: a part they saw covered may show now.",
         "operationId": "covers_revise_cover",
         "parameters": [
           {

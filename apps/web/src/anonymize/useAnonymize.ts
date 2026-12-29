@@ -7,6 +7,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Counter, frameCounter, sliceCounter } from "@yggdrasil/cornerstone/counter";
 import type { CoverBox } from "@yggdrasil/cornerstone/covers";
+import { onShown, shownFiles } from "@yggdrasil/cornerstone/shown";
 import { uuidv7 } from "@yggdrasil/crypto";
 import type { Selector, Target } from "@yggdrasil/specs";
 import type { Shape, ShapeLayer, UndoStack, ViewSlices } from "@yggdrasil/viewer-shell";
@@ -27,7 +28,7 @@ import {
   sliceAxis,
   withReach,
 } from "./boxes.ts";
-import { type Cover, type CoverRow, refreshCovers, setDismissed } from "./data.ts";
+import { type Cover, type CoverRow, refreshCovers, removeCover, setDismissed } from "./data.ts";
 import { isPending, type PendingCover } from "./store.ts";
 import { useCoverStore } from "./stores.ts";
 import { useCovers } from "./useSeriesCovers.ts";
@@ -81,6 +82,11 @@ export interface Anonymize {
   /** The file on screen can be moved through: slices or frames. */
   readonly kind: "slices" | "frames" | null;
   readonly unreadable: boolean;
+  /** People's boxes nobody can read: they keep the picture from showing until one removes them. */
+  readonly unread: readonly { readonly id: string; readonly removable: boolean }[];
+  readonly removeUnread: (id: string) => Promise<void>;
+  /** The files of this picture a viewer has on screen; undefined while it does not show. */
+  readonly shown: readonly string[] | undefined;
 }
 
 export function useAnonymize({
@@ -136,6 +142,7 @@ export function useAnonymize({
       : files.length > 0
         ? frameCounter(files, box.asset)
         : undefined;
+  const shown = useSyncExternalStore(onShown, () => shownFiles(seriesId));
   const [armed, setArmed] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   // Another picture, or the mode entered: the box tool is ready, nothing is selected.
@@ -402,6 +409,15 @@ export function useAnonymize({
     noPicture,
     stops: slide ? "slide" : film ? "video" : null,
     kind: onVolume ? "slices" : several ? "frames" : null,
-    unreadable: error || unread > 0,
+    unreadable: error || unread.length > 0,
+    unread: unread.map((row) => ({
+      id: row.id,
+      removable: row.provenance.actor.id === userId || admin,
+    })),
+    removeUnread: async (id) => {
+      await removeCover(project.id, id);
+      await refreshCovers(client, project.id);
+    },
+    shown,
   };
 }

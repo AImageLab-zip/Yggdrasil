@@ -10,7 +10,7 @@ import type { ViewerAsset } from "@yggdrasil/plugin-api";
 import type { VolumeGeometry } from "@yggdrasil/specs";
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Project } from "../projects/data.ts";
-import { type Cover, mayBeCovered, seriesCoversQuery } from "./data.ts";
+import { type Cover, type CoverRow, mayBeCovered, seriesCoversQuery } from "./data.ts";
 import { isPending, merged, type PendingCover } from "./store.ts";
 import { coverStore } from "./stores.ts";
 
@@ -29,6 +29,8 @@ const subscribePeek = (listener: () => void) => {
   };
 };
 
+const NONE: readonly CoverRow[] = [];
+
 export type CoversState =
   /** Nothing to wait for, or stated: the viewer may show the picture. */
   | { readonly status: "ready"; readonly boxes: number }
@@ -41,7 +43,8 @@ export function useCovers(
   seriesId: string | undefined,
 ): {
   readonly list: readonly (Cover | PendingCover)[] | undefined;
-  readonly unread: number;
+  /** People's boxes that did not open: what they cover is not known. */
+  readonly unread: readonly CoverRow[];
   readonly error: boolean;
   readonly refetch: () => void;
 } {
@@ -61,7 +64,7 @@ export function useCovers(
   );
   return {
     list,
-    unread: query.data?.unread ?? 0,
+    unread: query.data?.unread ?? NONE,
     error: query.isError && !query.data,
     refetch: () => void query.refetch(),
   };
@@ -94,7 +97,7 @@ export function useSeriesCovers(
         : { key, unplaced: unplaced.length },
     );
   }, [seriesId, assets, geometry, boxes, lifted, key]);
-  if (error || unread > 0 || (stated?.key === key && stated.unplaced > 0)) {
+  if (error || unread.length > 0 || (stated?.key === key && stated.unplaced > 0)) {
     return { status: "unreadable", retry: refetch };
   }
   if (!boxes || !assets || stated?.key !== key) return { status: "loading" };

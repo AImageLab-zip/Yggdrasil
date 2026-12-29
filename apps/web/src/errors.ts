@@ -100,6 +100,20 @@ const messages = defineMessages({
     defaultMessage:
       "A box you drew, moved or removed is not on the server yet, so others do not have it. Open its picture in Anonymize, then try again.",
   },
+  pictureChanged: {
+    id: "errors.pictureChanged",
+    defaultMessage:
+      "This picture has other files now than those on screen. Reload the page and look again.",
+  },
+  coveredPictures: {
+    id: "errors.coveredPictures",
+    defaultMessage:
+      "Parts of these pictures are covered, or a processor suggests to. Visitors of a demo would see what is under the boxes. Make a release, which blacks the parts out, and start a demo from its files.",
+  },
+  projectDemo: {
+    id: "errors.projectDemo",
+    defaultMessage: "Not in a public demo: visitors get the pictures as they are.",
+  },
   coversChanged: {
     id: "errors.coversChanged",
     defaultMessage:
@@ -287,6 +301,12 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.signUpClosed);
       case "proof-invalid":
         return intl.formatMessage(messages.proofInvalid);
+      case "picture-changed":
+        return intl.formatMessage(messages.pictureChanged);
+      case "covered-pictures":
+        return intl.formatMessage(messages.coveredPictures);
+      case "project-demo":
+        return intl.formatMessage(messages.projectDemo);
       case "covers-changed":
         return intl.formatMessage(messages.coversChanged);
       case "pictures-not-checked":

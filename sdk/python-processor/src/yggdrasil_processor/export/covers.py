@@ -373,6 +373,7 @@ def _nifti(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
     if offset < 348:
         raise CoverError("its voxels are in another file")
     _fits(math.prod(shape) * dtype.itemsize, limit)
+    _nothing_after(memoryview(raw)[offset + math.prod(shape) * dtype.itemsize :])
     voxels = np.frombuffer(raw, dtype, math.prod(shape), offset).reshape(shape, order="F")
     if dtype.fields is not None:  # RGB24, RGBA32.
         black: Any = np.zeros((), dtype)
@@ -388,6 +389,12 @@ def _nifti(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
             black
         )
     return _gzip(raw) if packed else bytes(raw)
+
+
+def _nothing_after(rest: bytes | bytearray | memoryview) -> None:
+    """Voxels beyond those the header states show in no viewer: nobody could cover them."""
+    if bytes(rest).strip(b"\0\r\n"):
+        raise CoverError("it holds more voxels than its header states, which nobody can see")
 
 
 def _nrrd(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
@@ -415,6 +422,7 @@ def _nrrd(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
     _fits(count * nrrd.dtype.itemsize, limit)
     spatial = nrrd.geometry.dimensions
     shape = (nrrd.volumes, *spatial) if nrrd.list_axis == 0 else (*spatial, nrrd.volumes)
+    _nothing_after(memoryview(raw)[count * nrrd.dtype.itemsize :])
     voxels = np.frombuffer(raw, nrrd.dtype, count).reshape(shape, order="F")
     if nrrd.list_axis == 0:
         voxels = np.moveaxis(voxels, 0, -1)
@@ -461,6 +469,7 @@ def _dicom(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
             dataset.PhotometricInterpretation != "YBR_FULL"
         ):
             raise CoverError("uncompressed pixels with shared colours cannot be written here")
+        _whole(len(dataset.PixelData), size)
         if changed or value_at is None:
             pixels = bytearray(dataset.PixelData)
             _blacken_pixels(pixels, 0, dataset, regions, frames, np)
@@ -471,6 +480,7 @@ def _dicom(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
         _blacken_pixels(whole, value_at, dataset, regions, frames, np)
         return bytes(whole)
     if dataset.file_meta.TransferSyntaxUID.is_compressed and syntax != _DEFLATED:
+        _whole_frames(dataset, frames)
         try:
             # Colours come out as RGB; the instance keeps its UID.
             dataset.decompress(generate_instance_uid=False)
@@ -487,9 +497,30 @@ def _dicom(data: bytes, regions: Sequence[Region], limit: int) -> bytes:
     else:
         raise CoverError("big-endian pixels cannot be written again here")
     pixels = bytearray(dataset.PixelData)
+    _whole(len(pixels), size)
     _blacken_pixels(pixels, 0, dataset, regions, frames, np)
     dataset.PixelData = bytes(pixels)
     return _written(dataset)
+
+
+def _whole(held: int, stated: int) -> None:
+    """The pixels are those the header states: a frame beyond them no viewer shows, so nobody
+    could cover it, and it would leave as it is. (One byte pads an odd length.)"""
+    if held < stated:
+        raise CoverError("its pixel data is truncated")
+    if held > stated + 1:
+        raise CoverError("it holds more pixels than its header states, which nobody can see")
+
+
+def _whole_frames(dataset: Any, frames: int) -> None:
+    """The same of compressed pixels, by their table of frames, where they have one. Without it
+    only the frames stated are decoded, and nothing else is written."""
+    from pydicom.encaps import parse_basic_offsets
+
+    table = dataset.get("ExtendedOffsetTable")
+    held = len(table) // 8 if table else len(parse_basic_offsets(dataset.PixelData))
+    if held and held != frames:
+        raise CoverError("it holds another number of frames than its header states")
 
 
 def _written(dataset: Any) -> bytes:
@@ -506,8 +537,6 @@ def _blacken_pixels(
     samples = int(dataset.get("SamplesPerPixel", 1))
     cell = np.dtype(f"<u{int(dataset.BitsAllocated) // 8}")
     count = frames * rows * columns * samples
-    if len(buffer) - at < count * cell.itemsize:
-        raise CoverError("its pixel data is truncated")
     flat = np.frombuffer(buffer, cell, count, at)
     planar = samples > 1 and int(dataset.get("PlanarConfiguration", 0)) == 1
     pixels = (

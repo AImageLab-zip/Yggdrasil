@@ -31,7 +31,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 from pydantic import Field
-from sqlalchemy import func, insert, select, text, true, tuple_
+from sqlalchemy import and_, func, insert, select, text, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit
@@ -218,9 +218,14 @@ class ExportOut(ApiModel):
     """What it does with covered parts; null for exports from before there were any."""
     pictures: PictureCounts | None
     """Its pictures, and how many were checked; null for a draft, and for exports from before."""
+    covers_changed: bool = False
+    """Boxes on its pictures were drawn, changed or removed since it started: it does not have
+    them as they are now."""
 
     @classmethod
-    def of(cls, row: Export, parts: list[ExportPart] | None = None) -> ExportOut:
+    def of(
+        cls, row: Export, parts: list[ExportPart] | None = None, covers_changed: bool = False
+    ) -> ExportOut:
         done = [
             PartOut(number=part.number, size=part.size, sha256=part.sha256.hex())
             for part in sorted(parts or [], key=lambda part: part.number)
@@ -262,6 +267,7 @@ class ExportOut(ApiModel):
             pictures=None
             if row.pictures is None or row.pictures_checked is None
             else PictureCounts(total=row.pictures, checked=row.pictures_checked),
+            covers_changed=covers_changed,
         )
 
 
@@ -279,9 +285,35 @@ async def _parts_of(
     return found
 
 
+async def _covers_changed(db: AsyncSession, export_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """The exports that black covered parts out and hold a picture whose boxes people have drawn,
+    moved or removed since they started."""
+    if not export_ids:
+        return set()
+    changed = await db.scalars(
+        select(Export.id)
+        .distinct()
+        .join(
+            Cover,
+            and_(
+                Cover.project_id == Export.project_id,
+                Cover.author_user_id.is_not(None),
+                Cover.updated_at > Export.started_at,
+            ),
+        )
+        .join(
+            ExportInput,
+            and_(ExportInput.export_id == Export.id, ExportInput.object_id == Cover.series_id),
+        )
+        .where(Export.id.in_(export_ids), Export.covers == ExportCovers.APPLY)
+    )
+    return set(changed)
+
+
 async def export_out(db: AsyncSession, row: Export) -> ExportOut:
     """``row`` as admins see it, with its completed parts."""
-    return ExportOut.of(row, (await _parts_of(db, [row.id]))[row.id])
+    changed = await _covers_changed(db, [row.id])
+    return ExportOut.of(row, (await _parts_of(db, [row.id]))[row.id], row.id in changed)
 
 
 class ExportInputOut(ApiModel):
@@ -947,8 +979,9 @@ async def list_exports(
     more = len(rows) > limit
     rows = rows[:limit]
     parts = await _parts_of(db, [row.id for row in rows])
+    changed = await _covers_changed(db, [row.id for row in rows])
     return ExportPage(
-        items=[ExportOut.of(row, parts[row.id]) for row in rows],
+        items=[ExportOut.of(row, parts[row.id], row.id in changed) for row in rows],
         next=str(rows[-1].id) if more else None,
     )
 

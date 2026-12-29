@@ -10,6 +10,8 @@ of pictures, processors' suggestions, and which pictures somebody has checked.
   names it in ``derivedFrom``.
 - ``GET …/covers/pictures``, ``PUT|DELETE …/covers/pictures/{series_id}/checked``: each picture is
   to check, or checked, by whom and when.
+  Checking names the files that were on screen; a box moved or removed later, or a file added, puts
+  the picture back to check.
 - ``GET …/covers/progress``: checked pictures and patients per folder.
 
 Writes need the project to have turned the mode on (`projects.anonymize`; 409 `anonymize-off`), but
@@ -17,13 +19,14 @@ for removing a box. A demo project takes none (409 `project-demo`): its visitors
 pictures as they are, so a box would hide nothing from them.
 """
 
+import hashlib
 import uuid
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response
-from pydantic import Field
+from pydantic import Field, StringConstraints
 from sqlalchemy import func, select, tuple_
 
 from ygg_api import audit
@@ -34,9 +37,9 @@ from ygg_api.annotations.service import MemberSignature, Payload, Scope, Target
 from ygg_api.annotations.tasks import COVERS_REF, COVERS_TYPE
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.covers import service
-from ygg_api.covers.checks import is_picture
+from ygg_api.covers.checks import is_picture, reopen
 from ygg_api.covers.models import Cover, CoverRevision, CoverStatus, PictureCheck
-from ygg_api.data.models import Patient, Series, Study
+from ygg_api.data.models import Asset, AssetRole, AssetState, Patient, Series, Study
 from ygg_api.data.rows import Cursor, Limit, UpdatedSince, page, scoped
 from ygg_api.db import Session, locked_now
 from ygg_api.errors import ProblemError
@@ -239,6 +242,19 @@ async def _signed(
     )
 
 
+async def _reopen(db: Session, auth: CurrentAuth, row: Cover) -> None:
+    """Whoever checked the picture saw it with the box as it was."""
+    if await reopen(db, row.series_id):
+        await audit.append(
+            db,
+            audit.AuditAction.PICTURE_UNCHECK,
+            actor_id=auth.user.id,
+            object_id=row.series_id,
+            project_id=row.project_id,
+            site_id=row.site_id,
+        )
+
+
 async def _answer(db: Session, auth: CurrentAuth, rows: list[Cover], status: CoverStatus) -> None:
     """Gives suggestions their state; each is audited."""
     for row in rows:
@@ -347,7 +363,8 @@ async def revise_cover(
     auth: CurrentAuth,
     db: Session,
 ) -> CoverOut:
-    """Move or resize a box, or change the slices or frames it holds for. Only who drew it."""
+    """Move or resize a box, or change the slices or frames it holds for. Only who drew it. A
+    picture somebody checked is to check again: a part they saw covered may show now."""
     _on(access)
     row = await _cover(db, access, cover_id)
     if row.author_user_id != auth.user.id:
@@ -372,6 +389,7 @@ async def revise_cover(
     db.add(service.revision_of(row, body.revision, payload, current.method, body.derived_from))
     row.revision = body.revision
     await service.record(db, audit.AuditAction.COVER_REVISE, auth.user.id, row)
+    await _reopen(db, auth, row)
     await db.commit()
     await db.refresh(row)
     return await _out(db, row)
@@ -381,7 +399,8 @@ async def revise_cover(
 async def remove_cover(
     cover_id: uuid.UUID, access: Annotator, auth: CurrentAuth, db: Session
 ) -> Response:
-    """Remove a box: who drew it, or an admin. The suggestions it took wait again."""
+    """Remove a box: who drew it, or an admin. The suggestions it took wait again, and so does the
+    picture, when somebody had checked it."""
     row = await _cover(db, access, cover_id)
     if row.author_user_id is None:
         raise ProblemError(409, "is-suggestion", "Dismiss a suggestion instead.")
@@ -405,6 +424,7 @@ async def remove_cover(
     )
     await _answer(db, auth, list(again), CoverStatus.PROPOSAL)
     await service.record(db, audit.AuditAction.COVER_REMOVE, auth.user.id, row)
+    await _reopen(db, auth, row)
     await db.commit()
     return Response(status_code=204)
 
@@ -565,14 +585,40 @@ async def _picture(db: Session, access: ProjectAccess, series_id: uuid.UUID) -> 
     return row
 
 
+class CheckIn(ApiModel):
+    files: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    """What the caller had on screen: SHA-256, lowercase hexadecimal, over the IDs (16 bytes each)
+    of the picture's source files, in ID order. A client sends it only once they are shown."""
+
+
+async def _files(db: Session, series_id: uuid.UUID) -> str:
+    """The digest of the source files the picture has now (`CheckIn.files`)."""
+    ids = await db.scalars(
+        select(Asset.id).where(
+            Asset.series_id == series_id,
+            Asset.role == AssetRole.SOURCE,
+            Asset.state == AssetState.COMPLETE,
+            Asset.deleted_at.is_(None),
+        )
+    )
+    return hashlib.sha256(b"".join(sorted(asset.bytes for asset in ids))).hexdigest()
+
+
 @router.put("/pictures/{series_id}/checked")
 async def check_picture(
-    series_id: uuid.UUID, access: Annotator, auth: CurrentAuth, db: Session
+    series_id: uuid.UUID, body: CheckIn, access: Annotator, auth: CurrentAuth, db: Session
 ) -> Checked:
     """ "Nothing else to hide": the picture is checked, by the caller, now. One already checked
-    keeps who checked it first."""
+    keeps who checked it first. 409 `picture-changed` when the files the caller saw are not those
+    it has: nobody checks what they did not see."""
     _on(access)
     row = await _picture(db, access, series_id)
+    if body.files != await _files(db, row.id):
+        raise ProblemError(
+            409,
+            "picture-changed",
+            "This picture has other files now than the ones that were on screen. Open it again.",
+        )
     check = await db.get(PictureCheck, row.id)
     if check is None:
         check = PictureCheck(

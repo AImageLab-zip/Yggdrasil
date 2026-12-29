@@ -14,6 +14,7 @@
  * `slide` selectors are those pixels (`slideLayer` turns them into the overlay's pixel selectors
  * and back). Not Cornerstone: a slide is no one image a GPU texture holds.
  */
+
 import { Enums, getWebWorkerManager, type Types } from "@cornerstonejs/core";
 import type { ViewerProps } from "@yggdrasil/plugin-api";
 import type { Selector, SlideAssetStructure, Target } from "@yggdrasil/specs";
@@ -45,6 +46,7 @@ import {
   type ShapeView,
   useShapeEditing,
 } from "./ShapeOverlay.tsx";
+import { useShown } from "./shown.ts";
 import {
   allTiles,
   type CanvasSize,
@@ -680,6 +682,7 @@ export default function SlideViewer({ target, assets, read }: ViewerProps) {
   const planes = structure?.planes ?? 1;
 
   const ready = status.kind === "ready";
+  useShown(target.id, assets, ready);
   const controls = ready && active;
   const group = intl.formatMessage(messages.group);
   const shortcut = (id: string, keys: string, label: keyof typeof messages, run: () => void) =>

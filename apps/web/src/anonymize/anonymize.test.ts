@@ -341,7 +341,14 @@ describe("what boxes do not solve", () => {
         ...(derived && { derivedFrom: { series: derived } }),
       },
     }) as unknown as SeriesEntry;
-  const none = { faces: false, photos: false, text: false, sound: false, files: false };
+  const none = {
+    faces: false,
+    photos: false,
+    surfaces: false,
+    text: false,
+    sound: false,
+    files: false,
+  };
 
   it("lists only what the release holds", () => {
     expect(limitsOf([series("ygg.image2d@1", { Modality: "DX" })], [])).toEqual(none);
@@ -357,6 +364,10 @@ describe("what boxes do not solve", () => {
     expect(limitsOf([], [{ type: "ygg.value.text@1" }, { type: "ygg.attachment.file@1" }])).toEqual(
       { ...none, text: true, files: true },
     );
+  });
+
+  it("says so of 3D surfaces, which nobody looks through", () => {
+    expect(limitsOf([series("ygg.mesh@1")], [])).toEqual({ ...none, surfaces: true });
   });
 
   it("finds the pictures made from a covered one that nobody looked at", () => {

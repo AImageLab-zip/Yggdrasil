@@ -3424,7 +3424,8 @@ export interface paths {
         /**
          * Check Picture
          * @description "Nothing else to hide": the picture is checked, by the caller, now. One already checked
-         *     keeps who checked it first.
+         *     keeps who checked it first. 409 `picture-changed` when the files the caller saw are not those
+         *     it has: nobody checks what they did not see.
          */
         put: operations["covers_check_picture"];
         post?: never;
@@ -3470,7 +3471,8 @@ export interface paths {
         post?: never;
         /**
          * Remove Cover
-         * @description Remove a box: who drew it, or an admin. The suggestions it took wait again.
+         * @description Remove a box: who drew it, or an admin. The suggestions it took wait again, and so does the
+         *     picture, when somebody had checked it.
          */
         delete: operations["covers_remove_cover"];
         options?: never;
@@ -3513,7 +3515,8 @@ export interface paths {
         put?: never;
         /**
          * Revise Cover
-         * @description Move or resize a box, or change the slices or frames it holds for. Only who drew it.
+         * @description Move or resize a box, or change the slices or frames it holds for. Only who drew it. A
+         *     picture somebody checked is to check again: a part they saw covered may show now.
          */
         post: operations["covers_revise_cover"];
         delete?: never;
@@ -7033,6 +7036,15 @@ export interface components {
             /** Seq */
             seq: number;
         };
+        /** CheckIn */
+        CheckIn: {
+            /**
+             * Files
+             * @description What the caller had on screen: SHA-256, lowercase hexadecimal, over the IDs (16 bytes each)
+             *     of the picture's source files, in ID order. A client sends it only once they are shown.
+             */
+            files: string;
+        };
         /** CheckManifest */
         CheckManifest: {
             /**
@@ -8342,6 +8354,13 @@ export interface components {
             /** @description What it does with covered parts; null for exports from before there were any. */
             covers: components["schemas"]["ExportCovers"] | null;
             /**
+             * Coverschanged
+             * @description Boxes on its pictures were drawn, changed or removed since it started: it does not have
+             *     them as they are now.
+             * @default false
+             */
+            coversChanged: boolean;
+            /**
              * Created
              * Format: date-time
              */
@@ -8624,6 +8643,13 @@ export interface components {
         ExportOut: {
             /** @description What it does with covered parts; null for exports from before there were any. */
             covers: components["schemas"]["ExportCovers"] | null;
+            /**
+             * Coverschanged
+             * @description Boxes on its pictures were drawn, changed or removed since it started: it does not have
+             *     them as they are now.
+             * @default false
+             */
+            coversChanged: boolean;
             /**
              * Created
              * Format: date-time
@@ -22664,7 +22690,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

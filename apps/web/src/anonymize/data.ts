@@ -8,6 +8,7 @@ import type { AnnotationPayload } from "@yggdrasil/specs";
 import { type Annotation, encryptedPayload, sealPayload } from "../annotate/api.ts";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import { KEYED, keyWorker } from "../crypto/keys.ts";
+import { sha256 } from "../processors/descriptor.ts";
 import { type Project, projectKeysQuery } from "../projects/data.ts";
 import { boxOf, COVERS_REF } from "./boxes.ts";
 
@@ -26,7 +27,7 @@ export interface Cover {
 export interface PictureCovers {
   readonly covers: readonly Cover[];
   /** A person's box that did not open: the picture must not show, since a part is unknown. */
-  readonly unread: number;
+  readonly unread: readonly CoverRow[];
 }
 
 /**
@@ -69,21 +70,21 @@ async function listCovers(projectId: string, seriesId?: string): Promise<CoverRo
 }
 
 async function openCovers(projectId: string, rows: readonly CoverRow[]): Promise<PictureCovers> {
-  if (rows.length === 0) return { covers: [], unread: 0 };
+  if (rows.length === 0) return { covers: [], unread: [] };
   const opened = await keyWorker().openAnnotations(
     projectId,
     // A cover has an annotation's envelope: opened and verified as one.
     rows.map((row) => encryptedPayload(row as unknown as Annotation)),
   );
   const covers: Cover[] = [];
-  let unread = 0;
+  const unread: CoverRow[] = [];
   rows.forEach((row, n) => {
     const result = opened[n];
     const payload = result && "payload" in result ? result.payload : undefined;
     const box = payload && boxOf(row.id, row.target, payload);
     if (payload && box) covers.push({ row, payload, box });
     // A suggestion that does not open hides nothing yet; a person's box does.
-    else if (row.status === "submitted") unread++;
+    else if (row.status === "submitted") unread.push(row);
   });
   return { covers, unread };
 }
@@ -219,8 +220,37 @@ export async function setDismissed(projectId: string, id: string, on: boolean): 
   unwrap(await (on ? api.PUT(url, { params }) : api.DELETE(url, { params })));
 }
 
-export async function setChecked(projectId: string, seriesId: string, on: boolean): Promise<void> {
-  const params = { path: { ...path(projectId), series_id: seriesId } };
-  const url = "/v1/projects/{project_id}/covers/pictures/{series_id}/checked" as const;
-  unwrap(await (on ? api.PUT(url, { params }) : api.DELETE(url, { params })));
+/** SHA-256 over the files' IDs in ID order: what somebody who checks a picture had on screen. */
+export async function filesDigest(files: readonly string[]): Promise<string> {
+  const bytes = new Uint8Array(files.length * 16);
+  [...files].sort().forEach((id, n) => {
+    const hex = id.replaceAll("-", "");
+    for (let at = 0; at < 16; at++) {
+      bytes[n * 16 + at] = Number.parseInt(hex.slice(at * 2, at * 2 + 2), 16);
+    }
+  });
+  return Array.from(await sha256(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Says that nothing else needs hiding on a picture, whose `files` were on screen. */
+export async function checkPicture(
+  projectId: string,
+  seriesId: string,
+  files: readonly string[],
+): Promise<void> {
+  unwrap(
+    await api.PUT("/v1/projects/{project_id}/covers/pictures/{series_id}/checked", {
+      params: { path: { ...path(projectId), series_id: seriesId } },
+      body: { files: await filesDigest(files) },
+    }),
+  );
+}
+
+/** Puts a picture back to check. */
+export async function uncheckPicture(projectId: string, seriesId: string): Promise<void> {
+  unwrap(
+    await api.DELETE("/v1/projects/{project_id}/covers/pictures/{series_id}/checked", {
+      params: { path: { ...path(projectId), series_id: seriesId } },
+    }),
+  );
 }

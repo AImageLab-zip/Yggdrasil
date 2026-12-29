@@ -8,7 +8,13 @@ import { processorsQuery } from "../processors/api.ts";
 import { useRegisteredNames } from "../processors/names.tsx";
 import type { Project } from "../projects/data.ts";
 import { AnonymizePanel } from "./AnonymizePanel.tsx";
-import { picturesQuery, refreshCovers, setChecked, setDismissed } from "./data.ts";
+import {
+  checkPicture,
+  picturesQuery,
+  refreshCovers,
+  setDismissed,
+  uncheckPicture,
+} from "./data.ts";
 import { checkedOf, nextToCheck, patientBeside, within } from "./order.ts";
 import { coverStore } from "./stores.ts";
 import type { Anonymize } from "./useAnonymize.ts";
@@ -81,17 +87,19 @@ export function AnonymizeColumn({
       }}
       onDone={async () => {
         if (!seriesId) return;
+        const files = anonymize.shown;
+        if (!files) return;
         await coverStore(client, project.id).settled(seriesId);
         // "Nothing else to hide" answers what is left suggested.
         for (const { id } of anonymize.suggestions) await setDismissed(project.id, id, true);
-        await setChecked(project.id, seriesId, true);
+        await checkPicture(project.id, seriesId, files);
         const following = next;
         await refreshCovers(client, project.id);
         if (following) onOpen(following.seriesId);
       }}
       onUncheck={async () => {
         if (!seriesId) return;
-        await setChecked(project.id, seriesId, false);
+        await uncheckPicture(project.id, seriesId);
         await refreshCovers(client, project.id);
       }}
       onNext={open(next)}

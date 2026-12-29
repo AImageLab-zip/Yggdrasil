@@ -67,7 +67,7 @@ export function useThumbnailCovers(projectId: string, seriesId: string): Thumbna
   if (pictures.isError) return "all";
   if (!pictures.data) return undefined;
   if (!covered) return [];
-  if (covers.isError || files.isError || (covers.data?.unread ?? 0) > 0) return "all";
+  if (covers.isError || files.isError || (covers.data?.unread.length ?? 0) > 0) return "all";
   if (!covers.data || !files.data) return undefined;
   return thumbnailParts(
     blackBoxes(covers.data.covers),

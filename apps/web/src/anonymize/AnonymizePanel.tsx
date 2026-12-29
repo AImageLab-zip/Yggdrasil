@@ -40,6 +40,14 @@ const messages = defineMessages({
   draw: { id: "anonymize.draw", defaultMessage: "Cover with a box" },
   peek: { id: "anonymize.peek", defaultMessage: "Show what is under" },
   peekHint: { id: "anonymize.peekHint", defaultMessage: "Hold to look. Only you see it." },
+  unread: { id: "anonymize.unreadTitle", defaultMessage: "Cannot be read" },
+  unreadText: {
+    id: "anonymize.unreadText",
+    defaultMessage:
+      "Nobody can tell what this covers, so the picture is not shown. Who drew it or an admin removes it; then look at the picture and cover that part again.",
+  },
+  unreadBox: { id: "anonymize.unreadBox", defaultMessage: "Damaged box" },
+  unreadRemove: { id: "anonymize.unreadRemove", defaultMessage: "Remove" },
   covered: { id: "anonymize.covered", defaultMessage: "Covered" },
   suggested: { id: "anonymize.suggested", defaultMessage: "Suggested" },
   none: { id: "anonymize.none", defaultMessage: "Nothing covered on this picture." },
@@ -188,7 +196,14 @@ export function AnonymizePanel({
   const checked = picture?.checked ?? null;
   const finished = scope !== null && scope.total > 0 && scope.checked === scope.total;
   const group = intl.formatMessage(messages.group);
-  const canFinish = works && picture !== undefined && covers !== undefined && !checked && !busy;
+  // Nobody calls a picture checked that is not in front of them.
+  const canFinish =
+    works &&
+    anonymize.shown !== undefined &&
+    picture !== undefined &&
+    covers !== undefined &&
+    !checked &&
+    !busy;
   useShortcut(
     works
       ? {
@@ -280,6 +295,38 @@ export function AnonymizePanel({
           <PanelNote>{intl.formatMessage(messages.noPicture)}</PanelNote>
         ) : (
           <>
+            {anonymize.unread.length > 0 && (
+              <PanelSection
+                title={intl.formatMessage(messages.unread)}
+                actions={<Count value={anonymize.unread.length} />}
+                data-guide="anonymize-unread"
+              >
+                <p className="px-3 pb-1.5 text-xs text-fg-muted">
+                  <FormattedMessage {...messages.unreadText} />
+                </p>
+                <ul>
+                  {anonymize.unread.map(({ id, removable }) => (
+                    <li
+                      key={id}
+                      className="flex min-h-8.5 items-center gap-1 ps-3 pe-1.5 text-dense"
+                    >
+                      <span className="flex-1">
+                        <FormattedMessage {...messages.unreadBox} />
+                      </span>
+                      {removable && (
+                        <Button
+                          isDisabled={busy}
+                          onPress={() => run(() => anonymize.removeUnread(id))}
+                          data-guide="anonymize-unread-remove"
+                        >
+                          <FormattedMessage {...messages.unreadRemove} />
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </PanelSection>
+            )}
             <div className="flex shrink-0 flex-col gap-1 border-b border-line p-2">
               <ToggleButton
                 isSelected={armed}

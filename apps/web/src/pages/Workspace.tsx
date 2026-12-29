@@ -1039,6 +1039,14 @@ function heldOnItem(search: WorkspaceSearch): WorkspaceSearch {
   };
 }
 
+/**
+ * The mode an address holds. Anonymize is chosen on a picture, never where somebody lands: an
+ * address without one opens the workspace as ever.
+ */
+function keptMode({ item, mode }: Pick<WorkspaceSearch, "item" | "mode">): WorkspaceSearch["mode"] {
+  return mode === "anonymize" && item === undefined ? undefined : mode;
+}
+
 function Workspace({ project, userId }: { project: Project; userId: string }) {
   const intl = useIntl();
   const {
@@ -1046,7 +1054,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     asset,
     volume,
     form,
-    mode: urlMode,
+    mode: addressMode,
     repeat,
     frame,
     status: statusFilter,
@@ -1064,6 +1072,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     entry: studyEntry,
     look: lookAt,
   } = route.useSearch();
+  const urlMode = keptMode({ item, mode: addressMode });
   const routeNavigate = route.useNavigate();
   // The pop-out window shows decrypted work: a Lock or sign-out closes it with the keys (after
   // `beforeLock`, so its answers have reached their device drafts).
@@ -1080,7 +1089,7 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
         ...(previous.status && { status: previous.status }),
         ...(previous.site && { site: previous.site }),
         // A move may ask for annotation mode (the next item, opened as the workspace opens).
-        ...((search.mode ?? previous.mode) && { mode: search.mode ?? previous.mode }),
+        ...((search.mode ?? keptMode(previous)) && { mode: search.mode ?? keptMode(previous) }),
         ...(previous.look && { look: previous.look }),
       }),
       ...(replace && { replace }),

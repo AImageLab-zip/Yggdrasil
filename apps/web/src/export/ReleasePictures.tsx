@@ -31,6 +31,10 @@ const messages = defineMessages({
     id: "export.pictures.photos",
     defaultMessage: "Photos: faces, tattoos, a room or a name badge.",
   },
+  surfaces: {
+    id: "export.pictures.surfaces",
+    defaultMessage: "3D surfaces: a scan of a face is a face. Nobody looks through them.",
+  },
   text: { id: "export.pictures.text", defaultMessage: "Free-text answers: nobody checks them." },
   sound: { id: "export.pictures.sound", defaultMessage: "Videos: voices in the sound." },
   files: {
@@ -67,6 +71,7 @@ const pluginId = (ref: string) => ref.split("@")[0];
 export interface Limits {
   readonly faces: boolean;
   readonly photos: boolean;
+  readonly surfaces: boolean;
   readonly text: boolean;
   readonly sound: boolean;
   readonly files: boolean;
@@ -91,6 +96,7 @@ export function limitsOf(
     photos: series.some(
       (one) => pluginId(one.plugin) === "ygg.image2d" && header(one, "Modality") === undefined,
     ),
+    surfaces: series.some(({ plugin }) => pluginId(plugin) === "ygg.mesh"),
     text: tasks.some(({ type }) => pluginId(type) === "ygg.value.text"),
     sound: series.some(({ plugin }) => pluginId(plugin) === "ygg.video"),
     files: tasks.some(({ type }) => pluginId(type) === "ygg.attachment.file"),
@@ -234,7 +240,9 @@ export function PictureNotes({
   const intl = useIntl();
   const look = useLook(project);
   const shown = limits
-    ? (["faces", "photos", "text", "sound", "files"] as const).filter((key) => limits[key])
+    ? (["faces", "photos", "surfaces", "text", "sound", "files"] as const).filter(
+        (key) => limits[key],
+      )
     : [];
   const derived = state.pictures.filter(({ seriesId }) => state.derived.includes(seriesId));
   const counts = project.anonymize || state.boxes > 0;
