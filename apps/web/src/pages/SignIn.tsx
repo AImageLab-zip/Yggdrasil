@@ -8,10 +8,10 @@ import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-
 import { api, type Me, unwrap } from "../api/client.ts";
 import { instanceQuery } from "../api/instance.ts";
 import { AfterSignIn } from "../auth/AfterSignIn.tsx";
+import { AppCode } from "../auth/AppCode.tsx";
 import { EmailCode } from "../auth/EmailCode.tsx";
 import { safeRedirect } from "../auth/redirect.ts";
-import { SecondStep } from "../auth/SecondStep.tsx";
-import type { SecondStepNeeded } from "../auth/secondStep.ts";
+import { startPage } from "../auth/secondStep.ts";
 import { meQuery, takeSessionEnded } from "../auth/session.ts";
 import { emailFieldError } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
@@ -23,9 +23,9 @@ import { toasts } from "../toasts.ts";
 const messages = defineMessages({
   title: { id: "signIn.title", defaultMessage: "Sign in" },
   emailLabel: { id: "signIn.emailLabel", defaultMessage: "Email" },
-  continue: { id: "signIn.continue", defaultMessage: "Continue" },
+  byEmail: { id: "signIn.byEmail", defaultMessage: "Email me a code" },
+  byApp: { id: "signIn.byApp", defaultMessage: "Use my authenticator app" },
   resent: { id: "signIn.resent", defaultMessage: "New code sent" },
-  expired: { id: "signIn.expired", defaultMessage: "That took too long. Start again." },
   request: { id: "signIn.request", defaultMessage: "Request a project" },
   requestText: {
     id: "signIn.requestText",
@@ -59,10 +59,13 @@ const codeSentMessage = defineMessage<{ email: string }>({
 
 /** Where the sign-in is: each step takes the last one's place, on the same page. */
 type Step =
-  | { at: "email"; expired?: boolean }
+  | { at: "email" }
   | { at: "code" }
-  | { at: "second-step"; needed: SecondStepNeeded; remember: boolean }
+  | { at: "app" }
   | { at: "opened"; me: Me; remember: boolean };
+
+/** The value of the button that signs in with the app; Enter presses the first, by email. */
+const BY_APP = "app";
 
 const ENDED = {
   ended: messages.ended,
@@ -102,25 +105,30 @@ export function SignInPage() {
     mutationFn: async ({ code, remember }: { code: string; remember: boolean }) =>
       unwrap(
         await api.POST("/v1/auth/otp/verify", {
-          body: { email, code, purpose: "sign-in", remember, secondStep: true },
+          body: { email, code, purpose: "sign-in", remember },
         }),
       ),
     onSuccess: (result, { remember }) => {
       if (result.purpose === "sign-in") opened(result.user, remember);
-      if (result.purpose === "second-step") {
-        setStep({ at: "second-step", needed: result, remember });
-      }
     },
   });
 
-  const onEmail = (event: FormEvent) => {
-    event.preventDefault();
+  const byEmail = () => {
     requestCode.mutate(undefined, {
       onSuccess: () => {
         verifyCode.reset();
         setStep({ at: "code" });
       },
     });
+  };
+  // Both ways are offered to everybody: which of them an address can use is not told here.
+  const onEmail = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const pressed = (event.nativeEvent as SubmitEvent).submitter;
+    if (pressed instanceof HTMLButtonElement && pressed.value === BY_APP) {
+      requestCode.reset();
+      setStep({ at: "app" });
+    } else byEmail();
   };
   const resend = () => {
     verifyCode.reset();
@@ -134,39 +142,41 @@ export function SignInPage() {
     switch (step.at) {
       case "email":
         return (
-          <>
-            {step.expired && (
-              <p role="alert" className="text-sm text-error-fg">
-                <FormattedMessage {...messages.expired} />
-              </p>
-            )}
-            <Form onSubmit={onEmail} className="flex flex-col gap-3">
-              <TextField
-                label={intl.formatMessage(messages.emailLabel)}
-                type="email"
-                name="email"
-                autoComplete="email"
-                isRequired
-                autoFocus
-                value={email}
-                onChange={setEmail}
-                isInvalid={requestCode.isError}
-                errorMessage={emailFieldError(
-                  intl,
-                  requestCode.isError ? requestCode.error : undefined,
-                )}
-                data-guide="sign-in-email"
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                className="h-10"
-                isPending={requestCode.isPending}
-              >
-                <FormattedMessage {...messages.continue} />
-              </Button>
-            </Form>
-          </>
+          <Form onSubmit={onEmail} className="flex flex-col gap-3">
+            <TextField
+              label={intl.formatMessage(messages.emailLabel)}
+              type="email"
+              name="email"
+              autoComplete="email"
+              isRequired
+              autoFocus
+              value={email}
+              onChange={setEmail}
+              isInvalid={requestCode.isError}
+              errorMessage={emailFieldError(
+                intl,
+                requestCode.isError ? requestCode.error : undefined,
+              )}
+              data-guide="sign-in-email"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              className="h-10"
+              isPending={requestCode.isPending}
+            >
+              <FormattedMessage {...messages.byEmail} />
+            </Button>
+            <Button
+              type="submit"
+              value={BY_APP}
+              className="h-10"
+              isDisabled={requestCode.isPending}
+              data-guide="sign-in-by-app"
+            >
+              <FormattedMessage {...messages.byApp} />
+            </Button>
+          </Form>
         );
       case "code":
         return (
@@ -183,12 +193,15 @@ export function SignInPage() {
             guide="sign-in-code"
           />
         );
-      case "second-step":
+      case "app":
         return (
-          <SecondStep
-            needed={step.needed}
-            onPassed={(me) => opened(me, step.remember)}
-            onExpired={() => setStep({ at: "email", expired: true })}
+          <AppCode
+            email={email}
+            onOpened={opened}
+            onByEmail={byEmail}
+            sending={requestCode.isPending}
+            sendError={requestCode.error}
+            onOtherEmail={() => setStep({ at: "email" })}
           />
         );
       case "opened":
@@ -196,12 +209,7 @@ export function SignInPage() {
           <AfterSignIn
             me={step.me}
             remember={step.remember}
-            // A superadmin's start page is the console.
-            onDone={() =>
-              void navigate({
-                href: safeRedirect(redirect) ?? (step.me.isSuperadmin ? "/admin" : "/"),
-              })
-            }
+            onDone={() => void navigate({ href: safeRedirect(redirect) ?? startPage(step.me) })}
           />
         );
     }

@@ -147,7 +147,7 @@ docker compose -f deploy/compose.yml exec api ygg-admin create-project \
   --slug chest-ct --title "Chest CT" --admin-email admin@example.org
 ```
 
-The account signs in with an email code, on the web app and on the command line. Within 30 days it needs a **second sign-in step**, as every superadmin and project admin does: a code from an authenticator app, after the emailed one. Yggdrasil offers it at the first sign-in and shows recovery codes once: keep them. Making another account a superadmin, or resetting somebody's second step, asks for yours again. The console's **Status** page then checks the database, the object storage, email (SMTP), the job queue, the server-managed keys and the database migrations; its **Overview** sums them up.
+The account signs in with an email code, on the web app and on the command line. Within 30 days it needs a **second sign-in step**, as every superadmin and project admin does: an authenticator app. Its code signs in too, in place of the emailed one; signed in by email, the console and an admin's changes ask for it once. Yggdrasil offers the set-up at the first sign-in and shows recovery codes once: keep them. Making another account a superadmin, or resetting somebody's second step, asks for yours again. The console's **Status** page then checks the database, the object storage, email (SMTP), the job queue, the server-managed keys and the database migrations; its **Overview** sums them up.
 
 ### When somebody loses their second step
 

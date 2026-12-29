@@ -2,7 +2,8 @@
  * The API as the command line reaches it: the web app's typed client (`schema.d.ts`) on the
  * server's origin, which it also sends as `Origin` (the API refuses unsafe methods without the
  * web app's), with the session's cookies kept in memory. An expired access token is refreshed once
- * with the refresh token, and the request is sent again.
+ * with the refresh token, and the request is sent again. So is one that the account's second step
+ * has to come before (403 `second-step-required`), once `onSecondStep` passed it.
  */
 import createClient, { type Client } from "openapi-fetch";
 import type { components, paths } from "../../web/src/api/schema.d.ts";
@@ -86,6 +87,9 @@ export class Session {
   private access = "";
   private refreshToken: string;
   private refreshing: Promise<boolean> | undefined;
+  /** Asks for the second step and passes it in this session: whether it did. */
+  onSecondStep: (() => Promise<boolean>) | undefined;
+  private passing: Promise<boolean> | undefined;
 
   constructor(
     origin: string,
@@ -134,6 +138,24 @@ export class Session {
   }
 
   private async fetch(request: Request): Promise<Response> {
+    const again = request.clone();
+    const response = await this.refreshed(request);
+    if (response.status !== 403 || !this.onSecondStep) return response;
+    const problem: unknown = await response
+      .clone()
+      .json()
+      .catch(() => undefined);
+    if (!isProblem(problem) || problem.type !== "urn:ygg:problem:second-step-required") {
+      return response;
+    }
+    // Once for the requests that meet it together.
+    this.passing ??= this.onSecondStep().finally(() => {
+      this.passing = undefined;
+    });
+    return (await this.passing) ? this.refreshed(again) : response;
+  }
+
+  private async refreshed(request: Request): Promise<Response> {
     const again = request.clone();
     const response = await this.send(request);
     const path = new URL(request.url).pathname;

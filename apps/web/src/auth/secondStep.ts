@@ -1,12 +1,11 @@
 /**
  * The second sign-in step (spec §9): what the account has, turning it on with an authenticator app, and
- * passing it again before a change (`StepUp.tsx`).
+ * passing it when the server asks for it (`StepUp.tsx`).
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
-import { ApiError, api, type Me, type Schemas, unwrap } from "../api/client.ts";
+import { api, type Me, type Schemas, unwrap } from "../api/client.ts";
 import { meQuery } from "./session.ts";
 
-export type SecondStepNeeded = Schemas["SecondStepResult"];
 export type MySecondStep = Schemas["MySecondStep"];
 export type AuthenticatorSetup = Schemas["AuthenticatorSetup"];
 
@@ -18,6 +17,24 @@ export const secondStepQuery = queryOptions({
 /** Whether the app asks this account to turn the second step on: an admin who has not. */
 export function asksSecondStep(me: Me): boolean {
   return !!me.secondStep && !me.secondStep.on && !!me.secondStep.due;
+}
+
+/** Whether this session may do what only an admin may, without the app's code first. */
+export function actsAsAdmin(me: Me): boolean {
+  return !me.secondStep?.on || me.secondStep.passed;
+}
+
+/** Whether only a sign-in with the emailed code can start over or change the second step here. */
+export function needsEmailedCode(me: Me | null | undefined): boolean {
+  return !!me?.secondStep?.on && !me.secondStep.emailed;
+}
+
+/**
+ * Where somebody lands who signs in: a superadmin in the console, unless it would ask for a second
+ * code at once.
+ */
+export function startPage(me: Me): "/admin" | "/" {
+  return me.isSuperadmin && actsAsAdmin(me) ? "/admin" : "/";
 }
 
 /** How long "Later", on the sign-in page or in the app's notice, keeps that notice away. */
@@ -43,9 +60,9 @@ export function putOffSecondStep(userId: string): number {
   return until;
 }
 
-/** Finishes a sign-in whose emailed code was right. */
-export async function passSecondStep(token: string, code: string): Promise<Me> {
-  return unwrap(await api.POST("/v1/auth/second-step", { body: { token, code } }));
+/** Signs in with a code from the authenticator app, in place of an emailed one. */
+export async function signInWithApp(email: string, code: string, remember: boolean): Promise<Me> {
+  return unwrap(await api.POST("/v1/auth/authenticator", { body: { email, code, remember } }));
 }
 
 /** The second step as it is once turned on or moved, and the recovery codes to show, if new. */
@@ -60,9 +77,11 @@ export async function settleSecondStep(
   { secondStep }: TurnedOn,
 ): Promise<void> {
   queryClient.setQueryData(secondStepQuery.queryKey, secondStep);
-  const { on, due, required, replacesPasskey } = secondStep;
+  const { on, due, required, passed, emailed, replacesPasskey } = secondStep;
   queryClient.setQueryData(meQuery.queryKey, (me: Me | null | undefined) =>
-    me ? { ...me, secondStep: { on, due: due ?? null, required, replacesPasskey } } : me,
+    me
+      ? { ...me, secondStep: { on, due: due ?? null, required, passed, emailed, replacesPasskey } }
+      : me,
   );
 }
 
@@ -88,12 +107,7 @@ export async function turnSecondStepOff(queryClient: QueryClient): Promise<void>
   await queryClient.invalidateQueries({ queryKey: secondStepQuery.queryKey });
 }
 
-/** The server wants the second step again before this change. */
-export function needsStepUp(error: unknown): boolean {
-  return error instanceof ApiError && error.slug === "second-step-required";
-}
-
-/** Passes the second step again in this session, for a change of it. */
+/** Passes the second step in this session: before an admin's acts, or again before a change of it. */
 export async function passAgain(code: string): Promise<void> {
   unwrap(await api.POST("/v1/me/second-step/confirm", { body: { code } }));
 }

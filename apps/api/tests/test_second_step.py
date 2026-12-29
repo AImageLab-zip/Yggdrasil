@@ -1,5 +1,5 @@
 """The second sign-in step (spec §9): who needs it and by when, passing it, setting it up, changing
-and resetting it, and what an emailed code alone still opens."""
+and resetting it. What each way to sign in opens: ``test_sign_in_choice``."""
 
 import base64
 import re
@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx2
 import pytest
-from conftest import ClientFactory, CodeReader, NewProject, SignIn, create_user
+from conftest import ClientFactory, CodeReader, NewProject, SignIn
 from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 from fastapi import FastAPI
@@ -25,7 +25,7 @@ from test_authz_sweep import GATES, Gate, Operation, call, operations
 from ygg_api import audit, jobs
 from ygg_api.admin import reset_account_second_step
 from ygg_api.auth import second_step, second_step_notices
-from ygg_api.auth.models import OtpGuard, RecoveryCode, User
+from ygg_api.auth.models import RecoveryCode, User
 from ygg_api.auth.models import Session as SessionRow
 from ygg_api.settings import Settings
 
@@ -51,10 +51,27 @@ async def emailed(
         "email": email,
         "purpose": "sign-in",
         "code": await queued_code(email),
-        "secondStep": True,
         **fields,
     }
     return await http.post("/v1/auth/otp/verify", json=body)
+
+
+async def by_app(http: httpx2.AsyncClient, email: str, code: str, **fields: Any) -> httpx2.Response:
+    """Sign in with a code from the authenticator app instead."""
+    return await http.post("/v1/auth/authenticator", json={"email": email, "code": code, **fields})
+
+
+async def confirm(http: httpx2.AsyncClient, code: str) -> httpx2.Response:
+    """Pass the second step in a session that is open."""
+    return await http.post("/v1/me/second-step/confirm", json={"code": code})
+
+
+async def both(
+    http: httpx2.AsyncClient, email: str, queued_code: CodeReader, code: str
+) -> httpx2.Response:
+    """Sign in with the emailed code, then pass the second step."""
+    assert (await emailed(http, email, queued_code)).status_code == 200
+    return await confirm(http, code)
 
 
 async def set_up(http: httpx2.AsyncClient) -> tuple[str, list[str]]:
@@ -114,6 +131,8 @@ async def test_only_admins_are_asked_and_their_time_starts_when_they_become_one(
         "on": False,
         "due": None,
         "required": False,
+        "passed": False,
+        "emailed": True,
         "replacesPasskey": False,
     }
 
@@ -204,75 +223,7 @@ async def test_until_then_everything_works_without_it(admin: Admin) -> None:
     assert (await http.get("/v1/admin/users")).status_code == 200
 
 
-# --- Signing in -----------------------------------------------------------------------------------
-
-
-async def test_the_emailed_code_then_the_authenticator_code_open_a_session(
-    admin: Admin, make_client: ClientFactory, queued_code: CodeReader, sessionmaker: Sessions
-) -> None:
-    http, email = admin
-    secret, _ = await set_up(http)
-    async with make_client() as fresh:
-        first = await emailed(fresh, email, queued_code)
-        assert first.status_code == 200, first.text
-        needed = first.json()
-        assert needed["purpose"] == "second-step"
-        assert "__Host-ygg_access" not in fresh.cookies
-        assert (await fresh.get("/v1/me")).status_code == 401
-
-        wrong = await fresh.post(
-            "/v1/auth/second-step", json={"token": needed["token"], "code": "000000"}
-        )
-        assert problem_type(wrong) == "second-step-invalid"
-        code = totp(secret)
-        opened = await fresh.post(
-            "/v1/auth/second-step",
-            json={"token": needed["token"], "code": f"{code[:3]} {code[3:]}"},
-        )
-        assert opened.status_code == 200, opened.text
-        assert opened.json()["email"] == email
-        assert (await fresh.get("/v1/admin/users")).status_code == 200
-
-    # The same code again, from somebody who saw it, and the spent challenge: refused.
-    async with make_client(ip="10.9.0.2") as thief:
-        needed = (await emailed(thief, email, queued_code)).json()
-        again = await thief.post(
-            "/v1/auth/second-step", json={"token": needed["token"], "code": code}
-        )
-        assert problem_type(again) == "second-step-invalid"
-    # The browser signed in before is asked nothing.
-    assert (await http.get("/v1/admin/users")).status_code == 200
-
-
-async def test_a_challenge_takes_five_wrong_codes_and_an_account_ten_a_day(
-    admin: Admin, make_client: ClientFactory, queued_code: CodeReader, sessionmaker: Sessions
-) -> None:
-    http, email = admin
-    secret, codes = await set_up(http)
-    answers = []
-    for ip in ("10.9.1.1", "10.9.1.2", "10.9.1.3"):
-        async with make_client(ip=ip) as thief:
-            token = (await emailed(thief, email, queued_code)).json()["token"]
-            for _ in range(6):
-                wrong = await thief.post(
-                    "/v1/auth/second-step", json={"token": token, "code": "111111"}
-                )
-                answers.append(problem_type(wrong))
-    assert answers[:6] == ["second-step-invalid"] * 5 + ["second-step-expired"]
-    assert answers[6:12] == ["second-step-invalid"] * 5 + ["second-step-expired"]
-    # The eleventh wrong code of the day delays the next, whatever the challenge.
-    assert answers[12:] == ["second-step-invalid"] + ["rate-limited"] * 5
-    async with sessionmaker() as db:
-        assert await db.scalar(select(OtpGuard).where(OtpGuard.failures == 11)) is not None
-
-    # The owner is not kept out: the right code waits, a recovery code does not.
-    async with make_client(ip="10.9.1.9") as owner:
-        token = (await emailed(owner, email, queued_code)).json()["token"]
-        late = await owner.post("/v1/auth/second-step", json={"token": token, "code": totp(secret)})
-        assert problem_type(late) == "rate-limited"
-        assert int(late.headers["retry-after"]) > 0
-        opened = await owner.post("/v1/auth/second-step", json={"token": token, "code": codes[0]})
-        assert opened.status_code == 200, opened.text
+# --- Recovery codes -------------------------------------------------------------------------------
 
 
 async def test_recovery_codes_work_once_and_are_stored_hashed(
@@ -292,51 +243,11 @@ async def test_recovery_codes_work_once_and_are_stored_hashed(
     results = []
     for typed in (codes[3].lower().replace("-", " "), codes[3]):
         async with make_client() as fresh:
-            token = (await emailed(fresh, email, queued_code)).json()["token"]
-            answer = await fresh.post("/v1/auth/second-step", json={"token": token, "code": typed})
-            results.append(answer.status_code)
-    assert results == [200, 400]
+            results.append((await both(fresh, email, queued_code, typed)).status_code)
+    assert results == [204, 400]
     assert (await http.get("/v1/me/second-step")).json()["recoveryCodes"] == 7
     sent = await queued(sessionmaker, "auth.send_second_step_email")
     assert [(s["kind"], s["left"]) for s in sent] == [("on", None), ("recovery-code", 7)]
-
-
-async def test_a_client_that_knows_no_second_step_is_told_to_update(
-    admin: Admin, make_client: ClientFactory, queued_code: CodeReader
-) -> None:
-    http, email = admin
-    await set_up(http)
-    async with make_client() as old:
-        refused = await emailed(old, email, queued_code, secondStep=False)
-        assert refused.status_code == 403
-        assert problem_type(refused) == "second-step-unsupported"
-        assert "update ygg" in refused.json()["detail"]
-
-
-async def test_before_the_emailed_code_nothing_tells_the_second_step(
-    admin: Admin, make_client: ClientFactory, sessionmaker: Sessions
-) -> None:
-    http, email = admin
-    await set_up(http)
-    plain = (await create_user(sessionmaker, f"plain-{uuid.uuid4().hex[:8]}@example.org")).email
-    nobody = f"nobody-{uuid.uuid4().hex[:8]}@example.org"
-    answers = []
-    for index, address in enumerate((email, plain, nobody)):
-        async with make_client(ip=f"10.9.2.{index + 1}") as http:
-            asked = await http.post("/v1/auth/otp", json={"email": address, "purpose": "sign-in"})
-            wrong = await http.post(
-                "/v1/auth/otp/verify",
-                json={
-                    "email": address,
-                    "purpose": "sign-in",
-                    "code": "00000000",
-                    "secondStep": True,
-                },
-            )
-            headers = {k: v for k, v in wrong.headers.items() if k != "x-request-id"}
-            body = {k: v for k, v in wrong.json().items() if k != "requestId"}
-            answers.append((asked.status_code, asked.content, wrong.status_code, body, headers))
-    assert answers[0] == answers[1] == answers[2]
 
 
 # --- What is stored and logged --------------------------------------------------------------------
@@ -361,11 +272,13 @@ async def test_the_secret_is_stored_encrypted_and_never_logged(
     assert second_step._open(settings, "totp-secret", user.id, user.totp_secret) == raw
     # Bound to the account: another one's row does not open it.
     assert second_step._open(settings, "totp-secret", uuid.uuid4(), user.totp_secret) is None
+    code = totp(secret)
     async with make_client() as fresh:
-        token = (await emailed(fresh, email, queued_code)).json()["token"]
-        await fresh.post("/v1/auth/second-step", json={"token": token, "code": codes[0]})
+        assert (await by_app(fresh, email, code)).status_code == 200
+    async with make_client() as fresh:
+        assert (await both(fresh, email, queued_code, codes[0])).status_code == 204
     logged = "\n".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
-    for told in (secret, token, *codes, *(c.replace("-", "") for c in codes)):
+    for told in (secret, code, *codes, *(c.replace("-", "") for c in codes)):
         assert told not in logged
     # Nor in the job table, where the emails wait.
     async with sessionmaker() as db:
@@ -561,7 +474,7 @@ async def test_new_keys_are_only_as_good_as_the_session_that_makes_them(
         assert (await account(sessionmaker, email)).keys_vouched is False
 
 
-async def test_passed_at_sign_in_it_vouches_for_a_later_start_over(
+async def test_passed_it_vouches_for_a_later_start_over(
     sign_in: SignIn, make_client: ClientFactory, sessionmaker: Sessions, queued_code: CodeReader
 ) -> None:
     http, body = await sign_in(is_superadmin=True)
@@ -569,11 +482,7 @@ async def test_passed_at_sign_in_it_vouches_for_a_later_start_over(
     kept = (await http.put("/v1/me/keys", json=identity_keys(Identity()))).json()
     secret, _ = await set_up(http)
     async with make_client() as fresh:
-        token = (await emailed(fresh, email, queued_code)).json()["token"]
-        opened = await fresh.post(
-            "/v1/auth/second-step", json={"token": token, "code": totp(secret)}
-        )
-        assert opened.status_code == 200, opened.text
+        assert (await both(fresh, email, queued_code, totp(secret))).status_code == 204
         new = {**identity_keys(Identity()), "previous": kept["updatedAt"]}
         assert (await fresh.post("/v1/me/keys/start-over", json=new)).status_code == 200
     assert (await account(sessionmaker, email)).keys_vouched is True

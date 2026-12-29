@@ -15,7 +15,7 @@ test("sign-in page has no axe violations", async ({ page }) => {
   await expectNoViolations(page);
 
   await page.getByLabel("Email").fill(uniqueEmail());
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   await expect(page.getByLabel("Code")).toBeVisible();
   await expectNoViolations(page);
 });

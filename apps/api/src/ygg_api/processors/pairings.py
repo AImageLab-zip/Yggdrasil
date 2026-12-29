@@ -234,7 +234,7 @@ async def _kind_allowed(
     processor's is a superadmin's (owner decision of 29 November 2026): project admins add the
     processors the installation offers, and connecting another is technical work."""
     if kind is ProcessorKind.EXPORT_WORKER:
-        await require(db, auth.user, Permission.DATA_EXPORT, access.project.id)
+        await require(db, auth, Permission.DATA_EXPORT, access.project.id)
     elif not auth.user.is_superadmin:
         raise ProblemError(403, "superadmin-required", "Only superadmins connect processors.")
 

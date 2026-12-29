@@ -9,7 +9,9 @@ from conftest import NewProject, create_user
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ygg_api import audit
+from ygg_api.auth.models import Session as SessionRow
 from ygg_api.auth.models import User
+from ygg_api.auth.sessions import Auth
 from ygg_api.errors import ProblemError
 from ygg_api.projects.authz import (
     DATA_WRITES,
@@ -157,7 +159,7 @@ async def check(
     """``ok`` or the problem slug ``require`` raises."""
     async with sessionmaker() as db:
         try:
-            await require(db, user, permission, project_id, site_id)
+            await require(db, Auth(user, SessionRow()), permission, project_id, site_id)
         except ProblemError as error:
             return error.slug
     return "ok"

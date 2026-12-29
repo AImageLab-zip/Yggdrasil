@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
-from ygg_api.auth import ratelimit
+from ygg_api.auth import assurance, ratelimit
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth, Superadmin
 from ygg_api.auth.users import Email, get_or_create_user, projects_created
@@ -432,6 +432,7 @@ async def create_own_project(
     such projects (409 `project-limit-reached`; superadmins have none). The slug comes from the
     title (a number is added when another project has it) and the quotas are the installation's
     defaults; the instance chain records `project.create` with a note that begins with `self`."""
+    assurance.require_passed(auth.user, auth.session)
     user = await db.scalar(select(User).where(User.id == auth.user.id).with_for_update())
     if user is None:  # pragma: no cover - the session's account exists
         raise ProblemError(401, "unauthenticated", "Sign in again.")

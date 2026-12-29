@@ -1083,6 +1083,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/authenticator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In With Authenticator
+         * @description Sign in with a code from the account's authenticator app, in place of an emailed one. 400
+         *     `second-step-invalid` for a wrong code, an address without an account and an account without
+         *     an app alike; 429 `authenticator-closed` after a few of them from browsers the account does not
+         *     know: an emailed code still signs in. The session has passed the second step.
+         */
+        post: operations["auth_sign_in_with_authenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -1155,8 +1178,9 @@ export interface paths {
         put?: never;
         /**
          * Verify Code
-         * @description Check a code. Sign-in codes open a session, or ask for the account's second step;
-         *     verify-email codes yield a token.
+         * @description Check a code. Sign-in codes open a session; verify-email codes yield a token. The session of
+         *     an account whose second step is on has yet to pass it (`secondStep.passed`) before it does
+         *     what only an admin may (403 `second-step-required`).
          */
         post: operations["auth_verify_code"];
         delete?: never;
@@ -1179,28 +1203,6 @@ export interface paths {
          * @description Rotate the refresh token and issue a new access token (cookies only).
          */
         post: operations["auth_refresh"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/second-step": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pass Second Step
-         * @description Finish a sign-in whose emailed code was right, with the second step's code; opens a
-         *     session. 400 `second-step-invalid` for a wrong code, `second-step-expired` once the sign-in has
-         *     to start again.
-         */
-        post: operations["auth_pass_second_step"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1443,7 +1445,8 @@ export interface paths {
          * List Admissions
          * @description Projects with a key in which the caller may manage members (`members.manage` and
          *     `usage.read`, in a status that allows it), each with the people waiting for the project
-         *     key. Projects where nobody waits are left out.
+         *     key. Projects where nobody waits are left out. None to a session that has yet to pass the
+         *     account's second step: the app lets people in by itself, and may not from there.
          */
         get: operations["me_list_admissions"];
         put?: never;
@@ -1685,14 +1688,16 @@ export interface paths {
         put?: never;
         /**
          * Start Over
-         * @description Replace the account's identity with a new one, for a person who lost every way to unlock
-         *     (no data password, no trusted device, no device to approve this one): the email code that opened
+         * @description Replace the account's identity with a new one, for a person who lost every way to unlock (no
+         *     data password, no trusted device, no device to approve this one): the email code that opened
          *     this session is all it takes, so the server cannot tell the person from someone who took over
-         *     their mailbox. In end-to-end encrypted projects their memberships wait for an admin to
-         *     confirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones
-         *     the server binds the new keys at once, but for an admin's, which wait until another admin or a
-         *     superadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay
-         *     signed in and show a notice, and its address gets one (specs/ygg1 §10, §14.4).
+         *     their mailbox. An account whose second step is on takes both codes, the app's in the last
+         *     minutes (403 `second-step-required`, `emailed-code-required`). In end-to-end encrypted projects
+         *     their memberships wait for an admin to confirm the new keys after comparing a safety code with
+         *     them (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,
+         *     which wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).
+         *     The account's other sessions stay signed in and show a notice, and its address gets one
+         *     (specs/ygg1 §10, §14.4).
          */
         post: operations["me_start_over"];
         delete?: never;
@@ -1819,7 +1824,8 @@ export interface paths {
         /**
          * Set Authenticator
          * @description Turn the second step on with an authenticator app, or move it to another one, with the first
-         *     code the app shows. Changing it needs the second step passed in the last minutes (403
+         *     code the app shows. Changing it needs both codes: a session an emailed one opened (403
+         *     `emailed-code-required`), and the step passed in the last minutes (403
          *     `second-step-required`).
          */
         post: operations["me_set_authenticator"];
@@ -1861,7 +1867,8 @@ export interface paths {
         put?: never;
         /**
          * Confirm
-         * @description Pass the second step again in this session, before a change of it.
+         * @description Pass the second step in this session: signed in with an emailed code, before what only an
+         *     admin may do, and again before a change of the step or of the account's keys.
          */
         post: operations["me_confirm"];
         delete?: never;
@@ -6883,6 +6890,23 @@ export interface components {
              */
             uri: string;
         };
+        /** AuthenticatorSignIn */
+        AuthenticatorSignIn: {
+            /**
+             * Code
+             * @description The six digits the app shows; spaces do not matter. Never a recovery code: whoever lost the
+             *     app signs in with an emailed code.
+             */
+            code: string;
+            /** Email */
+            email: string;
+            /**
+             * Remember
+             * @description Whether the person asked to be remembered on this browser, as with an emailed code.
+             * @default true
+             */
+            remember: boolean;
+        };
         /** BackupHealth */
         BackupHealth: {
             /**
@@ -10989,12 +11013,26 @@ export interface components {
              */
             due?: string | null;
             /**
+             * Emailed
+             * @description An emailed code opened this session. One that a code from the authenticator app opened
+             *     cannot start over or change the second step (403 `emailed-code-required`).
+             * @default true
+             */
+            emailed: boolean;
+            /**
              * Mayturnoff
              * @description Admins may not.
              */
             mayTurnOff: boolean;
             /** On */
             on: boolean;
+            /**
+             * Passed
+             * @description On, and this session passed it, at sign-in or since. While it is on and not passed, what
+             *     only an admin may do answers 403 `second-step-required`.
+             * @default false
+             */
+            passed: boolean;
             /**
              * Recoverycodes
              * @description Recovery codes left.
@@ -11208,8 +11246,8 @@ export interface components {
             remember?: boolean | null;
             /**
              * Secondstep
-             * @description True: the client can go on with the account's second step (`SecondStepResult`). One that
-             *     cannot gets 403 `second-step-unsupported` for an account that has it on.
+             * @description Ignored: `ygg` 4.0.0 of December 2026, which was asked for the second step at once, still
+             *     sends it.
              */
             secondStep?: boolean | null;
         };
@@ -13383,16 +13421,6 @@ export interface components {
             /** Signature */
             signature?: string | null;
         };
-        /** SecondStep */
-        SecondStep: {
-            /** Code */
-            code: string;
-            /**
-             * Token
-             * @description From the answer to the emailed code.
-             */
-            token: string;
-        };
         /** SecondStepOn */
         SecondStepOn: {
             /**
@@ -13410,31 +13438,6 @@ export interface components {
              */
             code?: string | null;
         };
-        /** SecondStepResult */
-        SecondStepResult: {
-            /**
-             * Authenticator
-             * @description For command lines of 4.0.0, which ask for a recovery code without it.
-             * @default true
-             * @constant
-             */
-            authenticator: true;
-            /**
-             * Expiresat
-             * Format: date-time
-             */
-            expiresAt: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            purpose: "second-step";
-            /**
-             * Token
-             * @description Pass it to `POST /v1/auth/second-step`.
-             */
-            token: string;
-        };
         /**
          * SecondStepState
          * @description What the app has to ask about the second sign-in step.
@@ -13445,8 +13448,22 @@ export interface components {
              * @description Off, and this admin has to turn it on by then; null for everybody else.
              */
             due?: string | null;
+            /**
+             * Emailed
+             * @description An emailed code opened this session. One that a code from the authenticator app opened
+             *     cannot start over or change the second step (403 `emailed-code-required`).
+             * @default true
+             */
+            emailed: boolean;
             /** On */
             on: boolean;
+            /**
+             * Passed
+             * @description On, and this session passed it, at sign-in or since. While it is on and not passed, what
+             *     only an admin may do answers 403 `second-step-required`.
+             * @default false
+             */
+            passed: boolean;
             /**
              * Replacespasskey
              * @description A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
@@ -17602,6 +17619,48 @@ export interface operations {
             };
         };
     };
+    auth_sign_in_with_authenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     auth_logout: {
         parameters: {
             query?: never;
@@ -17737,7 +17796,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["SecondStepResult"] | components["schemas"]["EmailVerifiedResult"];
+                    "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["EmailVerifiedResult"];
                 };
             };
             /** @description Client error */
@@ -17775,48 +17834,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    auth_pass_second_step: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SecondStep"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
             };
             /** @description Client error */
             "4XX": {

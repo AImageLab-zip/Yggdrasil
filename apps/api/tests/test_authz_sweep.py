@@ -175,7 +175,7 @@ GATES: dict[str, GateSpec] = {
     "auth_verify_code": Gate.PUBLIC,
     "auth_sign_up_challenge": Gate.PUBLIC,
     # The token from the emailed code, or from the "new browser" email, is the credential.
-    "auth_pass_second_step": Gate.PUBLIC,
+    "auth_sign_in_with_authenticator": Gate.PUBLIC,
     "auth_sign_out_new_browser": Gate.PUBLIC,
     "auth_refresh": Gate.REFRESH,
     "health_live": Gate.PUBLIC,

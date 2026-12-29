@@ -15,7 +15,7 @@ from sqlalchemy import Connection, create_engine, delete, func, insert, select, 
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from test_auth_keys import problem_type
-from test_second_step import Sessions, account, emailed, problem, set_up, totp
+from test_second_step import Sessions, account, both, emailed, problem, set_up, totp
 
 from ygg_api.auth.models import (
     KeySlot,
@@ -152,11 +152,7 @@ async def test_an_admin_with_only_passkeys_signs_in_and_sets_up_the_app_first(
         assert len(codes) == 8
         assert (await fresh.get("/v1/admin/users")).status_code == 200
     async with make_client() as again:
-        needed = (await emailed(again, email, queued_code)).json()
-        passed = await again.post(
-            "/v1/auth/second-step", json={"token": needed["token"], "code": totp(secret)}
-        )
-        assert passed.status_code == 200, passed.text
+        assert (await both(again, email, queued_code, totp(secret))).status_code == 204
 
 
 async def test_others_just_sign_in_and_an_app_already_set_up_stays(
@@ -186,6 +182,8 @@ async def test_others_just_sign_in_and_an_app_already_set_up_stays(
                 "on": False,
                 "due": None,
                 "required": False,
+                "passed": False,
+                "emailed": True,
                 "replacesPasskey": False,
             }
             assert (await fresh.get("/v1/projects")).status_code == 200
@@ -193,11 +191,8 @@ async def test_others_just_sign_in_and_an_app_already_set_up_stays(
     assert (await account(sessionmaker, waiting["user"]["email"])).second_step_due == due
     for code in (totp(secret), codes[0]):
         async with make_client() as fresh:
-            needed = (await emailed(fresh, admin["user"]["email"], queued_code)).json()
-            passed = await fresh.post(
-                "/v1/auth/second-step", json={"token": needed["token"], "code": code}
-            )
-            assert passed.status_code == 200, passed.text
+            passed = await both(fresh, admin["user"]["email"], queued_code, code)
+            assert passed.status_code == 204, passed.text
 
 
 async def test_the_upgrade_stops_while_only_a_passkey_opens_somebodys_keys(

@@ -15,8 +15,7 @@ import { instanceQuery } from "../api/instance.ts";
 import { AfterSignIn } from "../auth/AfterSignIn.tsx";
 import { EmailCode } from "../auth/EmailCode.tsx";
 import { solveProof } from "../auth/proofOfWork.ts";
-import { SecondStep } from "../auth/SecondStep.tsx";
-import type { SecondStepNeeded } from "../auth/secondStep.ts";
+import { startPage } from "../auth/secondStep.ts";
 import { meQuery } from "../auth/session.ts";
 import { emailFieldError } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
@@ -67,8 +66,7 @@ export function SignUpPage() {
   const instance = useQuery(instanceQuery);
   const open = instance.data?.publicSignUp ?? false;
   const [step, setStep] = useState<"email" | "code">("email");
-  // The address may have an account already, which then signs in with all it needs.
-  const [needed, setNeeded] = useState<{ step: SecondStepNeeded; remember: boolean }>();
+  // The address may have an account already, which the code then signs in to.
   const [signedIn, setSignedIn] = useState<{ me: Me; remember: boolean }>();
   const [email, setEmail] = useState("");
 
@@ -88,12 +86,11 @@ export function SignUpPage() {
     mutationFn: async ({ code, remember }: { code: string; remember: boolean }) =>
       unwrap(
         await api.POST("/v1/auth/otp/verify", {
-          body: { email, code, purpose: "sign-up", remember, secondStep: true },
+          body: { email, code, purpose: "sign-up", remember },
         }),
       ),
     onSuccess: (result, { remember }) => {
       if (result.purpose === "sign-up") opened(result.user, remember);
-      if (result.purpose === "second-step") setNeeded({ step: result, remember });
     },
   });
 
@@ -129,16 +126,7 @@ export function SignUpPage() {
             me={signedIn.me}
             remember={signedIn.remember}
             // The layout asks for the profile and the terms first.
-            onDone={() => void navigate({ href: signedIn.me.isSuperadmin ? "/admin" : "/" })}
-          />
-        ) : needed ? (
-          <SecondStep
-            needed={needed.step}
-            onPassed={(me) => opened(me, needed.remember)}
-            onExpired={() => {
-              setNeeded(undefined);
-              setStep("email");
-            }}
+            onDone={() => void navigate({ href: startPage(signedIn.me) })}
           />
         ) : closed ? (
           <p className="text-sm text-fg-muted" data-guide="sign-up-closed">

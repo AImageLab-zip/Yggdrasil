@@ -25,7 +25,7 @@ deno task compile        # writes dist/ygg
 ygg login --server https://ygg.example.org --email you@example.org
 ```
 
-Ricevi un'email con un codice di accesso; digitalo. La prima volta, `ygg` chiede la tua **password dei dati** (digitata senza essere mostrata), come fa un nuovo browser. Da uno script, passa il codice e la password su due righe dello standard input. Se il tuo account ha un [secondo passaggio di accesso](/it/docs/privacy-security/#accedere), subito dopo il codice via email `ygg` chiede un codice della tua app di autenticazione, o un codice di recupero. Un amministratore che non lo ha ancora configurato lo fa in un browser: `ygg login` dice dove ed entro quando, e passato il termine si ferma finché non è fatto. Un `ygg` più vecchio ti dice di aggiornarlo.
+Digita il codice che mostra la tua app di autenticazione, se l'hai configurata, o premi Invio: ricevi un'email con un codice di accesso; digita quello. La prima volta, `ygg` chiede la tua **password dei dati** (digitata senza essere mostrata), come fa un nuovo browser. Da uno script, passa il codice dell'app e la password su due righe dello standard input (o una riga vuota, il codice ricevuto via email e la password). Se il tuo account ha un [secondo passaggio di accesso](/it/docs/privacy-security/#accedere) e hai eseguito l'accesso via email, `ygg` chiede il codice dell'app, o un codice di recupero, la prima volta che un comando fa qualcosa che solo un amministratore può fare, come caricare. Prima di eseguire questi comandi senza nessuno davanti, accedi con il codice dell'app. Un amministratore che non lo ha ancora configurato lo fa in un browser: `ygg login` dice dove ed entro quando, e passato il termine si ferma finché non è fatto. Un `ygg` più vecchio accede solo via email e non può dare il codice dell'app: aggiornalo per caricare o cambiare qualcosa come amministratore.
 
 Un account senza password dei dati approva invece questa macchina da un browser su cui hai già effettuato l'accesso:
 
@@ -33,7 +33,7 @@ Un account senza password dei dati approva invece questa macchina da un browser 
 2. Su quel browser, apri il link (oppure apri **Sicurezza** e digita il codice), poi **Continua**.
 3. Entrambi mostrano un codice di 6 cifre. Se corrispondono, scegli lì **I codici corrispondono**.
 
-Da quel momento questa macchina è uno dei tuoi dispositivi: si ricorda di te in `~/.config/yggdrasil/credentials.json`, leggibile solo da te (`YGG_CONFIG_DIR` imposta un'altra cartella). La pagina **Sicurezza** la elenca sotto **I tuoi dispositivi**. Gli accessi successivi richiedono solo il codice via email.
+Da quel momento questa macchina è uno dei tuoi dispositivi: si ricorda di te in `~/.config/yggdrasil/credentials.json`, leggibile solo da te (`YGG_CONFIG_DIR` imposta un'altra cartella). La pagina **Sicurezza** la elenca sotto **I tuoi dispositivi**. Gli accessi successivi richiedono solo un codice.
 
 `ygg logout` termina la sessione; `ygg logout --forget` fa anche dimenticare questa macchina. Rimuovila anche nella pagina **Sicurezza**.
 

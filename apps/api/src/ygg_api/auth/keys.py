@@ -417,7 +417,9 @@ async def put_keys(
 async def _set_first_keys(
     db: AsyncSession, user: User, body: Keys, session: SessionRow
 ) -> StoredKeys:
-    """Sets an identity on an account that has none (first setup, or after a reset)."""
+    """Sets an identity on an account that has none (first setup, or after a reset). Where the
+    second step is on, only from a session that passed it."""
+    assurance.require_passed(user, session)
     # An account's first keys take nothing from anybody; new ones in place of others are as good
     # as the session that makes them.
     user.keys_vouched = user.key_generation == 0 or assurance.vouches(user, session)
@@ -469,16 +471,19 @@ async def _store(db: AsyncSession, user: User, body: Keys) -> StoredKeys:
 async def start_over(
     body: StartOver, auth: SettingUpAuth, settings: AppSettings, db: Session
 ) -> StoredKeys:
-    """Replace the account's identity with a new one, for a person who lost every way to unlock
-    (no data password, no trusted device, no device to approve this one): the email code that opened
+    """Replace the account's identity with a new one, for a person who lost every way to unlock (no
+    data password, no trusted device, no device to approve this one): the email code that opened
     this session is all it takes, so the server cannot tell the person from someone who took over
-    their mailbox. In end-to-end encrypted projects their memberships wait for an admin to
-    confirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones
-    the server binds the new keys at once, but for an admin's, which wait until another admin or a
-    superadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay
-    signed in and show a notice, and its address gets one (specs/ygg1 §10, §14.4).
+    their mailbox. An account whose second step is on takes both codes, the app's in the last
+    minutes (403 `second-step-required`, `emailed-code-required`). In end-to-end encrypted projects
+    their memberships wait for an admin to confirm the new keys after comparing a safety code with
+    them (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,
+    which wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).
+    The account's other sessions stay signed in and show a notice, and its address gets one
+    (specs/ygg1 §10, §14.4).
     """
     user = await db.get_one(User, auth.user.id, with_for_update=True, populate_existing=True)
+    assurance.require_both(user, auth.session)
     stored = _identity(user)
     if stored is None:
         raise ProblemError(404, "keys-not-set", "This account has no identity keys yet.")

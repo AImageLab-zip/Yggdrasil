@@ -126,6 +126,14 @@ interface MailpitSearch {
   messages: { ID: string; Created: string; Subject: string }[];
 }
 
+/** How many emails to `email` with this subject arrived since `after`. */
+export async function mailsSince(email: string, after: Date, subject: RegExp): Promise<number> {
+  const query = new URLSearchParams({ query: `to:"${email}"` });
+  const found = (await (await fetch(`${MAILPIT_API}/search?${query}`)).json()) as MailpitSearch;
+  return found.messages.filter((m) => new Date(m.Created) >= after && subject.test(m.Subject))
+    .length;
+}
+
 /**
  * The text of the newest email to `email` whose subject matches `subject`, sent at or after
  * `after`, read through the Mailpit API (CRLF line endings become LF).
@@ -257,7 +265,7 @@ export async function enterEmailCode(
 ): Promise<void> {
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   const code = page.getByLabel("8-digit code");
   await expect(code).toBeVisible();
   if (!remember) await page.locator('[data-guide="remember-browser"]').click();

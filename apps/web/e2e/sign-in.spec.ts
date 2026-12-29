@@ -46,7 +46,7 @@ test("the sign-in page links the terms of use and the privacy notice", async ({ 
   await expect(terms.getByRole("heading", { name: "Terms of use", level: 1 })).toBeVisible();
   await expect(terms.getByText("Version 1.0", { exact: false })).toBeVisible();
   await terms.close();
-  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Email me a code", exact: true })).toBeVisible();
 });
 
 test("sign-in returns to the page that asked for it", async ({ page }) => {
@@ -56,7 +56,7 @@ test("sign-in returns to the page that asked for it", async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fdevices$/);
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   // Pasted codes may carry spaces; the field keeps the digits, and Enter goes on.
   const code = await readOtp(email, requested);
   await page.getByLabel("Code").fill(`${code.slice(0, 3)} ${code.slice(3)}`);
@@ -107,7 +107,7 @@ test("a wrong code gets a plain error", async ({ page }) => {
   await page.goto("/sign-in");
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   const code = await readOtp(email, requested);
   const wrong = code === "00000000" ? "11111111" : "00000000";
   await page.getByLabel("Code").fill(wrong);

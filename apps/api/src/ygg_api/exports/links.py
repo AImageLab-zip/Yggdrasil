@@ -82,7 +82,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api import audit
 from ygg_api.annotations import independence
 from ygg_api.annotations.models import Annotation, AnnotationRevision, RevisionStatus
-from ygg_api.auth import ratelimit
+from ygg_api.auth import assurance, ratelimit
 from ygg_api.auth.cookies import ACCESS_COOKIE
 from ygg_api.auth.sessions import (
     AppSettings,
@@ -389,16 +389,20 @@ async def _member(db: AsyncSession, request: Request, export: Export) -> uuid.UU
     """The signed-in member following an internal release's link, who may open it: an active one
     who may read in the app everything it holds. An archive cannot be opened in part, so it is
     refused to a member limited to one site and to one it would show annotations the app hides
-    from them (other readers' drafts, independent readings, known answers) or the process log."""
-    user = (await authenticate(db, request.cookies.get(ACCESS_COOKIE))).user
+    from them (other readers' drafts, independent readings, known answers) or the process log. A
+    release is not encrypted and its link is emailed, so an account whose second step is on passes
+    it first: its mailbox alone would open both."""
+    auth = await authenticate(db, request.cookies.get(ACCESS_COOKIE))
+    user = auth.user
     try:
-        access = await require(db, user, Permission.DATA_READ, export.project_id)
+        access = await require(db, auth, Permission.DATA_READ, export.project_id)
     except ProblemError as refused:
         if refused.status != 404:
             raise
         raise ProblemError(
             403, "link-members-only", "Only members of its project open this release."
         ) from None
+    assurance.require_passed(user, auth.session)
     beyond = access.site_scope is not None
     visible = await independence.visible_to(db, access, user.id)
     if not beyond and visible is not None:

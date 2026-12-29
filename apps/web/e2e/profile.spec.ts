@@ -19,7 +19,7 @@ test("a new account gives its profile and accepts the terms first", async ({ pag
   await page.goto("/devices");
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   await page.getByLabel("Code").fill(await readOtp(email, requested));
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 

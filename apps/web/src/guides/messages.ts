@@ -550,7 +550,13 @@ const pageTours = defineMessages({
   },
   "guide.signIn.email": {
     id: "guide.signIn.email",
-    defaultMessage: "Your email address. A code is sent there; no password.",
+    defaultMessage:
+      "Your email address. No password: a code signs you in, sent there or shown by your authenticator app.",
+  },
+  "guide.signIn.byApp": {
+    id: "guide.signIn.byApp",
+    defaultMessage:
+      "Set up an authenticator app here before? Its code works in place of the email.",
   },
   "guide.signIn.code": {
     id: "guide.signIn.code",
@@ -563,12 +569,12 @@ const pageTours = defineMessages({
   },
   "guide.signIn.secondStep": {
     id: "guide.signIn.secondStep",
-    defaultMessage: "Your second step: a code from your authenticator app, or a recovery code.",
+    defaultMessage: "The 6 digits your authenticator app shows now. Each code works once.",
   },
   "guide.signIn.secondStepSetup": {
     id: "guide.signIn.secondStepSetup",
     defaultMessage:
-      "Admins sign in with a second step. Scan the code with an authenticator app, or copy the key into it.",
+      "Admins need an authenticator app. Scan the code with it, or copy the key into it.",
   },
   "guide.signIn.otherWays": {
     id: "guide.signIn.otherWays",

@@ -2,9 +2,11 @@
 
 A member's permissions are their role's bundle (spec §2) plus what their per-member flags add.
 The project's status then gates them: read-only and not-yet-active projects refuse data writes,
-archived ones allow only reads, suspended ones nothing. Site-scoped members act only on their
-site; admins see every site. Superadmins are not members, so ``require`` refuses them unless a
-project admin made them one.
+archived ones allow only reads, suspended ones nothing. Last, an admin whose second sign-in step
+is on passes it in this session before they change what only an admin may (``ADMIN_ACTS``; 403
+`second-step-required`): signed in with an emailed code alone they see what they always see, and
+annotate. Site-scoped members act only on their site; admins see every site. Superadmins are not
+members, so ``require`` refuses them unless a project admin made them one.
 
 A demo account visits a demo project without being a member (spec §9): only routes that opt in
 with ``visitors=True`` let it in, with a `visitor` place that is never stored and reads only
@@ -16,12 +18,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ygg_api.auth import assurance
 from ygg_api.auth.models import AccountTier, User
-from ygg_api.auth.sessions import CurrentAuth
+from ygg_api.auth.sessions import Auth, CurrentAuth
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.projects.models import Membership, MembershipState, Project, ProjectStatus
@@ -99,6 +102,11 @@ DATA_WRITES = frozenset(
     }
 )
 ADMIN_WRITES = frozenset(Permission) - READS - DATA_WRITES - EXPORTS
+ADMIN_ACTS = ADMIN_WRITES | EXPORTS | {Permission.DATA_UPLOAD, Permission.ANNOTATIONS_IMPORT}
+"""What an admin's mailbox alone must not change (``auth.assurance``); looking at it is not asked
+about, since the project's own keys, which a mailbox does not open, guard all but names and numbers.
+Uploading is one because it deletes patients too. An admin's consensus and jobs are not: they come
+up while annotating, and take the account's keys."""
 
 STATUS_ALLOWS: dict[ProjectStatus, frozenset[Permission]] = {
     ProjectStatus.SHELL: READS | ADMIN_WRITES,
@@ -149,6 +157,8 @@ class ProjectAccess:
     project: Project
     membership: Membership
     permissions: frozenset[Permission]
+    second_step_first: bool = False
+    """An admin about to change something in a session that has yet to pass their second step."""
 
     @property
     def visitor(self) -> bool:
@@ -165,7 +175,8 @@ class ProjectAccess:
             raise ProblemError(403, "site-scope", "Your membership is limited to another site.")
 
     def demand(self, permission: Permission) -> None:
-        """Check one more permission, as ``require`` checks its own: role, then status."""
+        """Check one more permission, as ``require`` checks its own: role, then status, then the
+        second step."""
         if permission not in self.permissions:
             raise ProblemError(403, "forbidden", f"Your role does not allow {permission.value}.")
         if permission not in STATUS_ALLOWS[self.project.status]:
@@ -174,31 +185,35 @@ class ProjectAccess:
                 "project-status",
                 f"The project is {self.project.status.value}; this is not allowed.",
             )
+        if self.second_step_first and permission in ADMIN_ACTS:
+            raise assurance.step_required()
 
 
 async def require(
     db: AsyncSession,
-    user: User,
+    auth: Auth,
     permission: Permission,
     project_id: uuid.UUID,
     site_id: uuid.UUID | None = None,
     *,
     lock: bool = False,
     visitors: bool = False,
+    changes: bool = True,
 ) -> ProjectAccess:
-    """Check that ``user`` may use ``permission`` in the project (and on ``site_id``).
+    """Check that the session's user may use ``permission`` in the project (and on ``site_id``).
 
     Non-members get 404, as if the project did not exist. ``lock`` takes the project row
     ``FOR UPDATE`` for the rest of the transaction, serializing writes that depend on it.
     With ``visitors``, a demo account also gets in to a demo project it is not a member of, as
-    a visitor (`visitor_access`).
+    a visitor (`visitor_access`). ``changes``: the caller may change something, so an admin's acts
+    ask for the second step.
     """
     query = (
         select(Project, Membership)
         .join(Membership, Membership.project_id == Project.id)
         .where(
             Project.id == project_id,
-            Membership.user_id == user.id,
+            Membership.user_id == auth.user.id,
             Membership.state == MembershipState.ACTIVE,
         )
     )
@@ -206,12 +221,19 @@ async def require(
         query = query.with_for_update(of=Project)
     row = (await db.execute(query)).one_or_none()
     if row is None:
-        if visitors and (access := await visitor_access(db, user, project_id)) is not None:
+        if visitors and (access := await visitor_access(db, auth.user, project_id)) is not None:
             access.demand(permission)
             return access
         raise ProblemError(404, "not-found", "No such project.")
     project, membership = row
-    access = ProjectAccess(project, membership, member_permissions(membership))
+    access = ProjectAccess(
+        project,
+        membership,
+        member_permissions(membership),
+        second_step_first=changes
+        and membership.role == Role.ADMIN
+        and not assurance.acts_as_admin(auth.user, auth.session),
+    )
     access.demand(permission)
     if site_id is not None:
         access.check_site(site_id)
@@ -258,7 +280,17 @@ def allowed(permission: Permission, *, lock: bool = False, visitors: bool = Fals
     if visitors and permission not in VISITOR_PERMISSIONS:
         raise ValueError(f"visitors never get {permission.value}")
 
-    async def dependency(project_id: uuid.UUID, auth: CurrentAuth, db: Session) -> ProjectAccess:
-        return await require(db, auth.user, permission, project_id, lock=lock, visitors=visitors)
+    async def dependency(
+        project_id: uuid.UUID, auth: CurrentAuth, db: Session, request: Request
+    ) -> ProjectAccess:
+        return await require(
+            db,
+            auth,
+            permission,
+            project_id,
+            lock=lock,
+            visitors=visitors,
+            changes=request.method != "GET",
+        )
 
     return Depends(dependency)

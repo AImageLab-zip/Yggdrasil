@@ -2,20 +2,16 @@
  * The emailed code of a sign-in or a sign-up, with "Remember this browser". It does not submit
  * itself when complete: the person may still have to say that this browser is not theirs.
  */
-import { Button, Checkbox, CodeField } from "@yggdrasil/ui";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { Button, CodeField } from "@yggdrasil/ui";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Form } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
 import { EMAIL_CODE_LENGTH } from "./codes.ts";
+import { RememberBrowser } from "./RememberBrowser.tsx";
 
 const messages = defineMessages({
   label: { id: "emailCode.label", defaultMessage: "8-digit code" },
-  remember: { id: "emailCode.remember", defaultMessage: "Remember this browser" },
-  rememberHint: {
-    id: "emailCode.rememberHint",
-    defaultMessage: "Untick on a shared computer: you are signed out when the browser closes.",
-  },
   submit: { id: "emailCode.submit", defaultMessage: "Continue" },
   incomplete: { id: "emailCode.incomplete", defaultMessage: "The code has 8 digits." },
   resend: { id: "emailCode.resend", defaultMessage: "Send a new code" },
@@ -48,7 +44,6 @@ export function EmailCode({
   guide: "sign-in-code" | "sign-up-code";
 }) {
   const intl = useIntl();
-  const hint = useId();
   const [code, setCode] = useState("");
   const [remember, setRemember] = useState(true);
   const [incomplete, setIncomplete] = useState(false);
@@ -83,19 +78,7 @@ export function EmailCode({
         }
         data-guide={guide}
       />
-      <div className="flex flex-col gap-1">
-        <Checkbox
-          isSelected={remember}
-          onChange={setRemember}
-          aria-describedby={hint}
-          data-guide="remember-browser"
-        >
-          <FormattedMessage {...messages.remember} />
-        </Checkbox>
-        <p id={hint} className="ps-6 text-xs text-fg-muted">
-          <FormattedMessage {...messages.rememberHint} />
-        </p>
-      </div>
+      <RememberBrowser isSelected={remember} onChange={setRemember} />
       <Button type="submit" variant="primary" className="h-10" isPending={isPending}>
         <FormattedMessage {...messages.submit} />
       </Button>

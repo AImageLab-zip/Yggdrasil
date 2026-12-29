@@ -1,7 +1,13 @@
 """How much stands behind an account beyond its mailbox (spec §9).
 
 **The second sign-in step** is for admins: superadmins and the admins of projects. Whoever has it
-on gives a code from their authenticator app after the emailed one (``auth.second_step``). An admin
+on signs in with either of two codes (owner decision of 29 December 2026): the emailed one, or one
+from their authenticator app (``auth.second_step``). A session the emailed code alone opened has not
+passed the step, so it reads and annotates and no more: **what only an admin may do** asks for the
+app's code first, once per session (``require_passed``; ``projects.authz.ADMIN_ACTS`` and
+``auth.sessions.Superadmin``). **What decides whose account it is** (starting over, another app, new
+recovery codes) takes both, the app's within the last minutes (``require_both``), so that neither a
+stolen mailbox nor one code read over a shoulder is enough. An admin
 who has not turned it on may put it off until ``users.second_step_due``: 30 days after the upgrade
 that brought it, or ``second_step_grace_days`` after they first use Yggdrasil as an admin. From then
 on their session can do nothing but turn it on (``auth.sessions.CurrentAuth``), which they do on the
@@ -42,6 +48,12 @@ class SecondStepState(ApiModel):
     """Off, and this admin has to turn it on by then; null for everybody else."""
     required: bool = False
     """That time has passed: every other request answers 403 `second-step-setup`."""
+    passed: bool = False
+    """On, and this session passed it, at sign-in or since. While it is on and not passed, what
+    only an admin may do answers 403 `second-step-required`."""
+    emailed: bool = True
+    """An emailed code opened this session. One that a code from the authenticator app opened
+    cannot start over or change the second step (403 `emailed-code-required`)."""
     replaces_passkey: bool = False
     """A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
     set-up page says so."""
@@ -76,12 +88,16 @@ async def is_admin(db: AsyncSession, user: User) -> bool:
     return found is not None
 
 
-async def settle(db: AsyncSession, settings: Settings, user: User) -> SecondStepState:
-    """The account's state, its time to turn the second step on started or stopped as they became
-    an admin or no longer are one. Stored as a session opens and at each refresh, whose routes
-    commit; `GET /v1/me` only reads it."""
+async def settle(
+    db: AsyncSession, settings: Settings, user: User, session: Session
+) -> SecondStepState:
+    """The account's state in ``session``, its time to turn the second step on started or stopped as
+    they became an admin or no longer are one. Stored as a session opens and at each refresh, whose
+    routes commit; `GET /v1/me` only reads it."""
     if user.second_step_at is not None:
-        return SecondStepState(on=True)
+        return SecondStepState(
+            on=True, passed=session.second_step_at is not None, emailed=session.emailed
+        )
     if not await is_admin(db, user):
         user.second_step_due = None
         return SecondStepState(on=False)
@@ -124,13 +140,38 @@ def vouches(user: User, session: Session) -> bool:
     return user.second_step_at is not None and session.second_step_at is not None
 
 
-def require_recent(user: User, session: Session) -> None:
-    """Refuse a change of how the account is protected unless its second step, once on, was passed
-    in the last minutes: an unattended session, or one an emailed code opened, changes nothing."""
+def step_required() -> ProblemError:
+    """The web app and ``ygg`` ask for the code when they meet it, and go on."""
+    return ProblemError(
+        403, "second-step-required", "Confirm it is you with a code from your authenticator app."
+    )
+
+
+def acts_as_admin(user: User, session: Session) -> bool:
+    """Whether ``session`` may do what the account's mailbox alone must not: its second step is
+    off, or this session passed it."""
+    return user.second_step_at is None or session.second_step_at is not None
+
+
+def require_passed(user: User, session: Session) -> None:
+    """Refuse a session that may not act as an admin (``acts_as_admin``) until it passes the second
+    step (``POST /v1/me/second-step/confirm``)."""
+    if not acts_as_admin(user, session):
+        raise step_required()
+
+
+def require_both(user: User, session: Session) -> None:
+    """Refuse what decides whose account it is unless, once its second step is on, an emailed code
+    opened this session and the step was passed in the last minutes: not the mailbox alone, not a
+    code from the app alone, not an unattended session."""
     if user.second_step_at is None:
         return
+    if not session.emailed:
+        raise ProblemError(
+            403,
+            "emailed-code-required",
+            "This takes an emailed code too: sign in again with the code we email you.",
+        )
     passed = session.second_step_at
     if passed is None or passed < datetime.now(UTC) - RECENT:
-        raise ProblemError(
-            403, "second-step-required", "Confirm it is you with your second sign-in step."
-        )
+        raise step_required()

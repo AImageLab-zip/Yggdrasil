@@ -6,6 +6,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For everybody
 
+- **Admins with an authenticator app sign in with either code**: the one we email, or the one the app shows. Choose on the sign-in page, or at `ygg login`. The email is no longer needed when you have the app at hand.
 - **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
 - **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
 - **Large scans open.** Many cone-beam CTs stopped at "Volume failed to load": those of more than 134 million voxels, or 268 million, by how the file stores its values. Scans up to 801 × 801 × 801 voxels now open, in half the memory (up to 268 million voxels where the graphics card has no 16-bit textures). Values, windows and masks are the same. A scan that still cannot be shown says why, with its size and what to do.
@@ -64,6 +65,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 - **An internal release opens only for members of its project,** signed in, who may see everything in it. Its link shows anyone else nothing, links made before included. A member limited to one site cannot open one. The audit log names who downloaded it. For curl, the download page gives a command for each part. Links of releases to share work as before.
 - An app page left open during the upgrade has to be reloaded before it makes a release.
 - **The upgrade stops, with nothing changed, if a project's items are divided among its annotators** by the automatic split. It names the projects and says what to do.
+- **Signed in by email, you confirm admin work with your app.** You read and annotate as always; the first time you invite somebody, change a project, upload, make a release or open the console, Yggdrasil asks for the app's code, once for that sign-in. Starting over with a new data password, changing the app and getting new recovery codes take both codes. Update `ygg` to be asked there too.
 - **The second sign-in step is a code from an authenticator app**, in the browser and in the `ygg` command alike. The set-up is one page: scan a QR code, or copy the key into the app or password manager you use. An admin whose second step was a passkey alone sets up an app at their next sign-in, before anything else, and gets new recovery codes. One who also had an app changes nothing. The second step is now under **Account → Security**.
 - **What is given up:** a passkey cannot be phished, a code can. Type yours only on your server's own address.
 - **Before you upgrade:** the upgrade stops, with nothing changed, while somebody in a project opens their data with a passkey and has no data password. It names those accounts: they sign in once and choose one.

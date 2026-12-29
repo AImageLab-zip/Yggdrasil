@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx2
 import pytest
 import uvicorn
-from conftest import ClientFactory, NewProject, SignIn
+from conftest import ClientFactory, CodeReader, NewProject, SignIn
 from fastapi import FastAPI
 from signing import b64
 from sqlalchemy import delete, func, select, update
@@ -38,6 +38,7 @@ from test_data import data, meta  # noqa: F401
 from test_exports import Bench, Worker, bench, valid  # noqa: F401
 from test_members import new_email
 from test_projects import problem_type
+from test_second_step import confirm, emailed, set_up, totp
 
 from ygg_api import jobs
 from ygg_api.annotations.models import Annotation
@@ -1023,6 +1024,22 @@ async def test_internal_releases_open_for_members_only(
     assert await refusals(viewer.http, export_id, token, **given) == {(403, "link-members-only")}
     assert (await bench.admin.post("/v1/auth/logout")).status_code == 204
     assert await refusals(bench.admin, export_id, token, **given) == {(401, "unauthenticated")}
+
+
+async def test_an_admins_mailbox_alone_opens_no_internal_release(
+    bench: Bench, make_client: ClientFactory, queued_code: CodeReader
+) -> None:
+    """The link is emailed, so the mailbox would hold both it and the sign-in."""
+    worker = await bench.register()
+    export_id, token, _ = await ready(bench, worker, [[os.urandom(300)]])
+    await make_internal(bench, export_id)
+    email = (await bench.admin.get("/v1/me")).json()["email"]
+    secret, _ = await set_up(bench.admin)
+    async with make_client() as thief:
+        assert (await emailed(thief, email, queued_code)).status_code == 200
+        assert await refusals(thief, export_id, token) == {(403, "second-step-required")}
+        assert (await confirm(thief, totp(secret))).status_code == 204
+        assert (await thief.get(f"/x/{token}")).status_code == 303
 
 
 async def test_internal_releases_show_no_member_more_than_the_app(

@@ -5,6 +5,9 @@
  * Single flight: refreshes run under one Web Lock, and a counter in localStorage records each
  * successful refresh. A request whose counter value changed while it was in flight (another
  * request or tab refreshed meanwhile) just retries, so the refresh token rotates once per expiry.
+ *
+ * On a 403 `second-step-required` it asks the person for their authenticator app's code
+ * (`auth/StepUp.tsx`), whatever page they are on, and sends the request again once they gave it.
  */
 
 const LOCK_NAME = "ygg-session-refresh";
@@ -22,6 +25,11 @@ export interface AuthFetchOptions {
   storage?: Storage;
   /** The session is gone (the refresh was refused); the app returns to sign-in, which says why. */
   onSessionEnded: (why: SessionEnd) => void;
+  /**
+   * The server wants the second step in this session first: true once it was passed. False leaves
+   * the refusal to whoever asked; closing the dialog may throw instead (`StepUpCancelled`).
+   */
+  onSecondStep?: (request: Request) => Promise<boolean>;
 }
 
 export function createAuthFetch({
@@ -29,6 +37,7 @@ export function createAuthFetch({
   locks = navigator.locks,
   storage = localStorage,
   onSessionEnded,
+  onSecondStep = async () => false,
 }: AuthFetchOptions): (request: Request) => Promise<Response> {
   const generation = () => readGeneration(storage);
 
@@ -50,8 +59,7 @@ export function createAuthFetch({
     });
   }
 
-  return async (request) => {
-    if (isAuthCeremony(request.url)) return baseFetch(request);
+  async function refreshed(request: Request): Promise<Response> {
     const seen = generation();
     const retry = request.clone();
     const response = await baseFetch(request);
@@ -61,6 +69,17 @@ export function createAuthFetch({
     if (usable === true) return baseFetch(retry);
     if (usable !== undefined) onSessionEnded(usable);
     return response;
+  }
+
+  return async (request) => {
+    if (isAuthCeremony(request.url)) return baseFetch(request);
+    const again = request.clone();
+    const response = await refreshed(request);
+    if (response.status !== 403) return response;
+    if ((await problemType(response.clone())) !== "urn:ygg:problem:second-step-required") {
+      return response;
+    }
+    return (await onSecondStep(again)) ? refreshed(again) : response;
   };
 }
 
