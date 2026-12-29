@@ -157,8 +157,14 @@ async def send_invitation_email(
         invitee = await db.scalar(select(User).where(User.email == to))
     chosen = invitee.locale if invitee else None
     # Someone who has not yet given a profile or accepted the terms in force is told what the
-    # first visit asks.
-    first_visit = invitee is None or profile_of(invitee) is None or not terms_accepted_at(invitee)
+    # first visit asks; a demo account now says its affiliation (`auth.users.asks_affiliation`).
+    profile = profile_of(invitee) if invitee else None
+    first_visit = (
+        invitee is None
+        or profile is None
+        or profile.affiliation is None
+        or not terms_accepted_at(invitee)
+    )
     settings = get_settings()
     language = pick(chosen, locale, settings.default_locale)
     texts = TEXTS[language]

@@ -4,8 +4,9 @@ Tasks are declared on the module-level ``app`` (``@app.task``). Enqueue them wit
 the job row is written in the caller's transaction: a job whose transaction rolls back never
 exists, so it never runs.
 
-``ygg-worker`` runs two workers in one process (``run_workers``): the housekeeping that may take
-long (`PURGE_QUEUE`) has its own, so that it never holds back an email or the leases' expiry.
+``ygg-worker`` runs three workers in one process (``run_workers``): the housekeeping that may take
+long (`PURGE_QUEUE`) and the emails to many people (`BULK_QUEUE`) have their own, so that they never
+hold back a sign-in code or the leases' expiry.
 Several jobs therefore run at once: a task that must not overlap itself takes ``**alone(name)``.
 
 ``ygg-worker`` either works or ends. It waits for a database that is not there yet; once it runs,
@@ -63,16 +64,19 @@ TASK_MODULES = [
     "ygg_api.plugins.notify",
     "ygg_api.instance.legal",
     "ygg_api.instance.retention",
+    "ygg_api.instance.update_emails",
 ]
 
 app = procrastinate.App(connector=procrastinate.PsycopgConnector(), import_paths=TASK_MODULES)
 
 PURGE_QUEUE = "purge"
 """The queue of sweeps, purges and retention, whose time grows with the data they go through."""
-WORKERS = {"default": 4, PURGE_QUEUE: 1}
+BULK_QUEUE = "bulk"
+"""The queue of emails to many people at once, one after the other."""
+WORKERS = {"default": 4, PURGE_QUEUE: 1, BULK_QUEUE: 1}
 """Each queue's worker, and how many of its jobs run at once: a slow mail server holds one place,
-not the queue. With a listening connection per worker and one per job, well within the pool's
-default size (``database_pool_max_size``, 10)."""
+not the queue. With a listening connection per worker and one per job, within the pool's default
+size (``database_pool_max_size``, 10)."""
 
 
 class Alone(TypedDict):

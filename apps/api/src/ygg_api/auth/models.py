@@ -168,12 +168,18 @@ class User(IdMixin, TimestampMixin, Base):
     given_name: Mapped[str | None] = mapped_column(String(100))
     family_name: Mapped[str | None] = mapped_column(String(100))
     affiliation: Mapped[str | None] = mapped_column(String(16))
-    """``research``, ``company``, ``student`` or ``clinical`` (`profile.Affiliation`)."""
+    """``research``, ``company``, ``student`` or ``clinical`` (`profile.Affiliation`); demo
+    accounts are not asked (``auth.users.asks_affiliation``)."""
     institution: Mapped[str | None] = mapped_column(String(200))
     terms_version: Mapped[str | None] = mapped_column(String(32))
     """The latest research-use terms version the account accepted (all are in
     ``terms_acceptances``)."""
     terms_accepted_at: Mapped[datetime | None] = _ts(nullable=True)
+
+    # Emails about updates (``auth.updates``): on the person's consent only, which stands while it
+    # was given later than it was withdrawn. The latest of each time is kept.
+    updates_consented_at: Mapped[datetime | None] = _ts(nullable=True)
+    updates_withdrawn_at: Mapped[datetime | None] = _ts(nullable=True)
 
     # Creating projects on its own (owner, 19 Dec 2026): granted by a superadmin, never to a
     # demo account. Superadmins create without it and without a limit.

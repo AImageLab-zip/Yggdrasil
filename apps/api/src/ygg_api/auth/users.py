@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ygg_api.auth.assurance import SecondStepState
 from ygg_api.auth.models import AccountTier, User
 from ygg_api.i18n import Locale, pick
-from ygg_api.projects.models import Project
+from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.schema import ApiModel
 
 # A strict subset of RFC 5322's addr-spec (review finding L13): a dot-atom local part and a host
@@ -103,27 +103,36 @@ class AccountProfile(ApiModel):
 
     given_name: Name
     family_name: Name
-    affiliation: Affiliation
-    """Research institution, company, student or clinical."""
+    affiliation: Affiliation | None = None
+    """Research institution, company, student or clinical. Null for a demo account in no project,
+    which is not asked (`asksAffiliation`)."""
     institution: Institution
     """The university, hospital, institute or company."""
 
 
 def profile_of(user: User) -> AccountProfile | None:
     """The account's profile, or null until it is given."""
-    if (
-        user.given_name is None
-        or user.family_name is None
-        or user.affiliation is None
-        or user.institution is None
-    ):
+    if user.given_name is None or user.family_name is None or user.institution is None:
         return None
     return AccountProfile(
         given_name=user.given_name,
         family_name=user.family_name,
-        affiliation=Affiliation(user.affiliation),
+        affiliation=Affiliation(user.affiliation) if user.affiliation else None,
         institution=user.institution,
     )
+
+
+async def asks_affiliation(db: AsyncSession, user: User) -> bool:
+    """Whether the account has to say what kind of affiliation it has: everybody but a demo account
+    that only visits (owner, 29 December 2026). One invited to a project says it then."""
+    if user.tier is not AccountTier.DEMO:
+        return True
+    member = await db.scalar(
+        select(Membership.project_id)
+        .where(Membership.user_id == user.id, Membership.state != MembershipState.REMOVED)
+        .limit(1)
+    )
+    return member is not None
 
 
 def terms_accepted_at(user: User) -> datetime | None:
@@ -160,6 +169,26 @@ async def project_creation(db: AsyncSession, user: User) -> ProjectCreation:
     return ProjectCreation(allowed=allowed, created=created, limit=user.project_limit)
 
 
+class UpdatesConsent(ApiModel):
+    """The account's consent to emails about updates (``auth.updates``)."""
+
+    wanted: bool = False
+    """The consent stands: given, and not withdrawn since."""
+    consented_at: datetime | None = None
+    """When it was last given."""
+    withdrawn_at: datetime | None = None
+    """When it was last withdrawn."""
+
+    @classmethod
+    def of(cls, user: User) -> UpdatesConsent:
+        given, withdrawn = user.updates_consented_at, user.updates_withdrawn_at
+        return cls(
+            wanted=given is not None and (withdrawn is None or withdrawn < given),
+            consented_at=given,
+            withdrawn_at=withdrawn,
+        )
+
+
 class Me(ApiModel):
     """The signed-in account."""
 
@@ -176,6 +205,11 @@ class Me(ApiModel):
     """The interface and email language the account chose; null: the browser's."""
     profile: AccountProfile | None = None
     """Who the person is; null until given (the web app asks before anything else)."""
+    asks_affiliation: bool = False
+    """The profile has to name the kind of affiliation too: every account but a demo one in no
+    project."""
+    updates: UpdatesConsent = UpdatesConsent()
+    """Whether the account wants emails about updates."""
     terms_version: str = TERMS_VERSION
     """The research-use terms in force."""
     terms_accepted_at: datetime | None = None
@@ -204,6 +238,7 @@ class Me(ApiModel):
         session_started: datetime | None = None,
         creation: ProjectCreation | None = None,
         second_step: SecondStepState | None = None,
+        asks_affiliation: bool = False,
     ) -> Me:
         replaced = user.keys_replaced_at
         if (
@@ -223,6 +258,8 @@ class Me(ApiModel):
             keys_replaced_at=replaced,
             locale=pick(user.locale) if user.locale else None,
             profile=profile_of(user),
+            asks_affiliation=asks_affiliation,
+            updates=UpdatesConsent.of(user),
             terms_accepted_at=terms_accepted_at(user),
             maintenance_dismissed=user.maintenance_dismissed,
             project_creation=creation,

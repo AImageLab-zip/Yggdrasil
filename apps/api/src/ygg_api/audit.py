@@ -304,6 +304,8 @@ class AuditAction(StrEnum):
     PLUGIN_REMOVE = "plugin.remove"
     INSTANCE_TERMS_NOTICE = "instance.terms-notice"
     """A superadmin emailed every project's admins that the terms of use change."""
+    INSTANCE_UPDATE_EMAIL = "instance.update-email"
+    """A superadmin sent an email about updates (the note: to how many people)."""
     INSTANCE_BACKUP = "instance.backup"
     """`ygg-admin backup` completed (no actor); the console's health page reads the last one."""
     MAINTENANCE_SCHEDULED = "maintenance.schedule"

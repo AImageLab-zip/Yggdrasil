@@ -226,6 +226,35 @@ class InstanceSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+VISITS_SINCE = "demo-visits"
+"""The setting that says since when visits to demo projects are recorded (``since``, ISO 8601):
+migration 0096 wrote it, and nobody changes it."""
+
+
+class UpdateEmail(IdMixin, Base):
+    """An email about updates that a superadmin wrote for the people who asked for them
+    (``instance.update_emails``): its exact text from the first test on, and once sent, when, by
+    whom and to how many. Never to whom."""
+
+    __tablename__ = "update_emails"
+
+    digest: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+    """SHA-256 of the subjects and texts: another wording is another email, with its own test."""
+    subject: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    subject_it: Mapped[str | None] = mapped_column(String(200))
+    text_it: Mapped[str | None] = mapped_column(Text)
+    tested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    """When a superadmin last had it sent to themselves."""
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When it was sent to people; null until then, and it is sent once."""
+    sent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    recipients: Mapped[int | None]
+    """How many people it was for when it was sent."""
+    delivered: Mapped[int] = mapped_column(server_default="0", default=0)
+    """How many emails have gone out so far."""
+
+
 class JobWorker(Base):
     """What the job worker (`ygg-worker`) keeps about itself: which escrow key it held when it
     last started, so that the console can say when it is not the one open projects name

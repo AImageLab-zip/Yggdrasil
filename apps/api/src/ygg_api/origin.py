@@ -6,7 +6,9 @@ SameSite=Strict cookies are the first line; this check is the second.
 
 Processor routes (``/v1/processors/…``) and the hosting server's export worker's
 (``/v1/export-worker/…``) are exempt: they authenticate with a bearer token, never with cookies,
-so a forged cross-site request carries no credential (architecture §7).
+so a forged cross-site request carries no credential (architecture §7). So is the address a mail
+program posts to when somebody presses its own "Unsubscribe" (``auth.updates``, RFC 8058): the
+token in the address is the credential, and cookies are not read.
 """
 
 from collections.abc import Iterable
