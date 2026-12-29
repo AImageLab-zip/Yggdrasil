@@ -25,7 +25,6 @@ mail programs show (RFC 8058). The text is quoted in the HTML part, never taken 
 The audit event names the sending and the number of people, never who.
 """
 
-import html
 import logging
 import re
 import uuid
@@ -344,27 +343,23 @@ async def send_update_email_to_people(
 _LINK = re.compile(r"https?://[^\s<>\"']+")
 
 
-def _linked(line: str) -> str:
-    """One line as HTML: everything quoted, addresses as links, without the punctuation or the
-    closing bracket after them."""
-    out, end = "", 0
-    for match in _LINK.finditer(line):
+def _linked(body: str) -> list[str]:
+    """Text as the parts of a paragraph: addresses as links, without the punctuation or the closing
+    bracket after them."""
+    out: list[str] = []
+    end = 0
+    for match in _LINK.finditer(body):
         url = match[0].rstrip(".,;:!?")
         if url.endswith(")") and "(" not in url:
             url = url.rstrip(").,;:!?")
-        out += html.escape(line[end : match.start()])
-        out += f'<a href="{html.escape(url)}">{html.escape(url)}</a>'
+        out += body[end : match.start()], mail.link(url, url)
         end = match.start() + len(url)
-    return out + html.escape(line[end:])
+    return [*out, body[end:]]
 
 
 def as_html(body: str) -> str:
     """Plain text as paragraphs, its line breaks kept."""
-    paragraphs = re.split(r"\n{2,}", body)
-    return "".join(
-        f"<p>{'<br>'.join(_linked(line) for line in paragraph.split(chr(10)))}</p>"
-        for paragraph in paragraphs
-    )
+    return "".join(mail.p(*_linked(paragraph)) for paragraph in re.split(r"\n{2,}", body))
 
 
 def compose(
@@ -386,12 +381,9 @@ def compose(
         settings,
         to=user.email,
         subject=texts["test"].format(subject=subject) if test else subject,
+        headline=subject,
         text=f"{body}\n\n{why}\n{texts['stop']}: {page}\n",
-        html=(
-            f"{as_html(body)}"
-            f'<p style="font-size:12px">{html.escape(why)} '
-            f'<a href="{html.escape(page)}">{html.escape(texts["stop"])}</a></p>'
-        ),
+        html=as_html(body) + mail.small(why, " ", mail.link(page, texts["stop"])),
         locale=language,
     )
     # Folded, the address would be encoded and no mail program would find it.

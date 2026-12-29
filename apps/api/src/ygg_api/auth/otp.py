@@ -114,31 +114,34 @@ TEXTS = catalog(
     {
         "en": {
             "sign-in.subject": "Yggdrasil sign-in code",
-            "sign-in.intro": "Your sign-in code is",
-            "sign-in.outro": "It expires in {minutes} minutes. If you did not try to sign in, "
-            "ignore this email.",
+            "sign-in.headline": "Your sign-in code",
+            "sign-in.expires": "It expires in {minutes} minutes.",
+            "sign-in.ignore": "If you did not try to sign in, ignore this email.",
             "sign-up.subject": "Yggdrasil sign-up code",
-            "sign-up.intro": "Your code to sign up to Yggdrasil is",
-            "sign-up.outro": "It expires in {minutes} minutes. If you already have an account, "
-            "the code signs you in to it. If you did not try to sign up, ignore this email.",
+            "sign-up.headline": "Your sign-up code",
+            "sign-up.expires": "It expires in {minutes} minutes. If you already have an account, "
+            "the code signs you in to it.",
+            "sign-up.ignore": "If you did not try to sign up, ignore this email.",
             "verify-email.subject": "Yggdrasil verification code",
-            "verify-email.intro": "Your email verification code is",
-            "verify-email.outro": "It expires in {minutes} minutes. If you did not try to verify "
-            "this address, ignore this email.",
+            "verify-email.headline": "Your email verification code",
+            "verify-email.expires": "It expires in {minutes} minutes.",
+            "verify-email.ignore": "If you did not try to verify this address, ignore this email.",
         },
         "it": {
             "sign-in.subject": "Codice di accesso a Yggdrasil",
-            "sign-in.intro": "Il tuo codice di accesso è",
-            "sign-in.outro": "Scade tra {minutes} minuti. Se non hai provato ad accedere, ignora "
-            "questa email.",
+            "sign-in.headline": "Il tuo codice di accesso",
+            "sign-in.expires": "Scade tra {minutes} minuti.",
+            "sign-in.ignore": "Se non hai provato ad accedere, ignora questa email.",
             "sign-up.subject": "Codice di registrazione a Yggdrasil",
-            "sign-up.intro": "Il tuo codice per registrarti a Yggdrasil è",
-            "sign-up.outro": "Scade tra {minutes} minuti. Se hai già un account, il codice ti fa "
-            "accedere a quello. Se non hai provato a registrarti, ignora questa email.",
+            "sign-up.headline": "Il tuo codice per registrarti",
+            "sign-up.expires": "Scade tra {minutes} minuti. Se hai già un account, il codice ti "
+            "fa accedere a quello.",
+            "sign-up.ignore": "Se non hai provato a registrarti, ignora questa email.",
             "verify-email.subject": "Codice di verifica Yggdrasil",
-            "verify-email.intro": "Il tuo codice di verifica dell'indirizzo email è",
-            "verify-email.outro": "Scade tra {minutes} minuti. Se non hai provato a verificare "
-            "questo indirizzo, ignora questa email.",
+            "verify-email.headline": "Il codice di verifica della tua email",
+            "verify-email.expires": "Scade tra {minutes} minuti.",
+            "verify-email.ignore": "Se non hai provato a verificare questo indirizzo, ignora "
+            "questa email.",
         },
     },
 )
@@ -165,11 +168,17 @@ async def send_otp_email(
     code = open_code(settings, to, purpose, sealed_code)
     chosen = pick(account.locale if account else None, locale, settings.default_locale)
     texts = TEXTS[chosen]
-    subject, intro = texts[f"{purpose}.subject"], texts[f"{purpose}.intro"]
-    outro = texts[f"{purpose}.outro"].format(minutes=settings.otp_ttl_seconds // 60)
-    text = f"{intro}\n\n    {code}\n\n{outro}\n"
-    html = f"<p>{intro}</p>{mail.code(code)}<p>{outro}</p>"
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=html, locale=chosen)
+    expires = texts[f"{purpose}.expires"].format(minutes=settings.otp_ttl_seconds // 60)
+    ignore = texts[f"{purpose}.ignore"]
+    msg = mail.message(
+        settings,
+        to=to,
+        subject=texts[f"{purpose}.subject"],
+        headline=texts[f"{purpose}.headline"],
+        text=f"    {code}\n\n{expires}\n\n{ignore}\n",
+        html=mail.code(code) + mail.p(expires) + mail.small(ignore),
+        locale=chosen,
+    )
     await mail.send(settings, msg)
     logger.info("Code email sent", extra={"purpose": purpose})
 

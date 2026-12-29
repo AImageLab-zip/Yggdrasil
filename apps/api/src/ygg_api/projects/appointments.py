@@ -12,7 +12,6 @@ links.
 
 import hashlib
 import hmac
-import html
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -192,13 +191,17 @@ async def send_appointment_email(
     url = f"{settings.web_origins[0]}/remove-admin#{token}"
     text = f"{body}\n\n{texts['right']}\n\n{texts['wrong']}\n{url}\n"
     page = (
-        f"<p>{html.escape(body)}</p><p>{html.escape(texts['right'])}</p>"
-        f"<p>{html.escape(texts['wrong'])}</p>{mail.button(url, texts['button'])}"
+        mail.p(body)
+        + mail.p(texts["right"])
+        + mail.p(texts["wrong"])
+        + mail.button(url, texts["button"])
     )
+    subject = texts["subject"].format(title=title)
     msg = mail.message(
         settings,
         to=to.email,
-        subject=texts["subject"].format(title=title),
+        subject=subject,
+        headline=subject,
         text=text,
         html=page,
         locale=locale,

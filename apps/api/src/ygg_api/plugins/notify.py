@@ -7,7 +7,6 @@ when it sends, that the entry is still enabled (a plugin disabled meanwhile is n
 and that the recipient still administers a project.
 """
 
-import html
 import logging
 import uuid
 
@@ -101,12 +100,14 @@ async def send_enabled_notice(user_id: str, entry_id: str) -> None:
     url = settings.web_origins[0]
     text = f"{body}\n" + (f"{by}\n" if by else "") + f"\n{url}\n\n{texts['why']}\n"
     page = (
-        f"<p>{html.escape(body)}</p>"
-        + (f"<p>{html.escape(by)}</p>" if by else "")
+        mail.p(body)
+        + (mail.p(by) if by else "")
         + mail.button(url, texts["button"])
-        + f"<p>{html.escape(texts['why'])}</p>"
+        + mail.small(texts["why"])
     )
     subject = texts["subject"].format(name=name)
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+    msg = mail.message(
+        settings, to=to, subject=subject, headline=subject, text=text, html=page, locale=locale
+    )
     await mail.send(settings, msg)
     logger.info("Plugin notice sent")

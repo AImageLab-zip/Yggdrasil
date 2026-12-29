@@ -199,7 +199,7 @@ async def test_superadmins_are_emailed_new_feedback(
     )
     [message] = await mail_to(operator)
     assert message["Subject"] == "New feedback: problem"
-    assert "Ada Rossi sent feedback (problem):" in message["Text"]
+    assert "Ada Rossi wrote:" in message["Text"]
     assert "The <viewer> froze." in message["Text"]
     assert "The &lt;viewer&gt; froze." in message["HTML"]
     assert f"/admin/feedback?item={sent.json()['id']}" in message["Text"]

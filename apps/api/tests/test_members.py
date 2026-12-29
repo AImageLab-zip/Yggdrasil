@@ -372,7 +372,7 @@ async def test_first_admin_and_invitee_are_emailed(
             )
             if to == email:
                 assert message["Subject"] == "Invitation to Glioma follow-up"
-                assert "as annotator." in message["Text"]
+                assert "as an annotator." in message["Text"]
                 # An invitee learns who invited them and that an admin may have to let them in.
                 assert " invited you to " in message["Text"]
                 assert "which admins can let you in" in message["Text"]
