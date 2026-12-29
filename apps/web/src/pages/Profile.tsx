@@ -49,7 +49,7 @@ const messages = defineMessages({
   updates: { id: "profilePage.updates", defaultMessage: "Emails" },
   updatesOff: {
     id: "profilePage.updatesOff",
-    defaultMessage: "Off: you only get emails about your account and projects.",
+    defaultMessage: "Off. If one still reaches you, its link stops them.",
   },
   upToDate: { id: "profilePage.upToDate", defaultMessage: "Up to date" },
 });

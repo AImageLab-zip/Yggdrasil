@@ -79,7 +79,7 @@ test("a new account gives its profile and accepts the terms first", async ({ pag
   const wanted = page.locator('[data-guide="profile-updates-wanted"]');
   const since = page.locator('[data-guide="profile-updates-state"]');
   await expect(wanted.locator("input")).not.toBeChecked();
-  await expect(since).toContainText("Off:");
+  await expect(since).toContainText("Off. If one still");
   await wanted.click();
   await expect(since).toContainText("On since");
   await page.reload();

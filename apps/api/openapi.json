@@ -1403,6 +1403,14 @@
             "title": "Projectlimit",
             "type": "integer"
           },
+          "projects": {
+            "description": "Those projects, by title, and its role in each.",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
           "projectsCreated": {
             "default": 0,
             "description": "Projects it created on its own that still exist.",
@@ -1458,6 +1466,11 @@
           "tier": {
             "$ref": "#/components/schemas/AccountTier",
             "description": "``demo``: signed up on its own (spec \u00a79)."
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesChoice",
+            "default": "none",
+            "description": "What the person said about emails about updates."
           }
         },
         "required": [
@@ -1471,7 +1484,8 @@
           "hasKeys",
           "keyGeneration",
           "keysUpdatedAt",
-          "projectCount"
+          "projectCount",
+          "projects"
         ],
         "title": "AdminUser",
         "type": "object"
@@ -1566,6 +1580,14 @@
             "title": "Projectlimit",
             "type": "integer"
           },
+          "projects": {
+            "description": "Those projects, by title, and its role in each.",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
           "projectsCreated": {
             "default": 0,
             "description": "Projects it created on its own that still exist.",
@@ -1637,6 +1659,11 @@
           "tier": {
             "$ref": "#/components/schemas/AccountTier",
             "description": "``demo``: signed up on its own (spec \u00a79)."
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesChoice",
+            "default": "none",
+            "description": "What the person said about emails about updates."
           }
         },
         "required": [
@@ -1651,11 +1678,38 @@
           "keyGeneration",
           "keysUpdatedAt",
           "projectCount",
+          "projects",
           "termsAcceptances",
           "memberships",
           "sessions"
         ],
         "title": "AdminUserDetail",
+        "type": "object"
+      },
+      "AdminUserProject": {
+        "additionalProperties": false,
+        "description": "A project the account is a member of or invited to.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "role"
+        ],
+        "title": "AdminUserProject",
         "type": "object"
       },
       "Admission": {
@@ -19380,28 +19434,14 @@
             "type": "string"
           },
           "recipients": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "How many people it was for when it was sent.",
-            "title": "Recipients"
+            "title": "Recipients",
+            "type": "integer"
           },
           "sentAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sentat"
+            "format": "date-time",
+            "title": "Sentat",
+            "type": "string"
           },
           "sentBy": {
             "anyOf": [
@@ -19430,10 +19470,205 @@
             ],
             "title": "Subjectit"
           },
-          "testedAt": {
-            "format": "date-time",
-            "title": "Testedat",
+          "text": {
+            "title": "Text",
             "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textit"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "text",
+          "subjectIt",
+          "textIt",
+          "sentAt",
+          "sentBy",
+          "recipients",
+          "delivered"
+        ],
+        "title": "UpdateEmailOut",
+        "type": "object"
+      },
+      "UpdateEmailPerson": {
+        "additionalProperties": false,
+        "description": "An account that an email was for.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When their email went out.",
+            "title": "Sentat"
+          },
+          "waiting": {
+            "description": "It is still to go out. Neither sent nor waiting: they stopped the emails first, or the mail\nserver refused it, and the same text can go to them again.",
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "profile",
+          "sentAt",
+          "waiting"
+        ],
+        "title": "UpdateEmailPerson",
+        "type": "object"
+      },
+      "UpdateEmailSend": {
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "text": {
+            "description": "Plain text; an empty line starts a paragraph, and http and https addresses become links.",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For the people whose language is Italian; the others, and everybody without it, get the\nEnglish one.",
+            "title": "Textit"
+          },
+          "userIds": {
+            "description": "The accounts it is for.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Userids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject",
+          "text",
+          "userIds"
+        ],
+        "title": "UpdateEmailSend",
+        "type": "object"
+      },
+      "UpdateEmailSent": {
+        "additionalProperties": false,
+        "properties": {
+          "delivered": {
+            "description": "How many emails have gone out so far.",
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "recipients": {
+            "description": "How many people it was for when it was sent.",
+            "title": "Recipients",
+            "type": "integer"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "title": "Sentat",
+            "type": "string"
+          },
+          "sentBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email of the superadmin who sent it; null once their account is gone.",
+            "title": "Sentby"
+          },
+          "skipped": {
+            "description": "How many of the accounts it was asked for were left out: their person stopped these emails or\nalready got this text, or the account is not active any more.",
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
           },
           "text": {
             "title": "Text",
@@ -19457,29 +19692,13 @@
           "text",
           "subjectIt",
           "textIt",
-          "testedAt",
           "sentAt",
           "sentBy",
           "recipients",
-          "delivered"
+          "delivered",
+          "skipped"
         ],
-        "title": "UpdateEmailOut",
-        "type": "object"
-      },
-      "UpdateEmailSend": {
-        "additionalProperties": false,
-        "properties": {
-          "recipients": {
-            "description": "How many people the page said it goes to (409 `recipients-changed` when they are others\nby now).",
-            "minimum": 1.0,
-            "title": "Recipients",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "recipients"
-        ],
-        "title": "UpdateEmailSend",
+        "title": "UpdateEmailSent",
         "type": "object"
       },
       "UpdateEmailText": {
@@ -19531,30 +19750,6 @@
           "text"
         ],
         "title": "UpdateEmailText",
-        "type": "object"
-      },
-      "UpdateEmails": {
-        "additionalProperties": false,
-        "properties": {
-          "recipients": {
-            "description": "How many people an email would go to now.",
-            "title": "Recipients",
-            "type": "integer"
-          },
-          "sent": {
-            "description": "What was sent, latest first.",
-            "items": {
-              "$ref": "#/components/schemas/UpdateEmailOut"
-            },
-            "title": "Sent",
-            "type": "array"
-          }
-        },
-        "required": [
-          "recipients",
-          "sent"
-        ],
-        "title": "UpdateEmails",
         "type": "object"
       },
       "UpdateProject": {
@@ -19648,6 +19843,16 @@
         "title": "UpdatesChange",
         "type": "object"
       },
+      "UpdatesChoice": {
+        "description": "What a person said about emails about updates (``auth.updates``).",
+        "enum": [
+          "asked",
+          "none",
+          "stopped"
+        ],
+        "title": "UpdatesChoice",
+        "type": "string"
+      },
       "UpdatesConsent": {
         "additionalProperties": false,
         "description": "The account's consent to emails about updates (``auth.updates``).",
@@ -19681,7 +19886,7 @@
                 "type": "null"
               }
             ],
-            "description": "When it was last withdrawn.",
+            "description": "When it was last withdrawn, or refused by a person who never gave it.",
             "title": "Withdrawnat"
           }
         },
@@ -23635,14 +23840,18 @@
     },
     "/v1/admin/update-emails": {
       "get": {
-        "description": "How many people want emails about updates, and what was sent.",
+        "description": "What was sent, latest first.",
         "operationId": "admin_list_update_emails",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UpdateEmails"
+                  "items": {
+                    "$ref": "#/components/schemas/UpdateEmailOut"
+                  },
+                  "title": "Response Admin List Update Emails",
+                  "type": "array"
                 }
               }
             },
@@ -23675,9 +23884,61 @@
         ]
       }
     },
+    "/v1/admin/update-emails/send": {
+      "post": {
+        "description": "Send a text to these accounts, each their own email. Left out and counted (`skipped`): who\nstopped these emails, who already got this text and accounts not active (409 `nobody-left` when\nthat is everybody). It takes a new code from the authenticator app (403\n`second-step-required`), and is audited `instance.update-email`.",
+        "operationId": "admin_send_update_email_to_people",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEmailSent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Send Update Email To People",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/update-emails/test": {
       "post": {
-        "description": "Have this exact text emailed to oneself, each version written, and keep it to be sent\n(409 `already-sent` when it was).",
+        "description": "Have this text emailed to oneself, each version written. Nobody has to before sending it.",
         "operationId": "admin_test_update_email",
         "requestBody": {
           "content": {
@@ -23690,14 +23951,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateEmailOut"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "4XX": {
@@ -23727,10 +23981,10 @@
         ]
       }
     },
-    "/v1/admin/update-emails/{email_id}/send": {
-      "post": {
-        "description": "Send a tested text to everybody who asked for updates, once. It takes a new code from the\nauthenticator app (403 `second-step-required`), and is audited `instance.update-email`.",
-        "operationId": "admin_send_update_email_to_people",
+    "/v1/admin/update-emails/{email_id}/people": {
+      "get": {
+        "description": "Who an email was for, by email address, without the accounts deleted since.",
+        "operationId": "admin_list_update_email_people",
         "parameters": [
           {
             "in": "path",
@@ -23743,22 +23997,16 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateEmailSend"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UpdateEmailOut"
+                  "items": {
+                    "$ref": "#/components/schemas/UpdateEmailPerson"
+                  },
+                  "title": "Response Admin List Update Email People",
+                  "type": "array"
                 }
               }
             },
@@ -23785,7 +24033,7 @@
             "description": "Server error"
           }
         },
-        "summary": "Send Update Email To People",
+        "summary": "List Update Email People",
         "tags": [
           "admin"
         ]

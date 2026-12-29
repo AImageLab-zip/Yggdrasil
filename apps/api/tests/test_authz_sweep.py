@@ -175,6 +175,7 @@ GATES: dict[str, GateSpec] = {
     "admin_test_update_email": Gate.SUPERADMIN,
     # Sending to people takes a new code from the app besides (`assurance.require_fresh`).
     "admin_send_update_email_to_people": Gate.SUPERADMIN,
+    "admin_list_update_email_people": Gate.SUPERADMIN,
     # Authentication.
     "auth_logout": Gate.PUBLIC,
     "auth_request_code": Gate.PUBLIC,

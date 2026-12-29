@@ -68,7 +68,7 @@ from ygg_api.auth.sessions import (
     Superadmin,
     revoke_user_sessions,
 )
-from ygg_api.auth.users import AccountProfile, profile_of
+from ygg_api.auth.users import AccountProfile, UpdatesChoice, profile_of
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.instance import alerts
@@ -79,6 +79,14 @@ router = APIRouter(prefix="/admin/users", tags=["admin"])
 
 MAX_SESSIONS = 200
 """Sign-in history rows returned; ended sessions are kept 30 days (`auth.housekeeping`)."""
+
+
+class AdminUserProject(ApiModel):
+    """A project the account is a member of or invited to."""
+
+    id: uuid.UUID
+    title: str
+    role: str
 
 
 class AdminUser(ApiModel):
@@ -99,6 +107,8 @@ class AdminUser(ApiModel):
     keys_updated_at: datetime | None
     project_count: int
     """Projects the account is a member of or invited to (removed memberships excluded)."""
+    projects: list[AdminUserProject]
+    """Those projects, by title, and its role in each."""
     may_create_projects: bool = False
     """A superadmin let the account create its own projects (superadmins need not be)."""
     project_limit: int = 3
@@ -114,6 +124,8 @@ class AdminUser(ApiModel):
     terms_version: str | None = None
     """The latest research-use terms version the account accepted."""
     terms_accepted_at: datetime | None = None
+    updates: UpdatesChoice = UpdatesChoice.NONE
+    """What the person said about emails about updates."""
 
 
 class AdminMembership(ApiModel):
@@ -174,7 +186,26 @@ def _columns() -> list[Any]:
     ]
 
 
-def _user_out(user: User, projects: int, created: int = 0) -> dict[str, Any]:
+async def _projects(
+    db: AsyncSession, user_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[AdminUserProject]]:
+    rows = await db.execute(
+        select(Membership.user_id, Membership.role, Project.id, Project.title)
+        .join(Project, Project.id == Membership.project_id)
+        .where(Membership.user_id.in_(user_ids), Membership.state != MembershipState.REMOVED)
+        .order_by(func.lower(Project.title), Project.id)
+    )
+    found: dict[uuid.UUID, list[AdminUserProject]] = {}
+    for user_id, role, project_id, title in rows:
+        found.setdefault(user_id, []).append(
+            AdminUserProject(id=project_id, title=title, role=role)
+        )
+    return found
+
+
+def _user_out(
+    user: User, project_count: int, created: int, projects: list[AdminUserProject]
+) -> dict[str, Any]:
     return {
         "id": user.id,
         "email": user.email,
@@ -186,7 +217,8 @@ def _user_out(user: User, projects: int, created: int = 0) -> dict[str, Any]:
         "has_keys": user.x25519_public is not None,
         "key_generation": user.key_generation,
         "keys_updated_at": user.keys_updated_at,
-        "project_count": projects,
+        "project_count": project_count,
+        "projects": projects,
         "may_create_projects": user.may_create_projects,
         "project_limit": user.project_limit,
         "projects_created": created,
@@ -195,6 +227,7 @@ def _user_out(user: User, projects: int, created: int = 0) -> dict[str, Any]:
         "profile": profile_of(user),
         "terms_version": user.terms_version,
         "terms_accepted_at": user.terms_accepted_at,
+        "updates": UpdatesChoice.of(user),
     }
 
 
@@ -232,7 +265,12 @@ async def list_users(
         query = query.where(User.tier == tier)
     if after is not None:
         query = query.where(User.id > after)
-    return [AdminUser(**_user_out(*row)) for row in await db.execute(query)]
+    rows = (await db.execute(query)).all()
+    projects = await _projects(db, [user.id for user, *_ in rows])
+    return [
+        AdminUser(**_user_out(user, count, created, projects.get(user.id, [])))
+        for user, count, created in rows
+    ]
 
 
 async def _detail(db: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:
@@ -259,7 +297,9 @@ async def _detail(db: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:
     )
     now = datetime.now(UTC)
     return AdminUserDetail(
-        **_user_out(user, project_count, created),
+        **_user_out(
+            user, project_count, created, (await _projects(db, [user_id])).get(user_id, [])
+        ),
         terms_acceptances=[
             AdminTermsAcceptance(version=a.version, accepted_at=a.accepted_at) for a in acceptances
         ],

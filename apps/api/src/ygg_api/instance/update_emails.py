@@ -1,48 +1,63 @@
-"""Emails about updates, written by a superadmin for the people who asked for them (spec §13).
+"""Emails about updates, written by a superadmin for the people they pick (spec §13).
 
 Plain text with links, in English and, if they wrote it, Italian. Nothing is sent by itself: a
-superadmin first has the exact text sent to themselves (``POST …/test``, which keeps it), then sends
-that kept text to the people (``POST …/{id}/send``), saying how many they were told it goes to, with
-a new code from their authenticator app (``assurance.require_fresh``). An email goes to people once:
-the same text, or the same English one with another Italian one, is refused.
+superadmin picks accounts and sends the text to them (``POST …/send``), with a new code from their
+authenticator app (``assurance.require_fresh``). They may have it sent to themselves first
+(``POST …/test``).
 
-**Who gets it:** active accounts whose consent stands (``auth.updates``), looked at again by each
-job as its email goes out. Each person has a job of their own, in a queue of their own
-(``jobs.BULK_QUEUE``) that sends one at a time and ``PACE_SECONDS`` apart, so that sign-in codes are
-held back neither here nor by a mail server that limits its senders.
+**Who can get it:** active accounts, but for the people who stopped these emails
+(``auth.updates``). Who never said anything about them can: the email then gives the true reason,
+that they have an account. The page asks for the accounts (`GET /v1/admin/users`) and the superadmin
+picks; here it is decided again, whoever cannot get it is left out and counted in the answer, and
+each job looks once more as its email goes out.
+
+**Nobody gets a text twice**, the English one deciding: ``update_email_recipients`` keeps who each
+sending was for, and those who got it, or are about to, are left out of the next. Other people can
+get the same text later.
+
+Each person has a message and a job of their own, in a queue of their own (``jobs.BULK_QUEUE``) that
+sends one at a time and ``PACE_SECONDS`` apart, so that sign-in codes are held back neither here nor
+by a mail server that limits its senders.
 
 Every email says why it came and carries the link that stops them, and the headers for the button
 mail programs show (RFC 8058). The text is quoted in the HTML part, never taken as HTML.
 
-``update_emails`` keeps what was sent, when, by whom and to how many; the audit event names that
-row and the number. Neither says to whom.
+The audit event names the sending and the number of people, never who.
 """
 
-import hashlib
 import html
-import json
 import logging
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 import procrastinate
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
-from sqlalchemy import delete, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    delete,
+    literal_column,
+    not_,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs, mail
 from ygg_api.auth import assurance, updates
 from ygg_api.auth.models import User, UserStatus
 from ygg_api.auth.sessions import Superadmin
+from ygg_api.auth.users import AccountProfile, UpdatesChoice, profile_of
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.i18n import Locale, catalog, pick
-from ygg_api.instance.models import UpdateEmail
+from ygg_api.instance.models import UpdateEmail, UpdateEmailRecipient
 from ygg_api.schema import ApiModel
 from ygg_api.settings import Settings, get_settings
 
@@ -56,6 +71,7 @@ PACE_SECONDS = 2
 UNSENT_KEPT = timedelta(days=30)
 """How long a text that was only tested is kept."""
 SHOWN = 50
+MAX_PICKED = 10_000
 
 TEXTS = catalog(
     "update-email",
@@ -63,12 +79,14 @@ TEXTS = catalog(
         "en": {
             "test": "[Test] {subject}",
             "why": "You get this email because you asked to be told about updates to Yggdrasil.",
+            "why_account": "You get this email because you have an account on Yggdrasil.",
             "stop": "Stop these emails",
         },
         "it": {
             "test": "[Prova] {subject}",
             "why": "Ricevi questa email perché hai chiesto di essere avvisato degli aggiornamenti "
             "di Yggdrasil.",
+            "why_account": "Ricevi questa email perché hai un account su Yggdrasil.",
             "stop": "Non ricevere più queste email",
         },
     },
@@ -121,10 +139,6 @@ class UpdateEmailText(ApiModel):
             raise ValueError("The text is empty")
         return self
 
-    def digest(self) -> bytes:
-        parts = [self.subject, self.text, self.subject_it, self.text_it]
-        return hashlib.sha256(json.dumps(parts).encode()).digest()
-
 
 class UpdateEmailOut(ApiModel):
     id: uuid.UUID
@@ -132,67 +146,93 @@ class UpdateEmailOut(ApiModel):
     text: str
     subject_it: str | None
     text_it: str | None
-    tested_at: datetime
-    sent_at: datetime | None
+    sent_at: datetime
     sent_by: str | None
     """The email of the superadmin who sent it; null once their account is gone."""
-    recipients: int | None
+    recipients: int
     """How many people it was for when it was sent."""
     delivered: int
     """How many emails have gone out so far."""
 
 
-class UpdateEmails(ApiModel):
-    recipients: int
-    """How many people an email would go to now."""
-    sent: list[UpdateEmailOut]
-    """What was sent, latest first."""
+class UpdateEmailSent(UpdateEmailOut):
+    skipped: int
+    """How many of the accounts it was asked for were left out: their person stopped these emails or
+    already got this text, or the account is not active any more."""
 
 
-class UpdateEmailSend(ApiModel):
-    recipients: Annotated[int, Field(ge=1)]
-    """How many people the page said it goes to (409 `recipients-changed` when they are others
-    by now)."""
+class UpdateEmailPerson(ApiModel):
+    """An account that an email was for."""
+
+    id: uuid.UUID
+    email: str
+    profile: AccountProfile | None
+    sent_at: datetime | None
+    """When their email went out."""
+    waiting: bool
+    """It is still to go out. Neither sent nor waiting: they stopped the emails first, or the mail
+    server refused it, and the same text can go to them again."""
 
 
-def _out(row: UpdateEmail, sent_by: str | None = None) -> UpdateEmailOut:
-    return UpdateEmailOut(
-        id=row.id,
-        subject=row.subject,
-        text=row.text,
-        subject_it=row.subject_it,
-        text_it=row.text_it,
-        tested_at=row.tested_at,
-        sent_at=row.sent_at,
-        sent_by=sent_by,
-        recipients=row.recipients,
-        delivered=row.delivered,
+class UpdateEmailSend(UpdateEmailText):
+    user_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=MAX_PICKED)]
+    """The accounts it is for."""
+
+
+def _out(row: UpdateEmail, sent_by: str | None) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "subject": row.subject,
+        "text": row.text,
+        "subject_it": row.subject_it,
+        "text_it": row.text_it,
+        "sent_at": row.sent_at,
+        "sent_by": sent_by,
+        "recipients": row.recipients or 0,
+        "delivered": row.delivered,
+    }
+
+
+def _waiting() -> ColumnElement[bool]:
+    """Whether a recipient's job is still to run or running."""
+    return literal_column(
+        "EXISTS (SELECT 1 FROM procrastinate_jobs WHERE task_name = 'instance.send_update_email'"
+        " AND status IN ('todo', 'doing') AND args->>'test' IS NULL"
+        " AND args->>'email_id' = update_email_recipients.email_id::text"
+        " AND args->>'user_id' = update_email_recipients.user_id::text)",
+        Boolean(),
     )
 
 
-async def _recipients(db: AsyncSession) -> list[uuid.UUID]:
-    wanting = select(User.id).where(User.status == UserStatus.ACTIVE, updates.consents())
-    return list(await db.scalars(wanting.order_by(User.id)))
-
-
-async def _refuse_a_second(db: AsyncSession, subject: str, body: str) -> None:
-    """The same English text, whatever the Italian one: most people would get it twice."""
-    sent = await db.scalar(
-        select(UpdateEmail.id)
-        .where(
-            UpdateEmail.sent_at.is_not(None),
-            UpdateEmail.subject == subject,
-            UpdateEmail.text == body,
+async def _got(db: AsyncSession, subject: str, body: str) -> set[uuid.UUID]:
+    """Who got this English text, whatever the Italian one, or is about to."""
+    return set(
+        await db.scalars(
+            select(UpdateEmailRecipient.user_id)
+            .join(UpdateEmail, UpdateEmail.id == UpdateEmailRecipient.email_id)
+            .where(
+                UpdateEmail.subject == subject,
+                UpdateEmail.text == body,
+                or_(UpdateEmailRecipient.sent_at.is_not(None), _waiting()),
+            )
         )
-        .limit(1)
     )
-    if sent is not None:
-        raise ProblemError(409, "already-sent", "This message was sent already.")
+
+
+def _new(body: UpdateEmailText, **fields: Any) -> UpdateEmail:
+    return UpdateEmail(
+        id=uuid.uuid7(),
+        subject=body.subject,
+        text=body.text,
+        subject_it=body.subject_it,
+        text_it=body.text_it,
+        **fields,
+    )
 
 
 @router.get("")
-async def list_update_emails(_: Superadmin, db: Session) -> UpdateEmails:
-    """How many people want emails about updates, and what was sent."""
+async def list_update_emails(_: Superadmin, db: Session) -> list[UpdateEmailOut]:
+    """What was sent, latest first."""
     rows = await db.execute(
         select(UpdateEmail, User.email)
         .outerjoin(User, User.id == UpdateEmail.sent_by)
@@ -200,69 +240,84 @@ async def list_update_emails(_: Superadmin, db: Session) -> UpdateEmails:
         .order_by(UpdateEmail.sent_at.desc())
         .limit(SHOWN)
     )
-    return UpdateEmails(
-        recipients=len(await _recipients(db)), sent=[_out(row, by) for row, by in rows]
+    return [UpdateEmailOut(**_out(row, by)) for row, by in rows]
+
+
+@router.get("/{email_id}/people")
+async def list_update_email_people(
+    email_id: uuid.UUID, _: Superadmin, db: Session
+) -> list[UpdateEmailPerson]:
+    """Who an email was for, by email address, without the accounts deleted since."""
+    rows = await db.execute(
+        select(User, UpdateEmailRecipient.sent_at, _waiting())
+        .select_from(UpdateEmailRecipient)
+        .join(User, User.id == UpdateEmailRecipient.user_id)
+        .where(UpdateEmailRecipient.email_id == email_id)
+        .order_by(User.email)
     )
+    return [
+        UpdateEmailPerson(
+            id=user.id,
+            email=user.email,
+            profile=profile_of(user),
+            sent_at=sent_at,
+            waiting=waiting and sent_at is None,
+        )
+        for user, sent_at, waiting in rows
+    ]
 
 
-@router.post("/test")
-async def test_update_email(body: UpdateEmailText, auth: Superadmin, db: Session) -> UpdateEmailOut:
-    """Have this exact text emailed to oneself, each version written, and keep it to be sent
-    (409 `already-sent` when it was)."""
-    await _refuse_a_second(db, body.subject, body.text)
+@router.post("/test", status_code=204, response_class=Response)
+async def test_update_email(body: UpdateEmailText, auth: Superadmin, db: Session) -> Response:
+    """Have this text emailed to oneself, each version written. Nobody has to before sending it."""
     current = datetime.now(UTC)
     await db.execute(
         delete(UpdateEmail).where(
             UpdateEmail.sent_at.is_(None), UpdateEmail.tested_at < current - UNSENT_KEPT
         )
     )
-    row = await db.scalar(
-        insert(UpdateEmail)
-        .values(
-            id=uuid.uuid7(),
-            digest=body.digest(),
-            subject=body.subject,
-            text=body.text,
-            subject_it=body.subject_it,
-            text_it=body.text_it,
-            tested_at=current,
-        )
-        .on_conflict_do_update(index_elements=[UpdateEmail.digest], set_={"tested_at": current})
-        .returning(UpdateEmail)
-    )
-    if row is None:  # pragma: no cover - the insert returns its row
-        raise RuntimeError("Update email row missing after insert")
+    row = _new(body, tested_at=current)
+    db.add(row)
     versions: list[Locale] = ["en", "it"] if body.text_it else ["en"]
     for version in versions:
         await jobs.defer(
             db, send_update_email, email_id=str(row.id), user_id=str(auth.user.id), test=version
         )
-    out = _out(row)
     await db.commit()
-    return out
+    return Response(status_code=204)
 
 
-@router.post("/{email_id}/send")
+@router.post("/send")
 async def send_update_email_to_people(
-    email_id: uuid.UUID, body: UpdateEmailSend, auth: Superadmin, db: Session
-) -> UpdateEmailOut:
-    """Send a tested text to everybody who asked for updates, once. It takes a new code from the
-    authenticator app (403 `second-step-required`), and is audited `instance.update-email`."""
+    body: UpdateEmailSend, auth: Superadmin, db: Session
+) -> UpdateEmailSent:
+    """Send a text to these accounts, each their own email. Left out and counted (`skipped`): who
+    stopped these emails, who already got this text and accounts not active (409 `nobody-left` when
+    that is everybody). It takes a new code from the authenticator app (403
+    `second-step-required`), and is audited `instance.update-email`."""
     assurance.require_fresh(auth.user, auth.session)
-    # One at a time: two texts may share their English version.
+    # One at a time, so that a text pressed twice goes to nobody twice.
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('update-emails'))"))
-    row = await db.scalar(select(UpdateEmail).where(UpdateEmail.id == email_id).with_for_update())
-    if row is None:
-        raise ProblemError(404, "not-found", "Send yourself a test of this message first.")
-    await _refuse_a_second(db, row.subject, row.text)
-    people = await _recipients(db)
-    if len(people) != body.recipients:
-        raise ProblemError(
-            409, "recipients-changed", f"It would now go to {len(people)}. Look again."
+    picked = set(body.user_ids)
+    allowed = set(
+        await db.scalars(
+            select(User.id).where(
+                User.id.in_(picked), User.status == UserStatus.ACTIVE, not_(updates.stopped())
+            )
         )
-    row.sent_at = datetime.now(UTC)
-    row.sent_by = auth.user.id
-    row.recipients = len(people)
+    )
+    people = sorted(allowed - await _got(db, body.subject, body.text))
+    if not people:
+        raise ProblemError(
+            409,
+            "nobody-left",
+            "None of these people can get it: they stopped these emails or already got it, or "
+            "their account is not active.",
+        )
+    row = _new(body, sent_at=datetime.now(UTC), sent_by=auth.user.id, recipients=len(people))
+    db.add(row)
+    await db.flush()
+    db.add_all(UpdateEmailRecipient(email_id=row.id, user_id=user_id) for user_id in people)
     for place, user_id in enumerate(people):
         await jobs.defer(
             db,
@@ -279,7 +334,7 @@ async def send_update_email_to_people(
         instance=True,
         note=f"To {len(people)}",
     )
-    out = _out(row, auth.user.email)
+    out = UpdateEmailSent(**_out(row, auth.user.email), skipped=len(picked) - len(people))
     await db.commit()
     return out
 
@@ -323,16 +378,18 @@ def compose(
     else:
         language, subject, body = "en", row.subject, row.text
     texts = TEXTS[language]
+    # Never "you asked" to somebody who did not.
+    why = texts["why" if UpdatesChoice.of(user) is UpdatesChoice.ASKED else "why_account"]
     token = updates.unsubscribe_token(settings, user.id)
     page = updates.unsubscribe_page(settings, token)
     msg = mail.message(
         settings,
         to=user.email,
         subject=texts["test"].format(subject=subject) if test else subject,
-        text=f"{body}\n\n{texts['why']}\n{texts['stop']}: {page}\n",
+        text=f"{body}\n\n{why}\n{texts['stop']}: {page}\n",
         html=(
             f"{as_html(body)}"
-            f'<p style="font-size:12px">{html.escape(texts["why"])} '
+            f'<p style="font-size:12px">{html.escape(why)} '
             f'<a href="{html.escape(page)}">{html.escape(texts["stop"])}</a></p>'
         ),
         locale=language,
@@ -352,24 +409,39 @@ def compose(
 async def send_update_email(
     email_id: str, user_id: str, test: Literal["en", "it"] | None = None
 ) -> None:
-    """One email to one person, if they still want it; or a ``test`` of one version to the
-    superadmin who wrote it, who need not have asked for updates."""
+    """One email to one person, once and unless they stopped them meanwhile; or a ``test`` of one
+    version to the superadmin who wrote it, whatever they said about updates."""
     async with jobs.session() as db:
         row = await db.get(UpdateEmail, uuid.UUID(email_id))
         user = await db.scalar(
             select(User).where(
                 User.id == uuid.UUID(user_id),
                 User.status == UserStatus.ACTIVE,
-                User.is_superadmin.is_(True) if test else updates.consents(),
+                User.is_superadmin.is_(True) if test else not_(updates.stopped()),
             )
         )
-    if row is None or user is None or (test is None and row.sent_at is None):
-        logger.info("Update email dropped: no longer wanted")
+        due = test is not None or await db.scalar(
+            select(UpdateEmailRecipient.user_id).where(
+                UpdateEmailRecipient.email_id == uuid.UUID(email_id),
+                UpdateEmailRecipient.user_id == uuid.UUID(user_id),
+                UpdateEmailRecipient.sent_at.is_(None),
+            )
+        )
+    if row is None or user is None or not due:
+        logger.info("Update email dropped: stopped, sent or gone")
         return
     settings = get_settings()
     await mail.send(settings, compose(settings, row, user, test=test))
     if test is None:
         async with jobs.session() as db:
+            await db.execute(
+                update(UpdateEmailRecipient)
+                .where(
+                    UpdateEmailRecipient.email_id == row.id,
+                    UpdateEmailRecipient.user_id == user.id,
+                )
+                .values(sent_at=datetime.now(UTC))
+            )
             await db.execute(
                 update(UpdateEmail)
                 .where(UpdateEmail.id == row.id)

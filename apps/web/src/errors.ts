@@ -32,13 +32,10 @@ const messages = defineMessages({
     id: "errors.rateLimitedNoDelay",
     defaultMessage: "Too many attempts. Try again later.",
   },
-  recipientsChanged: {
-    id: "errors.recipientsChanged",
-    defaultMessage: "The number of people just changed. Look at it and send again.",
-  },
-  alreadySent: {
-    id: "errors.alreadySent",
-    defaultMessage: "This text was sent already. Write another one.",
+  nobodyLeft: {
+    id: "errors.nobodyLeft",
+    defaultMessage:
+      "None of these people can get it: they unsubscribed or already got it, or their accounts are not active.",
   },
   affiliationRequired: {
     id: "errors.affiliationRequired",
@@ -344,10 +341,8 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.demoAccount);
       case "superadmin-account":
         return intl.formatMessage(messages.superadminAccount);
-      case "recipients-changed":
-        return intl.formatMessage(messages.recipientsChanged);
-      case "already-sent":
-        return intl.formatMessage(messages.alreadySent);
+      case "nobody-left":
+        return intl.formatMessage(messages.nobodyLeft);
       case "affiliation-required":
         return intl.formatMessage(messages.affiliationRequired);
       case "terms-outdated":

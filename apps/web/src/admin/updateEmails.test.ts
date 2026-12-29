@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DRAFT, messageOf, paragraphs, testedId } from "./updateEmails.ts";
+import type { AdminUser } from "./data.ts";
+import {
+  EMPTY_DRAFT,
+  EVERYBODY,
+  KINDS,
+  kindsOf,
+  matches,
+  messageOf,
+  paragraphs,
+  sameText,
+  type UpdateEmail,
+} from "./updateEmails.ts";
 
 const english = { ...EMPTY_DRAFT, subject: " News ", text: "Hello\n" };
 
@@ -22,15 +33,51 @@ describe("messageOf", () => {
   });
 });
 
-describe("testedId", () => {
-  const test = { id: "m1", of: JSON.stringify(messageOf(english)), at: "2026-12-29T10:00:00Z" };
-  it("holds for the text that was tested and no other", () => {
-    expect(testedId(english)).toBeUndefined();
-    expect(testedId({ ...english, test })).toBe("m1");
-    expect(testedId({ ...english, text: "Hello!", test })).toBeUndefined();
-    expect(
-      testedId({ ...english, italian: true, subjectIt: "Novità", textIt: "Ciao", test }),
-    ).toBeUndefined();
+function account(fields: Partial<AdminUser>): AdminUser {
+  return {
+    email: "ada@example.org",
+    tier: "standard",
+    isSuperadmin: false,
+    projects: [],
+    updates: "none",
+    profile: null,
+    ...fields,
+  } as AdminUser;
+}
+
+const project = (id: string, role: string) => ({ id, title: id, role });
+
+describe("matches", () => {
+  const ada = account({
+    isSuperadmin: true,
+    projects: [project("knee", "admin"), project("brain", "viewer")],
+    updates: "asked",
+    profile: { givenName: "Ada", familyName: "Verdi", affiliation: null, institution: "I" },
+  });
+
+  it("finds an account under each thing it is", () => {
+    expect(kindsOf(ada)).toEqual(["superadmin", "admin", "viewer"]);
+    expect(kindsOf(account({ tier: "demo" }))).toEqual(["demo"]);
+    expect(KINDS.filter((kind) => matches(ada, { ...EVERYBODY, kind }))).toEqual(kindsOf(ada));
+  });
+
+  it("takes a name or an email, a project and what they said, all at once", () => {
+    expect(matches(ada, { ...EVERYBODY, text: " a verd" })).toBe(true);
+    expect(matches(ada, { ...EVERYBODY, text: "EXAMPLE.org" })).toBe(true);
+    expect(matches(ada, { ...EVERYBODY, text: "bob" })).toBe(false);
+    expect(matches(ada, { ...EVERYBODY, project: "brain", updates: "asked" })).toBe(true);
+    expect(matches(ada, { ...EVERYBODY, project: "brain", updates: "stopped" })).toBe(false);
+    expect(matches(ada, { ...EVERYBODY, project: "spine" })).toBe(false);
+  });
+});
+
+describe("sameText", () => {
+  it("compares the English version as the server keeps it", () => {
+    const sent = [{ subject: "News", text: "Hello\nyou" }] as UpdateEmail[];
+    const written = { subject: "News", text: "Hello  \nyou", subjectIt: "x", textIt: "y" };
+    expect(sameText(sent, written)).toEqual(sent);
+    expect(sameText(sent, { ...written, text: "Hello" })).toEqual([]);
+    expect(sameText(sent, null)).toEqual([]);
   });
 });
 
