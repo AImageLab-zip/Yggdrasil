@@ -146,3 +146,37 @@ test("auth ceremonies are never refreshed around", async () => {
   expect(response.status).toBe(401);
   expect(server.calls).toEqual(["POST /v1/auth/otp/verify"]);
 });
+
+test("a request the second step comes before goes again once the person passed it", async () => {
+  let passed = false;
+  const bodies: string[] = [];
+  const guarded = (async (input: RequestInfo | URL) => {
+    const request = input as Request;
+    bodies.push(await request.text());
+    return passed
+      ? Response.json({ done: true })
+      : Response.json({ type: "urn:ygg:problem:second-step-required" }, { status: 403 });
+  }) as typeof fetch;
+  const onSecondStep = vi.fn(async () => {
+    passed = true;
+    return true;
+  });
+  const options = { fetch: guarded, locks: fakeLocks(), storage: localStorage };
+  const asking = createAuthFetch({ ...options, onSessionEnded: ended, onSecondStep });
+  const change = () =>
+    new Request("https://ygg.example.org/v1/projects", { method: "POST", body: "{}" });
+  expect((await asking(change())).status).toBe(200);
+  expect(bodies).toEqual(["{}", "{}"]);
+  expect(onSecondStep).toHaveBeenCalledOnce();
+
+  // Declined: the server's refusal, with its body still to read.
+  passed = false;
+  const declined = createAuthFetch({
+    ...options,
+    onSessionEnded: ended,
+    onSecondStep: async () => false,
+  });
+  const refused = await declined(change());
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({ type: "urn:ygg:problem:second-step-required" });
+});

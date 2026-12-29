@@ -60,6 +60,7 @@ import {
   approveThisDevice,
   checkSecondStep,
   KeysError,
+  passSecondStep,
   signIn,
   unlockWithDevice,
   unlockWithPassword,
@@ -207,6 +208,7 @@ async function login(values: Values, out: Terminal): Promise<void> {
     },
     previous?.browser,
   );
+  session.onSecondStep = () => passSecondStep(session, out);
   const me = await signIn(session, email, out);
   checkSecondStep(session, me, out);
   const base = { server, email, userId: me.id, browser: session.browser };
@@ -237,7 +239,7 @@ async function login(values: Values, out: Terminal): Promise<void> {
   out.info(`Signed in to ${server} as ${email}. This machine can now open your data.`);
 }
 
-/** The current account's session and identity; signs in again by email code when it ended. */
+/** The current account's session and identity; signs in again when it ended. */
 async function signedIn(values: Values, out: Terminal): Promise<SignedIn> {
   const found = await findAccount(
     values.server ? serverOrigin(values.server) : undefined,
@@ -255,6 +257,7 @@ async function signedIn(values: Values, out: Terminal): Promise<SignedIn> {
     },
     account.browser,
   );
+  session.onSecondStep = () => passSecondStep(session, out);
   const me = await session.api.GET("/v1/me");
   if (me.response.status === 401) {
     out.info(`Your session on ${account.server} ended.`);

@@ -1,6 +1,7 @@
 /**
- * The sign-in on one page (spec §9): the emailed code, an admin's second step (set up, passed, put
- * off, lost), the data password on a new browser, and the email about a new browser. With
+ * The sign-in on one page (spec §9): with the emailed code or the authenticator app's, an admin's
+ * second step (set up, put off, lost, asked for by what only an admin may do), the data password on
+ * a new browser, and the email about a new browser. With
  * `YGG_SIGN_IN_SHOTS=<folder>`, pictures of each state, on a laptop and on a phone.
  */
 
@@ -11,7 +12,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD } from "../../../scripts/seed/project.ts";
 import { expectNoViolations } from "./axe.ts";
 import { WEB_URL } from "./env.ts";
-import { Account } from "./fresh.ts";
+import { Account, FreshProject } from "./fresh.ts";
 import {
   appCode,
   completeWelcome,
@@ -19,6 +20,8 @@ import {
   enterEmailCode,
   expectNoSidewaysScroll,
   finishSignIn,
+  mailsSince,
+  openOtherWays,
   operatorSql,
   passedFirstTimeGuides,
   readMail,
@@ -33,6 +36,31 @@ import {
 import { Ygg } from "./ygg.ts";
 
 const SHOTS = process.env.YGG_SIGN_IN_SHOTS;
+
+const MANIFEST = JSON.stringify({
+  manifestVersion: 1,
+  modalities: [
+    {
+      id: "photo",
+      plugin: "ygg.image2d@1",
+      name: "Photo",
+      formats: ["png"],
+      deid: { profile: "strip-metadata" },
+    },
+  ],
+  structure: { timepoints: [{ id: "baseline", name: "Baseline" }] },
+  tasks: [
+    {
+      id: "note",
+      name: "Note",
+      type: "ygg.value.text@1",
+      level: "series",
+      modality: "photo",
+      required: true,
+      config: { maxLength: 200 },
+    },
+  ],
+});
 
 /** The page as it is now, on a laptop and on a phone. */
 async function picture(
@@ -69,7 +97,7 @@ async function fresh(browser: Browser): Promise<Page> {
 const useApp = (page: Page) =>
   setUpSecondStep(page, (what) => picture(page, what === "key" ? "setup" : "setup-recovery-codes"));
 
-test("an admin sets the second step up while signing in, then signs in with it", async ({
+test("an admin sets the app up while signing in, then signs in with either code", async ({
   browser,
 }) => {
   const email = createUser(uniqueEmail("root"), { superadmin: true });
@@ -105,34 +133,66 @@ test("an admin sets the second step up while signing in, then signs in with it",
   await expect(page).toHaveURL("/admin");
   await expect(page.locator('[data-guide="second-step-notice"]')).toHaveCount(0);
 
-  // Another browser: the emailed code, then the app's, typed whole it goes on by itself.
+  // Another browser: the app's code in place of the email, with nothing sent.
   const other = await fresh(browser);
   await other.goto("/sign-in");
-  await enterEmailCode(other, email);
-  const field = other.getByLabel("Code from your authenticator app");
+  await other.getByLabel("Email").fill(email);
+  const before = new Date();
+  await other.getByRole("button", { name: "Use my authenticator app" }).click();
+  const field = other.getByLabel("6-digit code from your authenticator app");
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute("autocomplete", "one-time-code");
   await expect(field).toHaveAttribute("inputmode", "numeric");
+  await expect(other.getByRole("checkbox", { name: "Remember this browser" })).toBeChecked();
   await expectNoViolations(other);
-  await picture(other, "second-step");
+  await picture(other, "app-code");
   await field.fill("000000");
+  await other.keyboard.press("Enter");
   await expect(other.getByText("Wrong code, or already used.")).toBeVisible();
-  await picture(other, "second-step-wrong");
+  await expectNoViolations(other);
+  await picture(other, "app-code-wrong");
   const code = appCode(secret);
   await field.fill(`${code.slice(0, 3)} ${code.slice(3)}`);
+  await other.keyboard.press("Enter");
   await expect(other).toHaveURL("/admin");
-
-  // Without the phone: a recovery code, pasted as it was shown.
+  await expect(console_(other)).toBeVisible();
+  await expect(other.locator('[data-guide="step-up"]')).toHaveCount(0);
+  expect(await mailsSince(email, before, /sign-in code/i)).toBe(0);
+  // By email, without the phone: the projects open at once, the console asks, and a recovery code,
+  // pasted as it was shown, does.
   const third = await fresh(browser);
   await third.goto("/sign-in");
   await enterEmailCode(third, email);
-  await third.locator('[data-guide="second-step-use-recovery"]').click();
+  await expect(third).toHaveURL("/");
+  await expect(third.locator('[data-guide="step-up"]')).toHaveCount(0);
+  await third.goto("/admin/users");
+  const asks = third.locator('[data-guide="step-up"]');
+  await expect(asks).toContainText("needs a new code from your authenticator app.");
+  await expectNoViolations(third);
+  await picture(third, "asked-in-console");
+  // Closed, the page says what it needs and does not insist.
+  await third.keyboard.press("Escape");
+  await expect(third.getByText("Reload the page to type it.").first()).toBeVisible();
+  await expect(asks).toHaveCount(0);
+  await third.reload();
+  await asks.locator('[data-guide="second-step-use-recovery"]').click();
   await expect(third.getByLabel("Recovery code")).toBeFocused();
   await expectNoViolations(third);
   await third.getByLabel("Recovery code").fill((codes[0] ?? "").toLowerCase());
-  await picture(third, "second-step-recovery");
+  await picture(third, "asked-recovery");
   await third.keyboard.press("Enter");
-  await expect(third).toHaveURL("/admin");
+  await expect(asks).toHaveCount(0);
+  await expect(third.getByRole("searchbox")).toBeVisible();
+  // Once per session.
+  await third.goto("/admin");
+  await expect(console_(third)).toBeVisible();
+  // Signed in with the app, a change of the step asks for a new code of it, never an emailed one.
+  await other.goto("/account/security");
+  await other.locator('[data-guide="second-step-new-codes"]').click();
+  await expect(other.locator('[data-guide="step-up"]')).toContainText("needs a new code");
+  await picture(other, "asked-security");
+  await other.keyboard.press("Escape");
+
   // The address the second step had before.
   await third.goto("/account/passkeys");
   await expect(third).toHaveURL("/account/security");
@@ -162,7 +222,7 @@ test("a new browser asks an admin the data password, then the second step, on on
   });
   await page.reload();
   await expect(page.locator('[data-guide="second-step-notice"]')).toContainText(
-    "admins sign in with a second step",
+    "admins need an authenticator app",
   );
   await expectNoViolations(page);
   await picture(page, "notice");
@@ -287,7 +347,7 @@ test("a new browser is told by email, whose button signs it out", async ({ brows
   await expect(phone.getByRole("heading", { name: "Was it not you?" })).toBeVisible();
   await expectNoViolations(phone);
   await picture(phone, "new-browser");
-  await phone.locator('[data-guide="new-browser-sign-out"]').click();
+  await phone.locator('[data-guide="new-browser-act"]').click();
   await expect(phone.getByRole("heading", { name: "That browser is signed out" })).toBeVisible();
   await picture(phone, "new-browser-done");
   await other.reload();
@@ -310,7 +370,7 @@ test("the sign-in fits a phone at every step, in Italian too", async ({ browser 
   await expectNoSidewaysScroll(page);
   const requested = new Date(Date.now() - 1000);
   await page.locator('input[type="email"]').fill(email);
-  await page.getByRole("button", { name: "Continua" }).click();
+  await page.getByRole("button", { name: "Mandami un codice via email", exact: true }).click();
   await expect(page.getByLabel("Codice di 8 cifre")).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.getByLabel("Codice di 8 cifre").fill(await readOtp(email, requested));
@@ -398,22 +458,27 @@ test("whoever had a passkey is told why it is gone, on the pages they meet", asy
   await page.context().close();
 });
 
-test("the command line asks for the app's code after the emailed one", async ({ browser }) => {
+test("the command line takes either code, and asks an admin for the app's when it is needed", async ({
+  browser,
+}) => {
   test.setTimeout(180_000);
   const account = await Account.create(uniqueEmail("root"));
   createUser(account.email, { superadmin: true });
   passedFirstTimeGuides(account.email);
   overdue(account.email);
   const configDir = mkdtempSync(join(tmpdir(), "ygg-second-step-"));
-  const login = async () => {
-    const asked = new Date(Date.now() - 1000);
+  const login = async (code: string) => {
     const ygg = new Ygg(["login", "--server", WEB_URL, "--email", account.email], configDir);
+    await ygg.waitFor(/Code from your authenticator app, or Enter to get one by email: /);
+    const asked = new Date(Date.now() - 1000);
+    ygg.write(code);
+    if (code) return ygg;
     await ygg.waitFor(/Code from the email: /);
     ygg.write(await readOtp(account.email, asked));
     return ygg;
   };
   // Not set up yet: it says where, and stops.
-  const early = await login();
+  const early = await login("");
   expect(await early.code()).toBe(1);
   expect(early.text).toContain(`sign in at ${WEB_URL} in a browser`);
 
@@ -421,22 +486,104 @@ test("the command line asks for the app's code after the emailed one", async ({ 
   await page.goto("/sign-in");
   await enterEmailCode(page, account.email);
   await unlockWithPassword(page);
-  const { secret, codes } = await useApp(page);
+  const { secret } = await useApp(page);
   await page.context().close();
 
-  const ygg = await login();
-  await ygg.waitFor(/Code from your authenticator app \(or a recovery code\): /);
-  ygg.write("000000");
-  await ygg.waitFor(/That code is wrong or was already used\. Try again\./);
+  const ygg = await login("000000");
+  await ygg.waitFor(/That code is wrong or was already used\./);
   ygg.write(appCode(secret));
   await ygg.waitFor(/Data password: /);
   ygg.write(SEED_PASSWORD);
   expect(await ygg.code()).toBe(0);
-  // This machine is remembered: a recovery code, and no password.
-  const again = await login();
-  await again.waitFor(/Code from your authenticator app/);
-  again.write((codes[0] ?? "").toLowerCase());
+  // This machine is remembered: by email now, and no password.
+  const again = await login("");
   expect(await again.code()).toBe(0);
   expect(again.text).toContain(`Signed in to ${WEB_URL} as ${account.email}.`);
   rmSync(configDir, { recursive: true });
+});
+
+test("an admin signed in by email reads and works, and is asked once before an admin's act", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const { project, sites } = await FreshProject.createActive("either-code", MANIFEST, ["Modena"]);
+  await project.createSeries(sites.get("Modena") ?? "", "CODE-001", "photo", "ygg.image2d@1");
+  const { email } = project.admin;
+  passedFirstTimeGuides(email);
+  const own = await fresh(browser);
+  await own.goto("/sign-in");
+  await enterEmailCode(own, email);
+  await unlockWithPassword(own);
+  await expect(setUp(own)).toBeVisible();
+  const { secret } = await useApp(own);
+  await own.context().close();
+
+  const page = await fresh(browser);
+  await page.goto("/sign-in");
+  await enterEmailCode(page, email);
+  await unlockWithPassword(page);
+  await completeWelcome(page);
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  const asks = page.locator('[data-guide="step-up"]');
+  // What an admin opens every day asks nothing.
+  const base = `/projects/${project.id}`;
+  for (const path of [
+    base,
+    `${base}/data`,
+    `${base}/workspace`,
+    `${base}/people`,
+    `${base}/export`,
+    "/account",
+  ]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await expect(asks, path).toHaveCount(0);
+  }
+  // An invitation does: once, and it goes on from there.
+  await page.goto(`${base}/people`);
+  const invitee = uniqueEmail("either-code-invitee");
+  await page.getByRole("button", { name: "Invite people" }).click();
+  const dialog = page.getByRole("form", { name: "Invite people" });
+  await dialog.getByRole("textbox", { name: "Emails" }).fill(invitee);
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(asks).toBeVisible();
+  await expectNoViolations(page);
+  await picture(page, "asked-in-project");
+  await asks.locator("input").first().fill(appCode(secret));
+  await expect(asks).toHaveCount(0);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(invitee).first()).toBeVisible();
+  await page.context().close();
+});
+
+test("starting over takes a new code from the app, and no emailed one", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const account = await Account.create(uniqueEmail("root"));
+  createUser(account.email, { superadmin: true });
+  passedFirstTimeGuides(account.email);
+  const own = await fresh(browser);
+  await own.goto("/sign-in");
+  await enterEmailCode(own, account.email);
+  await unlockWithPassword(own);
+  const { secret } = await useApp(own);
+  await own.context().close();
+
+  const page = await fresh(browser);
+  await page.goto("/sign-in");
+  const before = new Date();
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByRole("button", { name: "Use my authenticator app" }).click();
+  await page.getByLabel("6-digit code from your authenticator app").fill(appCode(secret));
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-guide="unlock-password"]')).toBeVisible();
+  await openOtherWays(page);
+  await page.locator('[data-guide="start-over-button"]').click();
+  await page.locator('[data-guide="start-over-confirm"]').click();
+  const asks = page.locator('[data-guide="step-up"]');
+  await expect(asks).toBeVisible();
+  await picture(page, "start-over-asked");
+  await asks.locator("input").first().fill(appCode(secret, 1));
+  await expect(page.getByText("Started over").first()).toBeVisible();
+  expect(await mailsSince(account.email, before, /sign-in code/i)).toBe(0);
+  await page.context().close();
 });

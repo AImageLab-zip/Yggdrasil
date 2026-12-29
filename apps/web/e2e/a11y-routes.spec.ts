@@ -64,6 +64,7 @@ const ROUTES = [
   "sign-in",
   "sign-up",
   "new-browser",
+  "remove-admin",
   "request",
   "download",
   "/",
@@ -166,6 +167,11 @@ for (const language of LANGUAGES) {
       await visit(page, "/request", page.getByRole("heading", { name: t("request.title") }));
       await visit(page, "/sign-up", page.getByRole("heading", { name: t("signUp.title") }));
       await visit(page, "/new-browser", page.getByRole("heading", { name: t("newBrowser.title") }));
+      await visit(
+        page,
+        "/remove-admin",
+        page.getByRole("heading", { name: t("removeAdmin.title") }),
+      );
       // An export link's page, for a link that is not known (export.spec.ts follows real ones).
       await visit(
         page,

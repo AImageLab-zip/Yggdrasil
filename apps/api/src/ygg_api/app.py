@@ -70,6 +70,7 @@ from ygg_api.processors import outputs as processor_outputs
 from ygg_api.processors import sessions as session_relay
 from ygg_api.projects import (
     admissions,
+    appointments,
     demo,
     drafts,
     encryption,
@@ -150,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         admissions.router,
         epochs.router,
         encryption.router,
+        appointments.router,
         demo.router,
         llm.router,
         secrets.router,

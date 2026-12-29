@@ -29,6 +29,7 @@ import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ProjectSwitches } from "../anonymize/ProjectSwitches.tsx";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
+import { StepUpCancelled } from "../auth/StepUp.tsx";
 import { useAutosave } from "../autosave.ts";
 import { keyWorker, toBase64 } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
@@ -216,8 +217,10 @@ function basicsBackend(
       }
       return (await patch({ [field]: stored }))[field]?.id ?? "";
     },
+    // They closed "Confirm it's you": asking again by itself would only bring it back.
     retryable: (error) =>
-      isTransient(error) || !(error instanceof ApiError) || error.status === 401,
+      !(error instanceof StepUpCancelled) &&
+      (isTransient(error) || !(error instanceof ApiError) || error.status === 401),
     code: (error) =>
       isTransient(error)
         ? "offline"

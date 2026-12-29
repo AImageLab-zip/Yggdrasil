@@ -39,7 +39,7 @@ test("an instance that takes no sign-ups says so and hides the link", async ({ p
     }),
   );
   await page.goto("/sign-in");
-  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Email me a code", exact: true })).toBeVisible();
   await expect(page.locator('[data-guide="sign-in-sign-up"]')).toHaveCount(0);
   await page.goto("/sign-up");
   await expect(page.locator('[data-guide="sign-up-closed"]')).toBeVisible();

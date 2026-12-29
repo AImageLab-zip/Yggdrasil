@@ -41,9 +41,11 @@ logger = logging.getLogger(__name__)
 TASK_MODULES = [
     "ygg_api.annotations.sessions",
     "ygg_api.auth.otp",
+    "ygg_api.auth.second_step_notices",
     "ygg_api.auth.housekeeping",
     "ygg_api.auth.notices",
     "ygg_api.projects.notify",
+    "ygg_api.projects.appointments",
     "ygg_api.projects.notices",
     "ygg_api.projects.demo",
     "ygg_api.projects.server",

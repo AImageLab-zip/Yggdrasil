@@ -90,6 +90,19 @@ async def opened(
         await jobs.defer(db, send_new_browser_email, session_id=str(session.id))
 
 
+async def knows(db: AsyncSession, request: Request, email: str) -> uuid.UUID | None:
+    """The account of ``email``, if it signed in on this browser before and asked to be remembered
+    there: its cookie holds a value nobody can guess."""
+    token = request.cookies.get(BROWSER_COOKIE)
+    if not token:
+        return None
+    return await db.scalar(
+        select(KnownBrowser.user_id)
+        .join(User, User.id == KnownBrowser.user_id)
+        .where(User.email == email, KnownBrowser.token_hash == token_hash(token))
+    )
+
+
 async def adopt(db: AsyncSession, request: Request, response: Response, session: Session) -> None:
     """A session from before browsers were remembered: its browser is known from now on."""
     if session.browser_id is not None or not session.remembered:

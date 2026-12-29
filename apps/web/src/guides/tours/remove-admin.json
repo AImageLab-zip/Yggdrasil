@@ -1,0 +1,21 @@
+{
+  "id": "remove-admin",
+  "steps": [
+    {
+      "anchor": "remove-admin-act",
+      "body": [
+        {
+          "message": "guide.removeAdmin.act"
+        }
+      ]
+    },
+    {
+      "anchor": "link-page-language",
+      "body": [
+        {
+          "message": "guide.signIn.language"
+        }
+      ]
+    }
+  ]
+}

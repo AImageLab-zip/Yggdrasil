@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { I18nProvider } from "react-aria-components";
 import { IntlProvider } from "react-intl";
 import { type Me, type SessionEnd, sessionEvents } from "./api/client.ts";
+import { StepUpHost } from "./auth/StepUp.tsx";
 import { followSessionHint, meQuery, noteSessionEnded } from "./auth/session.ts";
 import { followLocks, keepsWorkBeforeLock, lockKeys } from "./crypto/keys.ts";
 import { FORMAT_LOCALES, useLocale, useMessages } from "./i18n/index.ts";
@@ -70,6 +71,7 @@ export function App() {
         <QueryClientProvider client={queryClient}>
           <LocaleSync />
           <RouterProvider router={router} />
+          <StepUpHost />
           <ToastRegion queue={toasts} />
         </QueryClientProvider>
       </I18nProvider>

@@ -26,16 +26,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 import procrastinate
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api import audit, jobs
+from ygg_api.annotations import folders
 from ygg_api.auth.models import User
 from ygg_api.errors import ProblemError
 from ygg_api.projects import escrow, log, notices, policy, status
 from ygg_api.projects.authz import Role
 from ygg_api.projects.models import (
     KeyEpoch,
+    KeyWrap,
     Membership,
     MembershipState,
     Project,
@@ -431,3 +433,41 @@ async def appoint(
     membership.record_seq = state.head_seq
     await db.flush()
     return await admit_waiting(db, settings, project, state, user.id), active
+
+
+async def take_back(
+    db: AsyncSession,
+    settings: Settings,
+    project: Project,
+    state: LogState,
+    user: User,
+    was: str | None,
+) -> bool:
+    """Undo ``appoint``: ``user`` gets the role ``was`` again, or leaves the project. False when
+    they are no admin of it any more. The caller holds the project row lock, audits and commits."""
+    membership = await db.get(Membership, (project.id, user.id), with_for_update=True)
+    if (
+        membership is None
+        or membership.role != Role.ADMIN
+        or membership.state is MembershipState.REMOVED
+        or not is_admin(settings, state)
+    ):
+        return False
+    bound = str(user.id) in state.members
+    if was is not None and bound:
+        state = await _sign(
+            db, settings, project, state, "role-change", userId=str(user.id), role=was
+        )
+        membership.role = was
+    else:
+        subject = user.id if bound else membership.invitation_id
+        state = await _sign(db, settings, project, state, "removal", subjectId=str(subject))
+        if membership.state is MembershipState.ACTIVE:
+            await notices.notify(db, project.id, user.id, "removed")
+        membership.state = MembershipState.REMOVED
+        await db.execute(
+            delete(KeyWrap).where(KeyWrap.project_id == project.id, KeyWrap.recipient_id == user.id)
+        )
+    membership.record_seq = state.head_seq
+    await folders.take_off(db, membership, actor_id=None)
+    return True

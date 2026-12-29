@@ -15,6 +15,7 @@ from test_members import Keyring
 from test_second_step import (
     Sessions,
     account,
+    both,
     change,
     emailed,
     problem,
@@ -52,14 +53,6 @@ async def overdue(sessionmaker: Sessions, email: str) -> None:
     await change(sessionmaker, email, second_step_due=datetime.now(UTC) - timedelta(minutes=1))
 
 
-async def passes(
-    http: httpx2.AsyncClient, email: str, queued_code: CodeReader, code: str
-) -> httpx2.Response:
-    needed = (await emailed(http, email, queued_code)).json()
-    assert needed["purpose"] == "second-step", needed
-    return await http.post("/v1/auth/second-step", json={"token": needed["token"], "code": code})
-
-
 # --- Once it is on, it counts --------------------------------------------------------------------
 
 
@@ -79,6 +72,7 @@ async def test_past_the_deadline_nobody_is_asked_whose_step_it_is(
         "on": True,
         "due": None,
         "required": False,
+        "passed": True,
         "replacesPasskey": False,
     }
     for path in (CONSOLE, f"{ring.url}/members", f"{ring.url}/audit"):
@@ -143,7 +137,7 @@ async def test_only_admins_turn_it_on(
     secret, codes = await set_up(http)
     assert codes is None
     async with make_client(ip="10.7.2.6") as fresh:
-        assert (await passes(fresh, email, queued_code, totp(secret))).status_code == 200
+        assert (await both(fresh, email, queued_code, totp(secret))).status_code == 204
 
 
 # --- Resets and races -----------------------------------------------------------------------------

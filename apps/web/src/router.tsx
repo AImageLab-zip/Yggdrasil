@@ -132,6 +132,14 @@ const newBrowserRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/NewBrowser.tsx"), "NewBrowserPage"),
 });
 
+/** What the email about a new admin of a project links to: take them back, signed in or not. */
+const removeAdminRoute = createRoute({
+  staticData: { title: "removeAdmin" },
+  getParentRoute: () => rootRoute,
+  path: "remove-admin",
+  component: lazyRouteComponent(() => import("./pages/RemoveAdmin.tsx"), "RemoveAdminPage"),
+});
+
 /**
  * An export link's page (spec §14): signed out, for anyone with the link. The API sends a
  * browser following `/x/<token>` here, with the token in the fragment.
@@ -709,6 +717,7 @@ const routeTree = rootRoute.addChildren([
   signUpRoute,
   requestRoute,
   newBrowserRoute,
+  removeAdminRoute,
   downloadRoute,
   appRoute.addChildren([
     keysRoute.addChildren([

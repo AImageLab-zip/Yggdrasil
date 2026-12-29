@@ -30,9 +30,9 @@ Purpose ``verify-email`` proves control of an address that may have no account (
 requests): a correct code yields a single-use verification token, redeemed with
 ``redeem_email_verification``.
 
-An account whose second step is on (``auth.second_step``) gets a challenge in place of a session.
-Before the emailed code was right, nothing in the answers or in their timing tells whether an
-address has an account, or what it needs.
+The code opens a session for every account, one whose second step is on (``auth.second_step``)
+included: that session has not passed the step (``auth.assurance``). Before the code was right,
+nothing in the answers or in their timing tells whether an address has an account.
 
 The email job carries the code encrypted under a key derived from the pepper, so the job
 table is no weaker than the hashed codes.
@@ -63,7 +63,6 @@ from ygg_api.auth.models import (
     User,
     UserStatus,
 )
-from ygg_api.auth.second_step import SecondStepNeeded, ask
 from ygg_api.auth.sessions import AppSettings, client_network, now, start_session
 from ygg_api.auth.tokens import new_token, token_hash
 from ygg_api.auth.users import Email, Me, mailbox_key
@@ -196,8 +195,8 @@ class OtpVerify(ApiModel):
     out). If not, the session ends with the browser, and the next sign-in there is a new browser's
     again."""
     second_step: bool | None = None
-    """True: the client can go on with the account's second step (`SecondStepResult`). One that
-    cannot gets 403 `second-step-unsupported` for an account that has it on."""
+    """Ignored: `ygg` 4.0.0 of December 2026, which was asked for the second step at once, still
+    sends it."""
 
 
 class SignedInResult(ApiModel):
@@ -213,10 +212,6 @@ class SignedUpResult(ApiModel):
     in."""
 
 
-class SecondStepResult(SecondStepNeeded):
-    purpose: Literal["second-step"]
-
-
 class EmailVerifiedResult(ApiModel):
     purpose: Literal["verify-email"]
     verification_token: str
@@ -225,7 +220,7 @@ class EmailVerifiedResult(ApiModel):
 
 
 OtpResult = Annotated[
-    SignedInResult | SignedUpResult | SecondStepResult | EmailVerifiedResult,
+    SignedInResult | SignedUpResult | EmailVerifiedResult,
     Field(discriminator="purpose"),
 ]
 
@@ -302,8 +297,9 @@ async def request_code(
 async def verify_code(
     body: OtpVerify, request: Request, response: Response, db: Session, settings: AppSettings
 ) -> OtpResult:
-    """Check a code. Sign-in codes open a session, or ask for the account's second step;
-    verify-email codes yield a token."""
+    """Check a code. Sign-in codes open a session; verify-email codes yield a token. The session of
+    an account whose second step is on has yet to pass it (`secondStep.passed`) before it does
+    what only an admin may (403 `second-step-required`)."""
     await ratelimit.hit(
         db, settings, "otp-verify-ip", client_network(request), settings.auth_requests_per_ip
     )
@@ -381,19 +377,9 @@ async def verify_code(
     if refusal is not None or user is None:
         await db.commit()  # the code is spent either way
         raise refusal or _invalid_code()
-    remember = body.remember is not False
-    if user.second_step_at is not None:
-        # The code is spent either way: it says no more than that the mailbox is theirs.
-        needed = await ask(db, user, remember=remember) if body.second_step else None
-        await db.commit()
-        if needed is None:
-            raise ProblemError(
-                403,
-                "second-step-unsupported",
-                "This account signs in with a second step: reload the page, or update ygg.",
-            )
-        return SecondStepResult(purpose="second-step", **needed.model_dump())
-    me = await start_session(db, request, response, user, settings, remember=remember)
+    me = await start_session(
+        db, request, response, user, settings, remember=body.remember is not False
+    )
     await db.commit()
     if body.purpose is OtpPurpose.SIGN_UP:
         return SignedUpResult(purpose="sign-up", user=me, created=created)

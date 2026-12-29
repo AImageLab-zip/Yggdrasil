@@ -13,10 +13,20 @@ export type Me = Schemas["Me"];
  */
 export const sessionEvents = new EventTarget();
 
+/** Asks for the second step, for `request` (`auth/StepUp.tsx`): whether it was passed. */
+export type AskSecondStep = (request: Request) => Promise<boolean>;
+let askSecondStep: AskSecondStep | undefined;
+
+/** Who asks for the second step when the server wants it; undefined: nobody, as the app goes. */
+export function setAskSecondStep(ask: AskSecondStep | undefined): void {
+  askSecondStep = ask;
+}
+
 /** The fetch of every request that may need the session: refreshed when it has to be. */
 export const authFetch = createAuthFetch({
   onSessionEnded: (why) =>
     sessionEvents.dispatchEvent(new CustomEvent<SessionEnd>("ended", { detail: why })),
+  onSecondStep: async (request) => (await askSecondStep?.(request)) ?? false,
 });
 
 export const api = createClient<paths>({

@@ -426,7 +426,7 @@ async def member_session(websocket: WebSocket, project_id: uuid.UUID, job_id: uu
         async with sessionmaker() as db:
             try:
                 auth = await authenticate_member(db, websocket.cookies.get(ACCESS_COOKIE))
-                access = await require(db, auth.user, Permission.JOBS_RUN, project_id)
+                access = await require(db, auth, Permission.JOBS_RUN, project_id)
             except ProblemError as error:
                 raise _refused(error) from None
             job = await db.scalar(select(Job).where(Job.id == job_id, Job.project_id == project_id))

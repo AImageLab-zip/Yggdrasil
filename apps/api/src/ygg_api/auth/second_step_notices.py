@@ -45,8 +45,8 @@ TEXTS = catalog(
             "off.subject": "Second sign-in step turned off",
             "off.body": "The second sign-in step of your Yggdrasil account was turned off, {when}.",
             "recovery-code.subject": "A recovery code was used",
-            "recovery-code.body": "Someone signed in to your Yggdrasil account with one of its "
-            "recovery codes, {when}. Codes left: {left}.",
+            "recovery-code.body": "One of the recovery codes of your Yggdrasil account was "
+            "used, {when}. Codes left: {left}.",
             "you": "If this was you, or you asked for it, nothing else is needed.",
             "not-you": "If not, change the password of your email, sign out the other browsers "
             "here and tell the operator of this installation:",
@@ -70,8 +70,8 @@ TEXTS = catalog(
             "off.body": "Il secondo passaggio di accesso del tuo account Yggdrasil è stato "
             "disattivato il {when}.",
             "recovery-code.subject": "È stato usato un codice di recupero",
-            "recovery-code.body": "Qualcuno ha eseguito l'accesso al tuo account Yggdrasil con uno "
-            "dei suoi codici di recupero il {when}. Codici rimasti: {left}.",
+            "recovery-code.body": "Uno dei codici di recupero del tuo account Yggdrasil è "
+            "stato usato il {when}. Codici rimasti: {left}.",
             "you": "Se sei stato tu, o l'hai chiesto tu, non serve altro.",
             "not-you": "Altrimenti cambia la password della tua email, disconnetti gli altri "
             "browser da qui e avvisa il gestore di questa installazione:",

@@ -7,7 +7,6 @@ import { Badge, Button } from "@yggdrasil/ui";
 import { useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { AuthenticatorApp, RecoveryCodes, SecondStepSetup } from "../auth/SecondStepSetup.tsx";
-import { useStepUp } from "../auth/StepUp.tsx";
 import {
   asksSecondStep,
   renewRecoveryCodes,
@@ -27,7 +26,8 @@ const messages = defineMessages({
   turnedOn: { id: "secondStepCard.turnedOn", defaultMessage: "Second sign-in step is on" },
   withApp: {
     id: "secondStepCard.withApp",
-    defaultMessage: "After the emailed code you type one from your authenticator app.",
+    defaultMessage:
+      "Sign in with an emailed code or one from your authenticator app. After an emailed one, what only admins can do asks for the app's.",
   },
   setUp: { id: "secondStepCard.setUp", defaultMessage: "Set it up" },
   moveApp: { id: "secondStepCard.moveApp", defaultMessage: "Change authenticator app" },
@@ -40,7 +40,7 @@ const messages = defineMessages({
 const offMessage = defineMessage<{ date: string }>({
   id: "secondStepCard.off",
   defaultMessage:
-    "A code from an authenticator app, after the emailed one. Admins need it from {date}.",
+    "A code from an authenticator app, for what only admins can do and to sign in without the email. Admins need it from {date}.",
 });
 
 const leftMessage = defineMessage<{ count: number }>({
@@ -55,18 +55,17 @@ export function SecondStepCard() {
   const me = useQuery(meQuery).data;
   const wanted = !!me && (asksSecondStep(me) || !!me.secondStep?.on);
   const step = useQuery({ ...secondStepQuery, enabled: wanted });
-  const { guarded, dialog } = useStepUp();
   const [doing, setDoing] = useState<"set-up" | "app" | "codes">();
   const [codes, setCodes] = useState<readonly string[]>([]);
   const renew = useMutation({
-    mutationFn: () => guarded(() => renewRecoveryCodes(queryClient)),
+    mutationFn: () => renewRecoveryCodes(queryClient),
     onSuccess: (fresh) => {
       setCodes(fresh);
       setDoing("codes");
     },
   });
   const off = useMutation({
-    mutationFn: () => guarded(() => turnSecondStepOff(queryClient)),
+    mutationFn: () => turnSecondStepOff(queryClient),
     onSuccess: () =>
       toasts.add({ title: intl.formatMessage(messages.turnedOff), tone: "ok" }, { timeout: 5000 }),
   });
@@ -173,7 +172,6 @@ export function SecondStepCard() {
           </p>
         </>
       )}
-      {dialog}
     </Card>
   );
 }

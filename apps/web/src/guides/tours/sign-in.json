@@ -10,6 +10,14 @@
       ]
     },
     {
+      "anchor": "sign-in-by-app",
+      "body": [
+        {
+          "message": "guide.signIn.byApp"
+        }
+      ]
+    },
+    {
       "anchor": "sign-in-code",
       "body": [
         {
@@ -26,7 +34,7 @@
       ]
     },
     {
-      "anchor": "second-step",
+      "anchor": "sign-in-app-code",
       "body": [
         {
           "message": "guide.signIn.secondStep"

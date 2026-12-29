@@ -15,7 +15,6 @@ import { formatDateTime } from "../i18n/DateTime.tsx";
 import { QrCode } from "../keys/QrCode.tsx";
 import { toasts } from "../toasts.ts";
 import { APP_CODE_LENGTH } from "./codes.ts";
-import { useStepUp } from "./StepUp.tsx";
 import {
   setAuthenticator,
   settleSecondStep,
@@ -31,7 +30,8 @@ const messages = defineMessages({
   },
   why: {
     id: "secondStepSetup.why",
-    defaultMessage: "Admins sign in with a code from an app, after the emailed one.",
+    defaultMessage:
+      "Admins confirm what only they can do with a code from an app. You can also sign in with it instead of an emailed code.",
   },
   later: { id: "secondStepSetup.later", defaultMessage: "Later" },
   scan: {
@@ -59,7 +59,7 @@ const messages = defineMessages({
   codesText: {
     id: "secondStepSetup.codesText",
     defaultMessage:
-      "If you lose your phone, one of these gets you in. Each works once. They are not shown again.",
+      "If you lose your phone, sign in by email and use one of these in place of the app's code. Each works once. They are not shown again.",
   },
   codesLabel: { id: "secondStepSetup.codesLabel", defaultMessage: "Recovery codes" },
   copy: { id: "secondStepSetup.copy", defaultMessage: "Copy" },
@@ -160,10 +160,9 @@ export function AuthenticatorApp({
   leave?: ReactNode;
 }) {
   const intl = useIntl();
-  const { guarded, dialog } = useStepUp();
   const [code, setCode] = useState("");
   const [incomplete, setIncomplete] = useState(false);
-  const start = useMutation({ mutationFn: () => guarded(startAuthenticator) });
+  const start = useMutation({ mutationFn: startAuthenticator });
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -171,7 +170,7 @@ export function AuthenticatorApp({
     start.mutate();
   });
   const confirm = useMutation({
-    mutationFn: (value: string) => guarded(() => setAuthenticator(start.data?.setup ?? "", value)),
+    mutationFn: (value: string) => setAuthenticator(start.data?.setup ?? "", value),
     onSuccess: onDone,
     onError: (error) => {
       // The key was on screen for too long: a new one takes its place.
@@ -276,7 +275,6 @@ export function AuthenticatorApp({
           {leave}
         </div>
       </Form>
-      {dialog}
     </div>
   );
 }

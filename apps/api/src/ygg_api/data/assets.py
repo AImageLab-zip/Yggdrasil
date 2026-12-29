@@ -488,7 +488,7 @@ async def _writing(
     db: AsyncSession, auth: CurrentAuth, project_id: uuid.UUID, asset_id: uuid.UUID
 ) -> tuple[ProjectAccess, Asset]:
     """The project row locked and a live asset the caller may write, given its role."""
-    access = await require(db, auth.user, Permission.DATA_READ, project_id, lock=True)
+    access = await require(db, auth, Permission.DATA_READ, project_id, lock=True)
     if not access.permissions & set(ROLE_PERMISSIONS.values()):
         raise ProblemError(403, "forbidden", "Your role does not allow writing assets.")
     row = await _readable_row(db, access, asset_id)
@@ -524,7 +524,7 @@ async def request_slots(
 
     Source assets need `data.upload`, derived ones `annotations.write`."""
     first, *others = sorted({asset.role for asset in body.assets})
-    access = await require(db, auth.user, ROLE_PERMISSIONS[first], project_id, lock=True)
+    access = await require(db, auth, ROLE_PERMISSIONS[first], project_id, lock=True)
     for role in others:
         access.demand(ROLE_PERMISSIONS[role])
     project = access.project

@@ -295,7 +295,8 @@ class OtpGuard(Base):
     """Failed code verifications of one address in one UTC day (review finding M9).
 
     Past the daily budget each failure delays the next check of any code for the address. The
-    address is keyed by HMAC, as the rate limits are.
+    address is keyed by HMAC, as the rate limits are. For authenticator codes from browsers an
+    address does not know, ``day`` is the last one they count (``guard.strangers``).
     """
 
     __tablename__ = "otp_guards"
@@ -321,7 +322,8 @@ class RecoveryCode(Base):
 
 
 class SecondStepChallenge(IdMixin, Base):
-    """A sign-in that passed the emailed code and waits for the second step."""
+    """Unused since 29 December 2026: an emailed code opens the session (``auth.second_step``). The
+    release before still writes it while an upgrade runs, so a later migration drops it."""
 
     __tablename__ = "second_step_challenges"
 
@@ -414,6 +416,9 @@ class Session(IdMixin, Base):
     """The remembered browser it runs in."""
     second_step_at: Mapped[datetime | None] = _ts(nullable=True)
     """When this session last passed the second step: at sign-in, or to confirm a change."""
+    step_confirmed_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When a code of its own last confirmed the second step in this session; never the code that
+    signed in (``assurance.require_fresh``)."""
 
 
 class ActivityHour(Base):
