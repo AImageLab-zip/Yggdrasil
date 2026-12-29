@@ -58,6 +58,7 @@ import {
 } from "./data.ts";
 import { formatBytes, formatWhen } from "./format.ts";
 import { AppointAdmin, ProjectActions } from "./ProjectActions.tsx";
+import { quotaWords } from "./quota.ts";
 import { membershipStates } from "./UserPage.tsx";
 
 const route = getRouteApi("/app/admin/projects/$projectId");
@@ -310,6 +311,7 @@ function Usage({
             maxValue={Math.max(quotas.storageBytes, 1)}
             valueLabel={storageText}
             showValue
+            {...quotaWords(intl)}
           />
           <Meter
             label={intl.formatMessage(messages.members)}
@@ -317,6 +319,7 @@ function Usage({
             maxValue={Math.max(quotas.members, 1)}
             valueLabel={membersText}
             showValue
+            {...quotaWords(intl)}
           />
           <Meter
             label={intl.formatMessage(messages.processorsQuota)}
@@ -324,6 +327,7 @@ function Usage({
             maxValue={Math.max(quotas.processors, 1)}
             valueLabel={processorsText}
             showValue
+            {...quotaWords(intl)}
           />
         </div>
       </Section>

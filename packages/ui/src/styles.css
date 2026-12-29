@@ -127,26 +127,12 @@
   /* States snap: every `transition-*` utility runs on the snap step unless it names its own. */
   --default-transition-duration: var(--ygg-snap);
 
-  --animate-indeterminate: ygg-indeterminate 1.4s ease-in-out infinite;
+  /* The loader (Loader): a line runs once round the square's edge in 1.5 s. */
+  --animate-trace: ygg-trace 1.5s linear infinite;
 
-  @keyframes ygg-indeterminate {
-    from {
-      margin-inline-start: -40%;
-    }
+  @keyframes ygg-trace {
     to {
-      margin-inline-start: 100%;
-    }
-  }
-
-  /* The loader's cells (Spinner): lit for three beats of eight, in steps. */
-  --animate-cell: ygg-cell 0.96s steps(1, end) infinite;
-
-  @keyframes ygg-cell {
-    0% {
-      opacity: 1;
-    }
-    37.5% {
-      opacity: 0.16;
+      stroke-dashoffset: -100;
     }
   }
 
@@ -171,42 +157,82 @@
 }
 
 /*
- * A row of square cells: the track of a progress bar or meter. Empty cells are outlined at 3:1;
- * the fill inside lights them, and the gaps between cells are cut out of both.
+ * The track of a progress bar or meter (Strip): a flat 6 px strip in the track colour, as wide as
+ * its place. Its fill (`strip-fill`) takes `--strip-tone` (the accent unless a tone sets it). In
+ * forced colours (Windows high contrast) backgrounds are replaced, so the track is a bordered box
+ * and the fill the system's highlight.
  */
-@utility cell-track {
-  border-block: 1px solid var(--ygg-track);
-  background-color: var(--ygg-surface);
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--ygg-track) 0 1px,
-    transparent 1px 7px,
-    var(--ygg-track) 7px 8px,
-    transparent 8px 10px
-  );
-  mask-image: repeating-linear-gradient(to right, #000 0 8px, transparent 8px 10px);
+@utility strip {
+  position: relative;
+  overflow: hidden;
+  height: 0.375rem;
+  width: 100%;
+  background-color: var(--ygg-track);
+  @media (forced-colors: active) {
+    border: 1px solid CanvasText;
+    background-color: Canvas;
+  }
 }
 
-/*
- * Whole cells only: the widest run of 8px cells and 2px gaps that fits, so a cell track's last
- * cell is never cut; its label row takes the same width, so a value shown at its end lines up
- * with the last cell. Browsers without round() keep the full width.
- */
-@utility cell-width {
-  @supports (width: round(down, 1px, 1px)) {
-    width: calc(round(down, 100% + 2px, 10px) - 2px);
+/* A few whole things: one strip each, three pixels apart, sharing the width. */
+@utility strip-pieces {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  & > .strip {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@utility strip-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background-color: var(--strip-tone, var(--ygg-signal-600));
+  @media (forced-colors: active) {
+    --strip-tone: Highlight;
+    forced-color-adjust: none;
+    background-color: Highlight;
   }
 }
 
 /*
- * The lit part of a cell track at `--cell-share` (0 to 1, set by the component, which handles 0
- * and 1 itself): whole cells, at least one and at most all but one, so no cell is half lit and
- * nothing reads as done before it is.
+ * The fill's length at `--share` (0 to 1, set by the component, which leaves 0 to draw nothing):
+ * the true share, never under 2 px, and never within 2 px of the end unless it is full (`data-full`).
  */
-@utility cell-fill {
-  width: calc(var(--cell-share) * 100%);
-  @supports (width: round(nearest, 1px, 1px)) {
-    width: clamp(10px, round(nearest, var(--cell-share) * (100% + 2px), 10px), 100% - 10px);
+@utility strip-share {
+  width: clamp(2px, calc(var(--share) * 100%), calc(100% - 2px));
+  &[data-full] {
+    width: 100%;
+  }
+}
+
+/*
+ * No known end: a piece of 28 % runs along the strip; with reduced motion it stands still and the
+ * whole strip is striped.
+ */
+@utility strip-run {
+  width: 28%;
+  animation: ygg-strip-run 1.6s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    width: 100%;
+    background-color: transparent;
+    background-image: repeating-linear-gradient(
+      135deg,
+      var(--strip-tone, var(--ygg-signal-600)) 0 4px,
+      transparent 4px 8px
+    );
+  }
+}
+
+@keyframes ygg-strip-run {
+  from {
+    inset-inline-start: -28%;
+  }
+  to {
+    inset-inline-start: 100%;
   }
 }
 

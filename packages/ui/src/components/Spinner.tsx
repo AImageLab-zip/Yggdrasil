@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { cn, type GuideProps } from "../cn.ts";
+import { Loader } from "./Loader.tsx";
+import { Strip } from "./Strip.tsx";
 
 /** Bytes read of what is being loaded. */
 export interface LoadProgress {
@@ -27,7 +29,7 @@ export interface SpinnerProps extends GuideProps {
   className?: string;
   /** Shows the bytes of a `LoadProgressContext` above it (default); off where reads are partial. */
   showProgress?: boolean;
-  /** The ring's size: `lg` (64 px, the default: viewers) or `sm` (32 px: smaller places). */
+  /** The loader's size: `lg` (44 px, the default: viewers) or `sm` (22 px: smaller places). */
   size?: "sm" | "lg";
   /**
    * Playful status lines shown on screen instead of the label, one at a time (a viewer's, from
@@ -118,49 +120,7 @@ function useQuip(count: number, deck: QuipDeck): { index: number; reduced: boole
   return { index, reduced };
 }
 
-/** The eight outer cells of a 3 by 3 block, clockwise from the top-left one. */
-const CELLS: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [1, 0],
-  [2, 0],
-  [2, 1],
-  [2, 2],
-  [1, 2],
-  [0, 2],
-  [0, 1],
-];
-
-/**
- * Cells lighting in turn around a square, three at a time, in steps; with reduced motion, the
- * whole block gently pulses.
- */
-function Ring({ size }: { size: "sm" | "lg" }) {
-  return (
-    <svg
-      viewBox="0 0 11 11"
-      aria-hidden
-      className={cn(
-        "shrink-0 fill-fg motion-reduce:animate-pulse",
-        size === "lg" ? "size-11" : "size-5.5",
-      )}
-      data-part="ring"
-    >
-      {CELLS.map(([x, y], i) => (
-        <rect
-          key={`${x}-${y}`}
-          x={x * 4}
-          y={y * 4}
-          width="3"
-          height="3"
-          className="animate-cell motion-reduce:animate-none"
-          style={{ animationDelay: `${(i - 8) * 0.12}s` }}
-        />
-      ))}
-    </svg>
-  );
-}
-
-/** The bytes loaded so far, as a thin bar with the same in words. */
+/** The bytes loaded so far, as a strip with the same in words. */
 function Bytes({ source, label }: { source: LoadProgressSource; label: string }) {
   const progress = useSyncExternalStore(source.subscribe, source.get);
   // Nothing until the first bytes arrive (the viewer's code may still be loading).
@@ -178,12 +138,7 @@ function Bytes({ source, label }: { source: LoadProgressSource; label: string })
       className="flex w-48 max-w-full flex-col items-center gap-1"
       data-part="bytes"
     >
-      <div className="h-1 w-full overflow-hidden bg-ink-200">
-        <div
-          className="h-full bg-fg transition-[width] duration-200 motion-reduce:transition-none"
-          style={{ width: `${(loaded / progress.total) * 100}%` }}
-        />
-      </div>
+      <Strip share={loaded / progress.total} smooth />
       <span aria-hidden className="max-w-[80vw] text-xs text-fg-muted tabular-nums">
         {text}
       </span>
@@ -192,9 +147,9 @@ function Bytes({ source, label }: { source: LoadProgressSource; label: string })
 }
 
 /**
- * Something loading (a series downloading and decrypting into a viewer): a spinning ring (a
- * pulsing one with reduced motion), what is loading in words, and, inside a `LoadProgressContext`,
- * a determinate bar of the bytes read. The words are a polite live region, read once; with
+ * Something loading (a series downloading and decrypting into a viewer): the loader (a line
+ * running round a square; still, and pulsing, with reduced motion), what is loading in words, and,
+ * inside a `LoadProgressContext`, a determinate strip of the bytes read. The words are a polite live region, read once; with
  * `quips`, they are for screen readers only and a rotating quip, hidden from them, shows instead.
  * The bar is a progressbar, so its changes are not read out on every step.
  */
@@ -215,7 +170,7 @@ export function Spinner({
       data-part="spinner"
       {...props}
     >
-      <Ring size={size} />
+      <Loader size={size} />
       <p
         role="status"
         aria-live="polite"
