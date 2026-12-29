@@ -162,6 +162,7 @@ services:
         # The privacy notice's line on idle demo accounts, as the API's setting.
         YGG_DEMO_ACCOUNT_RETENTION_DAYS: ${YGG_DEMO_ACCOUNT_RETENTION_DAYS:-}
         YGG_ACCOUNT_RETENTION_DAYS: ${YGG_ACCOUNT_RETENTION_DAYS:-}
+        YGG_ACCOUNT_RETENTION_APPLY: ${YGG_ACCOUNT_RETENTION_APPLY:-}
         # The AI model provider the privacy notice names (the LLM assistant's, below).
         YGG_LLM_PROVIDER_NAME: ${YGG_LLM_PROVIDER_NAME:-}
         YGG_PRIVACY_ASSISTANT: ${YGG_PRIVACY_ASSISTANT:-}
