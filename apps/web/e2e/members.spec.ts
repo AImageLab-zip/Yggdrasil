@@ -102,7 +102,7 @@ test("an invitee gets the key from the admin's app when it opens", async ({ brow
   // The admin's app opens again and shares the key: two admins hold it, the project is active.
   await admin.goto(`/projects/${project.id}/members`);
   await expect(memberRow(admin, email)).toContainText("Has access");
-  await expect(admin.locator('[data-guide="project-status"]')).toHaveText("Active");
+  await expect(admin.locator('[data-guide="nav-project-status"]')).toHaveText("Active");
   await expect(admin.locator('[data-guide="two-admins"]')).toHaveCount(0);
 
   // The page the invitee waits on opens the project by itself.
