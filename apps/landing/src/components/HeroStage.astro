@@ -17,7 +17,7 @@
  * page (`#how-made`); the images' credits on the credits page (`/credits/`), linked from the footer.
  */
 import "../styles/hero.css";
-import { requestUrl } from "../config.ts";
+import { requestUrl, signUpUrl } from "../config.ts";
 import { heroPosters, heroScenes, heroSrcset, heroText, heroWide } from "../data/hero.ts";
 import { type Lang, localePath, t } from "../i18n.ts";
 
@@ -88,7 +88,12 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
       <h1 id="hero-title" class="hero-title">{h.line1} <span class="hero-title-accent">{h.line2}</span></h1>
       <div class="hero-actions">
         <a href={requestUrl} class="button inverse">{h.request}</a>
-        <a href={localePath(lang, "/docs/")} class="button outline">{h.docs}</a>
+        {/* The docs are in the menu above; here only where the installation offers no demo. */}
+        {signUpUrl ? (
+          <a href={signUpUrl} class="button outline">{h.demo}</a>
+        ) : (
+          <a href={localePath(lang, "/docs/")} class="button outline">{h.docs}</a>
+        )}
       </div>
     </div>
 

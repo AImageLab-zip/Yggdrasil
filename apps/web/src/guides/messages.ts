@@ -169,7 +169,7 @@ const pageTours = defineMessages({
   "guide.anonymize.covered": {
     id: "guide.anonymize.covered",
     defaultMessage:
-      "The boxes on this picture and who drew them. Choose one to say how long it holds: this slice, some of them or all; on a video, a stretch of it. You remove your own; an admin removes any.",
+      "The boxes on this picture and who drew them. Choose one to say how long it holds: this slice, some of them or all. You remove your own; an admin removes any.",
   },
   "guide.anonymize.suggested": {
     id: "guide.anonymize.suggested",

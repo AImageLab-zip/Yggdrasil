@@ -14,6 +14,11 @@ of pictures, processors' suggestions, and which pictures somebody has checked.
   the picture back to check.
 - ``GET …/covers/progress``: checked pictures and patients per folder.
 
+The mode is for pictures and for volumes one scrolls through (`covers.checks.can_cover`; owner, 29
+December 2026). Videos, whole-slide images, surfaces, signals, forms and a catalogue plugin's data
+are in none of these lists and counts, and covering or checking one is refused (422
+`anonymize-unsupported`).
+
 Writes need the project to have turned the mode on (`projects.anonymize`; 409 `anonymize-off`), but
 for removing a box. A demo project takes none (409 `project-demo`): its visitors download the
 pictures as they are, so a box would hide nothing from them.
@@ -37,7 +42,7 @@ from ygg_api.annotations.service import MemberSignature, Payload, Scope, Target
 from ygg_api.annotations.tasks import COVERS_REF, COVERS_TYPE
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.covers import service
-from ygg_api.covers.checks import is_picture, reopen
+from ygg_api.covers.checks import UNSUPPORTED, can_cover, is_picture, reopen
 from ygg_api.covers.models import Cover, CoverRevision, CoverStatus, PictureCheck
 from ygg_api.data.models import Asset, AssetRole, AssetState, Patient, Series, Study
 from ygg_api.data.rows import Cursor, Limit, UpdatedSince, page, scoped
@@ -142,7 +147,7 @@ class Checked(ApiModel):
 
 
 class Picture(ApiModel):
-    """A series with pixels, and what has been done to anonymize it."""
+    """A series the mode supports, and what has been done to anonymize it."""
 
     series_id: uuid.UUID
     study_id: uuid.UUID
@@ -579,12 +584,19 @@ async def check_progress(access: Reader, db: Session) -> CheckProgress:
 
 
 async def _picture(db: Session, access: ProjectAccess, series_id: uuid.UUID) -> Series:
-    row = await db.scalar(
-        scoped(Series, access).where(Series.id == series_id, is_picture()).with_for_update()
+    found = await db.execute(
+        scoped(Series, access)
+        .add_columns(can_cover())
+        .where(Series.id == series_id, Series.deleted_at.is_(None))
+        .with_for_update()
     )
+    row = found.one_or_none()
     if row is None:
         raise ProblemError(404, "not-found", "No such picture.")
-    return row
+    series: Series = row[0]
+    if not row[1]:
+        raise ProblemError(422, "anonymize-unsupported", UNSUPPORTED)
+    return series
 
 
 class CheckIn(ApiModel):

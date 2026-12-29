@@ -13,7 +13,7 @@ afterEach(cleanup);
 
 const PICTURE = { seriesId: "s", patientId: "p", folderId: null, covers: 0, checked: null };
 
-function open(over: Partial<Anonymize>) {
+function open(over: Partial<Anonymize>, props: { onNext?: () => void } = {}) {
   const onDone = vi.fn(async () => {});
   const anonymize = {
     armed: false,
@@ -21,8 +21,7 @@ function open(over: Partial<Anonymize>) {
     covers: [],
     suggestions: [],
     selected: null,
-    noPicture: false,
-    stops: null,
+    unsupported: null,
     kind: null,
     unreadable: false,
     unread: [],
@@ -43,6 +42,7 @@ function open(over: Partial<Anonymize>) {
           onDone={onDone}
           onUncheck={async () => {}}
           onPatient={{}}
+          {...props}
         />
       </ShellContext.Provider>
     </IntlProvider>,
@@ -80,6 +80,18 @@ describe("the Anonymize panel", () => {
       "disabled",
       true,
     );
+  });
+});
+
+describe("on what Anonymize does not support", () => {
+  it("says one line, names the kind, and goes on to the next picture", async () => {
+    const onNext = vi.fn();
+    open({ unsupported: "video", shown: undefined }, { onNext });
+    expect(screen.getByRole("status").textContent).toBe("Anonymize does not support videos.");
+    expect(screen.queryByRole("button", { name: /Cover with a box/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nothing else to hide" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Next picture to check" }));
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 });
 

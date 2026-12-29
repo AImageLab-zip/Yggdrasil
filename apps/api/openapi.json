@@ -6401,7 +6401,7 @@
                 "type": "null"
               }
             ],
-            "description": "The other way to share: instead of stating it, the admin looks through the release's\npictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).\nThe start is refused until all of them are checked (409 `pictures-not-checked`), unless it\ncarries the statement after all.",
+            "description": "The other way to share: instead of stating it, the admin looks through the release's\npictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).\nThe start is refused until all of them are checked (409 `pictures-not-checked`), and when the\nrelease holds items the mode does not support (409 `statement-needed`), unless it carries the\nstatement after all.",
             "title": "Lookedthrough"
           },
           "parameters": {
@@ -6628,7 +6628,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its pictures, and how many were checked; null for a draft, and for exports from before."
+            "description": "Its pictures (what the Anonymize mode supports), and how many were checked; null for a\ndraft, and for exports from before."
           },
           "progress": {
             "$ref": "#/components/schemas/ygg_api__exports__routes__Counters",
@@ -6739,6 +6739,14 @@
           "totals": {
             "$ref": "#/components/schemas/ygg_api__exports__routes__Counters",
             "description": "The inputs and their ciphertext bytes (fixed once started)."
+          },
+          "unsupported": {
+            "description": "For a release to share: its series the Anonymize mode does not support, by modality plugin.\nNobody checked them in Yggdrasil. Counted from its inputs when asked, kept in no column.",
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedCount"
+            },
+            "title": "Unsupported",
+            "type": "array"
           },
           "updated": {
             "format": "date-time",
@@ -7269,7 +7277,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its pictures, and how many were checked; null for a draft, and for exports from before."
+            "description": "Its pictures (what the Anonymize mode supports), and how many were checked; null for a\ndraft, and for exports from before."
           },
           "progress": {
             "$ref": "#/components/schemas/ygg_api__exports__routes__Counters",
@@ -7369,6 +7377,14 @@
           "totals": {
             "$ref": "#/components/schemas/ygg_api__exports__routes__Counters",
             "description": "The inputs and their ciphertext bytes (fixed once started)."
+          },
+          "unsupported": {
+            "description": "For a release to share: its series the Anonymize mode does not support, by modality plugin.\nNobody checked them in Yggdrasil. Counted from its inputs when asked, kept in no column.",
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedCount"
+            },
+            "title": "Unsupported",
+            "type": "array"
           },
           "updated": {
             "format": "date-time",
@@ -7511,7 +7527,7 @@
                 "type": "null"
               }
             ],
-            "description": "For a release to share made with `lookedThrough` whose pictures are not all checked: the\nstatement (`ExportCreateRequest.dataCheck`), made now.",
+            "description": "For a release to share made with `lookedThrough` whose pictures are not all checked, or that\nholds what cannot be checked there: the statement (`ExportCreateRequest.dataCheck`), made\nnow.",
             "title": "Datacheck"
           }
         },
@@ -13150,7 +13166,7 @@
       },
       "Picture": {
         "additionalProperties": false,
-        "description": "A series with pixels, and what has been done to anonymize it.",
+        "description": "A series the mode supports, and what has been done to anonymize it.",
         "properties": {
           "checked": {
             "anyOf": [
@@ -19329,6 +19345,25 @@
           "token"
         ],
         "title": "Unsubscribe",
+        "type": "object"
+      },
+      "UnsupportedCount": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "plugin": {
+            "title": "Plugin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plugin",
+          "items"
+        ],
+        "title": "UnsupportedCount",
         "type": "object"
       },
       "UpdateEmailOut": {

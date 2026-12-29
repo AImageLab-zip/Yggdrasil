@@ -136,6 +136,11 @@ const messages = defineMessages({
     defaultMessage:
       "Not every picture was looked at. Look at the others, or state that you checked the data.",
   },
+  statementNeeded: {
+    id: "errors.statementNeeded",
+    defaultMessage:
+      "This release holds items that Anonymize does not support, such as videos. State that you checked the data.",
+  },
   slugTaken: { id: "errors.slugTaken", defaultMessage: "Another project uses this slug." },
   notAllowedToCreate: {
     id: "errors.notAllowedToCreate",
@@ -327,6 +332,8 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.coversChanged);
       case "pictures-not-checked":
         return intl.formatMessage(messages.picturesNotChecked);
+      case "statement-needed":
+        return intl.formatMessage(messages.statementNeeded);
       case "slug-taken":
         return intl.formatMessage(messages.slugTaken);
       case "not-allowed-to-create":

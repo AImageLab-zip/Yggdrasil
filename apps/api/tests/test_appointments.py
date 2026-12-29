@@ -10,9 +10,10 @@ from signing import Identity
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_auth_keys import identity_keys
 from test_members import new_email
+from test_open_projects import invited
 from test_projects import problem_type
 from test_second_step import queued
-from test_server_admin import invited, join_server, server_project
+from test_server_admin import join_server, server_project
 
 from ygg_api import jobs
 from ygg_api.projects.appointments import TASK, VALID, undo_token

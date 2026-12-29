@@ -30,6 +30,7 @@ import {
   useIntl,
 } from "react-intl";
 import { formatBytes } from "../admin/format.ts";
+import { countKinds, kindOfPlugin, unsupportedText } from "../anonymize/supported.ts";
 import { projectIndexQuery } from "../data/sync.ts";
 import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
@@ -181,6 +182,10 @@ const startedBy = defineMessage<{ when: string; who: string }>({
 const lookedMessage = defineMessage<{ checked: number; total: number }>({
   id: "export.list.looked",
   defaultMessage: "{checked} of {total} pictures looked at",
+});
+const unsupportedMessage = defineMessage<{ items: string }>({
+  id: "export.list.unsupported",
+  defaultMessage: "Not checked in Yggdrasil: {items}",
 });
 const checkedBy = defineMessage<{ when: string; who: string }>({
   id: "export.list.checkedBy",
@@ -564,6 +569,20 @@ export function ExportsList({
                   {row.lookedThrough && row.pictures && (
                     <span className="text-xs text-fg-muted" data-guide="export-looked-through">
                       {intl.formatMessage(lookedMessage, row.pictures)}
+                    </span>
+                  )}
+                  {row.unsupported && row.unsupported.length > 0 && (
+                    <span className="text-xs text-fg-muted" data-guide="export-not-checked">
+                      {intl.formatMessage(unsupportedMessage, {
+                        items: unsupportedText(
+                          intl,
+                          countKinds(
+                            row.unsupported.map(
+                              ({ plugin, items }) => [kindOfPlugin(plugin), items] as const,
+                            ),
+                          ),
+                        ),
+                      })}
                     </span>
                   )}
                   {row.coversChanged && row.revoked === null && row.purged === null && (

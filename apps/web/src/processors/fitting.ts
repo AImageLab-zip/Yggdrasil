@@ -21,8 +21,9 @@ import type {
   ProcessorDescriptor,
 } from "@yggdrasil/specs";
 import { COVERS_TASK } from "@yggdrasil/specs";
+import { mayBeAnonymized } from "../anonymize/supported.ts";
 import type { OfferedProcessor } from "./catalog.ts";
-import { entryIdOf, isSeriesOutput, mayCover, newEntry, requiredInputs } from "./descriptor.ts";
+import { COVER_TYPE, entryIdOf, isSeriesOutput, newEntry, requiredInputs } from "./descriptor.ts";
 
 /** A task's labels as the editor lists them: ID and display name. */
 export interface LabelRef {
@@ -104,6 +105,23 @@ export function guessMapping(
 export function manifestPlugins(manifest: Partial<Manifest> | undefined): Set<string> {
   return new Set((manifest?.modalities ?? []).map((m) => m.plugin));
 }
+
+/**
+ * Whether an output may suggest what to cover: boxes, by a processor that reads some modality of
+ * the project whose pictures can be covered (videos, slides, surfaces and signals cannot).
+ */
+export const mayCover = (
+  output: Output,
+  { inputs }: Pick<ProcessorDescriptor, "inputs">,
+  manifest: Partial<Manifest> | undefined,
+): boolean => {
+  const plugins = manifestPlugins(manifest);
+  return (
+    !isSeriesOutput(output) &&
+    output.type === COVER_TYPE &&
+    inputs.modalities.some((plugin) => plugins.has(plugin) && mayBeAnonymized(plugin))
+  );
+};
 
 /** Levels a job's results may be about, from its own level down (spec §10). */
 const DEPTH: readonly string[] = ["patient", "study", "series", "asset"];
@@ -264,7 +282,8 @@ export function offers(
         continue;
       }
       const holding = tasks.filter((task) => records(descriptor, output, task, manifest));
-      const suggests = covers && mayCover(output) && entry.trigger !== "interactive";
+      const suggests =
+        covers && mayCover(output, descriptor, manifest) && entry.trigger !== "interactive";
       if (suggests) {
         candidates.add(COVERS_TASK);
         const picked = chosen.get(offer.id);

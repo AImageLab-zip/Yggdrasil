@@ -215,10 +215,6 @@ export interface ModalityRef {
 /** What a box output may suggest instead of answering a task: parts to cover (spec §7). */
 export const COVER_TYPE = "ygg.geometry.box@1";
 
-/** Whether an output may suggest what to cover in pictures. */
-export const mayCover = (output: ProcessorDescriptor["outputs"][number]): boolean =>
-  !isSeriesOutput(output) && output.type === COVER_TYPE;
-
 /** Whether a descriptor output writes derived series rather than annotations (1.28.0). */
 export function isSeriesOutput(output: ProcessorDescriptor["outputs"][number]): boolean {
   return output.kind === "series";

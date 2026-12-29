@@ -19,7 +19,7 @@
  * - `YGG_INSTITUTION_NAME`: the institution that runs this installation, as the web app names it
  *   (spec §16). The landing page's hero names it; unset, it names no institution.
  * - `YGG_PUBLIC_SIGN_UP`: the API's setting of the same name. True, the hero offers "Try the demo",
- *   which opens the web app's `/sign-up` route; unset, it does not.
+ *   which opens the web app's `/sign-up` route; unset, it offers the docs there.
  * - `YGG_DEMO_ACCOUNT_RETENTION_DAYS`: the API's setting of the same name, for the privacy notice.
  *   A number of days (at least 30), idle demo accounts are deleted after it; unset, 0 or empty,
  *   they are kept as other accounts are.
