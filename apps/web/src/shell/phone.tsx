@@ -1,6 +1,7 @@
 /**
  * What a phone may do (below Tailwind's `sm`): each route says it in `staticData.phone`, inherited
- * by its children. `full` pages work as on a desktop (Home, the workspace for viewing, Account);
+ * by its children. `full` pages work as on a desktop (Home, the workspace for viewing, Account,
+ * emails about updates);
  * `read` pages show without their editing controls (the project overview, Releases); every other
  * page shows `WiderScreen` instead of a squeezed editor.
  */

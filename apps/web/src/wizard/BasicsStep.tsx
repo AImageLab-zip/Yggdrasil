@@ -29,6 +29,7 @@ import { Form } from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { ProjectSwitches } from "../anonymize/ProjectSwitches.tsx";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
+import { StepUpCancelled } from "../auth/StepUp.tsx";
 import { useAutosave } from "../autosave.ts";
 import { keyWorker, toBase64 } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
@@ -70,7 +71,7 @@ const messages = defineMessages({
   privateTitle: { id: "wizard.basics.privateTitle", defaultMessage: "Protocol and notes" },
   privateText: {
     id: "wizard.basics.privateText",
-    defaultMessage: "Encrypted: only members read them.",
+    defaultMessage: "Shown only to the project's people.",
   },
   protocol: { id: "wizard.basics.protocol", defaultMessage: "Protocol" },
   notes: { id: "wizard.basics.notes", defaultMessage: "Notes" },
@@ -164,7 +165,7 @@ const messages = defineMessages({
   textPlain: {
     id: "wizard.basics.textPlain",
     defaultMessage:
-      "By default the manifest is plaintext: the server and processors read the names of modalities, sequences, timepoints, fields, tasks, options and labels, and the guidelines. Encrypted, they see only IDs, so per-label progress shows IDs to them.",
+      "By default the manifest is plaintext: the server and processors read the names of modalities, sequences, timepoints, fields, tasks, options and labels, and the guidelines. Encrypted, they see only IDs in their place. In a server-encrypted project the server holds the key, so its operator could still read them.",
   },
   encryptText: {
     id: "wizard.basics.encryptText",
@@ -216,8 +217,10 @@ function basicsBackend(
       }
       return (await patch({ [field]: stored }))[field]?.id ?? "";
     },
+    // They closed "Confirm it's you": asking again by itself would only bring it back.
     retryable: (error) =>
-      isTransient(error) || !(error instanceof ApiError) || error.status === 401,
+      !(error instanceof StepUpCancelled) &&
+      (isTransient(error) || !(error instanceof ApiError) || error.status === 401),
     code: (error) =>
       isTransient(error)
         ? "offline"

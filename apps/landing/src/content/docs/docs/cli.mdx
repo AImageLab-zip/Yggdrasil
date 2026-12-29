@@ -25,7 +25,7 @@ deno task compile        # writes dist/ygg
 ygg login --server https://ygg.example.org --email you@example.org
 ```
 
-You get an email with a sign-in code; type it. The first time, `ygg` asks for your **data password** (typed without being shown), as a new browser does. From a script, give the code and the password on two lines of standard input. If your account has a [second sign-in step](/docs/privacy-security/#signing-in), `ygg` asks for a code from your authenticator app, or a recovery code, right after the emailed one. An admin who has not set it up yet does that in a browser: `ygg login` says where and by when, and once the time is over it stops until it is done. An older `ygg` tells you to update it.
+Type the code your authenticator app shows, if you set one up, or press Enter: you get an email with a sign-in code; type that. The first time, `ygg` asks for your **data password** (typed without being shown), as a new browser does. From a script, give the app's code and the password on two lines of standard input (or an empty line, the emailed code and the password). If your account has a [second sign-in step](/docs/privacy-security/#signing-in) and you signed in by email, `ygg` asks for your app's code, or a recovery code, the first time a command does what only an admin can, such as uploading. Before running such commands unattended, sign in with the app's code. An admin who has not set it up yet does that in a browser: `ygg login` says where and by when, and once the time is over it stops until it is done. An older `ygg` signs in by email only and cannot give the app's code: update it to upload or change anything as an admin.
 
 An account without a data password approves this machine from a browser where you are already signed in instead:
 
@@ -33,7 +33,7 @@ An account without a data password approves this machine from a browser where yo
 2. On that browser, open the link (or open **Security** and type the code), then **Continue**.
 3. Both show a 6-digit code. If they match, choose **The codes match** there.
 
-This machine is then one of your devices: it remembers you in `~/.config/yggdrasil/credentials.json`, readable by you only (`YGG_CONFIG_DIR` sets another folder). The **Security** page lists it under **Your devices**. Later sign-ins need only the email code.
+This machine is then one of your devices: it remembers you in `~/.config/yggdrasil/credentials.json`, readable by you only (`YGG_CONFIG_DIR` sets another folder). The **Security** page lists it under **Your devices**. Later sign-ins need only a code.
 
 `ygg logout` ends the session; `ygg logout --forget` also makes this machine forget you. Remove it on the **Security** page too.
 

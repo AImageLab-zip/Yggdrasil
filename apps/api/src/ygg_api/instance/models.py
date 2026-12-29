@@ -226,6 +226,50 @@ class InstanceSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+VISITS_SINCE = "demo-visits"
+"""The setting that says since when visits to demo projects are recorded (``since``, ISO 8601):
+migration 0096 wrote it, and nobody changes it."""
+
+
+class UpdateEmail(IdMixin, Base):
+    """An email about updates that a superadmin wrote (``instance.update_emails``): one sending of
+    a text to the people they picked, or a text they only tested. The same text sent to other people
+    later is another row; who each was for is in ``update_email_recipients``."""
+
+    __tablename__ = "update_emails"
+
+    subject: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text)
+    subject_it: Mapped[str | None] = mapped_column(String(200))
+    text_it: Mapped[str | None] = mapped_column(Text)
+    tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When a superadmin had it sent to themselves; null for one sent to people."""
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When it was sent to people; null for a test."""
+    sent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    recipients: Mapped[int | None]
+    """How many people it was for when it was sent."""
+    delivered: Mapped[int] = mapped_column(server_default="0", default=0)
+    """How many emails have gone out so far. Counted here: recipients go with their accounts."""
+
+
+class UpdateEmailRecipient(Base):
+    """That an email about updates was for an account, so that nobody gets the same text twice.
+    Deleted with the account."""
+
+    __tablename__ = "update_email_recipients"
+
+    email_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("update_emails.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When their email went out; null until then, and for good when they stopped the emails first
+    or the mail server refused it."""
+
+
 class JobWorker(Base):
     """What the job worker (`ygg-worker`) keeps about itself: which escrow key it held when it
     last started, so that the console can say when it is not the one open projects name

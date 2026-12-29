@@ -21,7 +21,6 @@ import { BarList } from "../admin/charts.tsx";
 import { meQuery } from "../auth/session.ts";
 import { errorMessage } from "../errors.ts";
 import type { Project } from "../projects/data.ts";
-import { useEncryption } from "../projects/encryption.ts";
 import { memberName, membersQuery } from "../projects/members.ts";
 import { Card, ProgressCard, ReadersCard } from "../projects/ProjectHome.tsx";
 import { activityQuery, readerProgress } from "../projects/readers.ts";
@@ -53,17 +52,12 @@ const messages = defineMessages({
   reportsText: {
     id: "stats.reports.text",
     defaultMessage:
-      "What the annotations say is computed by the export worker, not in this browser: label counts and sizes, agreement between readers (Cohen's and Fleiss' kappa, Krippendorff's alpha, ICC, Dice and IoU), processors and imported datasets against readers, corrections, and a methods paragraph for a paper.",
-  },
-  reportsTextServer: {
-    id: "stats.reports.textServer",
-    defaultMessage:
-      "What the annotations say is computed when the report is made: label counts and sizes, agreement between readers (Cohen's and Fleiss' kappa, Krippendorff's alpha, ICC, Dice and IoU), processors and imported datasets against readers, corrections, and a methods paragraph for a paper.",
+      "Label counts and sizes, agreement between readers (Cohen's and Fleiss' kappa, Krippendorff's alpha, ICC, Dice and IoU), processors and imported datasets against readers, corrections, and a methods paragraph for a paper.",
   },
   reportsHow: {
     id: "stats.reports.how",
     defaultMessage:
-      "A report is a release with the statistics report among its formats: choose what it covers as for any release. It holds a page to read, the tables as CSV and the figures as JSON.",
+      "A report is made as a release. It holds a page to read, the tables as CSV and the figures as JSON.",
   },
   newReport: { id: "stats.reports.new", defaultMessage: "New report" },
   allReports: { id: "stats.reports.list", defaultMessage: "Releases and reports" },
@@ -157,7 +151,7 @@ function ProgressPanel({ project }: { project: Project }) {
           <FormattedMessage {...queueMessage} values={{ count: queueLeft }} />
         </p>
       )}
-      <ProgressCard project={project} />
+      <ProgressCard project={project} linked={false} />
       <DaysCard days={days} ownOnly={ownOnly} />
       {!ownOnly && <ReadersCard project={project} className="lg:col-span-2" />}
       <TimeCard project={project} className="lg:col-span-2" />
@@ -286,11 +280,10 @@ function TimeCard({ project, className }: { project: Project; className?: string
 function ReportsPanel({ project }: { project: Project }) {
   const intl = useIntl();
   const canExport = !!project.membership?.permissions.includes("data.export");
-  const served = useEncryption(project) === "server";
   return (
     <Card title={intl.formatMessage(messages.reportsTitle)} guide="stats-reports">
       <p className="max-w-prose text-sm">
-        <FormattedMessage {...(served ? messages.reportsTextServer : messages.reportsText)} />
+        <FormattedMessage {...messages.reportsText} />
       </p>
       <p className="max-w-prose text-sm text-fg-muted">
         <FormattedMessage {...messages.reportsHow} />

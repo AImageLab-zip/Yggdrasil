@@ -228,6 +228,7 @@ function JobDetails({ project, job, userId }: { project: Project; job: Job; user
     OPEN_JOBS.has(job.status) &&
     ((mine && permissions.includes("jobs.run")) || permissions.includes("processors.manage"));
   const data = detail.data;
+  const granted = data?.inputs.filter((input) => input.granted).length ?? 0;
   const processors = useQuery({ ...processorsQuery(project.id), enabled: job.status === "queued" });
   const runner = processors.data?.find((p) => p.id === job.processor);
   return (
@@ -239,11 +240,12 @@ function JobDetails({ project, job, userId }: { project: Project; job: Job; user
       )}
       {data && (
         <p className="text-sm text-fg-muted">
-          {intl.formatMessage(inputsMessage, {
-            inputs: data.inputs.length,
-            granted: data.inputs.filter((input) => input.granted).length,
-          })}
-          {" · "}
+          {granted < data.inputs.length && (
+            <>
+              {intl.formatMessage(inputsMessage, { inputs: data.inputs.length, granted })}
+              {" · "}
+            </>
+          )}
           {intl.formatMessage(outputsMessage, { count: data.outputs.length })}
         </p>
       )}

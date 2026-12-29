@@ -7,6 +7,8 @@ import { defineMessages } from "react-intl";
 export const titles = defineMessages({
   signIn: { id: "title.signIn", defaultMessage: "Sign in" },
   signUp: { id: "title.signUp", defaultMessage: "Try the demo" },
+  removeAdmin: { id: "title.removeAdmin", defaultMessage: "New admin" },
+  unsubscribe: { id: "title.unsubscribe", defaultMessage: "Stop emails" },
   newBrowser: { id: "title.newBrowser", defaultMessage: "New browser" },
   request: { id: "title.request", defaultMessage: "Request a project" },
   download: { id: "title.download", defaultMessage: "Release download" },
@@ -32,6 +34,7 @@ export const titles = defineMessages({
   requestDetail: { id: "title.requestDetail", defaultMessage: "Request" },
   feedback: { id: "title.feedback", defaultMessage: "Feedback" },
   users: { id: "title.users", defaultMessage: "Users" },
+  updateEmails: { id: "title.updateEmails", defaultMessage: "Emails about updates" },
   user: { id: "title.user", defaultMessage: "User" },
   catalogProcessors: { id: "title.catalogProcessors", defaultMessage: "Processors" },
   plugins: { id: "title.plugins", defaultMessage: "Plugins" },

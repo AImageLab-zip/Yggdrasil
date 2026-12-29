@@ -75,11 +75,11 @@ const messages = defineMessages({
   problemsTitle: { id: "wizard.review.problemsTitle", defaultMessage: "Problems" },
   noProblems: {
     id: "wizard.review.noProblems",
-    defaultMessage: "No problems found. The server checks again.",
+    defaultMessage: "No problems found.",
   },
   noBlocking: {
     id: "wizard.review.noBlocking",
-    defaultMessage: "No blocking problems. The server checks again.",
+    defaultMessage: "No blocking problems.",
   },
   upload: { id: "wizard.review.upload", defaultMessage: "Upload data" },
   invite: { id: "wizard.review.invite", defaultMessage: "Invite people" },

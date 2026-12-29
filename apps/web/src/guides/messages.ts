@@ -81,8 +81,7 @@ const pageTours = defineMessages({
   },
   "guide.project.progress": {
     id: "guide.project.progress",
-    defaultMessage:
-      "Each required task's items done, as the server counts submitted annotations within your sites.",
+    defaultMessage: "Each required task's items done, within your sites.",
   },
   "guide.project.pages": {
     id: "guide.project.pages",
@@ -92,7 +91,7 @@ const pageTours = defineMessages({
   "guide.project.figures": {
     id: "guide.project.figures",
     defaultMessage:
-      "A figure per page at a glance: patients, active people, active processors, releases ready (and failed), sealed snapshots and the manifest version. Each opens its page.",
+      "A figure per page at a glance: patients, active people, active processors, releases ready (and failed) and sealed snapshots. Each opens its page.",
   },
   "guide.project.about": {
     id: "guide.project.about",
@@ -465,8 +464,7 @@ const pageTours = defineMessages({
   },
   "guide.statistics.page": {
     id: "guide.statistics.page",
-    defaultMessage:
-      "Statistics: progress as the server counts it, and reports on what the annotations say. Nothing is computed in this browser.",
+    defaultMessage: "Statistics: progress, and reports on what the annotations say.",
   },
   "guide.statistics.days": {
     id: "guide.statistics.days",
@@ -513,14 +511,13 @@ const pageTours = defineMessages({
     id: "guide.profile.terms",
     defaultMessage: "The research-use terms you accepted, and when.",
   },
+  "guide.profile.updates": {
+    id: "guide.profile.updates",
+    defaultMessage: "Whether we email you about updates to Yggdrasil, and since when.",
+  },
   "guide.account.tabs": {
     id: "guide.account.tabs",
-    defaultMessage:
-      "Your account in one place: profile and preferences, security and signed-in browsers.",
-  },
-  "guide.profile.preferences": {
-    id: "guide.profile.preferences",
-    defaultMessage: "The language and theme of the app are in your account menu: this opens it.",
+    defaultMessage: "Your account in one place: profile, security and signed-in browsers.",
   },
   "guide.devices.signOutOthers": {
     id: "guide.devices.signOutOthers",
@@ -550,7 +547,13 @@ const pageTours = defineMessages({
   },
   "guide.signIn.email": {
     id: "guide.signIn.email",
-    defaultMessage: "Your email address. A code is sent there; no password.",
+    defaultMessage:
+      "Your email address. No password: a code signs you in, sent there or shown by your authenticator app.",
+  },
+  "guide.signIn.byApp": {
+    id: "guide.signIn.byApp",
+    defaultMessage:
+      "Set up an authenticator app here before? Its code works in place of the email.",
   },
   "guide.signIn.code": {
     id: "guide.signIn.code",
@@ -563,16 +566,24 @@ const pageTours = defineMessages({
   },
   "guide.signIn.secondStep": {
     id: "guide.signIn.secondStep",
-    defaultMessage: "Your second step: a code from your authenticator app, or a recovery code.",
+    defaultMessage: "The 6 digits your authenticator app shows now. Each code works once.",
   },
   "guide.signIn.secondStepSetup": {
     id: "guide.signIn.secondStepSetup",
     defaultMessage:
-      "Admins sign in with a second step. Scan the code with an authenticator app, or copy the key into it.",
+      "Admins need an authenticator app. Scan the code with it, or copy the key into it.",
   },
   "guide.signIn.otherWays": {
     id: "guide.signIn.otherWays",
     defaultMessage: "Another browser of yours, or starting over with a new password.",
+  },
+  "guide.removeAdmin.act": {
+    id: "guide.removeAdmin.act",
+    defaultMessage: "Takes back only the admin the email names, in that one project.",
+  },
+  "guide.unsubscribe.act": {
+    id: "guide.unsubscribe.act",
+    defaultMessage: "Stops only the emails about updates. You need not sign in.",
   },
   "guide.newBrowser.signOut": {
     id: "guide.newBrowser.signOut",
@@ -595,6 +606,14 @@ const pageTours = defineMessages({
     id: "guide.signUp.email",
     defaultMessage:
       "Your email address. The browser runs a short check first, then a code is sent there.",
+  },
+  "guide.signUp.profile": {
+    id: "guide.signUp.profile",
+    defaultMessage: "Who you are, as the operators of this instance see it.",
+  },
+  "guide.signUp.updates": {
+    id: "guide.signUp.updates",
+    defaultMessage: "Tick it to hear about new versions. Your Profile page changes it later.",
   },
   "guide.signUp.signIn": {
     id: "guide.signUp.signIn",
@@ -658,12 +677,11 @@ const pageTours = defineMessages({
   },
   "guide.console.projects.table": {
     id: "guide.console.projects.table",
-    defaultMessage: "Every project with its usage and quotas. Plaintext metadata only.",
+    defaultMessage: "Every project with its usage and quotas.",
   },
   "guide.console.projects.filter": {
     id: "guide.console.projects.filter",
-    defaultMessage:
-      "Filter by title, slug or status; sort by any column. The server pages the table: choose the rows per page under it.",
+    defaultMessage: "Filter by title, slug or status; sort by any column.",
   },
   "guide.console.projects.requests": {
     id: "guide.console.projects.requests",
@@ -729,6 +747,40 @@ const pageTours = defineMessages({
   "guide.console.users.search": {
     id: "guide.console.users.search",
     defaultMessage: "Find accounts by email.",
+  },
+  "guide.console.users.tier": {
+    id: "guide.console.users.tier",
+    defaultMessage: "Demo accounts alone, with how many came in and how many came back.",
+  },
+  "guide.console.users.updates": {
+    id: "guide.console.users.updates",
+    defaultMessage: "Write to the people you pick about updates.",
+  },
+  "guide.console.updates.form": {
+    id: "guide.console.updates.form",
+    defaultMessage: "The subject and the text, in English and, if you want, in Italian.",
+  },
+  "guide.console.updates.preview": {
+    id: "guide.console.updates.preview",
+    defaultMessage: "How the email looks, with the link that stops them.",
+  },
+  "guide.console.updates.people": {
+    id: "guide.console.updates.people",
+    defaultMessage:
+      "Tick people, or filter and select all shown. People who did not ask for updates are marked and added apart; people who unsubscribed cannot be picked.",
+  },
+  "guide.console.updates.test": {
+    id: "guide.console.updates.test",
+    defaultMessage: "Sends it to you alone, if you want to see it in your mailbox first.",
+  },
+  "guide.console.updates.send": {
+    id: "guide.console.updates.send",
+    defaultMessage: "Shows who gets it before it goes. Nobody gets the same text twice.",
+  },
+  "guide.console.updates.sent": {
+    id: "guide.console.updates.sent",
+    defaultMessage:
+      "What was sent, when and by whom. A subject opens the list of people, and lets you send the text to others.",
   },
   "guide.console.users.table": {
     id: "guide.console.users.table",
@@ -1200,7 +1252,7 @@ const pageTours = defineMessages({
   "guide.whatsNew.statistics": {
     id: "guide.whatsNew.statistics",
     defaultMessage:
-      "New: a project's Statistics page shows the dataset's figures and the agreement between readers, computed in your browser.",
+      "New: a project's Statistics page shows the dataset's figures and the agreement between readers.",
   },
 });
 

@@ -76,7 +76,6 @@ describe("PeopleBoard", () => {
   test("shows numbers to compare in an end-to-end encrypted project", async () => {
     await board(false, false);
     expect(document.body.textContent).toMatch(/Confirm it's really bruno/);
-    expect(document.body.textContent).toMatch(/while an admin has the app open/);
     await userEvent.click(screen.getByRole("button", { name: "Actions for bruno@example.org" }));
     expect(screen.getByRole("menuitem", { name: "Numbers to compare" })).toBeTruthy();
   });

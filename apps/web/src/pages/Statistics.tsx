@@ -21,10 +21,6 @@ const route = getRouteApi("/app/keys/projects/$projectId/statistics");
 
 const messages = defineMessages({
   title: { id: "statsPage.title", defaultMessage: "Statistics" },
-  intro: {
-    id: "statsPage.intro",
-    defaultMessage: "Progress as the server counts it; reports on the annotations' content.",
-  },
   loading: { id: "statsPage.loading", defaultMessage: "Loading the project…" },
 });
 
@@ -55,11 +51,7 @@ function Page({ projectId }: { projectId: string }) {
   }
   return (
     <>
-      <PageHeader
-        title={<FormattedMessage {...messages.title} />}
-        subtitle={<FormattedMessage {...messages.intro} />}
-        data-guide="stats-page"
-      />
+      <PageHeader title={<FormattedMessage {...messages.title} />} data-guide="stats-page" />
       <StatisticsView
         project={project.data}
         manifest={manifest}

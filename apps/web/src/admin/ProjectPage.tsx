@@ -12,8 +12,6 @@ import {
   Cell,
   Column,
   Meter,
-  Popover,
-  PopoverTrigger,
   Row,
   Tab,
   TabList,
@@ -26,7 +24,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from "@yggdrasil/ui";
-import { Activity, Cpu, History, Info, TriangleAlert, Users } from "lucide-react";
+import { Activity, Cpu, History, TriangleAlert, Users } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   defineMessage,
@@ -58,6 +56,7 @@ import {
 } from "./data.ts";
 import { formatBytes, formatWhen } from "./format.ts";
 import { AppointAdmin, ProjectActions } from "./ProjectActions.tsx";
+import { quotaWords } from "./quota.ts";
 import { membershipStates } from "./UserPage.tsx";
 
 const route = getRouteApi("/app/admin/projects/$projectId");
@@ -73,11 +72,6 @@ const jobStatusMessages = defineMessages({
   failed: { id: "admin.project.job.failed", defaultMessage: "Failed" },
   expired: { id: "admin.project.job.expired", defaultMessage: "Expired" },
   cancelled: { id: "admin.project.job.cancelled", defaultMessage: "Cancelled" },
-});
-
-const operatorsSee = defineMessage({
-  id: "admin.project.operatorsSee",
-  defaultMessage: "This page shows usage and membership only, never images or annotations.",
 });
 
 /** The app's plugins, loaded apart from the console (only Storage by modality names them). */
@@ -169,14 +163,11 @@ const messages = defineMessages({
   chain: { id: "admin.project.chain", defaultMessage: "Audit chain" },
   site: { id: "admin.project.site", defaultMessage: "Site" },
   allSites: { id: "admin.project.allSites", defaultMessage: "All sites" },
-  details: { id: "admin.project.details", defaultMessage: "Details" },
-  keyVersion: { id: "admin.project.keyVersion", defaultMessage: "Project key version" },
-  projectId: { id: "admin.project.projectId", defaultMessage: "Project ID" },
 });
 
-const facts = defineMessage<{ slug: string; created: string; version: string }>({
+const facts = defineMessage<{ slug: string; created: string }>({
   id: "admin.project.summary",
-  defaultMessage: "{slug} · created {created} · settings {version}",
+  defaultMessage: "{slug} · created {created}",
 });
 
 const ofQuota = defineMessage<{ used: string; quota: string }>({
@@ -217,16 +208,6 @@ const taskById = defineMessage<{ id: string }>({
 const jobSummary = defineMessage<{ succeeded: number; failed: number; open: number }>({
   id: "admin.project.jobSummary",
   defaultMessage: "{succeeded, number} succeeded, {failed, number} failed, {open, number} open",
-});
-
-const versionLabel = defineMessage<{ version: number }>({
-  id: "admin.project.version",
-  defaultMessage: "v{version, number}",
-});
-
-const unpublished = defineMessage({
-  id: "admin.project.unpublished",
-  defaultMessage: "not published",
 });
 
 const PERIODS = [30, 90, 365] as const;
@@ -310,6 +291,7 @@ function Usage({
             maxValue={Math.max(quotas.storageBytes, 1)}
             valueLabel={storageText}
             showValue
+            {...quotaWords(intl)}
           />
           <Meter
             label={intl.formatMessage(messages.members)}
@@ -317,6 +299,7 @@ function Usage({
             maxValue={Math.max(quotas.members, 1)}
             valueLabel={membersText}
             showValue
+            {...quotaWords(intl)}
           />
           <Meter
             label={intl.formatMessage(messages.processorsQuota)}
@@ -324,6 +307,7 @@ function Usage({
             maxValue={Math.max(quotas.processors, 1)}
             valueLabel={processorsText}
             showValue
+            {...quotaWords(intl)}
           />
         </div>
       </Section>
@@ -856,40 +840,11 @@ export function AdminProjectPage() {
       help={intl.formatMessage(facts, {
         slug: project.slug,
         created: formatDateTime(intl, project.createdAt, "date"),
-        version:
-          project.manifestVersion === null
-            ? intl.formatMessage(unpublished)
-            : intl.formatMessage(versionLabel, { version: project.manifestVersion }),
       })}
       back={back}
-      actions={
-        <>
-          <PopoverTrigger>
-            <Button variant="ghost" data-guide="console-project-details">
-              <Info aria-hidden />
-              <FormattedMessage {...messages.details} />
-            </Button>
-            <Popover aria-label={intl.formatMessage(messages.details)} placement="bottom end">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                <dt className="text-fg-muted">
-                  <FormattedMessage {...messages.keyVersion} />
-                </dt>
-                <dd className="tabular-nums">{intl.formatNumber(project.epoch)}</dd>
-                <dt className="text-fg-muted">
-                  <FormattedMessage {...messages.projectId} />
-                </dt>
-                <dd className="font-mono break-all">{project.id}</dd>
-              </dl>
-            </Popover>
-          </PopoverTrigger>
-          <ProjectActions project={project} />
-        </>
-      }
+      actions={<ProjectActions project={project} />}
       guide="console-project"
     >
-      <p className="-mt-1 text-xs text-fg-muted" data-guide="console-project-boundary">
-        <FormattedMessage {...operatorsSee} />
-      </p>
       <Tabs
         selectedKey={tab}
         onSelectionChange={(key) =>

@@ -43,7 +43,6 @@ import { joinRequestsQuery } from "../projects/demo.tsx";
 import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
 import { KeyNotice } from "../projects/KeyNotice.tsx";
 import type { Member } from "../projects/members.ts";
-import { StatusBadge } from "../projects/ProjectBadges.tsx";
 import {
   ProjectRestricted,
   ProjectUnavailable,
@@ -136,12 +135,6 @@ function Board({ project }: { project: Project }) {
     <>
       <PageHeader
         title={<FormattedMessage {...messages.title} />}
-        subtitle={
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="wrap-break-word">{project.title}</span>
-            <StatusBadge status={project.status} />
-          </div>
-        }
         actions={
           <Button
             variant="primary"

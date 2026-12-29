@@ -73,7 +73,6 @@ import { ActionDialog, Failure, Footer } from "./ProjectActions.tsx";
 import {
   CreatorBadge,
   DemoBadge,
-  identityMessage,
   KeysText,
   SuperadminBadge,
   UserStatusBadge,
@@ -272,14 +271,7 @@ const messages = defineMessages({
   signOutConfirm: { id: "admin.user.signOutConfirm", defaultMessage: "Sign out all sessions" },
   signedOut: { id: "admin.user.signedOut", defaultMessage: "All sessions ended." },
   actions: { id: "admin.user.actions", defaultMessage: "Actions" },
-  details: { id: "admin.user.details", defaultMessage: "Details" },
-  identity: { id: "admin.user.identity", defaultMessage: "Identity" },
-  accountId: { id: "admin.user.accountId", defaultMessage: "Account ID" },
   noOpenSessions: { id: "admin.user.noOpenSessions", defaultMessage: "No open sessions." },
-  operatorsSee: {
-    id: "admin.user.operatorsSee",
-    defaultMessage: "Operators see account and usage data only, never images, annotations or keys.",
-  },
   noKeysToReset: {
     id: "admin.user.noKeysToReset",
     defaultMessage: "No identity keys to reset.",
@@ -855,16 +847,13 @@ function Memberships({ user }: { user: AdminUserDetail }) {
           {(membership) => (
             <Row id={membership.projectId} data-guide="console-user-project">
               <Cell>
-                <div className="flex flex-col">
-                  <Link
-                    to="/admin/projects/$projectId"
-                    params={{ projectId: membership.projectId }}
-                    className="self-start rounded-control font-medium underline-offset-2 outline-none hover:underline focus-visible:focus-ring"
-                  >
-                    {membership.title}
-                  </Link>
-                  <span className="font-mono text-xs text-fg-muted">{membership.slug}</span>
-                </div>
+                <Link
+                  to="/admin/projects/$projectId"
+                  params={{ projectId: membership.projectId }}
+                  className="rounded-control font-medium underline-offset-2 outline-none hover:underline focus-visible:focus-ring"
+                >
+                  {membership.title}
+                </Link>
               </Cell>
               <Cell>
                 <RoleName role={membership.role} />
@@ -1007,7 +996,13 @@ export function AdminUserPage() {
               </Fact>
               <Fact label={intl.formatMessage(messages.affiliation)}>
                 {user.profile
-                  ? `${intl.formatMessage(affiliationNames[user.profile.affiliation])} · ${user.profile.institution}`
+                  ? [
+                      user.profile.affiliation &&
+                        intl.formatMessage(affiliationNames[user.profile.affiliation]),
+                      user.profile.institution,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
                   : intl.formatMessage(messages.noProfile)}
               </Fact>
               <Fact label={intl.formatMessage(messages.terms)}>
@@ -1046,28 +1041,6 @@ export function AdminUserPage() {
                 {formatWhen(intl, user.keysUpdatedAt, never)}
               </Fact>
             </dl>
-            <p className="py-1 text-xs text-fg-muted" data-guide="console-user-boundary">
-              <FormattedMessage {...messages.operatorsSee} />
-            </p>
-            <details className="py-2 text-xs" data-guide="console-user-details">
-              <summary className="w-fit cursor-pointer rounded-control text-fg-muted underline underline-offset-2 outline-none focus-visible:focus-ring">
-                <FormattedMessage {...messages.details} />
-              </summary>
-              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-fg-muted">
-                <dt>
-                  <FormattedMessage {...messages.identity} />
-                </dt>
-                <dd>
-                  {user.hasKeys
-                    ? intl.formatMessage(identityMessage, { generation: user.keyGeneration })
-                    : intl.formatMessage(messages.never)}
-                </dd>
-                <dt>
-                  <FormattedMessage {...messages.accountId} />
-                </dt>
-                <dd className="font-mono break-all">{user.id}</dd>
-              </dl>
-            </details>
           </section>
           <section
             aria-labelledby="user-actions"

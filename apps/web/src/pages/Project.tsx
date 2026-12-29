@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import type { Tour } from "@yggdrasil/specs";
 import { Button, cn, PageHeader } from "@yggdrasil/ui";
-import { ChevronRight } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { usePageGuide } from "../guides/GuideContext.tsx";
@@ -10,14 +9,12 @@ import { projectRoleStep } from "../guides/generate.ts";
 import { TOURS } from "../guides/tours.ts";
 import { ActivationChecklist } from "../projects/ActivationChecklist.tsx";
 import {
-  asHex,
   asText,
   type EncryptedText,
   isVisitor,
   type Project,
   projectKeysQuery,
   projectQuery,
-  secretsQuery,
 } from "../projects/data.ts";
 import { JoinRequestButton } from "../projects/demo.tsx";
 import { hasData, projectPages } from "../projects/home.ts";
@@ -33,7 +30,6 @@ import {
   ProjectAction,
   ProjectFigures,
   ReadersCard,
-  SetUpNote,
   WorkspaceLink,
 } from "../projects/ProjectHome.tsx";
 import { ProjectUnavailable, projectUnavailable } from "../projects/ProjectState.tsx";
@@ -60,15 +56,6 @@ const messages = defineMessages({
       "A demo: view its images and try its tasks. Nothing you annotate is kept; ask to join to work in it.",
   },
   showLess: { id: "project.showLess", defaultMessage: "Show less" },
-  secrets: { id: "project.secrets", defaultMessage: "Project secrets" },
-  secretsText: {
-    id: "project.secretsText",
-    defaultMessage:
-      "Values the app uses for you, e.g. to replace patient IDs with pseudonyms on upload. Nobody needs to type them.",
-  },
-  noSecrets: { id: "project.noSecrets", defaultMessage: "No project secrets." },
-  reveal: { id: "project.secretReveal", defaultMessage: "Show" },
-  hide: { id: "project.secretHide", defaultMessage: "Hide" },
 });
 
 function Section({
@@ -174,88 +161,6 @@ function ProjectTexts({ project, notes = true }: { project: Project; notes?: boo
   );
 }
 
-/** A secret, masked until asked for: decrypted only once shown. */
-function MaskedSecret({ projectId, value }: { projectId: string; value: EncryptedText }) {
-  const [shown, setShown] = useState(false);
-  return (
-    <div className="flex items-start gap-2">
-      {shown ? (
-        <Opened
-          projectId={projectId}
-          value={value}
-          type="project-secret"
-          render={(bytes) => <code className="font-mono text-xs break-all">{asHex(bytes)}</code>}
-        />
-      ) : (
-        <code className="font-mono text-xs text-fg-muted" aria-hidden>
-          ••••••••
-        </code>
-      )}
-      <Button
-        variant="ghost"
-        className="h-auto shrink-0 px-1 text-xs text-fg-muted hover:text-fg"
-        onPress={() => setShown(!shown)}
-        aria-expanded={shown}
-      >
-        <FormattedMessage {...(shown ? messages.hide : messages.reveal)} />
-      </Button>
-    </div>
-  );
-}
-
-function Secrets({ projectId }: { projectId: string }) {
-  const secrets = useQuery(secretsQuery(projectId));
-  return (
-    <section className="flex min-w-0 flex-col gap-1" data-guide="project-secrets">
-      <p className="text-xs text-fg-muted">
-        <FormattedMessage {...messages.secretsText} />
-      </p>
-      {secrets.isError && <Failure error={secrets.error} />}
-      {secrets.data?.length === 0 && (
-        <p className="text-sm text-fg-muted">
-          <FormattedMessage {...messages.noSecrets} />
-        </p>
-      )}
-      {!!secrets.data?.length && (
-        <dl className="flex flex-col gap-2">
-          {secrets.data.map((secret) => (
-            <div key={secret.name} className="flex flex-col gap-0.5" data-guide="project-secret">
-              <dt className="font-mono text-xs font-medium">{secret.name}</dt>
-              <dd>
-                <MaskedSecret projectId={projectId} value={secret.value} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </section>
-  );
-}
-
-/**
- * The project's secrets (masked until shown), folded at the bottom of the page: for admins only.
- * The signed history stays out of the page; only its alert shows (`KeyNotice`).
- */
-function Details({ project }: { project: Project }) {
-  if (project.membership?.role !== "admin") return null;
-  return (
-    <details className="group rounded-panel border border-line" data-guide="project-details">
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-panel px-3 py-2 text-sm outline-none select-none hover:bg-subtle focus-visible:focus-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          aria-hidden
-          className="size-4 shrink-0 text-fg-muted transition-transform group-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100 rtl:group-open:-rotate-90"
-        />
-        <span className="font-medium">
-          <FormattedMessage {...messages.secrets} />
-        </span>
-      </summary>
-      <div className="flex flex-col gap-5 border-t border-line p-3">
-        <Secrets projectId={project.id} />
-      </div>
-    </details>
-  );
-}
-
 /**
  * What waits in this project for this member: Home's "Needs you" lines (`projects/needs.ts`,
  * each kind asked only where the member's permissions allow it, with Home's queries), and
@@ -288,7 +193,6 @@ function Header({ project, children }: { project: Project; children?: ReactNode 
     <PageHeader
       media={<ProjectBanner project={project} className="w-40" />}
       title={project.title}
-      status={<span className="font-mono text-xs text-fg-muted">{project.slug}</span>}
       subtitle={
         <div className="flex flex-col gap-1.5 pt-1">
           {project.summary && <p className="text-fg">{project.summary}</p>}
@@ -322,8 +226,8 @@ function VisitorProject({ project }: { project: Project }) {
 
 /**
  * A project's home: its header, the workspace with the annotation progress, the pages the
- * member's role may open, the protocol and notes when set, and, for admins, the project secrets
- * folded below. No signed history or audit log here: records stay out of the UI.
+ * member's role may open, and the protocol and notes when set. No signed history, audit log or
+ * project secrets here: records and the values the app uses by itself stay out of the UI.
  */
 export function ProjectPage() {
   const { projectId } = route.useParams();
@@ -359,7 +263,6 @@ export function ProjectPage() {
         <ProjectAction project={data} />
       </Header>
       <StatusNotice project={data} />
-      <SetUpNote project={data} />
       {/* On a phone the overview is read-only: setting up waits for a wider screen. */}
       {!readOnly && <ActivationChecklist project={data} />}
       <KeyNotice projectId={projectId} keys={keys.data} />
@@ -394,7 +297,6 @@ export function ProjectPage() {
               <FormattedMessage {...messages.noAbout} />
             </p>
           )}
-          <Details project={data} />
         </Card>
         {readers && <ReadersCard project={data} className="lg:col-span-2" />}
       </div>

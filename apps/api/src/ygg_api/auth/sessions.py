@@ -48,7 +48,7 @@ from ygg_api.auth.models import (
 )
 from ygg_api.auth.models import Session as SessionRow
 from ygg_api.auth.tokens import new_token, token_hash
-from ygg_api.auth.users import Me, project_creation
+from ygg_api.auth.users import Me, asks_affiliation, project_creation
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError, problem_response
 from ygg_api.schema import ApiModel
@@ -187,12 +187,13 @@ async def start_session(
     user: User,
     settings: Settings,
     *,
-    second_step: bool = False,
+    by_app: bool = False,
     remember: bool = True,
 ) -> Me:
-    """Open a session for ``user`` and set its cookies. ``second_step``: it passed the account's
-    second step. ``remember``: whether the person asked to be remembered on this browser; the
-    account is emailed when the browser is new to it (``browsers``). The caller commits."""
+    """Open a session for ``user`` and set its cookies. ``by_app``: a code from the account's
+    authenticator app opened it, which passes the second step. ``remember``:
+    whether the person asked to be remembered on this browser; the account is emailed when the
+    browser is new to it (``browsers``). The caller commits."""
     session_id = uuid.uuid7()
     refresh = new_refresh_token(session_id, settings)
     timestamp = now()
@@ -204,7 +205,7 @@ async def start_session(
         created_at=timestamp,
         expires_at=_session_end(timestamp, timestamp, settings, remembered=remember),
         remembered=remember,
-        second_step_at=timestamp if second_step else None,
+        second_step_at=timestamp if by_app else None,
         user_agent=(request.headers.get("user-agent") or "")[:MAX_USER_AGENT] or None,
         ip_prefix=ip_prefix(request),
         last_seen_at=timestamp,
@@ -219,7 +220,8 @@ async def start_session(
     return Me.of(
         user,
         creation=await project_creation(db, user),
-        second_step=await assurance.settle(db, settings, user),
+        second_step=await assurance.settle(db, settings, user, row),
+        asks_affiliation=await asks_affiliation(db, user),
     )
 
 
@@ -287,11 +289,13 @@ where: nothing of a project."""
 async def _superadmin(auth: CurrentAuth) -> Auth:
     if not auth.user.is_superadmin:
         raise ProblemError(403, "forbidden", "Only superadmins may do this.")
+    assurance.require_passed(auth.user, auth.session)
     return auth
 
 
 Superadmin = Annotated[Auth, Depends(_superadmin)]
-"""A superadmin's session, for instance administration."""
+"""A superadmin's session, for instance administration: once their second step is on, one that
+passed it (403 `second-step-required`)."""
 
 
 # --- Routes -----------------------------------------------------------------------------------
@@ -368,7 +372,7 @@ async def refresh(request: Request, db: Session, settings: AppSettings) -> Respo
     session.last_seen_at = timestamp
     session.ip_prefix = ip_prefix(request)
     await record_activity(db, user.id, timestamp)
-    await assurance.settle(db, settings, user)
+    await assurance.settle(db, settings, user, session)
     _issue_access_token(db, response, session, settings)
     await db.commit()
     return response
@@ -460,13 +464,14 @@ async def _revoke(db: AsyncSession, condition: object, by_operator: bool = False
 @me_router.get("")
 async def get_me(auth: SettingUpAuth, db: Session, settings: AppSettings) -> Me:
     """The signed-in account."""
-    second_step = await assurance.settle(db, settings, auth.user)
+    second_step = await assurance.settle(db, settings, auth.user, auth.session)
     return Me.of(
         auth.user,
         session_id=auth.session.id,
         session_started=auth.session.created_at,
         creation=await project_creation(db, auth.user),
         second_step=second_step,
+        asks_affiliation=await asks_affiliation(db, auth.user),
     )
 
 
@@ -543,7 +548,9 @@ async def link_device_slot(body: DeviceSlotLink, auth: SettingUpAuth, db: Sessio
 
 @me_router.post("/sessions/sign-out-others", status_code=204, response_class=Response)
 async def sign_out_others(auth: SettingUpAuth, db: Session) -> Response:
-    """Sign every other device of the account out; this session stays."""
+    """Sign every other device of the account out; this session stays. Not from an emailed code
+    alone where the second step is on: a mailbox thief would keep the owner out with it."""
+    assurance.require_passed(auth.user, auth.session)
     await db.execute(
         delete(KnownBrowser).where(
             KnownBrowser.user_id == auth.user.id,
@@ -567,6 +574,8 @@ async def revoke_session(session_id: uuid.UUID, auth: SettingUpAuth, db: Session
     )
     if owned is None:
         raise ProblemError(404, "not-found", "No such session.")
+    if session_id != auth.session.id:
+        assurance.require_passed(auth.user, auth.session)
     await _forget_browser(db, SessionRow.id == session_id)
     await _revoke(db, SessionRow.id == session_id)
     await db.commit()

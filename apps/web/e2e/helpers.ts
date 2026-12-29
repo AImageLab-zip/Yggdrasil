@@ -126,6 +126,14 @@ interface MailpitSearch {
   messages: { ID: string; Created: string; Subject: string }[];
 }
 
+/** How many emails to `email` with this subject arrived since `after`. */
+export async function mailsSince(email: string, after: Date, subject: RegExp): Promise<number> {
+  const query = new URLSearchParams({ query: `to:"${email}"` });
+  const found = (await (await fetch(`${MAILPIT_API}/search?${query}`)).json()) as MailpitSearch;
+  return found.messages.filter((m) => new Date(m.Created) >= after && subject.test(m.Subject))
+    .length;
+}
+
 /**
  * The text of the newest email to `email` whose subject matches `subject`, sent at or after
  * `after`, read through the Mailpit API (CRLF line endings become LF).
@@ -134,6 +142,7 @@ export async function readMail(
   email: string,
   subject: RegExp,
   after = new Date(0),
+  timeout = 20_000,
 ): Promise<string> {
   let text: string | undefined;
   await expect
@@ -153,7 +162,7 @@ export async function readMail(
         text = message.Text.replaceAll("\r\n", "\n");
         return text;
       },
-      { message: `email "${subject.source}" to ${email}`, timeout: 20_000 },
+      { message: `email "${subject.source}" to ${email}`, timeout },
     )
     .toBeDefined();
   return text as string;
@@ -257,7 +266,7 @@ export async function enterEmailCode(
 ): Promise<void> {
   const requested = new Date(Date.now() - 1000);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Email me a code", exact: true }).click();
   const code = page.getByLabel("8-digit code");
   await expect(code).toBeVisible();
   if (!remember) await page.locator('[data-guide="remember-browser"]').click();
@@ -369,6 +378,30 @@ export const PROFILE = {
 } as const;
 
 /**
+ * Fills the sign-up page in (spec §9) and answers the emailed code: what a visitor does before the
+ * demo opens. `updates` ticks the box about emails.
+ */
+export async function signUp(
+  page: Page,
+  email: string,
+  { updates = false, givenName = PROFILE.givenName as string } = {},
+): Promise<void> {
+  await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
+  await page.getByRole("textbox", { name: "Given name", exact: true }).fill(givenName);
+  await page.getByRole("textbox", { name: "Family name", exact: true }).fill(PROFILE.familyName);
+  await page.getByRole("textbox", { name: "Institution", exact: true }).fill(PROFILE.institution);
+  await page.locator('[data-guide="terms-accept"]').click();
+  if (updates) await page.locator('[data-guide="sign-up-updates"]').click();
+  const requested = new Date(Date.now() - 1000);
+  await page.getByRole("button", { name: "Send code" }).click();
+  // The browser solves the proof of work before the code is sent.
+  const code = page.getByLabel("8-digit code");
+  await expect(code).toBeVisible();
+  await code.fill(await readOtp(email, requested));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+}
+
+/**
  * Answers the welcome form (spec §9) when the signed-in account still needs it: a profile and the
  * research-use terms in force. Works in any interface language. Does nothing otherwise.
  */
@@ -387,7 +420,9 @@ export async function completeWelcome(page: Page): Promise<void> {
   await expect(form).toBeVisible();
   await form.locator('input[autocomplete="given-name"]').fill(PROFILE.givenName);
   await form.locator('input[autocomplete="family-name"]').fill(PROFILE.familyName);
-  await form.locator('[data-guide="profile-affiliation"] label').first().click();
+  // Demo accounts in no project are not asked for it.
+  const affiliation = form.locator('[data-guide="profile-affiliation"] label').first();
+  if (await affiliation.isVisible()) await affiliation.click();
   await form.locator('input[autocomplete="organization"]').fill(PROFILE.institution);
   await form.locator('[data-guide="terms-accept"]').click();
   await form.locator('button[type="submit"]').click();

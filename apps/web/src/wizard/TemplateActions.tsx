@@ -68,7 +68,7 @@ const messages = defineMessages({
   plaintextBody: {
     id: "wizard.templates.plaintextBody",
     defaultMessage:
-      "This project encrypts its manifest's names and guidelines, so the server never sees them. The exported file holds them in plaintext: store and share it like the project's other confidential documents.",
+      "This project encrypts its manifest's names and guidelines. The exported file holds them in plaintext: store and share it like the project's other confidential documents.",
   },
   plaintextConfirm: {
     id: "wizard.templates.plaintextConfirm",

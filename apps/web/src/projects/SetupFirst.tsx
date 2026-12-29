@@ -14,10 +14,6 @@ import { ProjectUnavailable, projectUnavailable } from "./ProjectState.tsx";
 
 const messages = defineMessages({
   title: { id: "setupFirst.title", defaultMessage: "Set the project up first" },
-  admin: {
-    id: "setupFirst.adminText",
-    defaultMessage: "This page opens once the project is set up. What is left:",
-  },
   member: {
     id: "setupFirst.member",
     defaultMessage: "Not ready yet. Admins are setting it up.",
@@ -70,14 +66,14 @@ export function settingUp(project: Pick<Project, "status" | "manifestVersion">):
 export function SetupFirst({ project, page }: { project: Project; page?: GatedPage }) {
   usePageGuide(TOURS["setup-first"] as Tour);
   const canSetUp = !!project.membership?.permissions.includes("manifest.edit");
-  const { items } = useSetupItems(project);
+  const items = useSetupItems(project);
   const next = firstOpenStep(items);
   const title: MessageDescriptor = page ? pageTitles[page] : messages.title;
   return (
     <div className="flex w-full max-w-4xl flex-col gap-3" data-guide="setup-first">
       <PageHeader
         title={<FormattedMessage {...title} />}
-        subtitle={<FormattedMessage {...(canSetUp ? messages.admin : messages.member)} />}
+        {...(!canSetUp && { subtitle: <FormattedMessage {...messages.member} /> })}
       />
       {needsSetup(project) && <ActivationChecklist project={project} />}
       <div className="flex flex-wrap gap-2" data-guide="setup-first-links">

@@ -32,6 +32,15 @@ const messages = defineMessages({
     id: "errors.rateLimitedNoDelay",
     defaultMessage: "Too many attempts. Try again later.",
   },
+  nobodyLeft: {
+    id: "errors.nobodyLeft",
+    defaultMessage:
+      "None of these people can get it: they unsubscribed or already got it, or their accounts are not active.",
+  },
+  affiliationRequired: {
+    id: "errors.affiliationRequired",
+    defaultMessage: "Choose your kind of affiliation.",
+  },
   accountSuspended: { id: "errors.accountSuspended", defaultMessage: "This account is suspended." },
   manifestMismatch: {
     id: "errors.manifestMismatch",
@@ -160,7 +169,11 @@ const messages = defineMessages({
   },
   secondStepRequired: {
     id: "errors.secondStepRequired",
-    defaultMessage: "Confirm it's you with your second sign-in step.",
+    defaultMessage: "This needs a code from your authenticator app. Reload the page to type it.",
+  },
+  authenticatorClosed: {
+    id: "errors.authenticatorClosed",
+    defaultMessage: "Too many wrong codes for this address. Get a code by email instead.",
   },
   secondStepInvalid: {
     id: "errors.secondStepInvalid",
@@ -176,7 +189,7 @@ const messages = defineMessages({
   },
   secondStepNeeded: {
     id: "errors.secondStepNeeded",
-    defaultMessage: "Admins sign in with a second step.",
+    defaultMessage: "Admins keep their second sign-in step.",
   },
   noReplyAddress: {
     id: "errors.noReplyAddress",
@@ -328,6 +341,10 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.demoAccount);
       case "superadmin-account":
         return intl.formatMessage(messages.superadminAccount);
+      case "nobody-left":
+        return intl.formatMessage(messages.nobodyLeft);
+      case "affiliation-required":
+        return intl.formatMessage(messages.affiliationRequired);
       case "terms-outdated":
         return intl.formatMessage(messages.termsOutdated);
       case "keys-changed":
@@ -340,6 +357,8 @@ export function errorMessage(intl: IntlShape, error: unknown): string {
         return intl.formatMessage(messages.stepUpRequired);
       case "second-step-required":
         return intl.formatMessage(messages.secondStepRequired);
+      case "authenticator-closed":
+        return intl.formatMessage(messages.authenticatorClosed);
       case "second-step-invalid":
         return intl.formatMessage(messages.secondStepInvalid);
       case "second-step-expired":

@@ -2,7 +2,7 @@
   "id": "new-browser",
   "steps": [
     {
-      "anchor": "new-browser-sign-out",
+      "anchor": "new-browser-act",
       "body": [
         {
           "message": "guide.newBrowser.signOut"
@@ -10,7 +10,7 @@
       ]
     },
     {
-      "anchor": "new-browser-language",
+      "anchor": "link-page-language",
       "body": [
         {
           "message": "guide.signIn.language"

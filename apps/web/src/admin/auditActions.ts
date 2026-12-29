@@ -32,6 +32,10 @@ const labels = defineMessages({
     id: "admin.auditAction.memberAppoint",
     defaultMessage: "Admin added to a project",
   },
+  "member.appoint-undo": {
+    id: "admin.auditAction.memberAppointUndo",
+    defaultMessage: "New admin of a project taken back",
+  },
   "member.confirm": {
     id: "admin.auditAction.memberConfirm",
     defaultMessage: "Admin let back in to a project",
@@ -106,6 +110,10 @@ const labels = defineMessages({
   "instance.terms-notice": {
     id: "admin.auditAction.termsNotice",
     defaultMessage: "Terms change announced",
+  },
+  "instance.update-email": {
+    id: "admin.auditAction.updateEmail",
+    defaultMessage: "Email about updates sent",
   },
   "instance.backup": { id: "admin.auditAction.backup", defaultMessage: "Backup made" },
   "maintenance.schedule": {

@@ -1,4 +1,6 @@
 import asyncio
+import subprocess
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -143,6 +145,17 @@ async def test_a_long_purge_does_not_hold_back_the_other_jobs(app: FastAPI) -> N
         release.set()
         await asyncio.wait([workers], timeout=20)
         assert workers.done() and finished == ["long"]
+
+
+def test_the_worker_knows_every_task_the_api_queues() -> None:
+    """The worker imports ``TASK_MODULES`` only: a task it does not know fails there, unseen by
+    tests that run jobs in a process where the whole API is loaded."""
+    script = (
+        "from ygg_api import jobs; jobs.app.perform_import_paths(); known = set(jobs.app.tasks); "
+        "import ygg_api.app; print(*sorted(set(jobs.app.tasks) - known))"
+    )
+    ran = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True)  # noqa: S603
+    assert ran.stdout.split() == []
 
 
 def test_every_queue_has_a_worker_and_no_periodic_task_overlaps_itself() -> None:

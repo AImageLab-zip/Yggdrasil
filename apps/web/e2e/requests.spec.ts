@@ -209,9 +209,6 @@ test("a superadmin suspends, reinstates and resets an account", async ({ page })
   await expectNoViolations(page);
   await row.getByRole("link", { name: email }).click();
   await expect(page.getByRole("heading", { name: email })).toBeVisible();
-  // Which identity the keys are on stays behind Details, for verification.
-  await page.locator('[data-guide="console-user-details"] summary').click();
-  await expect(page.locator('[data-guide="console-user-details"]')).toContainText("Identity 1");
   const status = page.locator('[data-guide="console-user"] [data-guide="user-status"]');
   await expect(status).toHaveText("Active");
   await expect(page.locator('[data-guide="console-user-project"]')).toContainText(project.title);
@@ -295,7 +292,7 @@ test("an instance that takes no requests hides the form", async ({ page }) => {
     route.fulfill({ json: { projectRequests: false, termsUrl: null, privacyUrl: null } }),
   );
   await page.goto("/sign-in");
-  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Email me a code", exact: true })).toBeVisible();
   await expect(page.locator('[data-guide="sign-in-request"]')).toHaveCount(0);
   // Without a landing site (YGG_SITE_URL unset) there are no legal texts to link.
   await expect(page.locator('[data-guide="legal-links"]')).toHaveCount(0);

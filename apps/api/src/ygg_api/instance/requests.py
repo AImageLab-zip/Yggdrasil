@@ -18,7 +18,6 @@ Requests are plaintext (spec §4): superadmins must read them. They are about a 
 patient data.
 """
 
-import html
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -207,16 +206,18 @@ TEXTS = catalog(
     {
         "en": {
             "ask.subject": "More details needed: {title}",
+            "ask.headline": "More details needed",
             "ask.opening": "Thank you for requesting the Yggdrasil project “{title}”. Before we "
             "can decide, we need a few more details:",
             "decline.subject": "Project request declined: {title}",
+            "decline.headline": "Your project request was declined",
             "decline.opening": "Thank you for requesting the Yggdrasil project “{title}”. We "
             "cannot offer it.",
             "reply": "Reply to this email to answer.",
             "receipt.subject": "Request received: {title}",
-            "receipt.opening": "We received your request for the Yggdrasil project “{title}”. "
-            "The operators reply to this address about quotas and duration; once it is approved, "
-            "an invitation follows.",
+            "receipt.headline": "We received your project request",
+            "receipt.opening": "The operators reply to this address about quotas and duration; "
+            "once it is approved, an invitation follows.",
             "receipt.copy": "What you sent:",
             "field.institution": "Institution",
             "field.title": "Project title",
@@ -233,16 +234,18 @@ TEXTS = catalog(
         },
         "it": {
             "ask.subject": "Servono altri dettagli: {title}",
+            "ask.headline": "Servono altri dettagli",
             "ask.opening": "Grazie per aver richiesto il progetto Yggdrasil “{title}”. Prima di "
             "decidere ci servono alcuni altri dettagli:",
             "decline.subject": "Richiesta di progetto rifiutata: {title}",
+            "decline.headline": "La tua richiesta di progetto è stata rifiutata",
             "decline.opening": "Grazie per aver richiesto il progetto Yggdrasil “{title}”. Non "
             "possiamo offrirlo.",
             "reply": "Rispondi a questa email per dare seguito.",
             "receipt.subject": "Richiesta ricevuta: {title}",
-            "receipt.opening": "Abbiamo ricevuto la tua richiesta per il progetto Yggdrasil "
-            "“{title}”. I gestori rispondono a questo indirizzo per quote e durata; una volta "
-            "approvata, segue un invito.",
+            "receipt.headline": "Abbiamo ricevuto la tua richiesta di progetto",
+            "receipt.opening": "I gestori rispondono a questo indirizzo per quote e durata; una "
+            "volta approvata, segue un invito.",
             "receipt.copy": "Cosa hai inviato:",
             "field.institution": "Istituzione",
             "field.title": "Titolo del progetto",
@@ -293,13 +296,20 @@ async def send_request_email(
     # when the job runs, so a question queued before it was removed promises nothing.
     reply_to = settings.project_requests_reply_to if kind == "ask" else None
     text = f"{opening}{quoted}\n\n{texts['reply']}\n" if reply_to else f"{opening}{quoted}\n"
-    page = f"<p>{html.escape(opening)}</p>"
-    if message:
-        paragraphs = (html.escape(p).replace("\n", "<br>") for p in message.split("\n\n"))
-        page += "".join(f"<blockquote><p>{p}</p></blockquote>" for p in paragraphs)
-    if reply_to:
-        page += f"<p>{html.escape(texts['reply'])}</p>"
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=chosen)
+    page = (
+        mail.p(opening)
+        + (mail.quote(message) if message else "")
+        + (mail.p(texts["reply"]) if reply_to else "")
+    )
+    msg = mail.message(
+        settings,
+        to=to,
+        subject=subject,
+        headline=texts[f"{kind}.headline"],
+        text=text,
+        html=page,
+        locale=chosen,
+    )
     if reply_to:
         msg["Reply-To"] = reply_to
     await mail.send(settings, msg)
@@ -322,7 +332,7 @@ async def send_request_receipt(request_id: str) -> None:
     chosen = pick(row.locale, settings.default_locale)
     texts = TEXTS[chosen]
     title = " ".join(row.project_title.split())  # No line breaks in headers.
-    opening = texts["receipt.opening"].format(title=title)
+    opening = texts["receipt.opening"]
     fields = [
         (texts["field.institution"], row.institution),
         (texts["field.summary"], row.summary),
@@ -333,16 +343,21 @@ async def send_request_receipt(request_id: str) -> None:
     ]
     listed = "\n".join(f"{label}: {value}" for label, value in fields)
     text = f"{opening}\n\n{texts['receipt.copy']}\n{title}\n{listed}\n"
-    items = "".join(
-        f"<li>{html.escape(label)}: {html.escape(value).replace(chr(10), '<br>')}</li>"
-        for label, value in fields
-    )
     page = (
-        f"<p>{html.escape(opening)}</p><p>{html.escape(texts['receipt.copy'])}</p>"
-        f"<p><strong>{html.escape(title)}</strong></p><ul>{items}</ul>"
+        mail.p(opening)
+        + mail.p(texts["receipt.copy"])
+        + mail.p(mail.strong(title))
+        + mail.bullets([f"{label}: {value}" for label, value in fields])
     )
-    subject = texts["receipt.subject"].format(title=title)
-    msg = mail.message(settings, to=row.email, subject=subject, text=text, html=page, locale=chosen)
+    msg = mail.message(
+        settings,
+        to=row.email,
+        subject=texts["receipt.subject"].format(title=title),
+        headline=texts["receipt.headline"],
+        text=text,
+        html=page,
+        locale=chosen,
+    )
     await mail.send(settings, msg)
     logger.info("Project request receipt sent")
 

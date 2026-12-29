@@ -21,12 +21,14 @@ EMAIL_MODULES = (
     "ygg_api.auth.second_step_notices",
     "ygg_api.instance.notices",
     "ygg_api.instance.legal",
+    "ygg_api.instance.update_emails",
     "ygg_api.instance.requests",
     "ygg_api.exports.notify",
     "ygg_api.projects.notify",
     "ygg_api.projects.demo",
     "ygg_api.instance.alerts",
     "ygg_api.plugins.notify",
+    "ygg_api.projects.appointments",
     "ygg_api.projects.notices",
 )
 
@@ -37,12 +39,14 @@ CATALOG_NAMES = {
     "second-step",
     "request-notices",
     "legal-notices",
+    "update-email",
     "project-request",
     "export-ready",
     "invitation",
     "join-request",
     "superadmin-alerts",
     "plugin-enabled",
+    "appointments",
     "project-notices",
 }
 """Every email the API sends: a new one is listed here (and its module above), so its catalog is

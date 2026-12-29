@@ -1,0 +1,53 @@
+{
+  "id": "console.updates",
+  "steps": [
+    {
+      "anchor": "console-update-form",
+      "body": [
+        {
+          "message": "guide.console.updates.form"
+        }
+      ]
+    },
+    {
+      "anchor": "console-update-preview",
+      "body": [
+        {
+          "message": "guide.console.updates.preview"
+        }
+      ]
+    },
+    {
+      "anchor": "console-update-people",
+      "body": [
+        {
+          "message": "guide.console.updates.people"
+        }
+      ]
+    },
+    {
+      "anchor": "console-update-test",
+      "body": [
+        {
+          "message": "guide.console.updates.test"
+        }
+      ]
+    },
+    {
+      "anchor": "console-update-send",
+      "body": [
+        {
+          "message": "guide.console.updates.send"
+        }
+      ]
+    },
+    {
+      "anchor": "console-update-sent",
+      "body": [
+        {
+          "message": "guide.console.updates.sent"
+        }
+      ]
+    }
+  ]
+}

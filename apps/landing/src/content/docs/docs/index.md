@@ -36,4 +36,4 @@ Yggdrasil is free software under the [GNU AGPL v3.0](https://www.gnu.org/license
 | Site | A contributing centre inside a project. Members can be limited to their own site's patients. |
 | Processor | An external program that claims jobs, decrypts its inputs and posts results. |
 | Export worker | A program a project trusts to decrypt and package exports: this server's, or one the project's institution runs. |
-| Superadmin | An operator of the instance. Superadmins manage projects and accounts but cannot read project data. |
+| Superadmin | An operator of the instance. Superadmins manage projects and accounts. The Console shows them no images or annotations, but whoever runs the server can read a server-encrypted project; nobody outside an end-to-end encrypted one can. |

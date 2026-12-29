@@ -20,12 +20,25 @@ const messages = defineMessages({
   showTable: { id: "admin.chart.showTable", defaultMessage: "Show as table" },
   hideTable: { id: "admin.chart.hideTable", defaultMessage: "Hide table" },
   day: { id: "admin.chart.day", defaultMessage: "Day" },
+  week: { id: "admin.chart.week", defaultMessage: "Week from" },
+  month: { id: "admin.chart.month", defaultMessage: "Month" },
   count: { id: "admin.chart.count", defaultMessage: "Count" },
   noActivity: { id: "admin.chart.noActivity", defaultMessage: "No activity in this period." },
   sparseNote: {
     id: "admin.chart.sparseNote",
     defaultMessage: "Days without activity are left out.",
   },
+});
+
+const periodSummary = defineMessage<{ total: number; peak: number; unit: string }>({
+  id: "admin.chart.periodSummary",
+  defaultMessage:
+    "{total, number} in total; at most {peak, number} in one {unit, select, month {month} other {week}}.",
+});
+
+const weekOf = defineMessage<{ day: string }>({
+  id: "admin.chart.weekOf",
+  defaultMessage: "Week of {day}",
 });
 
 const summaryMessage = defineMessage<{ total: number; peak: number; day: string }>({
@@ -72,7 +85,22 @@ export function niceMax(max: number): number {
   return 10 * power;
 }
 
-function formatDay(intl: ReturnType<typeof useIntl>, date: string): string {
+/** What each column of a chart counts: a day, the week from that Monday, or the month from its 1st. */
+export type ChartUnit = "day" | "week" | "month";
+
+function formatDay(
+  intl: ReturnType<typeof useIntl>,
+  date: string,
+  unit: ChartUnit = "day",
+): string {
+  if (unit === "month") {
+    // date: own format (a chart axis: the month only, of a UTC day key)
+    return intl.formatDate(`${date}T00:00:00Z`, {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
   // date: own format (a chart axis: the day only, of a UTC day key)
   return intl.formatDate(`${date}T00:00:00Z`, { day: "numeric", month: "short", timeZone: "UTC" });
 }
@@ -87,10 +115,12 @@ export function DailyColumns({
   title,
   series,
   guide,
+  unit = "day",
 }: {
   title: string;
   series: readonly DayValue[];
   guide: string;
+  unit?: ChartUnit;
 }) {
   const intl = useIntl();
   const titleId = useId();
@@ -105,16 +135,22 @@ export function DailyColumns({
     undefined,
   );
   const summary =
-    total > 0 && peak
-      ? intl.formatMessage(summaryMessage, {
-          total,
-          peak: peak.value,
-          day: formatDay(intl, peak.date),
-        })
-      : intl.formatMessage(emptySummary, { days: series.length });
+    unit !== "day"
+      ? intl.formatMessage(periodSummary, { total, peak: peak?.value ?? 0, unit })
+      : total > 0 && peak
+        ? intl.formatMessage(summaryMessage, {
+            total,
+            peak: peak.value,
+            day: formatDay(intl, peak.date),
+          })
+        : intl.formatMessage(emptySummary, { days: series.length });
   const shown = active === null ? undefined : series[active];
+  const named = (date: string) => {
+    const day = formatDay(intl, date, unit);
+    return unit === "week" ? intl.formatMessage(weekOf, { day }) : day;
+  };
   const readout = (day: DayValue | undefined) =>
-    day ? `${formatDay(intl, day.date)}: ${intl.formatNumber(day.value)}` : "";
+    day ? `${named(day.date)}: ${intl.formatNumber(day.value)}` : "";
 
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = plot.current?.getBoundingClientRect();
@@ -224,7 +260,7 @@ export function DailyColumns({
               }}
             >
               <span className="font-semibold">{intl.formatNumber(shown.value)}</span>
-              <span className="text-fg-muted">{formatDay(intl, shown.date)}</span>
+              <span className="text-fg-muted">{named(shown.date)}</span>
             </div>
           )}
         </div>
@@ -233,37 +269,48 @@ export function DailyColumns({
           aria-hidden
           className="mt-1 flex justify-between gap-2 font-mono text-xs text-fg-muted"
         >
-          <span>{series[0] && formatDay(intl, series[0].date)}</span>
-          <span>{middle && formatDay(intl, middle.date)}</span>
-          <span>{series.at(-1) && formatDay(intl, series.at(-1)?.date ?? "")}</span>
+          <span>{series[0] && formatDay(intl, series[0].date, unit)}</span>
+          <span>{middle && formatDay(intl, middle.date, unit)}</span>
+          <span>{series.at(-1) && formatDay(intl, series.at(-1)?.date ?? "", unit)}</span>
         </div>
       </div>
       <Button variant="ghost" className="self-start" onPress={() => setTable((open) => !open)}>
         <Table2 aria-hidden />
         <FormattedMessage {...(table ? messages.hideTable : messages.showTable)} />
       </Button>
-      {table && <DaysTable title={title} series={series} />}
+      {table && <DaysTable title={title} series={series} unit={unit} />}
     </figure>
   );
 }
 
-function DaysTable({ title, series }: { title: string; series: readonly DayValue[] }) {
+function DaysTable({
+  title,
+  series,
+  unit,
+}: {
+  title: string;
+  series: readonly DayValue[];
+  unit: ChartUnit;
+}) {
   const intl = useIntl();
-  const rows = series.filter((day) => day.value > 0);
+  // Days are many and mostly empty; weeks and months are listed whole.
+  const named = (date: string) =>
+    unit === "month"
+      ? formatDay(intl, date, unit)
+      : // date: own format (a UTC day key, never shifted to the local zone)
+        intl.formatDate(`${date}T00:00:00Z`, { dateStyle: "medium", timeZone: "UTC" });
+  const rows = unit === "day" ? series.filter((day) => day.value > 0) : series;
   return (
     <div className="flex flex-col gap-1">
       <Table aria-label={title} className="max-w-xs">
         <TableHeader>
-          <Column isRowHeader>{intl.formatMessage(messages.day)}</Column>
+          <Column isRowHeader>{intl.formatMessage(messages[unit])}</Column>
           <Column className="text-end">{intl.formatMessage(messages.count)}</Column>
         </TableHeader>
         <TableBody items={rows} renderEmptyState={() => intl.formatMessage(messages.noActivity)}>
           {(day) => (
             <Row id={day.date}>
-              <Cell className="whitespace-nowrap">
-                {/* date: own format (a UTC day key, never shifted to the local zone) */}
-                {intl.formatDate(`${day.date}T00:00:00Z`, { dateStyle: "medium", timeZone: "UTC" })}
-              </Cell>
+              <Cell className="whitespace-nowrap">{named(day.date)}</Cell>
               <Cell className="text-end font-mono tabular-nums">
                 {intl.formatNumber(day.value)}
               </Cell>
@@ -271,9 +318,11 @@ function DaysTable({ title, series }: { title: string; series: readonly DayValue
           )}
         </TableBody>
       </Table>
-      <p className="text-xs text-fg-muted">
-        <FormattedMessage {...messages.sparseNote} />
-      </p>
+      {unit === "day" && (
+        <p className="text-xs text-fg-muted">
+          <FormattedMessage {...messages.sparseNote} />
+        </p>
+      )}
     </div>
   );
 }

@@ -68,6 +68,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/demo-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Demo Accounts
+         * @description How many demo accounts there are, came in lately, opened a demo project and came back.
+         */
+        get: operations["admin_get_demo_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/feedback": {
         parameters: {
             query?: never;
@@ -622,12 +642,12 @@ export interface paths {
         put?: never;
         /**
          * Appoint Admin
-         * @description Make someone an admin of a server-encrypted project, without its admins (owner decision of
-         *     23 December 2026): for a project whose admins left or cannot be reached. The server signs it in
-         *     the project's log; both audit chains name the superadmin, and every admin of the project gets
-         *     an email, as does the person. Never in an end-to-end encrypted project (409
-         *     `project-not-open`), and in an open one only once the server is an admin of its log (409
-         *     `server-not-admin`).
+         * @description Make someone an admin of a server-encrypted project, without its admins (owner decision of 23
+         *     December 2026): for a project whose admins left or cannot be reached. The server signs it in the
+         *     project's log; both audit chains name the superadmin. Every superadmin and every admin of the
+         *     project gets an email with a button that takes it back (``projects.appointments``), and the
+         *     person one that says so. Never in an end-to-end encrypted project (409 `project-not-open`), and
+         *     in an open one only once the server is an admin of its log (409 `server-not-admin`).
          */
         post: operations["admin_appoint_admin"];
         delete?: never;
@@ -692,7 +712,8 @@ export interface paths {
          * Confirm Admin
          * @description Let an admin of a server-encrypted project who started over back in, once the superadmin
          *     made sure it was them: an email code was all it took to start over, since their second sign-in
-         *     step was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another
+         *     step was not on (``policy.needs_confirmation``). The superadmin confirms their own second step
+         *     first (403 `second-step-required`). Never for oneself (409 `own-account`: another
          *     superadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409
          *     `project-not-open`).
          */
@@ -899,6 +920,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/update-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Update Emails
+         * @description What was sent, latest first.
+         */
+        get: operations["admin_list_update_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/update-emails/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Update Email To People
+         * @description Send a text to these accounts, each their own email. Left out and counted (`skipped`): who
+         *     stopped these emails, who already got this text and accounts not active (409 `nobody-left` when
+         *     that is everybody). It takes a new code from the authenticator app (403
+         *     `second-step-required`), and is audited `instance.update-email`.
+         */
+        post: operations["admin_send_update_email_to_people"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/update-emails/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Update Email
+         * @description Have this text emailed to oneself, each version written. Nobody has to before sending it.
+         */
+        post: operations["admin_test_update_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/update-emails/{email_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Update Email People
+         * @description Who an email was for, by email address, without the accounts deleted since.
+         */
+        get: operations["admin_list_update_email_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users": {
         parameters: {
             query?: never;
@@ -1083,6 +1187,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/appointments/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Appointment
+         * @description Take back an admin a superadmin appointed: they get the role they had, or leave the project.
+         *     The link of the email about it is the credential (404 when it is not the server's, 410
+         *     `link-expired` after a week). Again, or once they are no admin any more, it changes nothing.
+         */
+        post: operations["projects_undo_appointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/authenticator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In With Authenticator
+         * @description Sign in with a code from the account's authenticator app, in place of an emailed one. 400
+         *     `second-step-invalid` for a wrong code, an address without an account and an account without
+         *     an app alike; 429 `authenticator-closed` after a few of them from browsers the account does not
+         *     know: an emailed code still signs in. The session has passed the second step.
+         */
+        post: operations["auth_sign_in_with_authenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -1155,8 +1304,9 @@ export interface paths {
         put?: never;
         /**
          * Verify Code
-         * @description Check a code. Sign-in codes open a session, or ask for the account's second step;
-         *     verify-email codes yield a token.
+         * @description Check a code. Sign-in codes open a session; verify-email codes yield a token. The session of
+         *     an account whose second step is on has yet to pass it (`secondStep.passed`) before it does
+         *     what only an admin may (403 `second-step-required`).
          */
         post: operations["auth_verify_code"];
         delete?: never;
@@ -1179,28 +1329,6 @@ export interface paths {
          * @description Rotate the refresh token and issue a new access token (cookies only).
          */
         post: operations["auth_refresh"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/second-step": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pass Second Step
-         * @description Finish a sign-in whose emailed code was right, with the second step's code; opens a
-         *     session. 400 `second-step-invalid` for a wrong code, `second-step-expired` once the sign-in has
-         *     to start again.
-         */
-        post: operations["auth_pass_second_step"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1443,7 +1571,8 @@ export interface paths {
          * List Admissions
          * @description Projects with a key in which the caller may manage members (`members.manage` and
          *     `usage.read`, in a status that allows it), each with the people waiting for the project
-         *     key. Projects where nobody waits are left out.
+         *     key. Projects where nobody waits are left out. None to a session that has yet to pass the
+         *     account's second step: the app lets people in by itself, and may not from there.
          */
         get: operations["me_list_admissions"];
         put?: never;
@@ -1685,14 +1814,16 @@ export interface paths {
         put?: never;
         /**
          * Start Over
-         * @description Replace the account's identity with a new one, for a person who lost every way to unlock
-         *     (no data password, no trusted device, no device to approve this one): the email code that opened
+         * @description Replace the account's identity with a new one, for a person who lost every way to unlock (no
+         *     data password, no trusted device, no device to approve this one): the email code that opened
          *     this session is all it takes, so the server cannot tell the person from someone who took over
-         *     their mailbox. In end-to-end encrypted projects their memberships wait for an admin to
-         *     confirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones
-         *     the server binds the new keys at once, but for an admin's, which wait until another admin or a
-         *     superadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay
-         *     signed in and show a notice, and its address gets one (specs/ygg1 §10, §14.4).
+         *     their mailbox. An account whose second step is on takes a new
+         *     code from its app (403 `second-step-required`). In end-to-end encrypted projects
+         *     their memberships wait for an admin to confirm the new keys after comparing a safety code with
+         *     them (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,
+         *     which wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).
+         *     The account's other sessions stay signed in and show a notice, and its address gets one
+         *     (specs/ygg1 §10, §14.4).
          */
         post: operations["me_start_over"];
         delete?: never;
@@ -1773,7 +1904,9 @@ export interface paths {
         get?: never;
         /**
          * Set Profile
-         * @description Give or change the account's profile (an account setting: not audited).
+         * @description Give or change the account's profile (an account setting: not audited). Refused (422
+         *     `affiliation-required`) without the kind of affiliation, but for a demo account in no project
+         *     (``users.asks_affiliation``).
          */
         put: operations["me_set_profile"];
         post?: never;
@@ -1819,7 +1952,7 @@ export interface paths {
         /**
          * Set Authenticator
          * @description Turn the second step on with an authenticator app, or move it to another one, with the first
-         *     code the app shows. Changing it needs the second step passed in the last minutes (403
+         *     code the app shows. Changing it needs the step confirmed in the last minutes (403
          *     `second-step-required`).
          */
         post: operations["me_set_authenticator"];
@@ -1861,7 +1994,8 @@ export interface paths {
         put?: never;
         /**
          * Confirm
-         * @description Pass the second step again in this session, before a change of it.
+         * @description Pass the second step in this session: signed in with an emailed code, before what only an
+         *     admin may do, and again before a change of the step or of the account's keys.
          */
         post: operations["me_confirm"];
         delete?: never;
@@ -1943,7 +2077,8 @@ export interface paths {
         put?: never;
         /**
          * Sign Out Others
-         * @description Sign every other device of the account out; this session stays.
+         * @description Sign every other device of the account out; this session stays. Not from an emailed code
+         *     alone where the second step is on: a mailbox thief would keep the owner out with it.
          */
         post: operations["me_sign_out_others"];
         delete?: never;
@@ -1972,6 +2107,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Sign Up
+         * @description What the sign-up page asked, sent once the emailed code opened the session. It fills in what
+         *     the account does not have and changes nothing else: an account that existed keeps its own
+         *     profile, and leaving the box about updates unticked withdraws no consent.
+         */
+        post: operations["me_finish_sign_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/terms": {
         parameters: {
             query?: never;
@@ -1988,6 +2145,26 @@ export interface paths {
          *     first acceptance's time.
          */
         post: operations["me_accept_terms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Updates
+         * @description Ask to be emailed about updates, or stop it (an account setting: not audited).
+         */
+        put: operations["me_set_updates"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3105,7 +3282,8 @@ export interface paths {
          * @description Tombstone an annotation, with the region annotations on it. The deletion of it and of
          *     the caller's own region annotations on it is recorded with the revision each was at and the
          *     session named, so deleting that session, or restoring an earlier one, brings them back
-         *     (`…/undelete`).
+         *     (`…/undelete`). No key signs it, so an admin signed in with an emailed code alone passes the
+         *     second step first.
          */
         delete: operations["annotations_delete_annotation"];
         options?: never;
@@ -5197,7 +5375,8 @@ export interface paths {
         /**
          * Visit
          * @description A visitor's key to a demo project, sealed from its escrow to the caller's X25519 key, and
-         *     what its client checks it against. Members read the log and `GET …/wrap` instead (409
+         *     what its client checks it against. It records that the account opened the project
+         *     (`project_visits`: first and last time). Members read the log and `GET …/wrap` instead (409
          *     `not-a-visitor`).
          */
         get: operations["projects_visit"];
@@ -5226,6 +5405,53 @@ export interface paths {
         get: operations["keys_get_wrap"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/updates/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unsubscribe
+         * @description Stop the emails about updates, signed in or not. The link of any of them is the credential
+         *     (404 when it is not the server's). Again, it changes nothing.
+         */
+        post: operations["updates_unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/updates/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Unsubscribe
+         * @description That address opened as a page, by a mail program that does not post to it or a scanner: the
+         *     page with the button. Nothing changes.
+         */
+        get: operations["updates_open_unsubscribe"];
+        put?: never;
+        /**
+         * Unsubscribe One Click
+         * @description The same, as mail programs send it (RFC 8058): from no page of ours, with the token in the
+         *     address of the email's `List-Unsubscribe` header.
+         */
+        post: operations["updates_unsubscribe_one_click"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5331,8 +5557,11 @@ export interface components {
          * @description Who the person is: plaintext account data (spec §4).
          */
         AccountProfile: {
-            /** @description Research institution, company, student or clinical. */
-            affiliation: components["schemas"]["Affiliation"];
+            /**
+             * @description Research institution, company, student or clinical. Null for a demo account in no project,
+             *     which is not asked (`asksAffiliation`).
+             */
+            affiliation?: components["schemas"]["Affiliation"] | null;
             /** Familyname */
             familyName: string;
             /** Givenname */
@@ -6031,6 +6260,11 @@ export interface components {
              */
             projectLimit: number;
             /**
+             * Projects
+             * @description Those projects, by title, and its role in each.
+             */
+            projects: components["schemas"]["AdminUserProject"][];
+            /**
              * Projectscreated
              * @description Projects it created on its own that still exist.
              * @default 0
@@ -6057,6 +6291,11 @@ export interface components {
             termsVersion?: string | null;
             /** @description ``demo``: signed up on its own (spec §9). */
             tier: components["schemas"]["AccountTier"];
+            /**
+             * @description What the person said about emails about updates.
+             * @default none
+             */
+            updates: components["schemas"]["UpdatesChoice"];
         };
         /** AdminUserDetail */
         AdminUserDetail: {
@@ -6110,6 +6349,11 @@ export interface components {
              */
             projectLimit: number;
             /**
+             * Projects
+             * @description Those projects, by title, and its role in each.
+             */
+            projects: components["schemas"]["AdminUserProject"][];
+            /**
              * Projectscreated
              * @description Projects it created on its own that still exist.
              * @default 0
@@ -6146,6 +6390,26 @@ export interface components {
             termsVersion?: string | null;
             /** @description ``demo``: signed up on its own (spec §9). */
             tier: components["schemas"]["AccountTier"];
+            /**
+             * @description What the person said about emails about updates.
+             * @default none
+             */
+            updates: components["schemas"]["UpdatesChoice"];
+        };
+        /**
+         * AdminUserProject
+         * @description A project the account is a member of or invited to.
+         */
+        AdminUserProject: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Role */
+            role: string;
+            /** Title */
+            title: string;
         };
         /** Admission */
         Admission: {
@@ -6816,7 +7080,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "cover.create" | "cover.revise" | "cover.remove" | "cover.suggest" | "cover.answer" | "cover.dismiss" | "cover.replace" | "picture.check" | "picture.uncheck" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
+        AuditAction: "project.create" | "project.update" | "project.genesis" | "project.epoch" | "project.encryption" | "project.open" | "project.escrow-signer" | "project.server-admin" | "project.demo" | "project.public-tasks" | "join.request" | "join.dismiss" | "project.declare" | "project.quotas" | "project.delete" | "project.purge" | "project.end-notice" | "member.invite" | "member.key" | "member.appoint" | "member.appoint-undo" | "member.confirm" | "member.role" | "member.update" | "member.remove" | "invitation.revoke" | "manifest.publish" | "pipeline.publish" | "manifest.voice-audio" | "site.create" | "site.update" | "site.delete" | "secret.update" | "patient.create" | "patient.update" | "patient.delete" | "patient.migrate" | "study.create" | "study.update" | "study.delete" | "series.create" | "series.update" | "series.delete" | "series.chain" | "asset.upload" | "asset.delete" | "example.upload" | "example.delete" | "banner.upload" | "banner.delete" | "annotation.create" | "annotation.import" | "annotation.supersede" | "annotation.revise" | "annotation.submit" | "annotation.accept" | "annotation.reject" | "annotation.delete" | "annotation.undelete" | "annotation.publish" | "annotation.dismiss" | "annotation.restore" | "annotation.archive" | "annotation.migrate" | "annotation-session.start" | "annotation-session.end" | "annotation-session.discard" | "task.assign" | "folder.create" | "folder.update" | "folder.delete" | "folder.readers" | "folder.move" | "cover.create" | "cover.revise" | "cover.remove" | "cover.suggest" | "cover.answer" | "cover.dismiss" | "cover.replace" | "picture.check" | "picture.uncheck" | "processor.register" | "processor.wrap" | "processor.token" | "processor.revoke" | "processor.remove" | "processor.claim" | "processor.offer" | "processor.pairing-create" | "processor.pairing-redeem" | "processor.pairing-complete" | "processor.pairing-cancel" | "job.create" | "job.grant" | "job.cancel" | "job.claim" | "job.complete" | "job.fail" | "job.requeue" | "job.expire" | "job.seen" | "export.create" | "export.operator-visible" | "export.grant" | "export.claim" | "export.cancel" | "export.fail" | "export.ready" | "export.link" | "export.download" | "export.link-code-refused" | "export.revoke" | "export.expire" | "export.purge" | "export-worker.keys" | "snapshot.create" | "snapshot.delete" | "user.identity-reset" | "user.keys-restore" | "user.second-step-on" | "user.second-step-proven" | "user.second-step-off" | "user.second-step-reset" | "user.recovery-code" | "user.suspend" | "user.reinstate" | "user.superadmin-grant" | "user.superadmin-revoke" | "user.sessions-revoke" | "user.passkey-remove" | "user.projects-grant" | "user.projects-revoke" | "user.project-limit" | "user.purge" | "user.delete" | "project-request.approve" | "project-request.decline" | "project-request.ask" | "project-request.purge" | "processor-catalog.add" | "processor-catalog.update" | "processor-catalog.withdraw" | "processor-catalog.delete" | "plugin.add" | "plugin.enable" | "plugin.disable" | "plugin.remove" | "instance.terms-notice" | "instance.update-email" | "instance.backup" | "maintenance.schedule" | "maintenance.reschedule" | "maintenance.cancel" | "maintenance.end" | "maintenance.missed" | "feedback.close" | "feedback.reopen" | "setting.apply" | "setting.reset" | "setting.undo";
         /**
          * AuditEventOut
          * @description One audit event, with the hashes that chain it.
@@ -6882,6 +7146,23 @@ export interface components {
              * @description The `otpauth://` address the QR code holds.
              */
             uri: string;
+        };
+        /** AuthenticatorSignIn */
+        AuthenticatorSignIn: {
+            /**
+             * Code
+             * @description The six digits the app shows; spaces do not matter. Never a recovery code: whoever lost the
+             *     app signs in with an emailed code.
+             */
+            code: string;
+            /** Email */
+            email: string;
+            /**
+             * Remember
+             * @description Whether the person asked to be remembered on this browser, as with an emailed code.
+             * @default true
+             */
+            remember: boolean;
         };
         /** BackupHealth */
         BackupHealth: {
@@ -7564,6 +7845,39 @@ export interface components {
              * @description Emailed to the requester with the decision; omit to send the decision alone.
              */
             message?: string | null;
+        };
+        /** DemoAccounts */
+        DemoAccounts: {
+            /**
+             * Months
+             * @description Made in each of the last 12 months, oldest first.
+             */
+            months: components["schemas"]["NewAccounts"][];
+            /**
+             * Returned
+             * @description Those that opened one, and signed in or opened one again on a later day (UTC).
+             */
+            returned: number;
+            /**
+             * Total
+             * @description Demo accounts there are now.
+             */
+            total: number;
+            /**
+             * Visited
+             * @description Those that opened a demo project.
+             */
+            visited: number;
+            /**
+             * Visitssince
+             * @description Since when opening a demo project is recorded.
+             */
+            visitsSince: string | null;
+            /**
+             * Weeks
+             * @description Made in each of the last 12 weeks, from Monday, oldest first.
+             */
+            weeks: components["schemas"]["NewAccounts"][];
         };
         /** DemoChange */
         DemoChange: {
@@ -10685,6 +10999,13 @@ export interface components {
          * @description The signed-in account.
          */
         Me: {
+            /**
+             * Asksaffiliation
+             * @description The profile has to name the kind of affiliation too: every account but a demo one in no
+             *     project.
+             * @default false
+             */
+            asksAffiliation: boolean;
             /** Email */
             email: string;
             /**
@@ -10750,6 +11071,13 @@ export interface components {
              * @default standard
              */
             tier: components["schemas"]["AccountTier"];
+            /**
+             * @description Whether the account wants emails about updates.
+             * @default {
+             *       "wanted": false
+             *     }
+             */
+            updates: components["schemas"]["UpdatesConsent"];
         };
         /** MemberFlags */
         MemberFlags: {
@@ -11016,6 +11344,13 @@ export interface components {
             /** On */
             on: boolean;
             /**
+             * Passed
+             * @description On, and this session passed it, at sign-in or since. While it is on and not passed, what
+             *     only an admin may do answers 403 `second-step-required`.
+             * @default false
+             */
+            passed: boolean;
+            /**
              * Recoverycodes
              * @description Recovery codes left.
              */
@@ -11035,6 +11370,17 @@ export interface components {
             required: boolean;
             /** Since */
             since: string | null;
+        };
+        /** NewAccounts */
+        NewAccounts: {
+            /** Accounts */
+            accounts: number;
+            /**
+             * Start
+             * Format: date
+             * @description The period's first day (UTC).
+             */
+            start: string;
         };
         /** NewBrowserSignOut */
         NewBrowserSignOut: {
@@ -11228,8 +11574,8 @@ export interface components {
             remember?: boolean | null;
             /**
              * Secondstep
-             * @description True: the client can go on with the account's second step (`SecondStepResult`). One that
-             *     cannot gets 403 `second-step-unsupported` for an account that has it on.
+             * @description Ignored: `ygg` 4.0.0 of December 2026, which was asked for the second step at once, still
+             *     sends it.
              */
             secondStep?: boolean | null;
         };
@@ -13403,16 +13749,6 @@ export interface components {
             /** Signature */
             signature?: string | null;
         };
-        /** SecondStep */
-        SecondStep: {
-            /** Code */
-            code: string;
-            /**
-             * Token
-             * @description From the answer to the emailed code.
-             */
-            token: string;
-        };
         /** SecondStepOn */
         SecondStepOn: {
             /**
@@ -13430,31 +13766,6 @@ export interface components {
              */
             code?: string | null;
         };
-        /** SecondStepResult */
-        SecondStepResult: {
-            /**
-             * Authenticator
-             * @description For command lines of 4.0.0, which ask for a recovery code without it.
-             * @default true
-             * @constant
-             */
-            authenticator: true;
-            /**
-             * Expiresat
-             * Format: date-time
-             */
-            expiresAt: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            purpose: "second-step";
-            /**
-             * Token
-             * @description Pass it to `POST /v1/auth/second-step`.
-             */
-            token: string;
-        };
         /**
          * SecondStepState
          * @description What the app has to ask about the second sign-in step.
@@ -13467,6 +13778,13 @@ export interface components {
             due?: string | null;
             /** On */
             on: boolean;
+            /**
+             * Passed
+             * @description On, and this session passed it, at sign-in or since. While it is on and not passed, what
+             *     only an admin may do answers 403 `second-step-required`.
+             * @default false
+             */
+            passed: boolean;
             /**
              * Replacespasskey
              * @description A passkey, which no longer works, opened one of this admin's sessions of the last weeks: the
@@ -13873,6 +14191,29 @@ export interface components {
              * @description The server's HMAC of ``challenge``: send it back with the solution.
              */
             signature: string;
+        };
+        /**
+         * SignUpForm
+         * @description What the sign-up page asked before the emailed code (spec §9).
+         */
+        SignUpForm: {
+            /** Familyname */
+            familyName: string;
+            /** Givenname */
+            givenName: string;
+            /** Institution */
+            institution: string;
+            /**
+             * Termsversion
+             * @description The version of the terms the person read and accepted: it must be the one in force.
+             */
+            termsVersion: string;
+            /**
+             * Updates
+             * @description They asked to be emailed about updates.
+             * @default false
+             */
+            updates: boolean;
         };
         /**
          * SignUpProof
@@ -14785,12 +15126,172 @@ export interface components {
              */
             type: "tool-use";
         };
+        /** Undo */
+        Undo: {
+            /**
+             * Token
+             * @description What the link of the "has a new admin" email carries.
+             */
+            token: string;
+        };
+        /** Unsubscribe */
+        Unsubscribe: {
+            /**
+             * Token
+             * @description What the link at the end of the email carries.
+             */
+            token: string;
+        };
         /** UnsupportedCount */
         UnsupportedCount: {
             /** Items */
             items: number;
             /** Plugin */
             plugin: string;
+        };
+        /** UpdateEmailOut */
+        UpdateEmailOut: {
+            /**
+             * Delivered
+             * @description How many emails have gone out so far.
+             */
+            delivered: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Recipients
+             * @description How many people it was for when it was sent.
+             */
+            recipients: number;
+            /**
+             * Sentat
+             * Format: date-time
+             */
+            sentAt: string;
+            /**
+             * Sentby
+             * @description The email of the superadmin who sent it; null once their account is gone.
+             */
+            sentBy: string | null;
+            /** Subject */
+            subject: string;
+            /** Subjectit */
+            subjectIt: string | null;
+            /** Text */
+            text: string;
+            /** Textit */
+            textIt: string | null;
+        };
+        /**
+         * UpdateEmailPerson
+         * @description An account that an email was for.
+         */
+        UpdateEmailPerson: {
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            profile: components["schemas"]["AccountProfile"] | null;
+            /**
+             * Sentat
+             * @description When their email went out.
+             */
+            sentAt: string | null;
+            /**
+             * Waiting
+             * @description It is still to go out. Neither sent nor waiting: they stopped the emails first, or the mail
+             *     server refused it, and the same text can go to them again.
+             */
+            waiting: boolean;
+        };
+        /** UpdateEmailSend */
+        UpdateEmailSend: {
+            /** Subject */
+            subject: string;
+            /** Subjectit */
+            subjectIt?: string | null;
+            /**
+             * Text
+             * @description Plain text; an empty line starts a paragraph, and http and https addresses become links.
+             */
+            text: string;
+            /**
+             * Textit
+             * @description For the people whose language is Italian; the others, and everybody without it, get the
+             *     English one.
+             */
+            textIt?: string | null;
+            /**
+             * Userids
+             * @description The accounts it is for.
+             */
+            userIds: string[];
+        };
+        /** UpdateEmailSent */
+        UpdateEmailSent: {
+            /**
+             * Delivered
+             * @description How many emails have gone out so far.
+             */
+            delivered: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Recipients
+             * @description How many people it was for when it was sent.
+             */
+            recipients: number;
+            /**
+             * Sentat
+             * Format: date-time
+             */
+            sentAt: string;
+            /**
+             * Sentby
+             * @description The email of the superadmin who sent it; null once their account is gone.
+             */
+            sentBy: string | null;
+            /**
+             * Skipped
+             * @description How many of the accounts it was asked for were left out: their person stopped these emails or
+             *     already got this text, or the account is not active any more.
+             */
+            skipped: number;
+            /** Subject */
+            subject: string;
+            /** Subjectit */
+            subjectIt: string | null;
+            /** Text */
+            text: string;
+            /** Textit */
+            textIt: string | null;
+        };
+        /** UpdateEmailText */
+        UpdateEmailText: {
+            /** Subject */
+            subject: string;
+            /** Subjectit */
+            subjectIt?: string | null;
+            /**
+             * Text
+             * @description Plain text; an empty line starts a paragraph, and http and https addresses become links.
+             */
+            text: string;
+            /**
+             * Textit
+             * @description For the people whose language is Italian; the others, and everybody without it, get the
+             *     English one.
+             */
+            textIt?: string | null;
         };
         /**
          * UpdateProject
@@ -14813,6 +15314,39 @@ export interface components {
             summary?: string | null;
             /** Title */
             title?: string | null;
+        };
+        /** UpdatesChange */
+        UpdatesChange: {
+            /** Wanted */
+            wanted: boolean;
+        };
+        /**
+         * UpdatesChoice
+         * @description What a person said about emails about updates (``auth.updates``).
+         * @enum {string}
+         */
+        UpdatesChoice: "asked" | "none" | "stopped";
+        /**
+         * UpdatesConsent
+         * @description The account's consent to emails about updates (``auth.updates``).
+         */
+        UpdatesConsent: {
+            /**
+             * Consentedat
+             * @description When it was last given.
+             */
+            consentedAt?: string | null;
+            /**
+             * Wanted
+             * @description The consent stands: given, and not withdrawn since.
+             * @default false
+             */
+            wanted: boolean;
+            /**
+             * Withdrawnat
+             * @description When it was last withdrawn, or refused by a person who never gave it.
+             */
+            withdrawnAt?: string | null;
         };
         /** UploadAsset */
         UploadAsset: {
@@ -15351,6 +15885,44 @@ export interface operations {
                 };
                 content: {
                     "application/x-ndjson": string;
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_get_demo_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoAccounts"];
                 };
             };
             /** @description Client error */
@@ -17247,6 +17819,166 @@ export interface operations {
             };
         };
     };
+    admin_list_update_emails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateEmailOut"][];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_send_update_email_to_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailSend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateEmailSent"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_test_update_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_list_update_email_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                email_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateEmailPerson"][];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_list_users: {
         parameters: {
             query?: {
@@ -17629,6 +18361,88 @@ export interface operations {
             };
         };
     };
+    projects_undo_appointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Undo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_sign_in_with_authenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     auth_logout: {
         parameters: {
             query?: never;
@@ -17764,7 +18578,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["SecondStepResult"] | components["schemas"]["EmailVerifiedResult"];
+                    "application/json": components["schemas"]["SignedInResult"] | components["schemas"]["SignedUpResult"] | components["schemas"]["EmailVerifiedResult"];
                 };
             };
             /** @description Client error */
@@ -17802,48 +18616,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Client error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Server error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    auth_pass_second_step: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SecondStep"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
             };
             /** @description Client error */
             "4XX": {
@@ -19473,6 +20245,48 @@ export interface operations {
             };
         };
     };
+    me_finish_sign_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     me_accept_terms: {
         parameters: {
             query?: never;
@@ -19493,6 +20307,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TermsState"];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_set_updates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatesChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatesConsent"];
                 };
             };
             /** @description Client error */
@@ -27648,6 +28504,122 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EpochWrap"];
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updates_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Unsubscribe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updates_open_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updates_unsubscribe_one_click: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

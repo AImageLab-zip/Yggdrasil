@@ -9,7 +9,6 @@ told they were let in, nor is an admin who is no longer one told of a suspension
 the project by its plaintext title and carry no patient data.
 """
 
-import html
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -48,33 +47,29 @@ TEXTS = catalog(
     {
         "en": {
             "granted.subject": "You can now open {title}",
-            "granted.body": "You now have access to the Yggdrasil project “{title}”.",
             "appointed.subject": "{title} has a new admin",
             "appointed.body": "An operator made {person} an admin of the Yggdrasil project "
             "“{title}”.",
             "appointed-you.subject": "You are now an admin of {title}",
-            "appointed-you.body": "An operator made you an admin of the Yggdrasil project "
-            "“{title}”.",
+            "appointed-you.headline": "An operator made you an admin of {title}",
             "confirmed.subject": "{person} is back in {title}",
             "confirmed.body": "{person}, an admin of the Yggdrasil project “{title}”, started over "
             "after losing access. An operator confirmed it was them and let them back in.",
             "confirmed-you.subject": "You can open {title} again",
-            "confirmed-you.body": "An operator let you back in to the Yggdrasil project “{title}”, "
-            "as an admin, after your account started over.",
+            "confirmed-you.body": "An operator let you back in, as an admin, after your account "
+            "started over.",
             "removed.subject": "You were removed from {title}",
-            "removed.body": "An admin removed you from the Yggdrasil project “{title}”. You can "
-            "no longer open it.",
+            "removed.body": "An admin removed you. You can no longer open the project.",
             "removed.ask": "If this is a mistake, ask one of its admins.",
             "suspended.subject": "{title} is suspended",
-            "suspended.body": "The operators suspended the Yggdrasil project “{title}”. Nobody "
-            "can open it until they resume it.",
+            "suspended.body": "The operators suspended the project. Nobody can open it until they "
+            "resume it.",
             "archived.subject": "{title} is archived",
-            "archived.body": "The operators archived the Yggdrasil project “{title}”. Members "
-            "can still view and export its data; nothing else can change.",
+            "archived.body": "The operators archived the project. Members can still "
+            "view and export its data; nothing else can change.",
             "reason": "Reason: {reason}",
             "settings.subject": "New settings for {title}",
-            "settings.body": "An admin published version {version} of the settings of the "
-            "Yggdrasil project “{title}”.",
+            "settings.body": "An admin published version {version} of the settings.",
             "note": "Note: {note}",
             "button": "Open the project",
             "why.admin": "You get this email as an admin of this project.",
@@ -82,34 +77,31 @@ TEXTS = catalog(
         },
         "it": {
             "granted.subject": "Ora puoi aprire {title}",
-            "granted.body": "Ora hai accesso al progetto Yggdrasil “{title}”.",
             "appointed.subject": "{title} ha un nuovo amministratore",
             "appointed.body": "Un gestore ha reso {person} amministratore del progetto Yggdrasil "
             "“{title}”.",
             "appointed-you.subject": "Ora sei amministratore di {title}",
-            "appointed-you.body": "Un gestore ti ha reso amministratore del progetto Yggdrasil "
-            "“{title}”.",
+            "appointed-you.headline": "Un gestore ti ha reso amministratore di {title}",
             "confirmed.subject": "{person} è di nuovo in {title}",
             "confirmed.body": "{person}, che amministra il progetto Yggdrasil “{title}”, ha "
             "ricominciato dopo aver perso l'accesso. Un gestore ha verificato che fosse davvero "
             "questa persona e l'ha riammessa.",
             "confirmed-you.subject": "Puoi di nuovo aprire {title}",
-            "confirmed-you.body": "Un gestore ti ha riammesso al progetto Yggdrasil “{title}”, "
-            "come amministratore, dopo che il tuo account ha ricominciato.",
+            "confirmed-you.body": "Un gestore ti ha riammesso, come amministratore, dopo che il "
+            "tuo account ha ricominciato.",
             "removed.subject": "Sei stato rimosso da {title}",
-            "removed.body": "Un amministratore ti ha rimosso dal progetto Yggdrasil “{title}”. "
-            "Non puoi più aprirlo.",
+            "removed.body": "Un amministratore ti ha rimosso. Non puoi più aprire il progetto.",
             "removed.ask": "Se è un errore, chiedi a uno dei suoi amministratori.",
             "suspended.subject": "{title} è sospeso",
-            "suspended.body": "I gestori hanno sospeso il progetto Yggdrasil “{title}”. Nessuno "
-            "può aprirlo finché non lo riattivano.",
+            "suspended.body": "I gestori hanno sospeso il progetto. Nessuno può aprirlo finché non "
+            "lo riattivano.",
             "archived.subject": "{title} è archiviato",
-            "archived.body": "I gestori hanno archiviato il progetto Yggdrasil “{title}”. I "
-            "membri possono ancora vederne ed esportarne i dati; nient'altro può cambiare.",
+            "archived.body": "I gestori hanno archiviato il progetto. I membri "
+            "possono ancora vederne ed esportarne i dati; nient'altro può cambiare.",
             "reason": "Motivo: {reason}",
             "settings.subject": "Nuove impostazioni per {title}",
             "settings.body": "Un amministratore ha pubblicato la versione {version} delle "
-            "impostazioni del progetto Yggdrasil “{title}”.",
+            "impostazioni.",
             "note": "Nota: {note}",
             "button": "Apri il progetto",
             "why.admin": "Ricevi questa email come amministratore di questo progetto.",
@@ -251,7 +243,12 @@ async def send_project_notice(
     locale = pick(chosen, settings.default_locale)
     texts = TEXTS[locale]
     name = " ".join(title.split())  # No line breaks in headers.
-    lines = [texts[f"{kind}.body"].format(title=name, version=version, person=person)]
+    subject = texts[f"{kind}.subject"].format(title=name, person=person)
+    # Where the headline says it all, there is no body.
+    headline = texts.get(f"{kind}.headline", "").format(title=name) or subject
+    lines = []
+    if body := texts.get(f"{kind}.body"):
+        lines.append(body.format(title=name, version=version, person=person))
     if kind == "removed":
         lines.append(texts["removed.ask"])
     if reason:
@@ -262,11 +259,12 @@ async def send_project_notice(
     url = f"{settings.web_origins[0]}/projects/{project_id}"
     button = kind not in ("removed", "suspended")
     text = "\n\n".join([*lines[:-1], *([url] if button else []), lines[-1]]) + "\n"
-    page = "".join(f"<p>{html.escape(line)}</p>" for line in lines[:-1])
+    page = "".join(mail.p(line) for line in lines[:-1])
     if button:
         page += mail.button(url, texts["button"])
-    page += f"<p>{html.escape(lines[-1])}</p>"
-    subject = texts[f"{kind}.subject"].format(title=name, person=person)
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+    page += mail.small(lines[-1])
+    msg = mail.message(
+        settings, to=to, subject=subject, headline=headline, text=text, html=page, locale=locale
+    )
     await mail.send(settings, msg)
     logger.info("Project notice sent", extra={"kind": kind})

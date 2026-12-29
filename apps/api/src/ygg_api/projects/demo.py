@@ -14,10 +14,9 @@ may ask to join; the project's admins are emailed, see the request on the member
 invite the person as usual (which ends the request), or dismiss it.
 """
 
-import html
 import logging
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 import procrastinate
@@ -46,6 +45,7 @@ from ygg_api.projects.models import (
     Membership,
     MembershipState,
     Project,
+    ProjectVisit,
 )
 from ygg_api.projects.routes import ProjectOut
 from ygg_api.projects.sharing import DataCheck, check_note, require_check
@@ -236,7 +236,8 @@ async def visit(
     db: Session,
 ) -> Visit:
     """A visitor's key to a demo project, sealed from its escrow to the caller's X25519 key, and
-    what its client checks it against. Members read the log and `GET …/wrap` instead (409
+    what its client checks it against. It records that the account opened the project
+    (`project_visits`: first and last time). Members read the log and `GET …/wrap` instead (409
     `not-a-visitor`)."""
     if not access.visitor:
         raise ProblemError(409, "not-a-visitor", "Members read the log and their own wrap.")
@@ -254,7 +255,17 @@ async def visit(
             ManifestVersion.version == project.manifest_version,
         )
     )
-    return Visit(
+    # That this account opened this project, and when: totals for superadmins, nothing else (§9).
+    current = datetime.now(UTC)
+    await db.execute(
+        insert(ProjectVisit)
+        .values(project_id=project.id, user_id=auth.user.id, first_at=current, last_at=current)
+        .on_conflict_do_update(
+            index_elements=[ProjectVisit.project_id, ProjectVisit.user_id],
+            set_={"last_at": current},
+        )
+    )
+    answer = Visit(
         root=state.root,
         escrow=state.escrow,
         epoch=project.epoch,
@@ -262,6 +273,8 @@ async def visit(
         manifest=manifest and VisitManifest(version=manifest.version, sha256=manifest.sha256),
         wrap=wrap,
     )
+    await db.commit()
+    return answer
 
 
 # --- Requests to join -------------------------------------------------------------------------
@@ -341,7 +354,7 @@ async def list_join_requests(
                 email=user.email,
                 given_name=profile.given_name if profile else None,
                 family_name=profile.family_name if profile else None,
-                affiliation=profile.affiliation.value if profile else None,
+                affiliation=profile.affiliation if profile else None,
                 institution=profile.institution if profile else None,
                 requested_at=request.created_at,
             )
@@ -447,14 +460,18 @@ async def send_join_request_email(project_id: str, user_id: str) -> None:
         asked = texts["asked"].format(who=who, title=title)
         invite = texts["invite"].format(email=requester.email, url=url)
         text = f"{asked}\n\n{invite}\n"
+        before, link, after = mail.linked(texts["invite"], url)
         page = (
-            f"<p>{html.escape(asked)}</p>{mail.button(url, texts['button'])}"
-            f"<p>{html.escape(invite)}</p>"
+            mail.p(asked)
+            + mail.button(url, texts["button"])
+            + mail.small(before.format(email=requester.email), link, after)
         )
+        subject = texts["subject"].format(title=title)
         msg = mail.message(
             settings,
             to=admin.email,
-            subject=texts["subject"].format(title=title),
+            subject=subject,
+            headline=subject,
             text=text,
             html=page,
             locale=language,

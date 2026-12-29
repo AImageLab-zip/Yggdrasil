@@ -16,7 +16,8 @@ member must reach none of them and see none of their IDs, and another annotator 
 able to break them (review findings M7 and M10).
 
 A last sweep sends every unsafe operation from a foreign origin and without one: only the
-processor API (bearer tokens, no cookies) is exempt from the ``Origin`` check.
+processor API (bearer tokens, no cookies) and mail programs' "Unsubscribe" (a token in the address)
+are exempt from the ``Origin`` check.
 
 WebSocket routes (interactive sessions) are not in the OpenAPI document: they have their
 own table, ``WEBSOCKET_GATES``, checked against the app's routes and swept by every actor.
@@ -169,14 +170,25 @@ GATES: dict[str, GateSpec] = {
     "admin_cancel_maintenance": Gate.SUPERADMIN,
     "admin_end_maintenance": Gate.SUPERADMIN,
     "admin_get_activity": Gate.SUPERADMIN,
+    "admin_get_demo_accounts": Gate.SUPERADMIN,
+    "admin_list_update_emails": Gate.SUPERADMIN,
+    "admin_test_update_email": Gate.SUPERADMIN,
+    # Sending to people takes a new code from the app besides (`assurance.require_fresh`).
+    "admin_send_update_email_to_people": Gate.SUPERADMIN,
+    "admin_list_update_email_people": Gate.SUPERADMIN,
     # Authentication.
     "auth_logout": Gate.PUBLIC,
     "auth_request_code": Gate.PUBLIC,
     "auth_verify_code": Gate.PUBLIC,
     "auth_sign_up_challenge": Gate.PUBLIC,
     # The token from the emailed code, or from the "new browser" email, is the credential.
-    "auth_pass_second_step": Gate.PUBLIC,
+    "auth_sign_in_with_authenticator": Gate.PUBLIC,
     "auth_sign_out_new_browser": Gate.PUBLIC,
+    "projects_undo_appointment": Gate.PUBLIC,
+    # The token in the link of an email about updates, good for stopping them only.
+    "updates_unsubscribe": Gate.PUBLIC,
+    "updates_unsubscribe_one_click": Gate.PUBLIC,
+    "updates_open_unsubscribe": Gate.PUBLIC,
     "auth_refresh": Gate.REFRESH,
     "health_live": Gate.PUBLIC,
     "health_ready": Gate.PUBLIC,
@@ -220,6 +232,8 @@ GATES: dict[str, GateSpec] = {
     "me_dismiss_maintenance": Gate.USER,
     "me_set_profile": Gate.USER,
     "me_accept_terms": Gate.USER,
+    "me_finish_sign_up": Gate.USER,
+    "me_set_updates": Gate.USER,
     "projects_list_projects": Gate.USER,
     # Any account reaches it; one a superadmin did not allow is refused by the route itself
     # (403 `not-allowed-to-create`, owner, 19 Dec 2026).
@@ -1095,6 +1109,8 @@ async def test_unsafe_operations_need_the_web_origin(
                     expected = (422, None)  # No claim or code: cookies count for nothing.
                 elif op.path.startswith(("/v1/processors/", "/v1/export-worker/")):
                     expected = (401, None)
+                elif op.id == "updates_unsubscribe_one_click":
+                    expected = (404, None)  # Not the server's token.
                 else:
                     expected = (403, "urn:ygg:problem:origin-not-allowed")
                 got = (response.status_code, problem(response) if expected[1] else None)

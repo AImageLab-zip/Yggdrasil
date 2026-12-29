@@ -7,13 +7,9 @@ import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { InviteDialog } from "../people/dialogs.tsx";
 import { MembersPanel } from "../people/panels.tsx";
 import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
-import { HelpTip, Notice, type WizardState } from "./parts.tsx";
+import { HelpTip, type WizardState } from "./parts.tsx";
 
 const messages = defineMessages({
-  line: {
-    id: "wizard.members.line",
-    defaultMessage: "Invite now or after publishing.",
-  },
   topic: { id: "wizard.members.topic", defaultMessage: "Admins" },
   why: {
     id: "wizard.members.why",
@@ -25,10 +21,6 @@ const messages = defineMessages({
     defaultMessage:
       "One admin is enough: the server lets people in, and back in, by itself. A second admin can manage the project when you cannot.",
   },
-  active: {
-    id: "wizard.members.active",
-    defaultMessage: "Two admins have access: the project is active.",
-  },
 });
 
 export function MembersStep({ wizard }: { wizard: WizardState }) {
@@ -37,21 +29,12 @@ export function MembersStep({ wizard }: { wizard: WizardState }) {
   const waits = waitsForPeople(useEncryption(project));
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 text-sm text-fg-muted">
-          <FormattedMessage {...messages.line} />
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <HelpTip topic={intl.formatMessage(messages.topic)}>
           <FormattedMessage {...(waits ? messages.why : messages.whyOpen)} />
         </HelpTip>
-        <div className="flex-1" />
         <InviteDialog project={project} />
       </div>
-      {waits && project.status === "active" ? (
-        <Notice tone="ok" guide="wizard-active">
-          <FormattedMessage {...messages.active} />
-        </Notice>
-      ) : null}
       <MembersPanel project={project} />
     </div>
   );

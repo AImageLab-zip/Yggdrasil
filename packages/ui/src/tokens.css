@@ -61,8 +61,12 @@
   --ygg-subtle: var(--ygg-ink-100);
   --ygg-line: var(--ygg-ink-200);
   --ygg-line-strong: var(--ygg-ink-500);
-  /* The edge of a chart or progress track: 3:1 against the surface and the canvas (WCAG 1.4.11). */
-  --ygg-track: light-dark(#858b98, #636976);
+  /*
+   * The empty part of a progress bar or meter. The fill (signal, warn, error) is at least 3:1
+   * against it in both themes (WCAG 1.4.11); the track itself carries nothing, as the value is
+   * always beside it or announced.
+   */
+  --ygg-track: light-dark(#e5e8ed, #2f333c);
   --ygg-fg: var(--ygg-ink-900);
   --ygg-fg-muted: var(--ygg-ink-600);
   /* Text on filled signal, status and danger backgrounds. */

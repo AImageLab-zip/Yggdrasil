@@ -50,9 +50,7 @@ test.describe.configure({ mode: "serial" });
 const card = (page: Page) =>
   page.locator('[data-guide="project-card"]').filter({ hasText: SEED_TITLE });
 
-test("a seeded member opens the project and sees its decrypted texts and secret", async ({
-  page,
-}) => {
+test("a seeded member opens the project and sees its decrypted texts", async ({ page }) => {
   // Six axe passes (two themes each): slow when the whole suite runs in parallel.
   test.setTimeout(60_000);
   await signInSeeded(page, CHIARA);
@@ -103,9 +101,7 @@ test("a seeded member opens the project and sees its decrypted texts and secret"
   );
   await expect(page.locator('[data-guide="project-notes"]')).toContainText("Seeded by make seed");
   // No signed history, keys or audit log on the page: the decrypted protocol above proves the
-  // key, and only an alert would show. Project secrets are for admins.
-  await expect(page.locator('[data-guide="project-details"]')).toHaveCount(0);
-  await expect(page.locator('[data-guide="project-secrets"]')).toHaveCount(0);
+  // key, and only an alert would show.
   await expect(page.locator('[data-guide="log-alert"]')).toHaveCount(0);
   await expect(page.locator('[data-guide="project-key-changes"]')).toHaveCount(0);
 

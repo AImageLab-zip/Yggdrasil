@@ -26,10 +26,10 @@
       ]
     },
     {
-      "anchor": "profile-preferences",
+      "anchor": "profile-updates",
       "body": [
         {
-          "message": "guide.profile.preferences"
+          "message": "guide.profile.updates"
         }
       ]
     },

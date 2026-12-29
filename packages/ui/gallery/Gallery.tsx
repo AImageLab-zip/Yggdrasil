@@ -588,20 +588,52 @@ function Showcase() {
 
       <Section title="Meter">
         <Meter label="Storage" value={42} showValue className="w-64" />
-        <Meter label="Members" value={9} maxValue={10} showValue className="w-64" />
+        <Meter label="Almost nothing" value={0.1} showValue className="w-64" />
+        <Meter label="Almost there" value={99.9} showValue className="w-64" />
+        <Meter label="Empty" value={0} showValue className="w-64" />
+        <Meter
+          label="Storage, nearly full"
+          value={85}
+          showValue
+          warnLabel="Nearly full"
+          errorLabel="Full"
+          className="w-64"
+        />
+        <Meter
+          label="Storage, full"
+          value={100}
+          showValue
+          warnLabel="Nearly full"
+          errorLabel="Full"
+          className="w-64"
+        />
         <Meter label="Over quota" value={130} showValue className="w-64" />
         <Meter
           label="Readers done"
+          value={2}
+          maxValue={3}
+          valueLabel="2 of 3"
+          showValue
+          warnAt={2}
+          errorAt={2}
+          className="w-64"
+        />
+        <Meter
+          label="Readers done, none yet"
           value={0}
           maxValue={4}
           valueLabel="0 of 4"
           showValue
+          warnAt={2}
+          errorAt={2}
           className="w-64"
         />
+        <Meter label="Members, a quota of 5" value={3} maxValue={5} showValue className="w-64" />
       </Section>
 
       <Section title="ProgressBar">
         <ProgressBar label="Upload" value={64} showValue className="w-64" />
+        <ProgressBar label="Photos" value={1} maxValue={3} showValue className="w-64" />
         <ProgressBar label="Decrypting" isIndeterminate className="w-64" />
       </Section>
 

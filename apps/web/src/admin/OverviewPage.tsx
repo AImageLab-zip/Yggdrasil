@@ -24,6 +24,7 @@ import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import { ConsolePage, Panel, STICKY_HEADER } from "./ConsolePage.tsx";
+import { DemoStrip } from "./DemoAccounts.tsx";
 import {
   type AdminProject,
   activityQuery,
@@ -43,10 +44,6 @@ import { HealthBadge, healthWarnings, lowDisk, Services } from "./Services.tsx";
 
 const messages = defineMessages({
   heading: { id: "admin.overview.heading", defaultMessage: "Overview" },
-  help: {
-    id: "admin.overview.help",
-    defaultMessage: "What needs a superadmin now.",
-  },
   projects: { id: "admin.overview.projects", defaultMessage: "Projects" },
   online: { id: "admin.overview.online", defaultMessage: "Online now" },
   jobs: { id: "admin.overview.jobs", defaultMessage: "Failed jobs, 24\u00a0h" },
@@ -274,7 +271,7 @@ function worstProjects(sort: ProjectSort, order: "asc" | "desc") {
 interface Trouble {
   readonly key: string;
   readonly text: string;
-  readonly project?: Pick<AdminProject, "id" | "slug">;
+  readonly project?: Pick<AdminProject, "id" | "title">;
 }
 
 /** What needs a superadmin, worst first: services, then projects near trouble. */
@@ -350,7 +347,7 @@ function Attention() {
                 params={{ projectId: item.project.id }}
                 className="font-medium underline-offset-2 outline-none hover:underline focus-visible:focus-ring"
               >
-                {item.project.slug}
+                {item.project.title}
               </Link>
             ) : (
               <Link
@@ -475,7 +472,7 @@ function StatusCard() {
           <ArrowRight aria-hidden className="rtl:-scale-x-100" />
         </Link>
       }
-      className="lg:col-start-4 lg:row-span-3 lg:row-start-1"
+      className="lg:col-start-4 lg:row-span-4 lg:row-start-1"
       bodyClassName="flex flex-col gap-3 px-3 pb-3"
     >
       <Services compact />
@@ -560,16 +557,16 @@ export function AdminOverviewPage() {
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
       badges={health.data && <HealthBadge health={health.data} />}
-      help={<FormattedMessage {...messages.help} />}
       actions={<NewProjectButton />}
       guide="console-overview"
       className="overflow-auto lg:overflow-hidden"
     >
       <Figures />
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-4 lg:grid-rows-[minmax(0,1fr)_auto_auto]">
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-4 lg:grid-rows-[minmax(0,1fr)_auto_auto_auto]">
         <Requests />
         <StatusCard />
         <Attention />
+        <DemoStrip />
         <MaintenanceStrip />
       </div>
     </ConsolePage>

@@ -14,7 +14,7 @@ colors:
   ink-900: "#0c0e12"
   image-well: "#000000"
   surface: "#ffffff"
-  track: "#858b98"
+  track: "#e5e8ed"
   on-fill: "#ffffff"
   signal-50: "#e9fcf4"
   signal-200: "#aeecd5"
@@ -192,7 +192,7 @@ Yggdrasil looks like an instrument, not a brochure: sharp, clear and modern. Ink
 
 The image is the most important thing on any screen that shows one. The image well is true black in both themes, the Workspace is forced dark, and its chrome is neutral but for one accent: ash green marks what is selected, active or current, as thin lines, icons and faint tints. Every other saturated colour there belongs to the annotation labels, and nothing the app draws on the image is the accent. Text over an image is minimal and quiet; detail appears on hover, on focus or when a value changes.
 
-The pixel/voxel style is an accent people notice, never the core: the line of pixels on the landing stage's cutting plane, the cell-segmented progress and meter tracks, the eight-cell loader, and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.
+The pixel/voxel style is an accent people notice, never the core: the line of pixels on the landing stage's cutting plane and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.
 
 **Key Characteristics:**
 - Square corners (0 px) on every control and panel; radio buttons stay round.
@@ -227,7 +227,7 @@ A cool ink neutral scale plus flat single-purpose hues, every one declared once 
 - **Subtle** (#eceef2 / #16181d; `ink-100`): hover and wells.
 - **Line** (#dfe2e8 / #21242b; `ink-200`) and **Line Strong** (#737a88 / #686e7b; `ink-500`, 3:1 for control borders).
 - **Muted Text** (#565c69 / #8d93a0; `ink-600`).
-- **Track** (#858b98 / #636976): the 3:1 edge of progress, meter and chart tracks.
+- **Track** (#e5e8ed / #2f333c): the empty part of a progress bar or meter. It carries nothing itself (the value is always beside it or announced); the fill on it is at least 3:1 in both themes: signal 4.5 / 6.0, warn 3.1 / 7.0, error 3.5 / 4.5 (light / dark).
 - **Image Well** (#000000; `ink-950`): true black in both themes, so a scan's own black meets no edge.
 
 ### Annotation labels
@@ -295,11 +295,11 @@ Flat by default: depth comes from tonal layering (canvas, surface, subtle) and 1
 
 Square corners everywhere: `rounded-control` and `rounded-panel` are both 0 px, and Tailwind's default radii are removed from the theme. The radio button (and its dot) is the only round control. Borders are 1 px (`line` for structure, `line-strong` for control edges); selected tabs use a 2 px underline; toasts carry a 4 px status edge on the start side. Status dots in badges are small squares of `currentColor`; label swatches, status marks, slider thumbs, counts and initials are square too.
 
-The cell is the recurring form: the eight-cell loader (3 px squares on a 4 px pitch, lit three beats of eight), the progress and meter tracks cut into 8 px cells with 2 px gaps (`cell-track`), the square lattice behind the app's empty states (never behind text, never on the website), and the "go" arrow after a link drawn as a clipped cell.
+The cell is the recurring form: the square lattice behind the app's empty states (never behind text, never on the website), and the "go" arrow after a link drawn as a clipped cell.
 
 **The Square Corner Rule.** If it is not a radio button, it has no radius.
 
-**The Plain Ground Rule.** The website never has a background of squares: no grid, lattice, checker or mosaic behind or beside its content, on any page, band, picture or preview image (owner, 2026-12-22). A band is one plain colour, canvas, surface or true black, and neighbouring bands differ. Ciphertext is drawn as fine grain, never as coloured cells. Single pixel accents on data (a progress track, the line that wipes a scan in) are not a background and may stay while they do not read as a pattern.
+**The Plain Ground Rule.** The website never has a background of squares: no grid, lattice, checker or mosaic behind or beside its content, on any page, band, picture or preview image (owner, 2026-12-22). A band is one plain colour, canvas, surface or true black, and neighbouring bands differ. Ciphertext is drawn as fine grain, never as coloured cells. Single pixel accents on data (the line that wipes a scan in) are not a background and may stay while they do not read as a pattern.
 
 ## Components
 
@@ -335,7 +335,12 @@ Step markers (the request's next steps, the full editor's groups) are 24-28 px s
 Popover, menu, dialog and sheet: surface, 1 px `line` border, 0 px radius, the overlay shadow. Tooltips are the inverse: ink fill, surface text, 12 px. Dialogs sit on a 60% black scrim with 16 px padding and a 16 px semibold title.
 
 ### Progress, meters and loading
-Progress and meter bars are 8 px high on the cell track; progress fills with `signal-600`, meters with signal, warn or error by level; indeterminate slides a 40% bar (off under reduced motion). Tracks are only as wide as the whole cells that fit and fills light whole cells (`cell-width`, `cell-fill`): a cell is never cut or half lit. The loader is the eight-cell ring (64 px in viewers, 32 px elsewhere) with an optional byte bar and, in viewers, a rotating one-line quip.
+Every progress bar and meter is one flat strip (`Strip`): 6 px high, square, the full width of its place, no outline and no cells, on the `track` colour. The fill is signal for progress and for a meter below its warning, then warn and error by level. Its length is exact: the true share, at least 2 px above 0, nothing at 0, and never within 2 px of the end until it is full, so nothing looks done before it is. The number is always beside the strip or announced, so the strip is not the only carrier of the value.
+
+- **Small whole counts:** a bar or meter whose range is 2 to 6 whole things (2 of 3 photos, 1 of 4 readers) is cut into that many pieces, 3 px apart, the filled ones solid. The component decides from an integer value and maximum; a percentage, bytes and a quota (a meter that can turn warn or error) are never cut.
+- **Nearly full and full:** a quota meter shows a small sign and a word beside its value from the warning level ("Nearly full", a triangle) and at the error level ("Full", a square with a bar), in `warn-fg` and `error-fg`: colour, shape and word. The caller words them (`warnLabel`, `errorLabel`), and they are announced with the value. Where a place already says it in words, it does not say it twice.
+- **No known end:** a piece of 28% runs along the strip; with reduced motion the whole strip is striped and still. The fill starts at the reading side, so it mirrors in right-to-left. In forced colours (high contrast) the track is a bordered box and the fill the system highlight.
+- **The loader** (`Loader`, in the Spinner and the guided set-up while the assistant writes) is a thin square whose edge a line of the accent runs round in 1.5 s: 44 px in viewers, 22 px elsewhere, drawn on whole pixels. It is the accent because a loader is current work, the thing that is active now. With reduced motion the line stands still part way round and the square gently pulses. The Spinner adds an optional strip of the bytes read and, in viewers, a rotating one-line quip.
 
 Console charts draw one series in ink (`ink-600`, the bar under the readout in `fg`) with square marks; the weekly heat map ramps `ink-500` to `ink-900` from an empty `subtle` cell. The accent in a chart would be a second job.
 
@@ -350,6 +355,9 @@ Driver.js tours outline the highlighted element in guide amber (2 px, 2 px offse
 
 ### Logo
 The world tree, from the owner's own drawing: a trunk in two halves that part in the middle, four boughs and three roots on each side, mirrored (the owner's official choice of 22 December 2026, after versions with an eye around it). It must read as a mighty tree, never a sprout, an arrow, a snowflake or a rune, so the boughs stay curved. The header, the footer and the app draw the same path, about a third higher than the name beside it and never below 20 px where there is room; the browser tab's icon is the same tree with thicker lines, because its branches blur at 16 px. The mark is the accent green (`signal-600`); the name "Yggdrasil" beside it stays in ink. `docs/brand/mark.py` draws it and writes `docs/brand/logo.svg` (landing site), `docs/brand/favicon.svg` and the path in `Logo.tsx`.
+
+### Emails
+One look for every email (`apps/api/src/ygg_api/mail.py`; the owner's choice of 29 December 2026). A black band with the logo, "Yggdrasil" and a large white headline that says in a few plain words what the email is about; the body never repeats it. Under it, on the card: for a code, the digits in a grey box as wide as the text; then the text at 16 px, at most one ink button, and what matters less at 13 px, muted (the address behind the button, why the email came). A thin footer has the installation's name and address. Square corners, 560 px wide, edge to edge on a phone, and a dark version where the mail program asks for one; the band is the same in both. No picture but the logo, which travels with the message. The colours are the tokens' values as plain hex and the fonts the system's, since mail programs know neither ours nor `light-dark()`. The Console's preview of an update email shows the same band.
 
 ### Landing stage, model clips and modalities (signature)
 The hero is a black stage with light text: the headline says what the platform is for (collect and annotate datasets), its second half in the stage's accent green; nothing but the two buttons, the caption of the moment and the scene tabs goes with it. Beside it five public scans play in turn (dental CBCT, brain MRI, spine CT, MR angiography, abdominal CT): each opens as one crisp slice with a thin crosshair, the slice stays in place as a cutting plane while the smooth 3D anatomy grows out of it, and its labels fill in, structure by structure, in three beats (automatic, an agent, one reader's click). A head starts with the face toward the text and turns at most 180°. Label colours are related tones per scene (a ramp along the teeth or the spine, one family per lobe), never a rainbow. The pointer carries a green "Agent" tag or a white "Reader" tag and rings on a click. The next scan is wiped in over the last behind a line of pixels, never through black. Five tabs select a scan; a pause control stops it; with reduced motion each scan is its still end state. The labels are the datasets' reference labels; who draws which is staged, and the agent page ("How this was made") and the credits say so. The scans have two framings: 6:5, cropped to its place, up to the container's width, and beyond it a square one in which the camera keeps each subject whole and the rim melts into the black (`public/hero3d/square/`). Under it one stage for the open models: a 16:10 screen in the 2D viewer's look (slices, prompts, masks, a slice or frame bar) that plays the selected model's clip, and beside it a list of model, modality and one line each; it moves on by itself, stays while pointed at or focused, and a strip under the screen names the image's source and whose masks it shows, with the pause button. Then the application itself: one recording of the Workspace at the container's width, with three short steps under it. Then every modality plugin with its own sample on black: the name at 22 px, one line of text, and under a hairline the file types in narrow mono, the lines level across a row; no bullet, badge or icon beside the name. Then privacy as one picture on true black (`PrivacyPicture.astro`): one CT file at the same position in three places, its header fields struck out for a pseudonym in the browser, fine grain on the server, readable and annotated again for the project's people, one short line under each, and a rule that says which part holds for every project and which only with end-to-end encryption. It plays once, on its own clock, when it comes into view (`PlayOnce.astro`): under 3 s with the panels side by side, panel by panel where a phone stacks them; never tied to the scroll position, which a mouse wheel moves in jumps. Capability pictures (short sequences on real material) remain on the models page.
@@ -391,6 +399,6 @@ The 2026-12-19 grep found accent fills, 56 `rounded-full` and 7 other radii, 58 
 - **The accent beside an image, older than the rule:** the frame of the active series in a comparison (`SideBySide.tsx`, `signal-400`) stays as it was; the hanging layout's frame is ink.
 - **Round:** the radio button and its dot only (`RadioGroup.tsx`).
 - **Sizes outside the scale, not text classes:** SVG text drawn in image or chart units (`ShapeOverlay` measurement labels, the dental odontogram's tooth numbers), which scale with their drawing. The landing site keeps its own 13 / 15 / 17 px steps (`apps/landing`, not touched by this pass).
-- **Motion that follows a value, not a state:** the loader's byte bar (200 ms), the image overlay details' fade (100 ms), the video bar's fade and the replay caption's dimming, the dictation level meter; everything else runs on `--ygg-snap`.
+- **Motion that follows a value, not a state:** the loader's byte strip (200 ms), the image overlay details' fade (100 ms), the video bar's fade and the replay caption's dimming, the dictation level meter; everything else runs on `--ygg-snap`.
 - **Colour literals:** the unknown-label grey `#9a9a9a` drawn into labelmaps (a data colour the canvas needs as a hex); `#e6ebea` text over the black well of the dental plugin's photo viewer (an old-palette light grey; harmless on black, left for the plugin's next change).
 - **No accent badge:** `HistorySection`'s idle and discarded marks were its last use; they are attributes, so neutral, since the accent means selected in the Workspace too (2026-12-22).

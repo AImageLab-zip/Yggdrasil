@@ -7,7 +7,6 @@ deletes the project's queued emails, and an invitation revoked, or a project del
 job waited is not announced. Jobs queued before jobs named them name neither and are sent as before.
 """
 
-import html
 import logging
 import uuid
 
@@ -32,8 +31,9 @@ TEXTS = catalog(
     {
         "en": {
             "subject": "Invitation to {title}",
-            "invited": "You have been invited to the Yggdrasil project “{title}” as {role}.",
-            "invited-by": "{inviter} invited you to the Yggdrasil project “{title}” as {role}.",
+            "invited": "You are invited to {title}",
+            "invited-by": "{inviter} invited you to {title}",
+            "join": "You join as {role}.",
             "sign-in": "Sign in at {url} with this email address. If the project does not open "
             "yet, that page says which admins can let you in, and opens it once one does.",
             "sign-in.open": "Sign in at {url} with this email address and it opens.",
@@ -44,13 +44,13 @@ TEXTS = catalog(
             "ignore": "If you did not expect this, ignore this email.",
             "button": "Join the project",
             "first.button": "Sign in",
-            "role.admin": "admin",
-            "role.annotator": "annotator",
-            "role.viewer": "viewer",
+            "role.admin": "an admin",
+            "role.annotator": "an annotator",
+            "role.viewer": "a viewer",
             "first.subject": "Set up your project {title}",
-            "first.request": "Your request for the Yggdrasil project “{title}” was approved.",
-            "first.created": "An operator created the Yggdrasil project “{title}” for you.",
-            "appointed": "An operator made you an admin of the Yggdrasil project “{title}”.",
+            "first.request": "Your request for {title} was approved",
+            "first.created": "An operator created {title} for you",
+            "appointed": "An operator made you an admin of {title}",
             "first.role": "You are its first admin: nobody else can open it yet.",
             "first.sign-in.server": "Sign in at {url} with this email address and set the project "
             "up: add its sites and tasks, and publish.",
@@ -64,8 +64,9 @@ TEXTS = catalog(
         },
         "it": {
             "subject": "Invito a {title}",
-            "invited": "Sei stato invitato al progetto Yggdrasil “{title}” come {role}.",
-            "invited-by": "{inviter} ti ha invitato al progetto Yggdrasil “{title}” come {role}.",
+            "invited": "Sei stato invitato a {title}",
+            "invited-by": "{inviter} ti ha invitato a {title}",
+            "join": "Partecipi come {role}.",
             "sign-in": "Accedi su {url} con questo indirizzo email. Se il progetto non si apre "
             "ancora, quella pagina dice quali amministratori possono farti entrare, e lo apre "
             "appena uno lo fa.",
@@ -81,10 +82,9 @@ TEXTS = catalog(
             "role.annotator": "annotatore",
             "role.viewer": "osservatore",
             "first.subject": "Configura il tuo progetto {title}",
-            "first.request": "La tua richiesta per il progetto Yggdrasil “{title}” è stata "
-            "approvata.",
-            "first.created": "Un operatore ha creato per te il progetto Yggdrasil “{title}”.",
-            "appointed": "Un gestore ti ha reso amministratore del progetto Yggdrasil “{title}”.",
+            "first.request": "La tua richiesta per {title} è stata approvata",
+            "first.created": "Un operatore ha creato {title} per te",
+            "appointed": "Un gestore ti ha reso amministratore di {title}",
             "first.role": "Ne sei il primo amministratore: nessun altro può ancora aprirlo.",
             "first.sign-in.server": "Accedi su {url} con questo indirizzo email e configura il "
             "progetto: aggiungi centri e attività, e pubblica.",
@@ -157,8 +157,14 @@ async def send_invitation_email(
         invitee = await db.scalar(select(User).where(User.email == to))
     chosen = invitee.locale if invitee else None
     # Someone who has not yet given a profile or accepted the terms in force is told what the
-    # first visit asks.
-    first_visit = invitee is None or profile_of(invitee) is None or not terms_accepted_at(invitee)
+    # first visit asks; a demo account now says its affiliation (`auth.users.asks_affiliation`).
+    profile = profile_of(invitee) if invitee else None
+    first_visit = (
+        invitee is None
+        or profile is None
+        or profile.affiliation is None
+        or not terms_accepted_at(invitee)
+    )
     settings = get_settings()
     language = pick(chosen, locale, settings.default_locale)
     texts = TEXTS[language]
@@ -169,40 +175,36 @@ async def send_invitation_email(
     first = first_admin in ("request", "created") or (
         first_admin is None and inviter is None and role == Role.ADMIN.value
     )
-    if first:
-        lead = (
-            texts[f"first.{first_admin}"].format(title=title)
-            if first_admin in ("request", "created")
-            else texts["invited"].format(title=title, role=shown_role)
-        )
-        invited = " ".join((lead, texts["first.role"]))
+    joins = texts["join"].format(role=shown_role)
+    if first_admin in ("request", "created"):
+        headline, joins = texts[f"first.{first_admin}"].format(title=title), ""
     elif first_admin == "appointed":
-        invited = texts["appointed"].format(title=title)
+        headline, joins = texts["appointed"].format(title=title), ""
     elif inviter:
         who = " ".join(inviter.split())
-        invited = texts["invited-by"].format(inviter=who, title=title, role=shown_role)
+        headline = texts["invited-by"].format(inviter=who, title=title)
     else:
-        invited = texts["invited"].format(title=title, role=shown_role)
+        headline = texts["invited"].format(title=title)
     opens = project is not None and policy.is_open(project)
     kind = "server" if opens else "e2e"
     sign_key = f"first.sign-in.{kind}" if first else "sign-in.open" if opens else "sign-in"
     if first:
-        invited = f"{invited} {texts[f'first.encryption.{kind}']}"
+        encryption = texts[f"first.encryption.{kind}"]
+        joins = " ".join(filter(None, (joins, texts["first.role"], encryption)))
     sign_in = texts[sign_key].format(url=url)
     lines = [sign_in, texts["first-visit"]] if first_visit else [sign_in]
-    text = "\n\n".join([invited, texts["private"], *lines, texts["ignore"]]) + "\n"
-    # The URL goes in as a link: the rest of the sentence is escaped around it.
-    before, _, after = texts[sign_key].partition("{url}")
-    link = f'<a href="{html.escape(url)}">{html.escape(url)}</a>'
-    linked = f"{html.escape(before)}{link}{html.escape(after)}"
+    text = "\n\n".join([*filter(None, [joins]), texts["private"], *lines, texts["ignore"]]) + "\n"
     page = (
-        f"<p>{html.escape(invited)}</p><p>{html.escape(texts['private'])}</p>"
-        f"{mail.button(url, texts['first.button' if first else 'button'])}"
-        f"<p>{linked}</p>"
-        + (f"<p>{html.escape(texts['first-visit'])}</p>" if first_visit else "")
-        + f"<p>{html.escape(texts['ignore'])}</p>"
+        (mail.p(joins) if joins else "")
+        + mail.p(texts["private"])
+        + mail.button(url, texts["first.button" if first else "button"])
+        + mail.small(*mail.linked(texts[sign_key], url))
+        + (mail.small(texts["first-visit"]) if first_visit else "")
+        + mail.small(texts["ignore"])
     )
     subject = texts["first.subject" if first else "subject"].format(title=title)
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=language)
+    msg = mail.message(
+        settings, to=to, subject=subject, headline=headline, text=text, html=page, locale=language
+    )
     await mail.send(settings, msg)
     logger.info("Invitation email sent")

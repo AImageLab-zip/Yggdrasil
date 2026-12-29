@@ -2,13 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@yggdrasil/ui";
 import { useEffect, useRef, useState } from "react";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
-import {
-  keyWorker,
-  persistStorage,
-  type StoredBundle,
-  saveBundle,
-  setKeyStatus,
-} from "../crypto/keys.ts";
+import { keyWorker, type StoredBundle, storeFirstKeys } from "../crypto/keys.ts";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
@@ -35,13 +29,10 @@ export function KeySetup({ userId, nested = false }: { userId: string; nested?: 
 
   const setUp = useMutation({
     mutationFn: async () => {
-      const worker = keyWorker();
       // A failed save keeps the bundle, so trying again stores the same identity.
-      const bundle = created ?? (await worker.setUp(userId));
+      const bundle = created ?? (await keyWorker().setUp(userId));
       setCreated(bundle);
-      setKeyStatus(queryClient, await worker.status());
-      await saveBundle(queryClient, null, bundle);
-      await persistStorage();
+      await storeFirstKeys(queryClient, bundle);
       return bundle;
     },
   });

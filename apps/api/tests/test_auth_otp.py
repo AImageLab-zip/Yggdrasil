@@ -7,6 +7,7 @@ import uuid
 import httpx2
 import pytest
 from conftest import ClientFactory, CodeReader, SignIn, create_user
+from mail_pages import shown
 from sqlalchemy import event, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -102,9 +103,10 @@ async def test_code_email_arrives_in_mailpit(
     assert message["Subject"] == "Yggdrasil sign-in code"
     match = re.search(r"\b(\d{8})\b", message["Text"])
     assert match is not None
-    # The HTML shows the code in its own box, in the branded layout.
-    assert f'letter-spacing:6px;color:#1A2321">{match.group(1)}</td>' in message["HTML"]
-    assert '<html lang="en">' in message["HTML"]
+    # The page shows it as one run, and the logo is part of it: nothing is attached.
+    assert match.group(1) in shown(message["HTML"]).split("\n")
+    assert '<html lang="en"' in message["HTML"]
+    assert message["Attachments"] == [] and len(message["Inline"]) == 1
     response = await verify(client, email, match.group(1))
     assert response.status_code == 200, response.text
 

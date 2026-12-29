@@ -233,6 +233,19 @@ export async function latestBundle(
 }
 
 /** Asks the browser not to evict IndexedDB (and so the device key) under storage pressure. */
+/**
+ * Stores an account's first keys, made by this browser's worker (`setUp`), which holds them. Its
+ * bundle may be stored again after a failure: it is the same identity.
+ */
+export async function storeFirstKeys(
+  queryClient: QueryClient,
+  bundle: StoredBundle,
+): Promise<void> {
+  setKeyStatus(queryClient, await keyWorker().status());
+  await saveBundle(queryClient, null, bundle);
+  await persistStorage();
+}
+
 export async function persistStorage(): Promise<void> {
   await navigator.storage?.persist?.().catch(() => false);
 }

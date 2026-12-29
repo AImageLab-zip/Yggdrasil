@@ -415,8 +415,7 @@ async def test_approving_creates_the_shell_and_invites_the_requester(
     await run_mail_jobs(sessionmaker, "projects.send_invitation_email")
     [invitation] = await mail_to(email)
     assert invitation["Subject"] == "Set up your project Glioma follow-up"
-    assert "Your request for the Yggdrasil project" in invitation["Text"]
-    assert "was approved" in invitation["Text"]
+    assert "Your request for Glioma follow-up was approved" in invitation["Text"]
     assert "http://localhost:5173" in invitation["Text"]
     assert 'href="http://localhost:5173"' in invitation["HTML"]
 
@@ -619,6 +618,8 @@ async def test_users_are_searched_by_email(
         "profile": None,
         "termsVersion": None,
         "termsAcceptedAt": None,
+        "projects": [],
+        "updates": "none",
     }
     assert row["lastSignInAt"] is not None
     paged = (

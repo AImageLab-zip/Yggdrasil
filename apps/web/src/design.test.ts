@@ -36,7 +36,7 @@ test("pages use the shared page header, not a hand-rolled h1", () => {
   // Public pages (sign-in, sign-up, request, download), the first-run welcome and the page being
   // removed keep their own centred titles.
   const exempt = [
-    "pages/NewBrowser.tsx",
+    "pages/LinkPage.tsx",
     "pages/SignIn.tsx",
     "pages/SignUp.tsx",
     "pages/RequestProject.tsx",
@@ -115,8 +115,6 @@ test("the accent never fills a button, nav item or count (DESIGN.md, the Ink Act
   // Solid accent is for progress and for small marks only: the tick box, the radio's dot, a slider's
   // fill and thumb, a playhead. A start bar (`before:`) is a mark of where you are, not a fill.
   const exempt = [
-    "packages/ui/src/components/ProgressBar.tsx",
-    "packages/ui/src/components/Meter.tsx",
     "packages/ui/src/components/Checkbox.tsx",
     "packages/ui/src/components/RadioGroup.tsx",
     "packages/ui/src/components/Slider.tsx",
@@ -134,6 +132,28 @@ test("the accent never fills a button, nav item or count (DESIGN.md, the Ink Act
   ).toEqual([]);
 });
 
+test("every bar and meter is the one flat strip, every loader the one square (DESIGN.md, Progress, meters and loading)", () => {
+  // The cell tracks and the lit-cell animation are gone; a bar is `Strip`, never its own divs.
+  expect(
+    strays(/\b(cell-track|cell-width|cell-fill|animate-cell|animate-indeterminate)\b/),
+  ).toEqual([]);
+  const repository = join(root, "../../..");
+  const styles = readFileSync(join(repository, "packages/ui/src/styles.css"), "utf8");
+  expect(styles).not.toMatch(/cell-track|cell-width|cell-fill|ygg-cell|ygg-indeterminate/);
+  // The strip is 6 px high and square; the loader's line runs 1.5 s, linear.
+  expect(styles).toMatch(/@utility strip \{[^}]*height: 0\.375rem/);
+  expect(styles).toMatch(/--animate-trace: ygg-trace 1\.5s linear infinite/);
+  // Only the strip, and its parent components, draw a fill; a role="progressbar" or "meter" of
+  // another make would be a second look.
+  const own = strays(/role=["']?(?:progressbar|meter)["']?/).filter(
+    (place) =>
+      !["packages/ui/src/components/Meter.tsx", "packages/ui/src/components/Spinner.tsx"].includes(
+        place.split(":")[0] ?? "",
+      ),
+  );
+  expect(own).toEqual([]);
+});
+
 test("what is selected or current is the accent, never an ink cell (DESIGN.md, the One Accent Rule)", () => {
   // The states with their own classes, then an ink fill given to a state in code: solid ink is the
   // primary action, a count, a tooltip, a done task's cell and a few drawn marks.
@@ -146,7 +166,6 @@ test("what is selected or current is the accent, never an ink cell (DESIGN.md, t
     "packages/ui/src/components/Badge.tsx",
     "packages/ui/src/components/Button.tsx",
     "packages/ui/src/components/DateField.tsx",
-    "packages/ui/src/components/Spinner.tsx",
     "packages/ui/src/components/Tooltip.tsx",
     "packages/viewer-shell/src/panels.tsx",
     "apps/web/src/admin/charts.tsx",

@@ -92,11 +92,6 @@ const encryptedConfirmMessage = defineMessage<{ host: string }>({
   defaultMessage: "Send them to {host}",
 });
 
-const usageMessage = defineMessage<{ input: number; output: number }>({
-  id: "assistant.usage",
-  defaultMessage: "Tokens: {input, number} in, {output, number} out",
-});
-
 export const assistantMessages = messages;
 
 /** That an AI model answers, and a reminder of the terms: no patient data. The terms and the
@@ -144,15 +139,6 @@ export function EncryptedConsent({
         {intl.formatMessage(encryptedConfirmMessage, { host })}
       </Checkbox>
     </div>
-  );
-}
-
-export function UsageLine({ usage }: { usage: { inputTokens: number; outputTokens: number } }) {
-  const intl = useIntl();
-  return (
-    <p className="text-xs text-fg-muted">
-      {intl.formatMessage(usageMessage, { input: usage.inputTokens, output: usage.outputTokens })}
-    </p>
   );
 }
 

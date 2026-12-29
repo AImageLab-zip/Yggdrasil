@@ -29,6 +29,7 @@ import {
 } from "./data.ts";
 import { formatBytes } from "./format.ts";
 import { Pager, usePageSize } from "./Pager.tsx";
+import { quotaWords } from "./quota.ts";
 import { NewProjectButton } from "./RequestPage.tsx";
 import { useSettled } from "./UsersPage.tsx";
 
@@ -36,10 +37,6 @@ const route = getRouteApi("/app/admin/projects");
 
 const messages = defineMessages({
   heading: { id: "admin.projects.heading", defaultMessage: "Projects" },
-  help: {
-    id: "admin.projects.help",
-    defaultMessage: "All projects and their usage.",
-  },
   loading: { id: "admin.projects.loading", defaultMessage: "Loading projects…" },
   filter: { id: "admin.projects.filter", defaultMessage: "Filter by title or slug" },
   status: { id: "admin.projects.status", defaultMessage: "Status" },
@@ -101,15 +98,15 @@ function StorageCell({ project }: { project: AdminProject }) {
     quota: formatBytes(intl, quota),
   });
   return (
-    <div className="flex w-36 flex-col gap-1">
-      <span className="text-xs whitespace-nowrap">{text}</span>
-      <Meter
-        aria-label={intl.formatMessage(messages.storage)}
-        value={used}
-        maxValue={Math.max(quota, 1)}
-        valueLabel={text}
-      />
-    </div>
+    <Meter
+      aria-label={intl.formatMessage(messages.storage)}
+      value={used}
+      maxValue={Math.max(quota, 1)}
+      valueLabel={text}
+      showValue
+      {...quotaWords(intl)}
+      className="w-56"
+    />
   );
 }
 
@@ -170,11 +167,7 @@ export function AdminProjectsPage() {
   const number = (value: number) => intl.formatNumber(value);
 
   return (
-    <ConsolePage
-      title={<FormattedMessage {...messages.heading} />}
-      help={<FormattedMessage {...messages.help} />}
-      actions={<NewProjectButton />}
-    >
+    <ConsolePage title={<FormattedMessage {...messages.heading} />} actions={<NewProjectButton />}>
       <Toolbar>
         <TextField
           label={intl.formatMessage(messages.filter)}

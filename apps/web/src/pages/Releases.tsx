@@ -36,14 +36,6 @@ const route = getRouteApi("/app/keys/projects/$projectId/releases");
 const messages = defineMessages({
   title: { id: "releasesPage.title", defaultMessage: "Releases" },
   archiveTitle: { id: "releasesPage.archiveTitle", defaultMessage: "Archive" },
-  help: {
-    id: "releasesPage.help",
-    defaultMessage: "Download or freeze a citable version.",
-  },
-  archiveHelp: {
-    id: "releasesPage.archiveHelp",
-    defaultMessage: "Archived by manifest edits. Read-only.",
-  },
   views: { id: "releasesPage.views", defaultMessage: "Release views" },
   releases: { id: "releasesPage.releases", defaultMessage: "Releases" },
   snapshots: { id: "releasesPage.snapshots", defaultMessage: "Snapshots" },
@@ -159,7 +151,6 @@ function Page({
     <>
       <PageHeader
         title={<FormattedMessage {...(archiveOnly ? messages.archiveTitle : messages.title)} />}
-        subtitle={<FormattedMessage {...(archiveOnly ? messages.archiveHelp : messages.help)} />}
       />
       <Tabs
         selectedKey={view}

@@ -74,6 +74,8 @@ export class Ygg {
 export async function loginYgg(email: string, configDir: string): Promise<void> {
   const asked = new Date(Date.now() - 1000);
   const ygg = new Ygg(["login", "--server", WEB_URL, "--email", email], configDir);
+  await ygg.waitFor(/Enter to get one by email: /);
+  ygg.write("");
   await ygg.waitFor(/Code from the email: /);
   ygg.write(await readOtp(email, asked));
   await ygg.waitFor(/Data password: /);

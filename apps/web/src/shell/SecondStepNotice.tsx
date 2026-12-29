@@ -19,7 +19,7 @@ const messages = defineMessages({
 const textMessage = defineMessage<{ date: string }>({
   id: "secondStepNotice.text",
   defaultMessage:
-    "From {date} admins sign in with a second step: a code from an authenticator app.",
+    "From {date} admins need an authenticator app: its code confirms what only they can do.",
 });
 
 export function SecondStepNotice({ me }: { me: Me }) {

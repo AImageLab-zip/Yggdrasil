@@ -224,6 +224,22 @@ class JoinRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ProjectVisit(Base):
+    """That a demo account opened a demo project, and when first and last (spec §9): nothing else of
+    a visit is kept. Superadmins read totals of it (``instance.demo_accounts``)."""
+
+    __tablename__ = "project_visits"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class LogRecord(Base):
     """One record of a project's signed log (specs/ygg1 §13 and §14), stored exactly as received."""
 

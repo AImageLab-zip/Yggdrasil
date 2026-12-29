@@ -10,7 +10,7 @@ web
 
 - **Annotators (primary).** Clinicians and trained lab annotators or students who read medical images and annotate them for research datasets. They work in the Workspace: at a hospital workstation between clinical duties, on their own 13-15 inch laptop in longer sessions, at lab desktops with large monitors, or on a tablet with a pen. A tablet is the smallest supported device; phones are out of scope for annotation ("it's a careful operation").
 - **Project admins.** Researchers who create a project, decide what is annotated and by whom, connect models, follow progress and release the dataset.
-- **Superadmins.** Operators of one institution's installation. They approve project requests and run the service; they cannot read a project's data unless they are its members.
+- **Superadmins.** Operators of one institution's installation. They approve project requests and run the service; the Console shows them no images or annotations. Whoever runs the server can read a server-encrypted project; an end-to-end encrypted one only its members can.
 - **Visitors of the landing site.** Researchers and clinicians deciding whether to request a project, self-host, or cite the work.
 - In the interface a person reading an item is a "Reader"; the role is "Annotator". "Clinician" is an affiliation, not a role.
 

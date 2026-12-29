@@ -406,6 +406,7 @@ async def remove_cover(
 ) -> Response:
     """Remove a box: who drew it, or an admin. The suggestions it took wait again, and so does the
     picture, when somebody had checked it."""
+    access.confirmed()
     row = await _cover(db, access, cover_id)
     if row.author_user_id is None:
         raise ProblemError(409, "is-suggestion", "Dismiss a suggestion instead.")
@@ -437,6 +438,7 @@ async def remove_cover(
 async def _dismissal(
     db: Session, access: ProjectAccess, auth: CurrentAuth, cover_id: uuid.UUID, dismissed: bool
 ) -> CoverOut:
+    access.confirmed()
     _on(access)
     row = await _cover(db, access, cover_id)
     if row.author_processor is None:
@@ -623,6 +625,7 @@ async def check_picture(
     """ "Nothing else to hide": the picture is checked, by the caller, now. One already checked
     keeps who checked it first. 409 `picture-changed` when the files the caller saw are not those
     it has: nobody checks what they did not see."""
+    access.confirmed()
     _on(access)
     row = await _picture(db, access, series_id)
     if body.files != await _files(db, row.id):
@@ -657,6 +660,7 @@ async def uncheck_picture(
     series_id: uuid.UUID, access: Annotator, auth: CurrentAuth, db: Session
 ) -> Response:
     """Put a picture back to check."""
+    access.confirmed()
     _on(access)
     row = await _picture(db, access, series_id)
     check = await db.get(PictureCheck, row.id)

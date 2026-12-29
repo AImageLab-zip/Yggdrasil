@@ -104,6 +104,9 @@ class AuditAction(StrEnum):
     MEMBER_KEY = "member.key"
     MEMBER_APPOINT = "member.appoint"
     """A superadmin made someone an admin of a server-encrypted project (both chains)."""
+    MEMBER_APPOINT_UNDO = "member.appoint-undo"
+    """Somebody took such an appointment back with the link of the email about it (both chains; the
+    link does not say who)."""
     MEMBER_CONFIRM = "member.confirm"
     """A superadmin let an admin of a server-encrypted project who started over back in (both
     chains)."""
@@ -301,6 +304,8 @@ class AuditAction(StrEnum):
     PLUGIN_REMOVE = "plugin.remove"
     INSTANCE_TERMS_NOTICE = "instance.terms-notice"
     """A superadmin emailed every project's admins that the terms of use change."""
+    INSTANCE_UPDATE_EMAIL = "instance.update-email"
+    """A superadmin sent an email about updates (the note: to how many people)."""
     INSTANCE_BACKUP = "instance.backup"
     """`ygg-admin backup` completed (no actor); the console's health page reads the last one."""
     MAINTENANCE_SCHEDULED = "maintenance.schedule"

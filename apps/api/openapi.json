@@ -6,8 +6,15 @@
         "description": "Who the person is: plaintext account data (spec \u00a74).",
         "properties": {
           "affiliation": {
-            "$ref": "#/components/schemas/Affiliation",
-            "description": "Research institution, company, student or clinical."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Affiliation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Research institution, company, student or clinical. Null for a demo account in no project,\nwhich is not asked (`asksAffiliation`)."
           },
           "familyName": {
             "maxLength": 100,
@@ -32,7 +39,6 @@
         "required": [
           "givenName",
           "familyName",
-          "affiliation",
           "institution"
         ],
         "title": "AccountProfile",
@@ -1397,6 +1403,14 @@
             "title": "Projectlimit",
             "type": "integer"
           },
+          "projects": {
+            "description": "Those projects, by title, and its role in each.",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
           "projectsCreated": {
             "default": 0,
             "description": "Projects it created on its own that still exist.",
@@ -1452,6 +1466,11 @@
           "tier": {
             "$ref": "#/components/schemas/AccountTier",
             "description": "``demo``: signed up on its own (spec \u00a79)."
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesChoice",
+            "default": "none",
+            "description": "What the person said about emails about updates."
           }
         },
         "required": [
@@ -1465,7 +1484,8 @@
           "hasKeys",
           "keyGeneration",
           "keysUpdatedAt",
-          "projectCount"
+          "projectCount",
+          "projects"
         ],
         "title": "AdminUser",
         "type": "object"
@@ -1560,6 +1580,14 @@
             "title": "Projectlimit",
             "type": "integer"
           },
+          "projects": {
+            "description": "Those projects, by title, and its role in each.",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
           "projectsCreated": {
             "default": 0,
             "description": "Projects it created on its own that still exist.",
@@ -1631,6 +1659,11 @@
           "tier": {
             "$ref": "#/components/schemas/AccountTier",
             "description": "``demo``: signed up on its own (spec \u00a79)."
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesChoice",
+            "default": "none",
+            "description": "What the person said about emails about updates."
           }
         },
         "required": [
@@ -1645,11 +1678,38 @@
           "keyGeneration",
           "keysUpdatedAt",
           "projectCount",
+          "projects",
           "termsAcceptances",
           "memberships",
           "sessions"
         ],
         "title": "AdminUserDetail",
+        "type": "object"
+      },
+      "AdminUserProject": {
+        "additionalProperties": false,
+        "description": "A project the account is a member of or invited to.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "role"
+        ],
+        "title": "AdminUserProject",
         "type": "object"
       },
       "Admission": {
@@ -3066,6 +3126,7 @@
           "member.invite",
           "member.key",
           "member.appoint",
+          "member.appoint-undo",
           "member.confirm",
           "member.role",
           "member.update",
@@ -3194,6 +3255,7 @@
           "plugin.disable",
           "plugin.remove",
           "instance.terms-notice",
+          "instance.update-email",
           "instance.backup",
           "maintenance.schedule",
           "maintenance.reschedule",
@@ -3362,6 +3424,34 @@
           "setup"
         ],
         "title": "AuthenticatorSetup",
+        "type": "object"
+      },
+      "AuthenticatorSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The six digits the app shows; spaces do not matter. Never a recovery code: whoever lost the\napp signs in with an emailed code.",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "remember": {
+            "default": true,
+            "description": "Whether the person asked to be remembered on this browser, as with an emailed code.",
+            "title": "Remember",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "AuthenticatorSignIn",
         "type": "object"
       },
       "BackupHealth": {
@@ -4792,6 +4882,65 @@
           }
         },
         "title": "Decline",
+        "type": "object"
+      },
+      "DemoAccounts": {
+        "additionalProperties": false,
+        "properties": {
+          "months": {
+            "description": "Made in each of the last 12 months, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/NewAccounts"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "returned": {
+            "description": "Those that opened one, and signed in or opened one again on a later day (UTC).",
+            "title": "Returned",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Demo accounts there are now.",
+            "title": "Total",
+            "type": "integer"
+          },
+          "visited": {
+            "description": "Those that opened a demo project.",
+            "title": "Visited",
+            "type": "integer"
+          },
+          "visitsSince": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when opening a demo project is recorded.",
+            "title": "Visitssince"
+          },
+          "weeks": {
+            "description": "Made in each of the last 12 weeks, from Monday, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/NewAccounts"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "weeks",
+          "months",
+          "visited",
+          "returned",
+          "visitsSince"
+        ],
+        "title": "DemoAccounts",
         "type": "object"
       },
       "DemoChange": {
@@ -11014,6 +11163,12 @@
         "additionalProperties": false,
         "description": "The signed-in account.",
         "properties": {
+          "asksAffiliation": {
+            "default": false,
+            "description": "The profile has to name the kind of affiliation too: every account but a demo one in no\nproject.",
+            "title": "Asksaffiliation",
+            "type": "boolean"
+          },
           "email": {
             "title": "Email",
             "type": "string"
@@ -11135,6 +11290,13 @@
             "$ref": "#/components/schemas/AccountTier",
             "default": "standard",
             "description": "``demo``: the account signed up on its own (spec \u00a79)."
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesConsent",
+            "default": {
+              "wanted": false
+            },
+            "description": "Whether the account wants emails about updates."
           }
         },
         "required": [
@@ -11688,6 +11850,12 @@
             "title": "On",
             "type": "boolean"
           },
+          "passed": {
+            "default": false,
+            "description": "On, and this session passed it, at sign-in or since. While it is on and not passed, what\nonly an admin may do answers 403 `second-step-required`.",
+            "title": "Passed",
+            "type": "boolean"
+          },
           "recoveryCodes": {
             "description": "Recovery codes left.",
             "title": "Recoverycodes",
@@ -11725,6 +11893,27 @@
           "mayTurnOff"
         ],
         "title": "MySecondStep",
+        "type": "object"
+      },
+      "NewAccounts": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "title": "Accounts",
+            "type": "integer"
+          },
+          "start": {
+            "description": "The period's first day (UTC).",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "accounts"
+        ],
+        "title": "NewAccounts",
         "type": "object"
       },
       "NewBrowserSignOut": {
@@ -12144,7 +12333,7 @@
                 "type": "null"
               }
             ],
-            "description": "True: the client can go on with the account's second step (`SecondStepResult`). One that\ncannot gets 403 `second-step-unsupported` for an account that has it on.",
+            "description": "Ignored: `ygg` 4.0.0 of December 2026, which was asked for the second step at once, still\nsends it.",
             "title": "Secondstep"
           }
         },
@@ -16453,29 +16642,6 @@
         "title": "SealedPayload",
         "type": "object"
       },
-      "SecondStep": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          },
-          "token": {
-            "description": "From the answer to the emailed code.",
-            "maxLength": 100,
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "code"
-        ],
-        "title": "SecondStep",
-        "type": "object"
-      },
       "SecondStepOn": {
         "additionalProperties": false,
         "properties": {
@@ -16526,40 +16692,6 @@
         "title": "SecondStepReset",
         "type": "object"
       },
-      "SecondStepResult": {
-        "additionalProperties": false,
-        "properties": {
-          "authenticator": {
-            "const": true,
-            "default": true,
-            "description": "For command lines of 4.0.0, which ask for a recovery code without it.",
-            "title": "Authenticator",
-            "type": "boolean"
-          },
-          "expiresAt": {
-            "format": "date-time",
-            "title": "Expiresat",
-            "type": "string"
-          },
-          "purpose": {
-            "const": "second-step",
-            "title": "Purpose",
-            "type": "string"
-          },
-          "token": {
-            "description": "Pass it to `POST /v1/auth/second-step`.",
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token",
-          "expiresAt",
-          "purpose"
-        ],
-        "title": "SecondStepResult",
-        "type": "object"
-      },
       "SecondStepState": {
         "additionalProperties": false,
         "description": "What the app has to ask about the second sign-in step.",
@@ -16579,6 +16711,12 @@
           },
           "on": {
             "title": "On",
+            "type": "boolean"
+          },
+          "passed": {
+            "default": false,
+            "description": "On, and this session passed it, at sign-in or since. While it is on and not passed, what\nonly an admin may do answers 403 `second-step-required`.",
+            "title": "Passed",
             "type": "boolean"
           },
           "replacesPasskey": {
@@ -17377,6 +17515,51 @@
           "signature"
         ],
         "title": "SignUpChallenge",
+        "type": "object"
+      },
+      "SignUpForm": {
+        "additionalProperties": false,
+        "description": "What the sign-up page asked before the emailed code (spec \u00a79).",
+        "properties": {
+          "familyName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Familyname",
+            "type": "string"
+          },
+          "givenName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Givenname",
+            "type": "string"
+          },
+          "institution": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Institution",
+            "type": "string"
+          },
+          "termsVersion": {
+            "description": "The version of the terms the person read and accepted: it must be the one in force.",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Termsversion",
+            "type": "string"
+          },
+          "updates": {
+            "default": false,
+            "description": "They asked to be emailed about updates.",
+            "title": "Updates",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "givenName",
+          "familyName",
+          "institution",
+          "termsVersion"
+        ],
+        "title": "SignUpForm",
         "type": "object"
       },
       "SignUpProof": {
@@ -19186,6 +19369,38 @@
         "title": "ToolUseBlock",
         "type": "object"
       },
+      "Undo": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "What the link of the \"has a new admin\" email carries.",
+            "maxLength": 300,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "Undo",
+        "type": "object"
+      },
+      "Unsubscribe": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "What the link at the end of the email carries.",
+            "maxLength": 200,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "Unsubscribe",
+        "type": "object"
+      },
       "UnsupportedCount": {
         "additionalProperties": false,
         "properties": {
@@ -19203,6 +19418,338 @@
           "items"
         ],
         "title": "UnsupportedCount",
+        "type": "object"
+      },
+      "UpdateEmailOut": {
+        "additionalProperties": false,
+        "properties": {
+          "delivered": {
+            "description": "How many emails have gone out so far.",
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "recipients": {
+            "description": "How many people it was for when it was sent.",
+            "title": "Recipients",
+            "type": "integer"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "title": "Sentat",
+            "type": "string"
+          },
+          "sentBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email of the superadmin who sent it; null once their account is gone.",
+            "title": "Sentby"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textit"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "text",
+          "subjectIt",
+          "textIt",
+          "sentAt",
+          "sentBy",
+          "recipients",
+          "delivered"
+        ],
+        "title": "UpdateEmailOut",
+        "type": "object"
+      },
+      "UpdateEmailPerson": {
+        "additionalProperties": false,
+        "description": "An account that an email was for.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When their email went out.",
+            "title": "Sentat"
+          },
+          "waiting": {
+            "description": "It is still to go out. Neither sent nor waiting: they stopped the emails first, or the mail\nserver refused it, and the same text can go to them again.",
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "profile",
+          "sentAt",
+          "waiting"
+        ],
+        "title": "UpdateEmailPerson",
+        "type": "object"
+      },
+      "UpdateEmailSend": {
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "text": {
+            "description": "Plain text; an empty line starts a paragraph, and http and https addresses become links.",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For the people whose language is Italian; the others, and everybody without it, get the\nEnglish one.",
+            "title": "Textit"
+          },
+          "userIds": {
+            "description": "The accounts it is for.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Userids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject",
+          "text",
+          "userIds"
+        ],
+        "title": "UpdateEmailSend",
+        "type": "object"
+      },
+      "UpdateEmailSent": {
+        "additionalProperties": false,
+        "properties": {
+          "delivered": {
+            "description": "How many emails have gone out so far.",
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "recipients": {
+            "description": "How many people it was for when it was sent.",
+            "title": "Recipients",
+            "type": "integer"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "title": "Sentat",
+            "type": "string"
+          },
+          "sentBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email of the superadmin who sent it; null once their account is gone.",
+            "title": "Sentby"
+          },
+          "skipped": {
+            "description": "How many of the accounts it was asked for were left out: their person stopped these emails or\nalready got this text, or the account is not active any more.",
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textit"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "text",
+          "subjectIt",
+          "textIt",
+          "sentAt",
+          "sentBy",
+          "recipients",
+          "delivered",
+          "skipped"
+        ],
+        "title": "UpdateEmailSent",
+        "type": "object"
+      },
+      "UpdateEmailText": {
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "text": {
+            "description": "Plain text; an empty line starts a paragraph, and http and https addresses become links.",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For the people whose language is Italian; the others, and everybody without it, get the\nEnglish one.",
+            "title": "Textit"
+          }
+        },
+        "required": [
+          "subject",
+          "text"
+        ],
+        "title": "UpdateEmailText",
         "type": "object"
       },
       "UpdateProject": {
@@ -19280,6 +19827,70 @@
           }
         },
         "title": "UpdateProject",
+        "type": "object"
+      },
+      "UpdatesChange": {
+        "additionalProperties": false,
+        "properties": {
+          "wanted": {
+            "title": "Wanted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "wanted"
+        ],
+        "title": "UpdatesChange",
+        "type": "object"
+      },
+      "UpdatesChoice": {
+        "description": "What a person said about emails about updates (``auth.updates``).",
+        "enum": [
+          "asked",
+          "none",
+          "stopped"
+        ],
+        "title": "UpdatesChoice",
+        "type": "string"
+      },
+      "UpdatesConsent": {
+        "additionalProperties": false,
+        "description": "The account's consent to emails about updates (``auth.updates``).",
+        "properties": {
+          "consentedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last given.",
+            "title": "Consentedat"
+          },
+          "wanted": {
+            "default": false,
+            "description": "The consent stands: given, and not withdrawn since.",
+            "title": "Wanted",
+            "type": "boolean"
+          },
+          "withdrawnAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last withdrawn, or refused by a person who never gave it.",
+            "title": "Withdrawnat"
+          }
+        },
+        "title": "UpdatesConsent",
         "type": "object"
       },
       "UploadAsset": {
@@ -20433,6 +21044,48 @@
           }
         },
         "summary": "Export Chain",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/demo-accounts": {
+      "get": {
+        "description": "How many demo accounts there are, came in lately, opened a demo project and came back.",
+        "operationId": "admin_get_demo_accounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoAccounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Get Demo Accounts",
         "tags": [
           "admin"
         ]
@@ -22266,7 +22919,7 @@
     },
     "/v1/admin/projects/{project_id}/admins": {
       "post": {
-        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of\n23 December 2026): for a project whose admins left or cannot be reached. The server signs it in\nthe project's log; both audit chains name the superadmin, and every admin of the project gets\nan email, as does the person. Never in an end-to-end encrypted project (409\n`project-not-open`), and in an open one only once the server is an admin of its log (409\n`server-not-admin`).",
+        "description": "Make someone an admin of a server-encrypted project, without its admins (owner decision of 23\nDecember 2026): for a project whose admins left or cannot be reached. The server signs it in the\nproject's log; both audit chains name the superadmin. Every superadmin and every admin of the\nproject gets an email with a button that takes it back (``projects.appointments``), and the\nperson one that says so. Never in an end-to-end encrypted project (409 `project-not-open`), and\nin an open one only once the server is an admin of its log (409 `server-not-admin`).",
         "operationId": "admin_appoint_admin",
         "parameters": [
           {
@@ -22611,7 +23264,7 @@
     },
     "/v1/admin/projects/{project_id}/members/{user_id}/confirm": {
       "post": {
-        "description": "Let an admin of a server-encrypted project who started over back in, once the superadmin\nmade sure it was them: an email code was all it took to start over, since their second sign-in\nstep was not on (``policy.needs_confirmation``). Never for oneself (409 `own-account`: another\nsuperadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409\n`project-not-open`).",
+        "description": "Let an admin of a server-encrypted project who started over back in, once the superadmin\nmade sure it was them: an email code was all it took to start over, since their second sign-in\nstep was not on (``policy.needs_confirmation``). The superadmin confirms their own second step\nfirst (403 `second-step-required`). Never for oneself (409 `own-account`: another\nsuperadmin, or `ygg-admin confirm-admin`), nor in an end-to-end encrypted project (409\n`project-not-open`).",
         "operationId": "admin_confirm_admin",
         "parameters": [
           {
@@ -23180,6 +23833,207 @@
           }
         },
         "summary": "Send Terms Notice",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/update-emails": {
+      "get": {
+        "description": "What was sent, latest first.",
+        "operationId": "admin_list_update_emails",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UpdateEmailOut"
+                  },
+                  "title": "Response Admin List Update Emails",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "List Update Emails",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/update-emails/send": {
+      "post": {
+        "description": "Send a text to these accounts, each their own email. Left out and counted (`skipped`): who\nstopped these emails, who already got this text and accounts not active (409 `nobody-left` when\nthat is everybody). It takes a new code from the authenticator app (403\n`second-step-required`), and is audited `instance.update-email`.",
+        "operationId": "admin_send_update_email_to_people",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEmailSent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Send Update Email To People",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/update-emails/test": {
+      "post": {
+        "description": "Have this text emailed to oneself, each version written. Nobody has to before sending it.",
+        "operationId": "admin_test_update_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Test Update Email",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/update-emails/{email_id}/people": {
+      "get": {
+        "description": "Who an email was for, by email address, without the accounts deleted since.",
+        "operationId": "admin_list_update_email_people",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "email_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Email Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UpdateEmailPerson"
+                  },
+                  "title": "Response Admin List Update Email People",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "List Update Email People",
         "tags": [
           "admin"
         ]
@@ -23782,6 +24636,103 @@
         ]
       }
     },
+    "/v1/appointments/undo": {
+      "post": {
+        "description": "Take back an admin a superadmin appointed: they get the role they had, or leave the project.\nThe link of the email about it is the credential (404 when it is not the server's, 410\n`link-expired` after a week). Again, or once they are no admin any more, it changes nothing.",
+        "operationId": "projects_undo_appointment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Undo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Undo Appointment",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/auth/authenticator": {
+      "post": {
+        "description": "Sign in with a code from the account's authenticator app, in place of an emailed one. 400\n`second-step-invalid` for a wrong code, an address without an account and an account without\nan app alike; 429 `authenticator-closed` after a few of them from browsers the account does not\nknow: an emailed code still signs in. The session has passed the second step.",
+        "operationId": "auth_sign_in_with_authenticator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Sign In With Authenticator",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/logout": {
       "post": {
         "description": "End the current session, whichever of its cookies is still present.",
@@ -23909,7 +24860,7 @@
     },
     "/v1/auth/otp/verify": {
       "post": {
-        "description": "Check a code. Sign-in codes open a session, or ask for the account's second step;\nverify-email codes yield a token.",
+        "description": "Check a code. Sign-in codes open a session; verify-email codes yield a token. The session of\nan account whose second step is on has yet to pass it (`secondStep.passed`) before it does\nwhat only an admin may (403 `second-step-required`).",
         "operationId": "auth_verify_code",
         "requestBody": {
           "content": {
@@ -23928,7 +24879,6 @@
                 "schema": {
                   "discriminator": {
                     "mapping": {
-                      "second-step": "#/components/schemas/SecondStepResult",
                       "sign-in": "#/components/schemas/SignedInResult",
                       "sign-up": "#/components/schemas/SignedUpResult",
                       "verify-email": "#/components/schemas/EmailVerifiedResult"
@@ -23941,9 +24891,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/SignedUpResult"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SecondStepResult"
                     },
                     {
                       "$ref": "#/components/schemas/EmailVerifiedResult"
@@ -24012,58 +24959,6 @@
           }
         },
         "summary": "Refresh",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/v1/auth/second-step": {
-      "post": {
-        "description": "Finish a sign-in whose emailed code was right, with the second step's code; opens a\nsession. 400 `second-step-invalid` for a wrong code, `second-step-expired` once the sign-in has\nto start again.",
-        "operationId": "auth_pass_second_step",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SecondStep"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Me"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "Pass Second Step",
         "tags": [
           "auth"
         ]
@@ -24593,7 +25488,7 @@
     },
     "/v1/me/admissions": {
       "get": {
-        "description": "Projects with a key in which the caller may manage members (`members.manage` and\n`usage.read`, in a status that allows it), each with the people waiting for the project\nkey. Projects where nobody waits are left out.",
+        "description": "Projects with a key in which the caller may manage members (`members.manage` and\n`usage.read`, in a status that allows it), each with the people waiting for the project\nkey. Projects where nobody waits are left out. None to a session that has yet to pass the\naccount's second step: the app lets people in by itself, and may not from there.",
         "operationId": "me_list_admissions",
         "responses": {
           "200": {
@@ -25347,7 +26242,7 @@
     },
     "/v1/me/keys/start-over": {
       "post": {
-        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock\n(no data password, no trusted device, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. In end-to-end encrypted projects their memberships wait for an admin to\nconfirm the new keys after comparing a safety code with them (`awaiting_key`); in open ones\nthe server binds the new keys at once, but for an admin's, which wait until another admin or a\nsuperadmin says it was them (``policy.needs_confirmation``). The account's other sessions stay\nsigned in and show a notice, and its address gets one (specs/ygg1 \u00a710, \u00a714.4).",
+        "description": "Replace the account's identity with a new one, for a person who lost every way to unlock (no\ndata password, no trusted device, no device to approve this one): the email code that opened\nthis session is all it takes, so the server cannot tell the person from someone who took over\ntheir mailbox. An account whose second step is on takes a new\ncode from its app (403 `second-step-required`). In end-to-end encrypted projects\ntheir memberships wait for an admin to confirm the new keys after comparing a safety code with\nthem (`awaiting_key`); in open ones the server binds the new keys at once, but for an admin's,\nwhich wait until another admin or a superadmin says it was them (``policy.needs_confirmation``).\nThe account's other sessions stay signed in and show a notice, and its address gets one\n(specs/ygg1 \u00a710, \u00a714.4).",
         "operationId": "me_start_over",
         "requestBody": {
           "content": {
@@ -25542,7 +26437,7 @@
     },
     "/v1/me/profile": {
       "put": {
-        "description": "Give or change the account's profile (an account setting: not audited).",
+        "description": "Give or change the account's profile (an account setting: not audited). Refused (422\n`affiliation-required`) without the kind of affiliation, but for a demo account in no project\n(``users.asks_affiliation``).",
         "operationId": "me_set_profile",
         "requestBody": {
           "content": {
@@ -25669,7 +26564,7 @@
     },
     "/v1/me/second-step/authenticator": {
       "post": {
-        "description": "Turn the second step on with an authenticator app, or move it to another one, with the first\ncode the app shows. Changing it needs the second step passed in the last minutes (403\n`second-step-required`).",
+        "description": "Turn the second step on with an authenticator app, or move it to another one, with the first\ncode the app shows. Changing it needs the step confirmed in the last minutes (403\n`second-step-required`).",
         "operationId": "me_set_authenticator",
         "requestBody": {
           "content": {
@@ -25763,7 +26658,7 @@
     },
     "/v1/me/second-step/confirm": {
       "post": {
-        "description": "Pass the second step again in this session, before a change of it.",
+        "description": "Pass the second step in this session: signed in with an emailed code, before what only an\nadmin may do, and again before a change of the step or of the account's keys.",
         "operationId": "me_confirm",
         "requestBody": {
           "content": {
@@ -25941,7 +26836,7 @@
     },
     "/v1/me/sessions/sign-out-others": {
       "post": {
-        "description": "Sign every other device of the account out; this session stays.",
+        "description": "Sign every other device of the account out; this session stays. Not from an emailed code\nalone where the second step is on: a mailbox thief would keep the owner out with it.",
         "operationId": "me_sign_out_others",
         "responses": {
           "204": {
@@ -26021,6 +26916,58 @@
         ]
       }
     },
+    "/v1/me/sign-up": {
+      "post": {
+        "description": "What the sign-up page asked, sent once the emailed code opened the session. It fills in what\nthe account does not have and changes nothing else: an account that existed keeps its own\nprofile, and leaving the box about updates unticked withdraws no consent.",
+        "operationId": "me_finish_sign_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Finish Sign Up",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/v1/me/terms": {
       "post": {
         "description": "Accept the research-use terms in force. Refused (409 `terms-outdated`) for any other\nversion: the page showed older terms and must load the new ones. Accepting again keeps the\nfirst acceptance's time.",
@@ -26068,6 +27015,58 @@
           }
         },
         "summary": "Accept Terms",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/updates": {
+      "put": {
+        "description": "Ask to be emailed about updates, or stop it (an account setting: not audited).",
+        "operationId": "me_set_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatesChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesConsent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Set Updates",
         "tags": [
           "me"
         ]
@@ -29986,7 +30985,7 @@
     },
     "/v1/projects/{project_id}/annotations/{annotation_id}": {
       "delete": {
-        "description": "Tombstone an annotation, with the region annotations on it. The deletion of it and of\nthe caller's own region annotations on it is recorded with the revision each was at and the\nsession named, so deleting that session, or restoring an earlier one, brings them back\n(`\u2026/undelete`).",
+        "description": "Tombstone an annotation, with the region annotations on it. The deletion of it and of\nthe caller's own region annotations on it is recorded with the revision each was at and the\nsession named, so deleting that session, or restoring an earlier one, brings them back\n(`\u2026/undelete`). No key signs it, so an admin signed in with an emailed code alone passes the\nsecond step first.",
         "operationId": "annotations_delete_annotation",
         "parameters": [
           {
@@ -39262,7 +40261,7 @@
     },
     "/v1/projects/{project_id}/visit": {
       "get": {
-        "description": "A visitor's key to a demo project, sealed from its escrow to the caller's X25519 key, and\nwhat its client checks it against. Members read the log and `GET \u2026/wrap` instead (409\n`not-a-visitor`).",
+        "description": "A visitor's key to a demo project, sealed from its escrow to the caller's X25519 key, and\nwhat its client checks it against. It records that the account opened the project\n(`project_visits`: first and last time). Members read the log and `GET \u2026/wrap` instead (409\n`not-a-visitor`).",
         "operationId": "projects_visit",
         "parameters": [
           {
@@ -39365,6 +40364,143 @@
         "summary": "Get Wrap",
         "tags": [
           "keys"
+        ]
+      }
+    },
+    "/v1/updates/unsubscribe": {
+      "post": {
+        "description": "Stop the emails about updates, signed in or not. The link of any of them is the credential\n(404 when it is not the server's). Again, it changes nothing.",
+        "operationId": "updates_unsubscribe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Unsubscribe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Unsubscribe",
+        "tags": [
+          "updates"
+        ]
+      }
+    },
+    "/v1/updates/unsubscribe/{token}": {
+      "get": {
+        "description": "That address opened as a page, by a mail program that does not post to it or a scanner: the\npage with the button. Nothing changes.",
+        "operationId": "updates_open_unsubscribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Open Unsubscribe",
+        "tags": [
+          "updates"
+        ]
+      },
+      "post": {
+        "description": "The same, as mail programs send it (RFC 8058): from no page of ours, with the token in the\naddress of the email's `List-Unsubscribe` header.",
+        "operationId": "updates_unsubscribe_one_click",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Unsubscribe One Click",
+        "tags": [
+          "updates"
         ]
       }
     },

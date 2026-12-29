@@ -49,8 +49,46 @@ export class KeysError extends Error {
   }
 }
 
-/** Asks for an email code, and the account's second step if it has one, and signs in with them. */
+/**
+ * Signs in with either code: one from the account's authenticator app, or an emailed one. Both are
+ * offered whatever the address, which the server tells nothing about.
+ */
 export async function signIn(
+  session: Session,
+  email: string,
+  output: Output,
+): Promise<Schemas["Me"]> {
+  for (;;) {
+    const code = (
+      await output.prompt("Code from your authenticator app, or Enter to get one by email: ")
+    ).replace(/\s+/g, "");
+    if (!code) return signInByEmail(session, email, output);
+    if (!/^[0-9]{6}$/.test(code)) {
+      output.info("The app's code has 6 digits.");
+      continue;
+    }
+    try {
+      return unwrap(
+        await session.api.POST("/v1/auth/authenticator", {
+          body: { email, code, remember: true },
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (error.slug === "authenticator-closed") {
+        output.info("Too many wrong codes for this address.");
+        return signInByEmail(session, email, output);
+      }
+      if (error.slug !== "second-step-invalid") throw error;
+      output.info(
+        "That code is wrong or was already used. Try the next one, or press Enter for a code " +
+          "by email if you have not set up an app here.",
+      );
+    }
+  }
+}
+
+async function signInByEmail(
   session: Session,
   email: string,
   output: Output,
@@ -63,11 +101,9 @@ export async function signIn(
     try {
       const verified = unwrap(
         await session.api.POST("/v1/auth/otp/verify", {
-          body: { email, purpose: "sign-in", code, secondStep: true },
+          body: { email, purpose: "sign-in", code },
         }),
       );
-      if (verified.purpose === "second-step")
-        return await passSecondStep(session, verified, output);
       if (verified.purpose !== "sign-in") throw new Error("unexpected verification purpose");
       return verified.user;
     } catch (error) {
@@ -81,29 +117,26 @@ export async function signIn(
 }
 
 /**
- * The second sign-in step of an admin's account: a code from the authenticator app, or a recovery
- * code.
+ * Passes the second step in a session an emailed code opened, before what only an admin may do. False
+ * where nobody is there to type (the input ended).
  */
-async function passSecondStep(
-  session: Session,
-  needed: Schemas["SecondStepResult"],
-  output: Output,
-): Promise<Schemas["Me"]> {
+export async function passSecondStep(session: Session, output: Output): Promise<boolean> {
+  output.info("This needs a code from your authenticator app: you signed in by email.");
   for (;;) {
-    const code = (
-      await output.prompt("Code from your authenticator app (or a recovery code): ")
-    ).trim();
+    let code: string;
+    try {
+      code = (await output.prompt("Code from the app (or a recovery code): ")).trim();
+    } catch {
+      output.info("\nTo run this unattended, run `ygg login` with a code from the app first.");
+      return false;
+    }
     if (!code) continue;
     try {
-      return unwrap(
-        await session.api.POST("/v1/auth/second-step", { body: { token: needed.token, code } }),
-      );
+      unwrap(await session.api.POST("/v1/me/second-step/confirm", { body: { code } }));
+      return true;
     } catch (error) {
-      if (error instanceof ApiError && error.slug === "second-step-invalid") {
-        output.info("That code is wrong or was already used. Try again.");
-        continue;
-      }
-      throw error;
+      if (!(error instanceof ApiError && error.slug === "second-step-invalid")) throw error;
+      output.info("That code is wrong or was already used. Try again.");
     }
   }
 }
@@ -116,16 +149,16 @@ async function passSecondStep(
 export function checkSecondStep(session: Session, me: Schemas["Me"], output?: Output): void {
   const step = me.secondStep;
   if (!step || step.on || !step.due) return;
-  const where = `sign in at ${session.origin} in a browser and follow the page (you need an authenticator app)`;
+  const where = `sign in at ${session.origin} in a browser and follow the page`;
   if (step.required) {
     throw new KeysError(
       "second-step-setup",
-      `Admins sign in with a second step, and yours is not set up. To set it up, ${where}. ` +
+      `Admins need an authenticator app, and yours is not set up. To set it up, ${where}. ` +
         "Then run this command again.",
     );
   }
   const due = new Date(step.due).toLocaleDateString("en-GB", { dateStyle: "long" });
-  output?.info(`From ${due} admins sign in with a second step. To set it up, ${where}.`);
+  output?.info(`From ${due} admins need an authenticator app. To set it up, ${where}.`);
 }
 
 /** The account's stored keys, or a `no-keys` error before the identity is set up. */

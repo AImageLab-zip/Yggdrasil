@@ -14,6 +14,7 @@ import uuid
 from fastapi import APIRouter
 from sqlalchemy import select
 
+from ygg_api.auth import assurance
 from ygg_api.auth.models import User
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Session
@@ -40,7 +41,10 @@ class PendingAdmissions(ApiModel):
 async def list_admissions(auth: CurrentAuth, db: Session) -> list[PendingAdmissions]:
     """Projects with a key in which the caller may manage members (`members.manage` and
     `usage.read`, in a status that allows it), each with the people waiting for the project
-    key. Projects where nobody waits are left out."""
+    key. Projects where nobody waits are left out. None to a session that has yet to pass the
+    account's second step: the app lets people in by itself, and may not from there."""
+    if not assurance.acts_as_admin(auth.user, auth.session):
+        return []
     rows = await db.execute(
         select(Project, Membership)
         .join(Membership, Membership.project_id == Project.id)

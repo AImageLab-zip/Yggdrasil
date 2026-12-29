@@ -64,6 +64,8 @@ const ROUTES = [
   "sign-in",
   "sign-up",
   "new-browser",
+  "remove-admin",
+  "unsubscribe",
   "request",
   "download",
   "/",
@@ -96,6 +98,7 @@ const ROUTES = [
   "feedback",
   "users",
   "users/$userId",
+  "updates",
   "processors",
   "plugins",
   "settings",
@@ -166,6 +169,16 @@ for (const language of LANGUAGES) {
       await visit(page, "/request", page.getByRole("heading", { name: t("request.title") }));
       await visit(page, "/sign-up", page.getByRole("heading", { name: t("signUp.title") }));
       await visit(page, "/new-browser", page.getByRole("heading", { name: t("newBrowser.title") }));
+      await visit(
+        page,
+        "/remove-admin",
+        page.getByRole("heading", { name: t("removeAdmin.title") }),
+      );
+      await visit(
+        page,
+        "/unsubscribe",
+        page.getByRole("heading", { name: t("unsubscribe.title") }),
+      );
       // An export link's page, for a link that is not known (export.spec.ts follows real ones).
       await visit(
         page,
@@ -347,6 +360,16 @@ for (const language of LANGUAGES) {
         page,
         "/admin/users",
         page.getByRole("heading", { name: t("admin.users.heading") }),
+      );
+      await visit(
+        page,
+        "/admin/users?tier=demo",
+        page.locator('[data-guide="console-demo-figures"]'),
+      );
+      await visit(
+        page,
+        "/admin/updates",
+        page.getByRole("heading", { name: t("admin.updates.heading") }),
       );
       await visit(
         page,

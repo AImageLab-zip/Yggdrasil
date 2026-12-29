@@ -49,10 +49,6 @@ const messages = defineMessages({
     defaultMessage: "Verify with `sha256sum`.",
   },
   title: { id: "download.title", defaultMessage: "Release download" },
-  intro: {
-    id: "download.intro",
-    defaultMessage: "A zip archive from a Yggdrasil project.",
-  },
   loading: { id: "download.loading", defaultMessage: "Reading the link…" },
   unknown: {
     id: "download.unknown",
@@ -106,6 +102,11 @@ const messages = defineMessages({
   sha256: { id: "download.sha256", defaultMessage: "SHA-256" },
   verify: { id: "download.verify", defaultMessage: "Verify the file" },
   download: { id: "download.download", defaultMessage: "Download" },
+  confirm: {
+    id: "download.confirm",
+    defaultMessage:
+      "This release needs a code from your authenticator app. Reload the page to type it.",
+  },
   membersOnly: {
     id: "download.membersOnly",
     defaultMessage: "Only members of its project can open this release.",
@@ -159,6 +160,7 @@ type Outcome =
         | "codeWrong"
         | "signIn"
         | "secondStep"
+        | "confirm"
         | "membersOnly"
         | "beyondAccess"
         | "failed";
@@ -182,6 +184,7 @@ async function readLink(token: string, code: string | null): Promise<Outcome> {
   if (response.status === 429) return { kind: "tooMany" };
   if (response.status === 401) return { kind: "signIn" };
   if (slug === "second-step-setup") return { kind: "secondStep" };
+  if (slug === "second-step-required") return { kind: "confirm" };
   if (slug === "link-members-only") return { kind: "membersOnly" };
   if (slug === "link-beyond-access") return { kind: "beyondAccess" };
   if (slug === "link-code-required") return { kind: "code" };
@@ -485,9 +488,6 @@ export function DownloadPage() {
         <h1 className="text-xl font-semibold">
           <FormattedMessage {...messages.title} />
         </h1>
-        <p className="text-sm text-fg-muted">
-          <FormattedMessage {...messages.intro} />
-        </p>
         {outcome.isPending && !result && (
           <p role="status" className="text-sm text-fg-muted">
             <FormattedMessage {...messages.loading} />

@@ -89,8 +89,9 @@ export const isLastAdmin = (error: unknown): boolean =>
 
 /**
  * Starting over (specs/ygg1 §10): a new identity for a person who lost every way to unlock,
- * replacing the stored one. The email code that opened the session is all it takes, so the admins
- * of end-to-end encrypted projects accept the new keys only after comparing a safety code with the
+ * replacing the stored one. The email code that opened the session is all it takes, and an account
+ * whose second step is on takes a new code from its authenticator app too (`StepUpHost`). So the
+ * admins of end-to-end encrypted projects accept the new keys only after comparing a safety code with the
  * person; server-encrypted projects take them at once, but for their admins'.
  */
 export function StartOver({ bundle }: { bundle: StoredBundle }) {
