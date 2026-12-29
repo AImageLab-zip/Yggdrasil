@@ -59,6 +59,7 @@ test("a superadmin sets a project read-only and its members can no longer upload
   await project.createSeries(site, "E2E-RO-1", "ct", "ygg.volume@1");
 
   const member = await memberPage(browser, project);
+  await member.locator('[data-guide="project-data"]').click();
   await expect(member.locator('[data-guide="project-upload"]')).toBeVisible();
 
   await signInAsSuperadmin(page);
@@ -81,7 +82,8 @@ test("a superadmin sets a project read-only and its members can no longer upload
     /409.*project-status/,
   );
   await member.reload();
-  await expect(member.locator('[data-guide="project-status"]')).toHaveText("Read-only");
+  await expect(member.locator('[data-guide="nav-project-status"]')).toHaveText("Read-only");
+  await expect(member.locator('[data-guide="data-page"]')).toBeVisible();
   await expect(member.locator('[data-guide="project-upload"]')).toHaveCount(0);
   await member.goto(`/projects/${project.id}/upload`);
   await expect(member.getByText("This project is read-only: uploads are closed.")).toBeVisible();

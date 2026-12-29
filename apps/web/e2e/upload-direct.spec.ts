@@ -38,6 +38,7 @@ async function open(page: Page, label: string, text: string, sites = ["Modena"])
   leaveUploadQuestions(page);
   await signInWithDevice(page, created.project.admin.email, created.project.admin.device);
   await page.getByRole("link", { name: created.project.title }).click();
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
   return created.project;
 }

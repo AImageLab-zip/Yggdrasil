@@ -318,6 +318,7 @@ test("golden path: request, approve, set up, invite, upload, annotate, process",
       return path;
     });
     await requester.goto(`/projects/${projectId}`);
+    await requester.locator('[data-guide="project-data"]').click();
     await requester.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(requester);
     const chooser = requester.waitForEvent("filechooser");

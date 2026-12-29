@@ -76,8 +76,17 @@ async function named(role: string, givenName: string, familyName: string): Promi
   return account;
 }
 
-async function open(browser: Browser, account: Account, path: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+/** `fresh`: a browser of the reader's own, where the workspace opens an item by itself. */
+async function open(
+  browser: Browser,
+  account: Account,
+  path: string,
+  { fresh = false } = {},
+): Promise<Page> {
+  const context = await browser.newContext(
+    fresh ? { storageState: { cookies: [], origins: [] } } : {},
+  );
+  const page = await context.newPage();
   page.on("pageerror", (error) => {
     throw error;
   });
@@ -238,6 +247,32 @@ test("a patient says who has already read it, never the answer", async ({ browse
   await expect(read).toHaveText(["Read by Anna Bianchi", "Read by Anna Bianchi"]);
   await expect(page.locator('[data-guide="worklist-tree"]')).not.toContainText("Lesion");
   await page.context().close();
+});
+
+test("the workspace opens on a patient: a reader's own, or the first there is", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const image = (page: Page) => page.locator('[data-guide="stack-viewer"]');
+  const path = `/projects/${project.id}/workspace`;
+  // Marco: the first patient of his first folder, ready to answer.
+  const his = await open(browser, marco, path, { fresh: true });
+  await expect(image(his)).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
+  await expect(his).toHaveURL(/mode=annotate/);
+  const answer = his.locator('[data-guide="task-finding"]');
+  await expect(answer.getByRole("radio", { name: "Normal" })).toBeEnabled();
+  await his.locator('[data-guide="view-mode"]').click();
+  const row = his.locator('[data-guide="worklist-patient"]').first();
+  await expect(folder(his, "Batch 2")).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await his.context().close();
+  // The admin is on no folder: nothing waits for them, and the first patient is there to see.
+  const theirs = await open(browser, project.admin, path, { fresh: true });
+  await expect(image(theirs)).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
+  await expect(theirs).toHaveURL(/item=/);
+  await expect(theirs).not.toHaveURL(/mode=annotate/);
+  await expect(folder(theirs, "Batch 1")).toHaveAttribute("aria-expanded", "true");
+  await theirs.context().close();
 });
 
 test("a folder without its last reader opens to everybody; deleting it keeps the patients", async ({

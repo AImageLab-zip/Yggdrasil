@@ -96,6 +96,7 @@ test("SAM 2 carries a reader's mask through a real video", async ({ page }, test
     await unlockWithDeviceKey(page, project.admin.device);
     await page.goto(`/projects/${project.id}`);
     await unlockHere(page);
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");

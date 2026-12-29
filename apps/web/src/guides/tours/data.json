@@ -26,6 +26,14 @@
       ]
     },
     {
+      "anchor": "project-upload",
+      "body": [
+        {
+          "message": "guide.data.upload"
+        }
+      ]
+    },
+    {
       "anchor": "data-continue",
       "body": [
         {

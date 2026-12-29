@@ -3,17 +3,27 @@
  * (search, site, status and form filters), inside the project's pages; a patient picked shows its
  * studies and series as tiles beside it, and a series opens in the workspace. "Continue" opens
  * the next item of the member's queue, in annotation mode. On a narrow window the list is the
- * page: a series picked opens at once.
+ * page: a series picked opens at once. Members who may upload start from here too.
  *
  * The first tab is the project's folders (`FoldersTab`), once it has some; its admins find the tab
  * there from the start.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ManifestModality } from "@yggdrasil/specs";
-import { Button, PageHeader, Tab, TabList, TabPanel, Tabs, Tooltip } from "@yggdrasil/ui";
+import {
+  Button,
+  buttonClasses,
+  EmptyState,
+  PageHeader,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Tooltip,
+} from "@yggdrasil/ui";
 import { useMediaQuery } from "@yggdrasil/viewer-shell";
-import { CircleCheck, FolderTree, PanelsTopLeft, Play, Users } from "lucide-react";
+import { CircleCheck, FolderTree, PanelsTopLeft, Play, Upload, Users } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { nextItem } from "../annotate/api.ts";
@@ -27,6 +37,7 @@ import { useFolders, usePageFolders } from "../folders/useFolders.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { isVisitor, type Project, projectQuery, sitesQuery } from "../projects/data.ts";
+import { projectPages } from "../projects/home.ts";
 import { usePublishedManifest } from "../projects/manifest.ts";
 import { PatientOverview } from "../workspace/PatientOverview.tsx";
 import { SeriesThumbnail } from "../workspace/SeriesThumbnail.tsx";
@@ -47,6 +58,16 @@ const messages = defineMessages({
     defaultMessage: "Opens the next item of your queue in the workspace",
   },
   queueDone: { id: "dataPage.queueDone", defaultMessage: "Nothing left in your queue." },
+  upload: { id: "dataPage.upload", defaultMessage: "Upload" },
+  empty: { id: "dataPage.empty", defaultMessage: "No patients yet." },
+  emptyUpload: {
+    id: "dataPage.emptyUpload",
+    defaultMessage: "Upload the first images: each patient then shows here.",
+  },
+  emptyWait: {
+    id: "dataPage.emptyWait",
+    defaultMessage: "Patients show here once somebody uploads images.",
+  },
   openWorkspace: { id: "dataPage.openWorkspace", defaultMessage: "Open the workspace" },
   openPatient: { id: "dataPage.openPatient", defaultMessage: "Open in the workspace" },
   pick: { id: "dataPage.pick", defaultMessage: "Pick a patient to see its studies and series." },
@@ -154,7 +175,17 @@ function Data({ project }: { project: Project }) {
     else void navigate({ search: { ...(asked && { view: asked }), item: id }, replace: true });
   };
 
-  const patients = (
+  const mayUpload = projectPages(project).includes("upload");
+  const empty = data.patients.size === 0;
+  const patients = empty ? (
+    <EmptyState
+      title={<FormattedMessage {...messages.empty} />}
+      description={
+        <FormattedMessage {...(mayUpload ? messages.emptyUpload : messages.emptyWait)} />
+      }
+      data-guide="data-empty"
+    />
+  ) : (
     <div className="flex min-h-[32rem] flex-1 overflow-hidden rounded-panel border border-line bg-surface">
       <div
         className="flex w-full shrink-0 flex-col md:w-[22rem] md:border-e md:border-line"
@@ -249,9 +280,11 @@ function Data({ project }: { project: Project }) {
     <>
       <PageHeader
         title={<FormattedMessage {...messages.title} />}
-        subtitle={intl.formatMessage(subtitleMessage, {
-          patients: data.patients.size,
-          series: data.series.size,
+        {...(!empty && {
+          subtitle: intl.formatMessage(subtitleMessage, {
+            patients: data.patients.size,
+            series: data.series.size,
+          }),
         })}
         data-guide="data-page"
         actions={
@@ -271,7 +304,18 @@ function Data({ project }: { project: Project }) {
                 {queue.error}
               </p>
             )}
-            {annotates ? (
+            {mayUpload && (
+              <Link
+                to="/projects/$projectId/upload"
+                params={{ projectId: project.id }}
+                className={`${buttonClasses(empty ? "primary" : "secondary")} focus-visible:focus-ring`}
+                data-guide="project-upload"
+              >
+                <Upload aria-hidden />
+                <FormattedMessage {...messages.upload} />
+              </Link>
+            )}
+            {empty ? null : annotates ? (
               <Tooltip content={intl.formatMessage(messages.continueTip)} placement="bottom">
                 <Button
                   variant="primary"

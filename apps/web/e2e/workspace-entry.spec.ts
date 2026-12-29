@@ -2,7 +2,7 @@
  * Entering the workspace and finding one's way in it (spec §12):
  *
  * - With no item in the address, a reader who may annotate goes straight to the next item of their
- *   queue, in annotation mode; with nothing left there, the worklist shows instead.
+ *   queue, in annotation mode; with nothing left there, the first patient opens in view mode.
  * - The workspace's tour starts by itself the first time an account opens it, can be left at any
  *   step, and stays in the More menu's Guide.
  * - View mode keeps the worklist while items are picked, until the reader hides it, and has no task
@@ -362,7 +362,7 @@ test.describe("with no item in the address", () => {
   // off, playwright.config.ts).
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("the workspace opens the queue's next item in annotation mode, else the worklist", async ({
+  test("the workspace opens the queue's next item in annotation mode, else the first patient", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -379,7 +379,7 @@ test.describe("with no item in the address", () => {
     await expect(page.locator('[data-guide="worklist-place"]')).toBeHidden();
     await expect(page.getByText("Pick an item in the worklist.")).toHaveCount(0);
 
-    // Answered, the item leaves the queue: the next visit shows the worklist, nothing opened.
+    // Answered, the item leaves the queue: the next visit shows the first patient, to look at.
     await note.fill("answered on entry");
     await expectSynced(page);
     await expect
@@ -390,8 +390,9 @@ test.describe("with no item in the address", () => {
     await page.goto(`/projects/${project.id}/workspace`);
     await unlockHere(page);
     await expect(page.locator('[data-guide="worklist-tree"]')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("Pick an item in the worklist.")).toBeVisible();
-    expect(new URL(page.url()).searchParams.get("item")).toBeNull();
+    await ready(page);
+    expect(new URL(page.url()).searchParams.get("item")).not.toBeNull();
+    await expect(page.getByText("Pick an item in the worklist.")).toHaveCount(0);
     await expect(shell(page)).not.toHaveAttribute("data-annotating", "true");
   });
 });

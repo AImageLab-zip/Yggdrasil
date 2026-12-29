@@ -116,6 +116,7 @@ test("uploads stub files through the ingest seam, resumes, and keeps real IDs lo
   await signInWithOtp(page, project.admin.email);
   await unlockWithDeviceKey(page, project.admin.device);
   await page.getByRole("link", { name: project.title }).click();
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
   await expect(page.getByRole("heading", { name: "Upload data" })).toBeVisible();
   // The project has one site: nothing to choose.
@@ -370,6 +371,7 @@ test("a Lock during an upload ends its ingest workers; after unlocking the files
   const { email, device } = project.admin;
   await signInWithDevice(page, email, device);
   await page.getByRole("link", { name: project.title }).click();
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
 
   // Part 2 of the large asset is held, so the upload is running when the keys are locked.

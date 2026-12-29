@@ -14,6 +14,7 @@ import {
   Cog,
   Cpu,
   FolderKanban,
+  FolderOpen,
   Inbox,
   LayoutDashboard,
   type LucideIcon,
@@ -25,7 +26,6 @@ import {
   Puzzle,
   Settings2,
   SlidersHorizontal,
-  Upload,
   UserRound,
   Users,
 } from "lucide-react";
@@ -53,7 +53,7 @@ const messages = defineMessages({
   overview: { id: "shell.nav.overview", defaultMessage: "Overview" },
   workspace: { id: "shell.nav.workspace", defaultMessage: "Workspace" },
   setUp: { id: "shell.nav.setUp", defaultMessage: "Set up" },
-  upload: { id: "shell.nav.upload", defaultMessage: "Upload" },
+  data: { id: "shell.nav.data", defaultMessage: "Data" },
   members: { id: "shell.nav.members", defaultMessage: "People" },
   processors: { id: "shell.nav.processors", defaultMessage: "Processors" },
   releases: { id: "shell.nav.releases", defaultMessage: "Releases" },
@@ -102,6 +102,7 @@ function Item({
   badge,
   context,
   accent = false,
+  current = false,
 }: {
   to: LinkProps["to"];
   params?: LinkProps["params"];
@@ -117,6 +118,8 @@ function Item({
   context?: string;
   /** Filled with the primary colour: an entry that leads out of the project's pages. */
   accent?: boolean;
+  /** On screen is a page this one leads to, which has no entry of its own. */
+  current?: boolean;
 }) {
   const intl = useIntl();
   const name = intl.formatMessage(label);
@@ -139,6 +142,7 @@ function Item({
               "relative",
               collapsed && "justify-center px-0",
             )}
+            {...(current && { "aria-current": "page" })}
             data-guide={guide}
           >
             <Icon aria-hidden />
@@ -153,21 +157,16 @@ function Item({
 
 /**
  * A project's rail entry: one of its pages, or Releases, which holds the export, snapshots and
- * archive pages (the archive alone, as Archive, for members who may not export).
+ * archive pages (the archive alone, as Archive, for members who may not export). Uploading is a
+ * button of the Data page.
  */
-type RailKey = Exclude<ProjectPageKey, "export" | "snapshots"> | "releases";
+type RailKey = Exclude<ProjectPageKey, "export" | "snapshots" | "upload"> | "releases";
 
 /** Each entry of a project's rail: where it goes, its icon, its name and its anchor. */
 const PAGES: Record<
   RailKey,
   { to: LinkProps["to"]; icon: LucideIcon; label: MessageDescriptor; "data-guide": string }
 > = {
-  upload: {
-    to: "/projects/$projectId/upload",
-    icon: Upload,
-    label: messages.upload,
-    "data-guide": "project-upload",
-  },
   members: {
     to: "/projects/$projectId/people",
     icon: Users,
@@ -208,7 +207,6 @@ const PAGES: Record<
 
 /** The rail's order of a project's pages. */
 const ORDER: readonly RailKey[] = [
-  "upload",
   "members",
   "processors",
   "releases",
@@ -230,6 +228,9 @@ function railKeys(allowed: readonly ProjectPageKey[]): RailKey[] {
 function ProjectNav({ project, collapsed }: { project: Project; collapsed: boolean }) {
   const intl = useIntl();
   const params = { projectId: project.id };
+  const uploading = useRouterState({
+    select: (router) => router.location.pathname.endsWith("/upload"),
+  });
   const visitor = isVisitor(project);
   const allowed = visitor ? [] : projectPages(project);
   const pages = railKeys(allowed);
@@ -270,6 +271,17 @@ function ProjectNav({ project, collapsed }: { project: Project; collapsed: boole
             guide="nav-workspace"
             collapsed={collapsed}
             accent
+          />
+        )}
+        {hasData(project) && (
+          <Item
+            to="/projects/$projectId/data"
+            params={params}
+            icon={FolderOpen}
+            label={messages.data}
+            guide="project-data"
+            collapsed={collapsed}
+            current={uploading}
           />
         )}
         {setUp && (

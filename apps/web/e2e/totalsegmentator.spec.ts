@@ -109,6 +109,7 @@ test("TotalSegmentator on a real CT: run and show its proposal", async ({ page }
   await test.step("upload the CT through the real ingest", async () => {
     const started = Date.now();
     await visit(page, project, `/projects/${project.id}`);
+    await page.locator('[data-guide="project-data"]').click();
     await page.locator('[data-guide="project-upload"]').click();
     await checkPatientsFirst(page);
     const chooser = page.waitForEvent("filechooser");
