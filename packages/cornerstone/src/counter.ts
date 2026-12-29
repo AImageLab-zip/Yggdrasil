@@ -113,11 +113,11 @@ export function sliceCounter(
   };
 }
 
-/** The counter of the frames of file `assetId`: its player's when it plays, else its stack's. */
+/** The counter of the frames of DICOM file `assetId`: its player's when it plays, else its stack's. */
 export function frameCounter(assets: readonly ViewerAsset[], assetId: string): Counter {
   const meta = assets.find(({ id }) => id === assetId)?.meta;
-  const frames = meta?.video?.frames ?? meta?.dicom?.frames ?? 1;
-  const plays = meta?.video !== undefined || (frames > 1 && dicomCine(meta?.dicom).timed);
+  const frames = meta?.dicom?.frames ?? 1;
+  const plays = frames > 1 && dicomCine(meta?.dicom).timed;
   /** The number each frame shows under, by its index in the file. */
   const numbers = Array.from({ length: frames }, (_, frame) => frame + 1);
   if (!plays) {

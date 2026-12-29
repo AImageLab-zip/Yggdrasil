@@ -1,8 +1,8 @@
 /**
  * A stored thumbnail of a picture with covered parts (spec §7): it was made before anybody covered
  * them, so it shows them. The parts are painted black over a single still picture's; the thumbnail
- * of anything else (a volume, a clip, a slide) stands for a slice or a frame it does not name, and
- * is not shown at all.
+ * of anything else (a volume, an image of several frames) stands for a slice or a frame it does not
+ * name, and is not shown at all.
  */
 import { useQuery } from "@tanstack/react-query";
 import { type CoverBox, touched } from "@yggdrasil/cornerstone/covers";
@@ -33,12 +33,12 @@ export function thumbnailParts(
 ): readonly Part[] | "all" {
   const [file, ...others] = files;
   if (!file || others.length > 0) return "all";
-  const { image, dicom, video, slide } = file.meta;
+  const { image, dicom } = file.meta;
   const width = image?.width ?? dicom?.columns;
   const height = image?.height ?? dicom?.rows;
   // The thumbnail of a turned photograph stands upright; its boxes lie on the file's pixels.
   if ((image?.orientation ?? 1) !== 1) return "all";
-  if (!width || !height || video || slide || (dicom?.frames ?? 1) > 1) return "all";
+  if (!width || !height || (dicom?.frames ?? 1) > 1) return "all";
   const parts: Part[] = [];
   for (const { asset, min, max } of boxes) {
     if (asset !== file.id) return "all";

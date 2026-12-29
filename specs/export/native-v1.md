@@ -274,10 +274,10 @@ Both say where the patients are when the worker takes the export, not when they 
 
 ## 14. Covered parts of pictures
 
-Since contracts 1.85.0. A project may cover parts of its pictures that must not leave it (`annotation/covers-v1.md`). An export's `cover` inputs are the covers on its files; the worker applies them to its copy, never to the original.
+Since contracts 1.85.0. A project may cover parts of its pictures and volumes that must not leave it (`annotation/covers-v1.md`, which says what can be covered). Videos, whole-slide images, surfaces and signals have no covers and are exported as they are. An export's `cover` inputs are the covers on its files; the worker applies them to its copy, never to the original.
 
 - **Parameters** (`covers`). With `apply` true the worker MUST read every `cover` input, verify each as a member's annotation (§5, `specs/ygg1` §6.5), and fail the export unless their count and digest are the ones stated. With `apply` false, allowed only beside `internal`, the pictures are packaged as they are and there are no `cover` inputs. Covers among the inputs that the parameters do not state fail the export.
 - **What the worker does.** In every copy of a covered file it writes, in the native layout and in every other format, each pixel a box covers (covers-v1 §2) is black, and the width, height, frames and slices stay, so that masks, points and geometries still fit. Every pixel outside the boxes keeps its value. Nothing in the file still shows the covered part: icons, previews and overlays included. There is no layer to lift.
-- **A box that cannot be applied fails the export:** a format the worker cannot write, a compression it cannot read, a box outside the image. The failure names the file. A worker MUST NOT leave a box out and go on.
+- **A box that cannot be applied fails the export:** a format the worker cannot write (a video or a whole slide, which no server should let through), a compression it cannot read, a box outside the image. The failure names the file. A worker MUST NOT leave a box out and go on.
 - **The file may change its encoding,** never its pixels outside the boxes: a compressed DICOM instance comes out uncompressed, with its UIDs; a JPEG or HEIC photo comes out as PNG, with `format` `png` in its metadata document and `.png` in its name. The metadata document of a file with black parts has `"covered": true`.
 - **The export manifest** has `covers`: `applied`, and with it how many `boxes` and `files`. Covers themselves are not in the archive, nor in any count.

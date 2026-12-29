@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Square,
   Trash2,
-  TriangleAlert,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ToggleButton } from "react-aria-components";
@@ -62,7 +61,7 @@ const messages = defineMessages({
   allSlices: { id: "anonymize.scope.allSlices", defaultMessage: "All slices" },
   frame: { id: "anonymize.scope.frame", defaultMessage: "This frame" },
   frameRange: { id: "anonymize.scope.frameRange", defaultMessage: "Range" },
-  allFrames: { id: "anonymize.scope.allFrames", defaultMessage: "Whole clip" },
+  allFrames: { id: "anonymize.scope.allFrames", defaultMessage: "All frames" },
   from: { id: "anonymize.scope.from", defaultMessage: "From" },
   to: { id: "anonymize.scope.to", defaultMessage: "To" },
   done: { id: "anonymize.done", defaultMessage: "Nothing else to hide" },
@@ -72,16 +71,7 @@ const messages = defineMessages({
   nextPatient: { id: "anonymize.nextPatient", defaultMessage: "Next patient" },
   group: { id: "anonymize.shortcuts", defaultMessage: "Anonymize" },
   allDone: { id: "anonymize.allDone", defaultMessage: "Every picture is checked." },
-  noPicture: { id: "anonymize.noPicture", defaultMessage: "There is no picture to cover here." },
   choose: { id: "anonymize.choose", defaultMessage: "Choose a picture in the list." },
-  stopsVideo: {
-    id: "anonymize.stopsVideo",
-    defaultMessage: "Releases cannot cover videos yet: one with a box on this video stops.",
-  },
-  stopsSlide: {
-    id: "anonymize.stopsSlide",
-    defaultMessage: "Releases cannot cover slides yet: one with a box on this slide stops.",
-  },
   retrying: {
     id: "anonymize.retrying",
     defaultMessage: "Not on the server yet. Kept on this device; trying again.",
@@ -90,6 +80,11 @@ const messages = defineMessages({
   undoRefused: { id: "anonymize.undoRefused", defaultMessage: "Drop it" },
   backToRelease: { id: "anonymize.backToRelease", defaultMessage: "Back to the release" },
   allPatients: { id: "anonymize.allPatients", defaultMessage: "All patients" },
+});
+const unsupportedMessage = defineMessage<{ kind: string }>({
+  id: "anonymize.unsupported",
+  defaultMessage:
+    "{kind, select, video {Anonymize does not support videos.} slide {Anonymize does not support slides.} surface {Anonymize does not support 3D surfaces.} signal {Anonymize does not support signals.} other {Anonymize does not support this kind of data.}}",
 });
 const progressMessage = defineMessage<{ checked: number; total: number }>({
   id: "anonymize.progress",
@@ -119,7 +114,7 @@ const reachMessages = {
   frames: defineMessage<HeldValues>({
     id: "anonymize.reach.frames",
     defaultMessage:
-      "{scope, select, all {Whole clip} one {Frame {first}} some {{count} frames} other {Frames {first} to {last}}}",
+      "{scope, select, all {All frames} one {Frame {first}} some {{count} frames} other {Frames {first} to {last}}}",
   }),
 };
 
@@ -191,8 +186,10 @@ export function AnonymizePanel({
       .catch(setFailure)
       .finally(() => setBusy(false));
   };
-  const { armed, arm, covers, suggestions, noPicture, stops, unreadable } = anonymize;
-  const works = open && !noPicture && !unreadable;
+  const { armed, arm, covers, suggestions, unsupported, unreadable } = anonymize;
+  const works = open && !unsupported && !unreadable;
+  /** Nothing is left to say about what is open: the main button goes on to the next picture. */
+  const over = picture?.checked != null || unsupported !== null;
   const checked = picture?.checked ?? null;
   const finished = scope !== null && scope.total > 0 && scope.checked === scope.total;
   const group = intl.formatMessage(messages.group);
@@ -216,13 +213,13 @@ export function AnonymizePanel({
       : null,
   );
   useShortcut(
-    canFinish || (checked && onNext)
+    canFinish || (over && onNext)
       ? {
           id: "anonymize.done",
           keys: NEXT_KEY,
-          label: intl.formatMessage(checked ? messages.next : messages.done),
+          label: intl.formatMessage(over ? messages.next : messages.done),
           group,
-          run: () => (checked ? onNext?.() : run(onDone)),
+          run: () => (over ? onNext?.() : run(onDone)),
         }
       : null,
   );
@@ -291,8 +288,10 @@ export function AnonymizePanel({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {!open ? (
           <PanelNote>{intl.formatMessage(messages.choose)}</PanelNote>
-        ) : noPicture ? (
-          <PanelNote>{intl.formatMessage(messages.noPicture)}</PanelNote>
+        ) : unsupported ? (
+          <div role="status" data-guide="anonymize-unsupported">
+            <PanelNote>{intl.formatMessage(unsupportedMessage, { kind: unsupported })}</PanelNote>
+          </div>
         ) : (
           <>
             {anonymize.unread.length > 0 && (
@@ -359,17 +358,6 @@ export function AnonymizePanel({
                   <Eye aria-hidden className="size-4" />
                   <FormattedMessage {...messages.peek} />
                 </Button>
-              )}
-              {stops && (
-                <p
-                  className="flex items-start gap-2 px-2 py-1 text-xs text-warn-fg"
-                  data-guide="anonymize-stops"
-                >
-                  <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                  <FormattedMessage
-                    {...(stops === "video" ? messages.stopsVideo : messages.stopsSlide)}
-                  />
-                </p>
               )}
             </div>
             {suggestions.length > 0 && (
@@ -460,7 +448,7 @@ export function AnonymizePanel({
             >
               <FormattedMessage {...messages.backToRelease} />
             </Button>
-          ) : checked ? (
+          ) : over ? (
             <Button
               variant="primary"
               className="h-8 min-w-0 flex-1"

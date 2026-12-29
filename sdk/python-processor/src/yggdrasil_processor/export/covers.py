@@ -14,8 +14,9 @@ pixel outside the boxes keeps its value:
 - **PNG** is written again as PNG, and **JPEG** and **HEIC** as PNG, which loses nothing more
   (:func:`covered_meta` says so in the metadata). Previews inside the file go.
 
-Anything else (video, whole slides, a compression without a decoder here) raises
-:class:`CoverError`: the export stops and names the file. Nothing here ever leaves a box out.
+Anything else (a compression without a decoder here; a video or a whole slide, which the server
+lets nobody cover) raises :class:`CoverError`: the export stops and names the file.
+Nothing here ever leaves a box out.
 """
 
 from __future__ import annotations

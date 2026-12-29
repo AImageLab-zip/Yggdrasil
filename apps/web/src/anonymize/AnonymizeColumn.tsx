@@ -15,7 +15,7 @@ import {
   setDismissed,
   uncheckPicture,
 } from "./data.ts";
-import { checkedOf, nextToCheck, patientBeside, within } from "./order.ts";
+import { checkedOf, type Here, nextToCheck, patientBeside, within } from "./order.ts";
 import { coverStore } from "./stores.ts";
 import type { Anonymize } from "./useAnonymize.ts";
 
@@ -27,6 +27,7 @@ export function AnonymizeColumn({
   userId,
   anonymize,
   seriesId,
+  patient,
   folders,
   look,
   onOpen,
@@ -35,6 +36,7 @@ export function AnonymizeColumn({
   userId: string;
   anonymize: Anonymize;
   seriesId: string | undefined;
+  patient: Here | undefined;
   folders: Folders | undefined;
   /** The release's pictures being looked through; null for the project's, undefined while read. */
   look: ReadonlySet<string> | null | undefined;
@@ -51,16 +53,14 @@ export function AnonymizeColumn({
     [all, look],
   );
   const picture = pictures?.find((row) => row.seriesId === seriesId);
-  const folder = folders?.items.find(({ id }) => id === picture?.folderId);
+  const folderId = picture ? picture.folderId : patient?.folderId;
+  const folder = folders?.items.find(({ id }) => id === folderId);
   // In a release its pictures; else the folder the picture is in; else every picture.
   const counted = useMemo(
-    () =>
-      look || !picture?.folderId
-        ? pictures
-        : pictures?.filter(({ folderId }) => folderId === picture.folderId),
-    [pictures, look, picture?.folderId],
+    () => (look || !folderId ? pictures : pictures?.filter((row) => row.folderId === folderId)),
+    [pictures, look, folderId],
   );
-  const next = pictures && nextToCheck(pictures, seriesId);
+  const next = pictures && nextToCheck(pictures, seriesId, patient);
   const open = (row: { seriesId: string } | undefined) =>
     row && row.seriesId !== seriesId ? () => onOpen(row.seriesId) : undefined;
   return (
@@ -104,8 +104,8 @@ export function AnonymizeColumn({
       }}
       onNext={open(next)}
       onPatient={{
-        previous: open(pictures && patientBeside(pictures, seriesId, -1)),
-        next: open(pictures && patientBeside(pictures, seriesId, 1)),
+        previous: open(pictures && patientBeside(pictures, patient?.id, -1)),
+        next: open(pictures && patientBeside(pictures, patient?.id, 1)),
       }}
       {...(look && {
         onRelease: () =>

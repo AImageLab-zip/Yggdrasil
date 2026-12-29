@@ -7,18 +7,28 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { Manifest } from "@yggdrasil/specs";
 import { Button, Radio, RadioGroup } from "@yggdrasil/ui";
-import { ScanEye, TriangleAlert } from "lucide-react";
+import { ScanEye } from "lucide-react";
 import { useMemo } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { mayBeCovered, type PictureRow, picturesQuery } from "../anonymize/data.ts";
 import { startLookThrough } from "../anonymize/lookThrough.ts";
 import { checkedOf, nextToCheck } from "../anonymize/order.ts";
+import {
+  countKinds,
+  type UnsupportedCounts,
+  unsupported,
+  unsupportedText,
+} from "../anonymize/supported.ts";
 import type { SeriesEntry } from "../data/projectIndex.ts";
 import type { Project } from "../projects/data.ts";
 
 const messages = defineMessages({
   look: { id: "export.pictures.look", defaultMessage: "Look through the pictures" },
   or: { id: "export.pictures.or", defaultMessage: "Instead of stating it, look at each one." },
+  notEnough: {
+    id: "export.pictures.notEnough",
+    defaultMessage: "For this release that is not enough: tick the statement too.",
+  },
   covered: { id: "export.pictures.covered", defaultMessage: "Covered parts" },
   apply: { id: "export.pictures.apply", defaultMessage: "Black" },
   leave: { id: "export.pictures.leave", defaultMessage: "As they are" },
@@ -57,10 +67,10 @@ const derivedMessage = defineMessage<{ count: number }>({
   defaultMessage:
     "{count, plural, one {# picture was made by a processor from a covered one. It has no box and nobody checked it.} other {# pictures were made by processors from covered ones. They have no box and nobody checked them.}}",
 });
-const stopsMessage = defineMessage<{ count: number }>({
-  id: "export.pictures.stops",
+const unsupportedMessage = defineMessage<{ items: string }>({
+  id: "export.pictures.unsupported",
   defaultMessage:
-    "{count, plural, one {# covered picture is a video or a slide.} other {# covered pictures are videos or slides.}} Releases cannot cover those yet: this one will stop. Leave them out, or remove their boxes.",
+    "Not checked in Yggdrasil, because Anonymize does not support them: {items}. Check them yourself before you tick the statement.",
 });
 
 const HEAD = /HEAD|BRAIN|SKULL|FACE|NECK|JAW|ORBIT|SINUS|MAXILL|MANDIB|DENT|EAR|WHOLE ?BODY/i;
@@ -124,19 +134,24 @@ export function useReleasePictures(project: Project, series: readonly SeriesEntr
     const held = new Set(series.map(({ id }) => id));
     const pictures = (data ?? []).filter(({ seriesId }) => held.has(seriesId));
     const covered = pictures.filter(({ covers }) => covers > 0);
-    const plugins = new Map(series.map(({ id, plugin }) => [id, pluginId(plugin)]));
+    const others = countKinds(
+      series.flatMap((one) => (one.assetCount > 0 ? [[unsupported(one), 1] as const] : [])),
+    );
     const checked = checkedOf(pictures);
     return {
       pending: asked && isPending,
       pictures,
       checked,
-      /** Every picture was looked at, and there is one. */
-      looked: project.anonymize && pictures.length > 0 && checked === pictures.length,
+      /** What nobody can look at in the Anonymize mode, by kind: it needs the statement. */
+      unsupported: others,
+      /** Every picture was looked at, there is one, and the release holds nothing else. */
+      looked:
+        project.anonymize &&
+        pictures.length > 0 &&
+        checked === pictures.length &&
+        others.size === 0,
       boxes: covered.reduce((sum, { covers }) => sum + covers, 0),
       covered: covered.length,
-      stops: covered.filter(({ seriesId }) =>
-        ["ygg.video", "ygg.slide"].includes(plugins.get(seriesId) ?? ""),
-      ).length,
       derived: derivedUnchecked(series, all),
     };
   }, [asked, data, isPending, project.anonymize, series]);
@@ -165,6 +180,17 @@ function useLook(project: Project) {
   };
 }
 
+/** Beside the statement: what the release holds that nobody could check in the app. */
+export function UnsupportedNote({ counts }: { counts: UnsupportedCounts }) {
+  const intl = useIntl();
+  if (counts.size === 0) return null;
+  return (
+    <p className="text-sm" data-guide="export-unsupported">
+      {intl.formatMessage(unsupportedMessage, { items: unsupportedText(intl, counts) })}
+    </p>
+  );
+}
+
 /** The other way to share: every picture looked at, one by one. */
 export function LookThrough({
   project,
@@ -190,9 +216,9 @@ export function LookThrough({
           total: state.pictures.length,
         })}
       </span>
-      {state.checked === 0 && (
+      {(state.checked === 0 || state.unsupported.size > 0) && (
         <span className="basis-full text-xs text-fg-muted">
-          <FormattedMessage {...messages.or} />
+          <FormattedMessage {...(state.unsupported.size > 0 ? messages.notEnough : messages.or)} />
         </span>
       )}
     </div>
@@ -252,12 +278,6 @@ export function PictureNotes({
       {counts && applied && (
         <p data-guide="export-boxes">
           {intl.formatMessage(boxesMessage, { boxes: state.boxes, pictures: state.covered })}
-        </p>
-      )}
-      {applied && state.stops > 0 && (
-        <p role="alert" className="flex items-start gap-2 text-warn-fg" data-guide="export-stops">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {intl.formatMessage(stopsMessage, { count: state.stops })}
         </p>
       )}
       {derived.length > 0 && (
