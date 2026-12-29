@@ -929,11 +929,34 @@ export interface paths {
         };
         /**
          * List Update Emails
-         * @description How many people want emails about updates, and what was sent.
+         * @description What was sent, latest first.
          */
         get: operations["admin_list_update_emails"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/update-emails/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Update Email To People
+         * @description Send a text to these accounts, each their own email. Left out and counted (`skipped`): who
+         *     stopped these emails, who already got this text and accounts not active (409 `nobody-left` when
+         *     that is everybody). It takes a new code from the authenticator app (403
+         *     `second-step-required`), and is audited `instance.update-email`.
+         */
+        post: operations["admin_send_update_email_to_people"];
         delete?: never;
         options?: never;
         head?: never;
@@ -951,8 +974,7 @@ export interface paths {
         put?: never;
         /**
          * Test Update Email
-         * @description Have this exact text emailed to oneself, each version written, and keep it to be sent
-         *     (409 `already-sent` when it was).
+         * @description Have this text emailed to oneself, each version written. Nobody has to before sending it.
          */
         post: operations["admin_test_update_email"];
         delete?: never;
@@ -961,21 +983,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/admin/update-emails/{email_id}/send": {
+    "/v1/admin/update-emails/{email_id}/people": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Send Update Email To People
-         * @description Send a tested text to everybody who asked for updates, once. It takes a new code from the
-         *     authenticator app (403 `second-step-required`), and is audited `instance.update-email`.
+         * List Update Email People
+         * @description Who an email was for, by email address, without the accounts deleted since.
          */
-        post: operations["admin_send_update_email_to_people"];
+        get: operations["admin_list_update_email_people"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6239,6 +6260,11 @@ export interface components {
              */
             projectLimit: number;
             /**
+             * Projects
+             * @description Those projects, by title, and its role in each.
+             */
+            projects: components["schemas"]["AdminUserProject"][];
+            /**
              * Projectscreated
              * @description Projects it created on its own that still exist.
              * @default 0
@@ -6265,6 +6291,11 @@ export interface components {
             termsVersion?: string | null;
             /** @description ``demo``: signed up on its own (spec §9). */
             tier: components["schemas"]["AccountTier"];
+            /**
+             * @description What the person said about emails about updates.
+             * @default none
+             */
+            updates: components["schemas"]["UpdatesChoice"];
         };
         /** AdminUserDetail */
         AdminUserDetail: {
@@ -6318,6 +6349,11 @@ export interface components {
              */
             projectLimit: number;
             /**
+             * Projects
+             * @description Those projects, by title, and its role in each.
+             */
+            projects: components["schemas"]["AdminUserProject"][];
+            /**
              * Projectscreated
              * @description Projects it created on its own that still exist.
              * @default 0
@@ -6354,6 +6390,26 @@ export interface components {
             termsVersion?: string | null;
             /** @description ``demo``: signed up on its own (spec §9). */
             tier: components["schemas"]["AccountTier"];
+            /**
+             * @description What the person said about emails about updates.
+             * @default none
+             */
+            updates: components["schemas"]["UpdatesChoice"];
+        };
+        /**
+         * AdminUserProject
+         * @description A project the account is a member of or invited to.
+         */
+        AdminUserProject: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Role */
+            role: string;
+            /** Title */
+            title: string;
         };
         /** Admission */
         Admission: {
@@ -15109,9 +15165,12 @@ export interface components {
              * Recipients
              * @description How many people it was for when it was sent.
              */
-            recipients: number | null;
-            /** Sentat */
-            sentAt: string | null;
+            recipients: number;
+            /**
+             * Sentat
+             * Format: date-time
+             */
+            sentAt: string;
             /**
              * Sentby
              * @description The email of the superadmin who sent it; null once their account is gone.
@@ -15121,24 +15180,100 @@ export interface components {
             subject: string;
             /** Subjectit */
             subjectIt: string | null;
-            /**
-             * Testedat
-             * Format: date-time
-             */
-            testedAt: string;
             /** Text */
             text: string;
             /** Textit */
             textIt: string | null;
         };
+        /**
+         * UpdateEmailPerson
+         * @description An account that an email was for.
+         */
+        UpdateEmailPerson: {
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            profile: components["schemas"]["AccountProfile"] | null;
+            /**
+             * Sentat
+             * @description When their email went out.
+             */
+            sentAt: string | null;
+            /**
+             * Waiting
+             * @description It is still to go out. Neither sent nor waiting: they stopped the emails first, or the mail
+             *     server refused it, and the same text can go to them again.
+             */
+            waiting: boolean;
+        };
         /** UpdateEmailSend */
         UpdateEmailSend: {
+            /** Subject */
+            subject: string;
+            /** Subjectit */
+            subjectIt?: string | null;
+            /**
+             * Text
+             * @description Plain text; an empty line starts a paragraph, and http and https addresses become links.
+             */
+            text: string;
+            /**
+             * Textit
+             * @description For the people whose language is Italian; the others, and everybody without it, get the
+             *     English one.
+             */
+            textIt?: string | null;
+            /**
+             * Userids
+             * @description The accounts it is for.
+             */
+            userIds: string[];
+        };
+        /** UpdateEmailSent */
+        UpdateEmailSent: {
+            /**
+             * Delivered
+             * @description How many emails have gone out so far.
+             */
+            delivered: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /**
              * Recipients
-             * @description How many people the page said it goes to (409 `recipients-changed` when they are others
-             *     by now).
+             * @description How many people it was for when it was sent.
              */
             recipients: number;
+            /**
+             * Sentat
+             * Format: date-time
+             */
+            sentAt: string;
+            /**
+             * Sentby
+             * @description The email of the superadmin who sent it; null once their account is gone.
+             */
+            sentBy: string | null;
+            /**
+             * Skipped
+             * @description How many of the accounts it was asked for were left out: their person stopped these emails or
+             *     already got this text, or the account is not active any more.
+             */
+            skipped: number;
+            /** Subject */
+            subject: string;
+            /** Subjectit */
+            subjectIt: string | null;
+            /** Text */
+            text: string;
+            /** Textit */
+            textIt: string | null;
         };
         /** UpdateEmailText */
         UpdateEmailText: {
@@ -15157,19 +15292,6 @@ export interface components {
              *     English one.
              */
             textIt?: string | null;
-        };
-        /** UpdateEmails */
-        UpdateEmails: {
-            /**
-             * Recipients
-             * @description How many people an email would go to now.
-             */
-            recipients: number;
-            /**
-             * Sent
-             * @description What was sent, latest first.
-             */
-            sent: components["schemas"]["UpdateEmailOut"][];
         };
         /**
          * UpdateProject
@@ -15199,6 +15321,12 @@ export interface components {
             wanted: boolean;
         };
         /**
+         * UpdatesChoice
+         * @description What a person said about emails about updates (``auth.updates``).
+         * @enum {string}
+         */
+        UpdatesChoice: "asked" | "none" | "stopped";
+        /**
          * UpdatesConsent
          * @description The account's consent to emails about updates (``auth.updates``).
          */
@@ -15216,7 +15344,7 @@ export interface components {
             wanted: boolean;
             /**
              * Withdrawnat
-             * @description When it was last withdrawn.
+             * @description When it was last withdrawn, or refused by a person who never gave it.
              */
             withdrawnAt?: string | null;
         };
@@ -17706,7 +17834,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpdateEmails"];
+                    "application/json": components["schemas"]["UpdateEmailOut"][];
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_send_update_email_to_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailSend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateEmailSent"];
                 };
             };
             /** @description Client error */
@@ -17743,13 +17913,11 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["UpdateEmailOut"];
-                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {
@@ -17771,7 +17939,7 @@ export interface operations {
             };
         };
     };
-    admin_send_update_email_to_people: {
+    admin_list_update_email_people: {
         parameters: {
             query?: never;
             header?: never;
@@ -17780,11 +17948,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateEmailSend"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -17792,7 +17956,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UpdateEmailOut"];
+                    "application/json": components["schemas"]["UpdateEmailPerson"][];
                 };
             };
             /** @description Client error */

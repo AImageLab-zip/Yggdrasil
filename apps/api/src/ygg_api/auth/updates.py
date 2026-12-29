@@ -1,9 +1,11 @@
 """Consent to emails about updates to Yggdrasil, and the link that withdraws it (spec §9).
 
-Nobody gets such an email unless they asked: a box on the sign-up page, unticked, and a switch on
-the Profile page, whatever the account. The account keeps when the consent was last given and last
-withdrawn (``updates_consented_at`` and ``updates_withdrawn_at``); it stands while the first is the
-later one. ``instance.update_emails`` writes to nobody else.
+People ask for them with a box on the sign-up page, unticked, or a switch on the Profile page,
+whatever the account. The account keeps when the consent was last given and last withdrawn
+(``updates_consented_at`` and ``updates_withdrawn_at``), so three things are told apart
+(``UpdatesChoice``): who asked, who stopped them, and who never said anything. A superadmin may
+write to the last ones too (``instance.update_emails``): the email then does not say that they
+asked, and its link records their no. Nobody writes to who stopped them.
 
 Every such email carries a link that withdraws it without signing in. The link holds the account's
 ID and the server's MAC of it, and is good for nothing else; it does not expire, as an old email's
@@ -34,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.auth.models import User
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
-from ygg_api.auth.users import UpdatesConsent
+from ygg_api.auth.users import UpdatesChoice, UpdatesConsent
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
 from ygg_api.schema import ApiModel
@@ -50,24 +52,24 @@ router = APIRouter(prefix="/updates/unsubscribe", tags=["updates"])
 # --- The consent ----------------------------------------------------------------------------------
 
 
-def consents() -> ColumnElement[bool]:
-    """Whether a ``users`` row's consent stands."""
+def stopped() -> ColumnElement[bool]:
+    """Whether the person of a ``users`` row stopped the emails (``UpdatesChoice.STOPPED``)."""
     return and_(
-        User.updates_consented_at.is_not(None),
+        User.updates_withdrawn_at.is_not(None),
         or_(
-            User.updates_withdrawn_at.is_(None),
-            User.updates_withdrawn_at < User.updates_consented_at,
+            User.updates_consented_at.is_(None),
+            User.updates_withdrawn_at >= User.updates_consented_at,
         ),
     )
 
 
 def consent(user: User, *, wanted: bool) -> None:
-    """Give or withdraw it now; what already stands keeps its time. The caller commits."""
-    if UpdatesConsent.of(user).wanted == wanted:
-        return
-    if wanted:
+    """Give or withdraw it now; what already stands keeps its time. A no from a person who never
+    asked is kept too. The caller commits."""
+    choice = UpdatesChoice.of(user)
+    if wanted and choice is not UpdatesChoice.ASKED:
         user.updates_consented_at = datetime.now(UTC)
-    else:
+    elif not wanted and choice is not UpdatesChoice.STOPPED:
         user.updates_withdrawn_at = datetime.now(UTC)
 
 

@@ -1,30 +1,116 @@
 /**
- * Emails about updates as a superadmin writes them (spec §13): the server keeps the text it sent as
- * a test, and only a kept text goes to people. The draft lives in this tab.
+ * Emails about updates as a superadmin writes them (spec §13), and the accounts they pick for each.
+ * The server decides again who can get one. The draft and the picks live in this tab.
  */
 import { queryOptions } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../api/client.ts";
+import type { AdminUser } from "./data.ts";
 
 export type UpdateEmailText = Required<Schemas["UpdateEmailText"]>;
 export type UpdateEmail = Schemas["UpdateEmailOut"];
+export type UpdateEmailPerson = Schemas["UpdateEmailPerson"];
 
 export const updateEmailsQuery = queryOptions({
   queryKey: ["admin", "update-emails"],
   queryFn: async () => unwrap(await api.GET("/v1/admin/update-emails")),
 });
 
-export async function testUpdateEmail(body: UpdateEmailText): Promise<UpdateEmail> {
-  return unwrap(await api.POST("/v1/admin/update-emails/test", { body }));
+/** Who an email was for, and whether theirs went out. */
+export function updateEmailPeopleQuery(id: string) {
+  return queryOptions({
+    queryKey: [...updateEmailsQuery.queryKey, id],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/v1/admin/update-emails/{email_id}/people", {
+          params: { path: { email_id: id } },
+        }),
+      ),
+  });
 }
 
-export async function sendUpdateEmail(id: string, recipients: number): Promise<UpdateEmail> {
-  return unwrap(
-    await api.POST("/v1/admin/update-emails/{email_id}/send", {
-      params: { path: { email_id: id } },
-      body: { recipients },
-    }),
+const ACCOUNTS_PAGE = 500;
+
+/** Every active account, by name: picking and filtering among hundreds asks the server once. */
+export const activeAccountsQuery = queryOptions({
+  queryKey: ["admin", "users", "active"],
+  queryFn: async () => {
+    const all: AdminUser[] = [];
+    for (;;) {
+      const after = all.at(-1)?.id;
+      const page = unwrap(
+        await api.GET("/v1/admin/users", {
+          params: {
+            query: { limit: ACCOUNTS_PAGE, status: "active", ...(after && { after }) },
+          },
+        }),
+      );
+      all.push(...page);
+      if (page.length < ACCOUNTS_PAGE) break;
+    }
+    const key = (user: AdminUser) => `${nameOf(user)} ${user.email}`.trim();
+    return all.sort((a, b) => key(a).localeCompare(key(b)));
+  },
+});
+
+export async function testUpdateEmail(body: UpdateEmailText): Promise<void> {
+  unwrap(await api.POST("/v1/admin/update-emails/test", { body }));
+}
+
+export async function sendUpdateEmail(
+  text: UpdateEmailText,
+  userIds: string[],
+): Promise<Schemas["UpdateEmailSent"]> {
+  return unwrap(await api.POST("/v1/admin/update-emails/send", { body: { ...text, userIds } }));
+}
+
+// --- Who can be picked ---------------------------------------------------------------------------
+
+export function nameOf({ profile }: Pick<AdminUser, "profile">): string {
+  return profile ? `${profile.givenName} ${profile.familyName}` : "";
+}
+
+export const KINDS = ["superadmin", "admin", "annotator", "viewer", "demo"] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** Everything an account is: several at once, or nothing yet. */
+export function kindsOf(user: Pick<AdminUser, "isSuperadmin" | "projects" | "tier">): Kind[] {
+  return KINDS.filter((kind) => {
+    if (kind === "superadmin") return user.isSuperadmin;
+    if (kind === "demo") return user.tier === "demo";
+    return user.projects.some((project) => project.role === kind);
+  });
+}
+
+export interface PeopleFilter {
+  readonly text: string;
+  readonly kind: Kind | "all";
+  /** A project's ID, or `all`. */
+  readonly project: string;
+  readonly updates: AdminUser["updates"] | "all";
+}
+
+export const EVERYBODY: PeopleFilter = { text: "", kind: "all", project: "all", updates: "all" };
+
+export function matches(user: AdminUser, filter: PeopleFilter): boolean {
+  const text = filter.text.trim().toLowerCase();
+  return (
+    (!text || `${nameOf(user)}\n${user.email}`.toLowerCase().includes(text)) &&
+    (filter.kind === "all" || kindsOf(user).includes(filter.kind)) &&
+    (filter.project === "all" || user.projects.some(({ id }) => id === filter.project)) &&
+    (filter.updates === "all" || user.updates === filter.updates)
   );
 }
+
+/** The emails sent with this English text: the server sends it to nobody twice. */
+export function sameText(sent: readonly UpdateEmail[], message: UpdateEmailText | null) {
+  if (!message) return [];
+  const plain = (text: string) => text.replace(/[^\S\n]+$/gm, "").replaceAll("\t", " ");
+  return sent.filter(
+    (email) => email.subject === message.subject && email.text === plain(message.text),
+  );
+}
+
+// --- What is being written -----------------------------------------------------------------------
 
 export interface UpdateEmailDraft {
   readonly subject: string;
@@ -33,8 +119,8 @@ export interface UpdateEmailDraft {
   readonly italian: boolean;
   readonly subjectIt: string;
   readonly textIt: string;
-  /** The last test: the message the server keeps, the exact text it had, and when. */
-  readonly test?: { readonly id: string; readonly of: string; readonly at: string } | undefined;
+  /** The IDs of the accounts picked. */
+  readonly people: readonly string[];
 }
 
 export const EMPTY_DRAFT: UpdateEmailDraft = {
@@ -43,6 +129,7 @@ export const EMPTY_DRAFT: UpdateEmailDraft = {
   italian: false,
   subjectIt: "",
   textIt: "",
+  people: [],
 };
 
 /** What the server takes, or null while something is missing. */
@@ -56,12 +143,6 @@ export function messageOf(draft: UpdateEmailDraft): UpdateEmailText | null {
   return subjectIt && textIt ? { subject, text, subjectIt, textIt } : null;
 }
 
-/** The message a test of exactly this text left on the server, which may go to people. */
-export function testedId(draft: UpdateEmailDraft): string | undefined {
-  const message = messageOf(draft);
-  return message && draft.test?.of === JSON.stringify(message) ? draft.test.id : undefined;
-}
-
 /**
  * How each version ends, in its own language whatever the Console's: the words of the email
  * (`ygg_api.instance.update_emails.TEXTS`; test_update_emails.py compares them).
@@ -69,10 +150,12 @@ export function testedId(draft: UpdateEmailDraft): string | undefined {
 export const EMAIL_END = {
   en: {
     why: "You get this email because you asked to be told about updates to Yggdrasil.",
+    whyAccount: "You get this email because you have an account on Yggdrasil.",
     stop: "Stop these emails",
   },
   it: {
     why: "Ricevi questa email perché hai chiesto di essere avvisato degli aggiornamenti di Yggdrasil.",
+    whyAccount: "Ricevi questa email perché hai un account su Yggdrasil.",
     stop: "Non ricevere più queste email",
   },
 } as const;

@@ -1,6 +1,6 @@
 import importlib
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from alembic import command
 from alembic.script import ScriptDirectory
@@ -74,6 +74,68 @@ def test_0096_goes_down_and_up_again(settings: Settings) -> None:
         assert state() == (set(), set(), ["ok@example.org"])
         migrations.upgrade(url)
         assert state() == (added, {"project_visits", "update_emails"}, ["ok@example.org"])
+    finally:
+        engine.dispose()
+        with server.connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        server.dispose()
+
+
+def test_0097_goes_down_and_up_again(settings: Settings) -> None:
+    """Who stopped the emails is still told from who never asked; one text sent twice goes down."""
+    base = make_url(settings.database_url).set(drivername="postgresql+psycopg")
+    name = f"ygg_test_{uuid.uuid4().hex[:12]}"
+    server = create_engine(base, isolation_level="AUTOCOMMIT")
+    engine = create_engine(base.set(database=name))
+    url = make_url(settings.database_url).set(database=name).render_as_string(hide_password=False)
+
+    def said() -> list[tuple[bool, bool]]:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    "SELECT updates_consented_at IS NOT NULL, updates_withdrawn_at IS NOT NULL"
+                    " FROM users ORDER BY email"
+                )
+            )
+            return [(row[0], row[1]) for row in rows]
+
+    people = [(False, False), (True, False), (True, True)]
+    try:
+        with server.connect() as connection:
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+        migrations.upgrade(url)
+        now = datetime.now(UTC)
+        with engine.begin() as connection:
+            for place, (asked, stopped) in enumerate(people):
+                connection.execute(
+                    insert(User).values(
+                        id=uuid.uuid7(),
+                        email=f"{place}@example.org",
+                        updates_consented_at=now if asked else None,
+                        updates_withdrawn_at=now if stopped else None,
+                    )
+                )
+            for _ in range(2):
+                connection.execute(
+                    text(
+                        "INSERT INTO update_emails (id, subject, text, sent_at)"
+                        " VALUES (gen_random_uuid(), 'News', 'Hello', now())"
+                    )
+                )
+            connection.execute(
+                text(
+                    "INSERT INTO update_email_recipients (email_id, user_id)"
+                    " SELECT e.id, u.id FROM update_emails e, users u"
+                )
+            )
+        command.downgrade(migrations.config(url), "0096")
+        assert not inspect(engine).has_table("update_email_recipients")
+        with engine.connect() as connection:
+            digests = connection.scalar(text("SELECT count(DISTINCT digest) FROM update_emails"))
+        assert (digests, said()) == (2, people)
+        migrations.upgrade(url)
+        assert said() == people
+        assert "digest" not in {c["name"] for c in inspect(engine).get_columns("update_emails")}
     finally:
         engine.dispose()
         with server.connect() as connection:

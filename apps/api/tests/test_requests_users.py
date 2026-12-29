@@ -619,6 +619,8 @@ async def test_users_are_searched_by_email(
         "profile": None,
         "termsVersion": None,
         "termsAcceptedAt": None,
+        "projects": [],
+        "updates": "none",
     }
     assert row["lastSignInAt"] is not None
     paged = (
