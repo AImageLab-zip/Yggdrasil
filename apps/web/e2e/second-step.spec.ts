@@ -167,7 +167,7 @@ test("an admin sets the app up while signing in, then signs in with either code"
   await expect(third.locator('[data-guide="step-up"]')).toHaveCount(0);
   await third.goto("/admin/users");
   const asks = third.locator('[data-guide="step-up"]');
-  await expect(asks).toContainText("This needs a code from your authenticator app.");
+  await expect(asks).toContainText("this needs a code from your authenticator app too.");
   await expectNoViolations(third);
   await picture(third, "asked-in-console");
   // Closed, the page says what it needs and does not insist.

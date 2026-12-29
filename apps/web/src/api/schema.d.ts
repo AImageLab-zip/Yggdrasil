@@ -1950,7 +1950,8 @@ export interface paths {
         put?: never;
         /**
          * Sign Out Others
-         * @description Sign every other device of the account out; this session stays.
+         * @description Sign every other device of the account out; this session stays. Not from an emailed code
+         *     alone where the second step is on: a mailbox thief would keep the owner out with it.
          */
         post: operations["me_sign_out_others"];
         delete?: never;
@@ -3112,7 +3113,8 @@ export interface paths {
          * @description Tombstone an annotation, with the region annotations on it. The deletion of it and of
          *     the caller's own region annotations on it is recorded with the revision each was at and the
          *     session named, so deleting that session, or restoring an earlier one, brings them back
-         *     (`…/undelete`).
+         *     (`…/undelete`). No key signs it, so an admin signed in with an emailed code alone passes the
+         *     second step first.
          */
         delete: operations["annotations_delete_annotation"];
         options?: never;

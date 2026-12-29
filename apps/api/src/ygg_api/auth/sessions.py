@@ -547,7 +547,9 @@ async def link_device_slot(body: DeviceSlotLink, auth: SettingUpAuth, db: Sessio
 
 @me_router.post("/sessions/sign-out-others", status_code=204, response_class=Response)
 async def sign_out_others(auth: SettingUpAuth, db: Session) -> Response:
-    """Sign every other device of the account out; this session stays."""
+    """Sign every other device of the account out; this session stays. Not from an emailed code
+    alone where the second step is on: a mailbox thief would keep the owner out with it."""
+    assurance.require_passed(auth.user, auth.session)
     await db.execute(
         delete(KnownBrowser).where(
             KnownBrowser.user_id == auth.user.id,
@@ -571,6 +573,8 @@ async def revoke_session(session_id: uuid.UUID, auth: SettingUpAuth, db: Session
     )
     if owned is None:
         raise ProblemError(404, "not-found", "No such session.")
+    if session_id != auth.session.id:
+        assurance.require_passed(auth.user, auth.session)
     await _forget_browser(db, SessionRow.id == session_id)
     await _revoke(db, SessionRow.id == session_id)
     await db.commit()

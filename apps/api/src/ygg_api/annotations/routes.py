@@ -1010,7 +1010,9 @@ async def delete_annotation(
     """Tombstone an annotation, with the region annotations on it. The deletion of it and of
     the caller's own region annotations on it is recorded with the revision each was at and the
     session named, so deleting that session, or restoring an earlier one, brings them back
-    (`…/undelete`)."""
+    (`…/undelete`). No key signs it, so an admin signed in with an emailed code alone passes the
+    second step first."""
+    access.confirmed()
     row = await _visible(db, access, auth, annotation_id)
     _author_only(row, auth, access)
     session = await sessions.check_for_write(db, access, auth.user.id, session_id)

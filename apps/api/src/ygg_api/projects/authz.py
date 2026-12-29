@@ -105,8 +105,9 @@ ADMIN_WRITES = frozenset(Permission) - READS - DATA_WRITES - EXPORTS
 ADMIN_ACTS = ADMIN_WRITES | EXPORTS | {Permission.DATA_UPLOAD, Permission.ANNOTATIONS_IMPORT}
 """What an admin's mailbox alone must not change (``auth.assurance``); looking at it is not asked
 about, since the project's own keys, which a mailbox does not open, guard all but names and numbers.
-Uploading is one because it deletes patients too. An admin's consensus and jobs are not: they come
-up while annotating, and take the account's keys."""
+Uploading is one because it deletes patients too. An admin's own annotations, consensus and jobs are
+not: they are the day's work, and take the account's keys. What there takes no key (deleting an
+annotation, saying that a picture is checked) asks by itself (``ProjectAccess.confirmed``)."""
 
 STATUS_ALLOWS: dict[ProjectStatus, frozenset[Permission]] = {
     ProjectStatus.SHELL: READS | ADMIN_WRITES,
@@ -185,7 +186,13 @@ class ProjectAccess:
                 "project-status",
                 f"The project is {self.project.status.value}; this is not allowed.",
             )
-        if self.second_step_first and permission in ADMIN_ACTS:
+        if permission in ADMIN_ACTS:
+            self.confirmed()
+
+    def confirmed(self) -> None:
+        """Refuse an admin who has yet to pass their second step in this session: for a change that
+        no key of theirs signs, which their mailbox alone could make."""
+        if self.second_step_first:
             raise assurance.step_required()
 
 

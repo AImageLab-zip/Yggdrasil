@@ -19,7 +19,11 @@ const messages = defineMessages({
   title: { id: "stepUp.title", defaultMessage: "Confirm it's you" },
   why: {
     id: "stepUp.why",
-    defaultMessage: "This needs a code from your authenticator app.",
+    defaultMessage: "This needs a new code from your authenticator app each time.",
+  },
+  once: {
+    id: "stepUp.once",
+    defaultMessage: "After signing in by email, this needs a code from your authenticator app too.",
   },
   loading: { id: "stepUp.loading", defaultMessage: "Loading…" },
   none: {
@@ -144,7 +148,7 @@ function StepUpDialog({
         {step.data?.on ? (
           <>
             <p className="text-sm text-fg-muted">
-              <FormattedMessage {...messages.why} />
+              <FormattedMessage {...(asked.recovery ? messages.once : messages.why)} />
             </p>
             <SecondStepCode
               recovery={asked.recovery}

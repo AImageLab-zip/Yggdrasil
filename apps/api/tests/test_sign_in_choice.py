@@ -101,9 +101,16 @@ ASKED_BESIDES = {
     "me_turn_off_mine",
     "me_put_keys",
     "me_start_over",
+    "me_sign_out_others",
+    "annotations_delete_annotation",
+    "covers_remove_cover",
+    "covers_dismiss_suggestion",
+    "covers_restore_suggestion",
+    "covers_check_picture",
+    "covers_uncheck_picture",
 }
-"""What asks for the step though any account may do it: an admin's new project, and what decides
-whose account it is."""
+"""What asks for the step though others may do it without: an admin's new project, what decides
+whose account it is or keeps its owner out, and the changes that no key signs."""
 
 
 async def test_what_an_admins_mailbox_alone_may_not_do(
@@ -129,13 +136,17 @@ async def test_what_an_admins_mailbox_alone_may_not_do(
         await change(sessionmaker, email, x25519_public=None, ed25519_public=None, key_bundle=None)
         for op in operations(app):
             gate = GATES[op.id]
-            if gate in (
-                Gate.PUBLIC,
-                Gate.REFRESH,
-                Gate.PROCESSOR,
-                Gate.PROCESSOR_CLAIM,
-                Gate.INSTANCE_WORKER,
-            ) or op.id in ("me_sign_out_others", "me_confirm"):
+            if (
+                gate
+                in (
+                    Gate.PUBLIC,
+                    Gate.REFRESH,
+                    Gate.PROCESSOR,
+                    Gate.PROCESSOR_CLAIM,
+                    Gate.INSTANCE_WORKER,
+                )
+                or op.id == "me_confirm"
+            ):
                 continue
             if gate is Gate.SUPERADMIN or (gate in ADMIN_ACTS and op.method != "get"):
                 expected.add(op.id)
@@ -143,9 +154,16 @@ async def test_what_an_admins_mailbox_alone_may_not_do(
             url = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), url)
             if problem(await call(thief, op, url)) == "second-step-required":
                 asked.add(op.id)
-    # Two validate the body before they look at the account (their checks have tests below).
-    assert expected - asked <= {"projects_create_own_project", "me_put_keys", "me_start_over"} | {
-        "me_set_authenticator"
+        picture = f"{setup.url}/covers/pictures/{uuid.uuid4()}/checked"
+        checked = await thief.put(picture, json={"files": "0" * 64})
+        assert problem(checked) == "second-step-required"
+    # These validate the body before they look at the account; tests here send them whole ones.
+    assert expected - asked <= {
+        "projects_create_own_project",
+        "me_put_keys",
+        "me_start_over",
+        "me_set_authenticator",
+        "covers_check_picture",
     }
     assert asked - expected == set()
 
@@ -156,6 +174,21 @@ def test_an_admins_acts_are_all_but_reading_annotating_and_what_comes_up_there()
         Permission.ANNOTATIONS_CONSENSUS,
         Permission.JOBS_RUN,
     }
+
+
+async def test_a_mailbox_thief_does_not_sign_the_owner_out(
+    owner: Owner, make_client: ClientFactory, queued_code: CodeReader
+) -> None:
+    async with make_client() as thief:
+        await emailed(thief, owner.email, queued_code)
+        [mine] = [s for s in (await thief.get("/v1/me/sessions")).json() if s["current"]]
+        for session in (await thief.get("/v1/me/sessions")).json():
+            if not session["current"]:
+                ended = await thief.delete(f"/v1/me/sessions/{session['id']}")
+                assert problem(ended) == "second-step-required"
+        assert (await owner.http.get("/v1/me")).status_code == 200
+        # Themselves they may.
+        assert (await thief.delete(f"/v1/me/sessions/{mine['id']}")).status_code == 204
 
 
 async def test_a_member_who_is_no_admin_is_never_asked(
@@ -311,6 +344,20 @@ async def test_on_a_remembered_browser_wrong_codes_count_with_the_accounts_other
             assert problem(await confirm(known, "111111")) == "second-step-invalid"
         answers = [problem(await by_app(known, owner.email, "111111")) for _ in range(6)]
     assert answers == ["second-step-invalid"] * 5 + ["rate-limited"]
+
+
+async def test_signing_in_and_confirming_at_once_wait_for_each_other(
+    owner: Owner, make_client: ClientFactory, queued_code: CodeReader
+) -> None:
+    async with make_client() as known:
+        await emailed(known, owner.email, queued_code)
+        answers = await asyncio.gather(
+            *(
+                by_app(known, owner.email, "111111") if n % 2 else confirm(known, "111111")
+                for n in range(16)
+            )
+        )
+    assert {a.status_code for a in answers} <= {400, 429}
 
 
 async def test_nothing_tells_who_has_an_account_or_an_app(

@@ -273,6 +273,8 @@ async def sign_in_with_authenticator(
         if known is None:
             failures = await guard.strangers(db, settings, mailbox_key(body.email), timestamp)
         else:
+            # The account first, as ``step_up`` has them.
+            await assurance.lock(db, select(User.id).where(User.id == known))
             failures = await guard.of(db, settings, _FAILURES, str(known), timestamp)
             if guard.delayed(failures, timestamp):
                 raise guard.refused(failures, timestamp)

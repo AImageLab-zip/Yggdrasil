@@ -25897,7 +25897,7 @@
     },
     "/v1/me/sessions/sign-out-others": {
       "post": {
-        "description": "Sign every other device of the account out; this session stays.",
+        "description": "Sign every other device of the account out; this session stays. Not from an emailed code\nalone where the second step is on: a mailbox thief would keep the owner out with it.",
         "operationId": "me_sign_out_others",
         "responses": {
           "204": {
@@ -29942,7 +29942,7 @@
     },
     "/v1/projects/{project_id}/annotations/{annotation_id}": {
       "delete": {
-        "description": "Tombstone an annotation, with the region annotations on it. The deletion of it and of\nthe caller's own region annotations on it is recorded with the revision each was at and the\nsession named, so deleting that session, or restoring an earlier one, brings them back\n(`\u2026/undelete`).",
+        "description": "Tombstone an annotation, with the region annotations on it. The deletion of it and of\nthe caller's own region annotations on it is recorded with the revision each was at and the\nsession named, so deleting that session, or restoring an earlier one, brings them back\n(`\u2026/undelete`). No key signs it, so an admin signed in with an emailed code alone passes the\nsecond step first.",
         "operationId": "annotations_delete_annotation",
         "parameters": [
           {
