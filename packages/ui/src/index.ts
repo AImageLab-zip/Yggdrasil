@@ -46,6 +46,7 @@ export {
   startGuide,
 } from "./components/GuideHighlight.tsx";
 export { Kbd, type KbdProps } from "./components/Kbd.tsx";
+export { Loader, type LoaderProps } from "./components/Loader.tsx";
 export {
   Lockup,
   type LockupProps,

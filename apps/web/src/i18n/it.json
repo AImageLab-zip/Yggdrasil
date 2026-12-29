@@ -628,6 +628,8 @@
   "admin.projects.storageOf": "{used} di {quota}",
   "admin.projects.studies": "Studi",
   "admin.projects.tableLabel": "Progetti di questa istanza",
+  "admin.quota.full": "Pieno",
+  "admin.quota.nearlyFull": "Quasi pieno",
   "admin.request.actionNamed": "{action}: {title}",
   "admin.request.adminEmail": "Email del primo amministratore",
   "admin.request.annotators": "Annotatori",

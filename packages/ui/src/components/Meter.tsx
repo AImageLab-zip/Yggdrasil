@@ -1,6 +1,7 @@
-import { type CSSProperties, type HTMLAttributes, useId } from "react";
+import { type HTMLAttributes, useId } from "react";
 import { useLocale } from "react-aria-components";
 import { cn, type GuideProps } from "../cn.ts";
+import { Strip, wholePieces } from "./Strip.tsx";
 
 export type MeterTone = "accent" | "warn" | "error";
 
@@ -20,34 +21,14 @@ export interface MeterProps
   warnAt?: number;
   /** The share of the range from which the fill turns to error (default 1: full). */
   errorAt?: number;
-}
-
-const fills: Record<MeterTone, string> = {
-  accent: "bg-signal-600",
-  warn: "bg-warn",
-  error: "bg-error",
-};
-
-/**
- * The empty track: a row of outlined cells at 3:1 against the surface, so "0 of 4" still shows a
- * bar; the fill lights them (`cell-track`, styles.css). It is as wide as the whole cells that fit
- * (`cell-width`); a label row above it takes `cell-width` too.
- */
-export const TRACK = "cell-track cell-width overflow-hidden";
-
-/**
- * The fill of a cell track at `share` (0–1) of its range: empty and full exactly, anything between
- * in whole cells (`cell-fill`, styles.css). Pair it with `cellFillClass(share)`.
- */
-export function cellFillStyle(share: number): CSSProperties {
-  if (share <= 0) return { width: 0 };
-  if (share >= 1) return { width: "100%" };
-  return { "--cell-share": share } as CSSProperties;
-}
-
-/** The class that goes with `cellFillStyle(share)`. */
-export function cellFillClass(share: number): string | undefined {
-  return share > 0 && share < 1 ? "cell-fill" : undefined;
+  /**
+   * The word for the warning level ("Nearly full"). With it, a quota meter shows a sign and the
+   * word beside the value, and announces it with the value: colour is never the only carrier.
+   * This package has no catalog, so the caller words it.
+   */
+  warnLabel?: string;
+  /** The word for the error level ("Full"), shown and announced like `warnLabel`. */
+  errorLabel?: string;
 }
 
 /** The tone of a meter at `share` (0–1) of its range. */
@@ -57,10 +38,32 @@ export function meterTone(share: number, warnAt = 0.8, errorAt = 1): MeterTone {
   return "accent";
 }
 
+/** A small sign for a level: a triangle for the warning, a bar in a square for the error. */
+function LevelSign({ tone }: { tone: "warn" | "error" }) {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0">
+      {tone === "warn" ? (
+        <>
+          <path d="M6 1 11.5 11H.5Z" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M6 4.6v3M6 8.6v1.1" stroke="currentColor" strokeWidth="1.4" />
+        </>
+      ) : (
+        <>
+          <path d="M1 1h10v10H1z" fill="currentColor" />
+          <path d="M3 6h6" stroke="var(--ygg-surface)" strokeWidth="1.8" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 /**
- * A quantity within a known range, such as storage used against a quota. The fill carries the
- * severity on a neutral outlined track; callers that colour by severity say
- * so in text as well, since colour alone carries no meaning.
+ * A quantity within a known range, such as storage used against a quota: a flat strip filled to
+ * its true share (`Strip`). A meter that can turn to warning or error (the default) measures a
+ * quota and is drawn as one strip; one that never does (`warnAt` and `errorAt` above 1) counts
+ * things, and when they are whole and few (2 to 6) it is cut into one piece each. A level shows a
+ * sign and a word beside the value (`warnLabel`, `errorLabel`) on top of the fill's colour, and
+ * the word is announced with the value.
  *
  * It renders `role="meter"` itself: React Aria's `Meter` adds `progressbar` as a fallback role,
  * which axe reports as disallowing the value attributes.
@@ -74,6 +77,8 @@ export function Meter({
   showValue = false,
   warnAt = 0.8,
   errorAt = 1,
+  warnLabel,
+  errorLabel,
   className,
   ...props
 }: MeterProps) {
@@ -82,8 +87,25 @@ export function Meter({
   const range = maxValue - minValue;
   const share = range > 0 ? (value - minValue) / range : 0;
   const clamped = Math.min(1, Math.max(0, share));
-  const text = valueLabel ?? new Intl.NumberFormat(locale, { style: "percent" }).format(clamped);
+  const shown = valueLabel ?? new Intl.NumberFormat(locale, { style: "percent" }).format(clamped);
   const tone = meterTone(share, warnAt, errorAt);
+  const quota = Math.min(warnAt, errorAt) <= 1;
+  const level = tone === "accent" ? undefined : tone === "warn" ? warnLabel : errorLabel;
+  const text = level ? `${shown}, ${level}` : shown;
+  const valueEl = showValue && <span className="font-mono text-fg-muted">{shown}</span>;
+  const levelEl = level && tone !== "accent" && (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 font-semibold whitespace-nowrap",
+        tone === "warn" ? "text-warn-fg" : "text-error-fg",
+        !label && "ms-auto",
+      )}
+      data-part="level"
+    >
+      <LevelSign tone={tone} />
+      {level}
+    </span>
+  );
   return (
     // biome-ignore lint/a11y/useSemanticElements: a native <meter> cannot hold the styled track.
     <div
@@ -96,22 +118,33 @@ export function Meter({
       aria-labelledby={label ? labelId : props["aria-labelledby"]}
       className={cn("flex flex-col gap-1", className)}
     >
-      {(label || showValue) && (
-        <div className="cell-width flex justify-between gap-2 text-xs">
+      {(label || valueEl || levelEl) && (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
           {label && (
             <span id={labelId} className="font-medium text-fg">
               {label}
             </span>
           )}
-          {showValue && <span className="ms-auto font-mono text-fg-muted">{text}</span>}
+          {label ? (
+            (valueEl || levelEl) && (
+              <span className="ms-auto flex flex-wrap items-baseline justify-end gap-x-2">
+                {valueEl}
+                {levelEl}
+              </span>
+            )
+          ) : (
+            <>
+              {valueEl}
+              {levelEl}
+            </>
+          )}
         </div>
       )}
-      <div className={cn("h-2", TRACK)} data-tone={tone}>
-        <div
-          className={cn("h-full", fills[tone], cellFillClass(clamped))}
-          style={cellFillStyle(clamped)}
-        />
-      </div>
+      <Strip
+        share={clamped}
+        tone={tone}
+        pieces={quota ? undefined : wholePieces(value, minValue, maxValue)}
+      />
     </div>
   );
 }
