@@ -4,6 +4,7 @@ name them."""
 
 import asyncio
 import base64
+import smtplib
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -221,7 +222,7 @@ async def test_the_command_lists_and_changes_nothing(
     next_up = await account(sessionmaker, days=340, tier=AccountTier.DEMO)
     used = await account(sessionmaker, days=300)
     async with sessionmaker() as db:
-        found = await unused_accounts.listed(db, DAYS, now)
+        found = await unused_accounts.listed(db, settings, DAYS, now)
     assert [a.id for a in found] == [due.id, waiting.id, next_up.id]
 
     listing = rule(settings, apply=False)
@@ -253,7 +254,11 @@ async def test_who_is_never_touched(
     real = (await new_project()).id
     demo = (await new_project()).id
     async with sessionmaker() as db:
-        await db.execute(update(Project).where(Project.id == demo).values(demo=True, open=True))
+        await db.execute(
+            update(Project)
+            .where(Project.id == demo)
+            .values(demo=True, open=True, server_admin_at=func.now())
+        )
         await db.commit()
 
     kept = {
@@ -374,6 +379,39 @@ async def test_an_email_that_does_not_go_out_does_not_count(
     assert await events(sessionmaker, user.id) == []
 
 
+async def test_a_refused_address_is_kept_and_listed_apart(
+    on: Settings, sign_in: SignIn, sessionmaker: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = await account(sessionmaker)
+    code = 450
+
+    async def refuse(*_: object) -> None:
+        raise smtplib.SMTPRecipientsRefused({user.email: (code, b"no such mailbox")})
+
+    async def refused() -> datetime | None:
+        found = await row(sessionmaker, user.id)
+        assert found is not None and found.deletion_warned_at is None
+        return found.deletion_warning_refused_at
+
+    monkeypatch.setattr(mail, "send", refuse)
+    assert (await sweep(sessionmaker, on)).accounts_warned == 1
+    await deliver(sessionmaker)
+    assert await refused() is None  # Only for now: tried again.
+    code = 550
+    assert (await sweep(sessionmaker, on)).accounts_warned == 1
+    await deliver(sessionmaker)
+    assert await refused() is not None
+    assert (await sweep(sessionmaker, on)).accounts_warned == 0
+    now = datetime.now(UTC)
+    async with sessionmaker() as db:
+        found = await unused_accounts.listed(db, on, DAYS, now)
+    report = "\n".join(admin.unused_report(found, on, DAYS, now))
+    assert "To email now: 0" in report and "Cannot be removed: 1" in report
+    assert "cannot be removed: its mail server refused the email" in report
+    await sign_in(user.email)
+    assert await refused() is None
+
+
 async def test_signing_in_clears_the_warning(
     on: Settings, sign_in: SignIn, sessionmaker: Sessions
 ) -> None:
@@ -401,7 +439,11 @@ async def test_a_project_that_stops_counting_gives_no_shortcut(
     await enrol(sessionmaker, project, user.id, MembershipState.ACTIVE)
     await sweep(sessionmaker, on)
     async with sessionmaker() as db:
-        await db.execute(update(Project).where(Project.id == project).values(demo=True, open=True))
+        await db.execute(
+            update(Project)
+            .where(Project.id == project)
+            .values(demo=True, open=True, server_admin_at=func.now())
+        )
         await db.commit()
     swept = await sweep(sessionmaker, on)
     assert (swept.accounts_warned, swept.accounts) == (1, 0)
@@ -452,8 +494,14 @@ async def test_a_demo_member_goes_and_the_address_is_free(
     assert await row(sessionmaker, asking.id) is None
     assert await there(sessionmaker, member.id)
     assert str(member.id) in (await ring.state()).members
+    async with sessionmaker() as db:
+        [listed_one] = await unused_accounts.listed(db, on, DAYS, datetime.now(UTC))
+    assert listed_one.id == member.id and "cannot sign its removal" in listed_one.kept[0]
+    # Nor was their warning worth anything: they are told again once they can go.
+    assert await warned_at(sessionmaker, member.id) is None
 
     await join_server(ring, signer=True)
+    await warn(sessionmaker, member.id, 31)
     assert (await sweep(sessionmaker, on)).accounts == 1
     assert await row(sessionmaker, member.id) is None
     state = await ring.state()
@@ -467,6 +515,30 @@ async def test_a_demo_member_goes_and_the_address_is_free(
     response = await sign_up(client, member.email, queued_code)
     assert response.status_code == 200 and response.json()["created"] is True
     assert response.json()["user"]["id"] != str(member.id)
+
+
+async def test_the_only_admin_of_a_demo_project_is_kept(
+    on: Settings, new_project: NewProject, sign_in: SignIn, sessionmaker: Sessions
+) -> None:
+    ring = await demo_ring(new_project, sessionmaker)
+    second = await ring.join(sign_in, role="admin")
+    await join_server(ring, signer=True)
+    first = ring.setup.admin_id
+    for user_id in (first, second.id):
+        await idle(sessionmaker, user_id, 400)
+        await warn(sessionmaker, user_id, 31)
+
+    # Both are due: once one is gone, the other is the last and stays.
+    assert (await sweep(sessionmaker, on)).accounts == 1
+    left = [user_id for user_id in (first, second.id) if await there(sessionmaker, user_id)]
+    assert len(left) == 1
+    swept = await sweep(sessionmaker, on)
+    assert (swept.accounts_warned, swept.accounts) == (0, 0)
+    assert await warned_at(sessionmaker, left[0]) is None
+    async with sessionmaker() as db:
+        [found] = await unused_accounts.listed(db, on, DAYS, datetime.now(UTC))
+    assert found.id == left[0]
+    assert "only admin of the demo project" in found.kept[0]
 
 
 async def test_an_author_becomes_nameless_and_everything_verifies(

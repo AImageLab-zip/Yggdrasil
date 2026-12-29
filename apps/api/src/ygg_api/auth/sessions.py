@@ -75,9 +75,10 @@ async def record_activity(db: AsyncSession, user_id: uuid.UUID, at: datetime) ->
                 User.last_seen_at.is_(None),
                 User.last_seen_at < hour,
                 User.deletion_warned_at.is_not(None),
+                User.deletion_warning_refused_at.is_not(None),
             ),
         )
-        .values(last_seen_at=at, deletion_warned_at=None)
+        .values(last_seen_at=at, deletion_warned_at=None, deletion_warning_refused_at=None)
         .execution_options(synchronize_session=False)
     )
     await db.execute(

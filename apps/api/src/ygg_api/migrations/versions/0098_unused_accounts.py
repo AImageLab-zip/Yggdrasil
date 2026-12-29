@@ -2,8 +2,9 @@
 
 `users.last_seen_at`: when a session of the account was last opened or refreshed, filled from the
 sessions and activity hours still kept. `users.deletion_warned_at`: when the person of an unused
-account was emailed that it will be deleted. `users.deleted_at`: when an account that records still
-name was deleted; its row stays, emptied and suspended, so the release before refuses it as well.
+account was emailed that it will be deleted; `users.deletion_warning_refused_at`: when the mail
+server last refused that email. `users.deleted_at`: when an account that records still name was
+deleted; its row stays, emptied and suspended, so the release before refuses it as well.
 
 Revision ID: 0098
 Revises: 0097
@@ -20,7 +21,7 @@ down_revision: str | None = "0097"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-COLUMNS = ("last_seen_at", "deletion_warned_at", "deleted_at")
+COLUMNS = ("last_seen_at", "deletion_warned_at", "deletion_warning_refused_at", "deleted_at")
 
 
 def upgrade() -> None:

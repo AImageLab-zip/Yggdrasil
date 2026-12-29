@@ -111,6 +111,9 @@ class User(IdMixin, TimestampMixin, Base):
     deletion_warned_at: Mapped[datetime | None] = _ts(nullable=True)
     """When the email that this unused account will be deleted went out
     (``instance.unused_accounts``); cleared by the next use."""
+    deletion_warning_refused_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When the mail server last refused that email for this address: the account is kept. The next
+    use clears it."""
     deleted_at: Mapped[datetime | None] = _ts(nullable=True)
     """When the account was deleted while records still named it: everything personal is erased and
     the row stays, suspended and nameless, so that they keep their author."""

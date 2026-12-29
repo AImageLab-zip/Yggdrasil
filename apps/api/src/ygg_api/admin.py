@@ -208,7 +208,7 @@ def _unused_accounts(settings: Settings, args: argparse.Namespace) -> None:
 
     async def run(session: AsyncSession) -> list[unused_accounts.Unused]:
         await session.execute(text("SET TRANSACTION READ ONLY"))
-        return await unused_accounts.listed(session, days, now)
+        return await unused_accounts.listed(session, settings, days, now)
 
     for line in unused_report(asyncio.run(_in_session(settings, run)), settings, days, now):
         print(line)
@@ -225,17 +225,25 @@ def unused_report(
         if applied
         else "List only: nobody is emailed and nothing is deleted.",
     ]
+    due = [a for a in accounts if not a.kept]
     groups = (
-        ("To delete now", [a for a in accounts if a.warned_at and a.delete_from <= now]),
-        ("Emailed already", [a for a in accounts if a.warned_at and a.delete_from > now]),
-        ("To email now", [a for a in accounts if a.warned_at is None]),
+        ("To delete now", [a for a in due if a.warned_at and a.delete_from <= now]),
+        ("Emailed already", [a for a in due if a.warned_at and a.delete_from > now]),
+        ("To email now", [a for a in due if a.warned_at is None]),
+        ("Cannot be removed", [a for a in accounts if a.kept]),
     )
     for title, group in groups:
         lines += ["", f"{title}: {len(group)}"]
         lines += [
             f"  {a.email}  {a.tier}  last used {a.last_used:%Y-%m-%d}"
             + (f"  emailed {a.warned_at:%Y-%m-%d}" if a.warned_at else "")
-            + ("" if a.delete_from <= now else f"  deleted after {a.delete_from:%Y-%m-%d}")
+            + (
+                f"  cannot be removed: {'; '.join(a.kept)}"
+                if a.kept
+                else ""
+                if a.delete_from <= now
+                else f"  deleted after {a.delete_from:%Y-%m-%d}"
+            )
             for a in group
         ]
     return lines

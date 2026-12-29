@@ -8,8 +8,13 @@ be; ``account_retention_apply`` makes it act.
 **Never touched:** a superadmin's account, a suspended one (deleting it would free its address to
 sign up again), one with an invitation waiting, and one that belongs to a project, in any state but
 `removed`. A demo project does not count: whoever is only in those is taken out of them, by a record
-the server signs, as the account goes. Where the server cannot sign it (no admin of the project has
-opened it since the server became one, or this process holds no key), the account is kept.
+the server signs, as the account goes.
+
+**Kept, though unused** (``kept_because``; the command lists them apart): the only admin of a demo
+project, which would be left with nobody in charge; a member of a demo project whose log this
+server cannot sign (none of its admins has opened it since the server became one of them, or this
+process holds no key); and whoever's mail server refuses the email. The first two get no email
+either, since nothing would follow it.
 
 **Used** means a sign-in or a session opened or refreshed, whichever came last
 (``users.last_seen_at``, `auth.sessions.record_activity`); for an account never used, its creation.
@@ -35,6 +40,7 @@ it. Warnings and deletions are in the instance audit chain, by ID.
 """
 
 import logging
+import smtplib
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -57,6 +63,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 # Every table that refers to an account, so that `_erase` empties them all.
 import ygg_api.annotations.assignments
@@ -73,6 +80,7 @@ from ygg_api.db import Base
 from ygg_api.i18n import catalog, format_date, pick
 from ygg_api.instance.models import Feedback
 from ygg_api.projects import log, server
+from ygg_api.projects.authz import Role
 from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.settings import ACCOUNT_WARNING_DAYS, Settings, get_settings
 
@@ -143,18 +151,55 @@ def _unprotected() -> ColumnElement[bool]:
     )
 
 
+def _left_without_admin(member: type[Membership]) -> ColumnElement[bool]:
+    """Whether ``member`` is the only admin of its project."""
+    other = aliased(Membership)
+    account = aliased(User)
+    return and_(
+        member.role == Role.ADMIN,
+        ~exists().where(
+            other.project_id == member.project_id,
+            other.user_id != member.user_id,
+            other.role == Role.ADMIN,
+            other.state == MembershipState.ACTIVE,
+            account.id == other.user_id,
+            account.status == UserStatus.ACTIVE,
+        ),
+    )
+
+
+def _removable() -> ColumnElement[bool]:
+    """In no demo project it could not be taken out of (`kept_because`)."""
+    return ~exists().where(
+        Membership.user_id == User.id,
+        Membership.project_id == Project.id,
+        Membership.state != MembershipState.REMOVED,
+        or_(Project.server_admin_at.is_(None), _left_without_admin(Membership)),
+    )
+
+
 def _near(days: int, moment: datetime) -> ColumnElement[bool]:
     """Unused for so long that the email is due, or was."""
     return and_(_unprotected(), last_used() < moment - timedelta(days=days) + WARNING)
 
 
 def to_warn(days: int, moment: datetime) -> ColumnElement[bool]:
-    return and_(_near(days, moment), User.deletion_warned_at.is_(None))
+    """The email is due. One that was refused is tried again after as long as it announces."""
+    return and_(
+        _near(days, moment),
+        _removable(),
+        User.deletion_warned_at.is_(None),
+        or_(
+            User.deletion_warning_refused_at.is_(None),
+            User.deletion_warning_refused_at < moment - WARNING,
+        ),
+    )
 
 
 def to_delete(days: int, moment: datetime) -> ColumnElement[bool]:
     return and_(
         _unprotected(),
+        _removable(),
         last_used() < moment - timedelta(days=days),
         User.deletion_warned_at <= moment - WARNING,
         User.deletion_warned_at > last_used(),
@@ -165,7 +210,11 @@ def _void(days: int, moment: datetime) -> ColumnElement[bool]:
     """Warned, but no longer to be deleted."""
     return and_(
         User.deletion_warned_at.is_not(None),
-        or_(not_(_near(days, moment)), User.deletion_warned_at <= last_used()),
+        or_(
+            not_(_near(days, moment)),
+            not_(_removable()),
+            User.deletion_warned_at <= last_used(),
+        ),
     )
 
 
@@ -185,19 +234,49 @@ class Unused:
     warned_at: datetime | None
     delete_from: datetime
     """The first day it may go; were it warned now, if it was not."""
+    kept: tuple[str, ...] = ()
+    """Why it cannot be removed, for the operator; empty when it can."""
 
 
-async def listed(db: AsyncSession, days: int, moment: datetime) -> list[Unused]:
+async def kept_because(db: AsyncSession, settings: Settings, user_id: uuid.UUID) -> list[str]:
+    """Why an unused account's demo projects keep it. Reads only."""
+    reasons = []
+    for project, sole in await db.execute(
+        select(Project, _left_without_admin(Membership))
+        .join(Membership, Membership.project_id == Project.id)
+        .where(Membership.user_id == user_id, Membership.state != MembershipState.REMOVED)
+        .order_by(Project.slug)
+    ):
+        state = await log.log_state(db, project.id)
+        if sole:
+            reasons.append(f"only admin of the demo project {project.slug}: appoint another first")
+        elif project.server_admin_at is None or not (state and server.is_admin(settings, state)):
+            reasons.append(
+                f"the server cannot sign its removal from the demo project {project.slug}: one of "
+                "the project's admins has to open it once, or remove them"
+            )
+    return reasons
+
+
+async def listed(db: AsyncSession, settings: Settings, days: int, moment: datetime) -> list[Unused]:
     """Every account the sweep would warn or delete, or has warned, the first to go first. Reads
     only."""
     used = last_used()
     rows = await db.execute(
-        select(User.id, User.email, User.tier, used, User.deletion_warned_at).where(
-            _near(days, moment)
-        )
+        select(
+            User.id,
+            User.email,
+            User.tier,
+            used,
+            User.deletion_warned_at,
+            User.deletion_warning_refused_at,
+        ).where(_near(days, moment))
     )
     accounts = []
-    for user_id, email, tier, used_at, warned_at in rows:
+    for user_id, email, tier, used_at, warned_at, refused_at in rows.all():
+        kept = await kept_because(db, settings, user_id)
+        if refused_at is not None and refused_at > used_at:
+            kept.append(f"its mail server refused the email on {refused_at:%Y-%m-%d}")
         warned = warned_at if warned_at is not None and warned_at > used_at else None
         accounts.append(
             Unused(
@@ -207,6 +286,7 @@ async def listed(db: AsyncSession, days: int, moment: datetime) -> list[Unused]:
                 used_at,
                 warned,
                 deletion_date(used_at, warned or moment, days),
+                tuple(kept),
             )
         )
     return sorted(accounts, key=lambda account: (account.delete_from, account.email))
@@ -456,8 +536,9 @@ def compose(
 async def send_deletion_warning(user_id: str) -> None:
     """Email one person that their account will be deleted, unless it was used meanwhile or they
     were told already, and record it. It is about the account itself: who stopped the emails about
-    updates gets it too. An email the mail server refuses is not recorded, so the account stays and
-    the next sweep tries again."""
+    updates gets it too. An email that does not go out is not recorded as sent, so the account
+    stays: the next sweep tries again, or one a month later when the mail server refused the
+    address."""
     settings = get_settings()
     days = settings.account_retention_days
     if days is None or not settings.account_retention_apply:
@@ -477,11 +558,20 @@ async def send_deletion_warning(user_id: str) -> None:
         used = (await db.execute(select(last_used()).where(User.id == user.id))).scalar_one()
         records = await db.scalar(select(exists().where(Membership.user_id == user.id)))
         delete_from = deletion_date(used, moment, days)
-        await mail.send(
-            settings,
-            compose(settings, user, used=used, delete_from=delete_from, records=bool(records)),
-        )
+        try:
+            await mail.send(
+                settings,
+                compose(settings, user, used=used, delete_from=delete_from, records=bool(records)),
+            )
+        except smtplib.SMTPRecipientsRefused as refused:
+            if all(code < 500 for code, _ in refused.recipients.values()):
+                raise  # Not now, says the server.
+            user.deletion_warning_refused_at = datetime.now(UTC)
+            await db.commit()
+            logger.warning("Deletion warning refused by the mail server: the account is kept")
+            return
         user.deletion_warned_at = datetime.now(UTC)
+        user.deletion_warning_refused_at = None
         await audit.append(
             db,
             audit.AuditAction.USER_PURGE_WARNING,
