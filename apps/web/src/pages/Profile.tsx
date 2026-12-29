@@ -1,11 +1,10 @@
 /**
- * The account's profile, where its language and theme are, and the research-use terms it accepted (spec
+ * The account's profile, its choice about emails, and the research-use terms it accepted (spec
  * §9). Profile changes go to the server a moment after typing stops, and when a field is left:
  * there is nothing to press.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Checkbox } from "@yggdrasil/ui";
-import { Settings2 } from "lucide-react";
+import { Checkbox } from "@yggdrasil/ui";
 import { useEffect, useRef } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { Card } from "../account/Card.tsx";
@@ -40,12 +39,6 @@ const messages = defineMessages({
     defaultMessage: "All fields required.",
   },
   sending: { id: "profilePage.sending", defaultMessage: "Sending…" },
-  preferences: { id: "profilePage.preferences", defaultMessage: "Preferences" },
-  preferencesText: {
-    id: "profilePage.preferencesText",
-    defaultMessage: "Language and theme are in the account menu.",
-  },
-  openMenu: { id: "profilePage.openMenu", defaultMessage: "Open the account menu" },
   updates: { id: "profilePage.updates", defaultMessage: "Emails" },
   updatesOff: {
     id: "profilePage.updatesOff",
@@ -146,7 +139,6 @@ export function ProfilePage() {
         )}
       </Card>
       <div className="flex min-w-0 flex-col gap-4">
-        <Preferences />
         {me && <Updates updates={me.updates} />}
         <TermsText>
           {me?.termsAcceptedAt && (
@@ -162,32 +154,6 @@ export function ProfilePage() {
         </TermsText>
       </div>
     </div>
-  );
-}
-
-/**
- * The interface language and the theme live in one place, the account menu (audit X-33): the
- * profile says so and opens it.
- */
-function Preferences() {
-  const open = () => {
-    const triggers = document.querySelectorAll<HTMLElement>('[data-guide="account-menu"]');
-    const shown = [...triggers].find((trigger) => trigger.getClientRects().length > 0);
-    shown?.click();
-    shown?.focus();
-  };
-  return (
-    <Card title={<FormattedMessage {...messages.preferences} />} guide="profile-preferences">
-      <p className="text-sm text-fg-muted">
-        <FormattedMessage {...messages.preferencesText} />
-      </p>
-      <div>
-        <Button onPress={open} data-guide="profile-open-menu">
-          <Settings2 aria-hidden />
-          <FormattedMessage {...messages.openMenu} />
-        </Button>
-      </div>
-    </Card>
   );
 }
 

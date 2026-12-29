@@ -339,8 +339,7 @@ test("sign out everywhere else ends the other sessions only", async ({ browser, 
 });
 
 /**
- * Proof that a member holds the key: the app decrypts the project's protocol on the overview
- * (project secrets are for admins).
+ * Proof that a member holds the key: the app decrypts the project's protocol on the overview.
  */
 async function expectKey(page: Page, project: FreshProject): Promise<void> {
   await expect(page.locator('[data-guide="project-protocol"]')).toContainText(project.protocol);

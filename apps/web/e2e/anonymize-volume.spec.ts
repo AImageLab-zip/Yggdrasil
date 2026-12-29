@@ -245,11 +245,11 @@ test("videos and 3D surfaces are not supported, and a release says so", async ({
     "data-selected",
     "true",
   );
-  await expectNoViolations(page);
   // The video itself shows as ever.
   await expect(page.locator('[data-guide="stack-viewer"]')).toHaveAttribute("data-state", "ready", {
     timeout: 30_000,
   });
+  await expectNoViolations(page);
 
   // The next patient is the photo's, by the button; from the surface, back to it.
   await panel.locator('[data-guide="anonymize-next"]').click();

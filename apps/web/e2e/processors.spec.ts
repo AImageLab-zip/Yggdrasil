@@ -274,9 +274,10 @@ test("processors: register, run on upload and by hand, see the proposal", async 
     const jobRow = page.locator('[data-guide="job-row"]');
     await expect(jobRow.locator('[data-guide="job-status"]')).toHaveText("Queued");
     await jobRow.locator('[data-guide="job-toggle"]').click();
-    await expect(jobRow.locator('[data-guide="job-details"]')).toContainText(
-      `${files.length + 1} inputs, ${files.length + 1} granted`,
-    );
+    // Inputs are counted only when a key is missing.
+    const jobDetails = jobRow.locator('[data-guide="job-details"]');
+    await expect(jobDetails).toContainText("No outputs");
+    await expect(jobDetails).not.toContainText("granted");
     await jobRow.locator('[data-guide="job-cancel"]').click();
     await expect(jobRow.locator('[data-guide="job-status"]')).toHaveText("Cancelled");
   });

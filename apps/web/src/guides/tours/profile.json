@@ -26,14 +26,6 @@
       ]
     },
     {
-      "anchor": "profile-preferences",
-      "body": [
-        {
-          "message": "guide.profile.preferences"
-        }
-      ]
-    },
-    {
       "anchor": "profile-updates",
       "body": [
         {
