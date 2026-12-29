@@ -44,7 +44,8 @@ export interface DecisionInput {
   readonly privacy: PrivacyFacts;
 }
 
-const READING = /^\/tasks\/[0-9]+\/(readers|split|correction|independent|assignment)(\/|$)/;
+const READING =
+  /^\/tasks\/[0-9]+\/(readers|split|correction|independent|assignment|knownAnswers|repeat|confidenceOf)(\/|$)/;
 
 /** The decision a problem of the draft belongs to, from where it points. */
 export function decisionOf(pointer: string): DecisionId {
@@ -74,7 +75,12 @@ function decided(input: DecisionInput): Record<DecisionId, boolean> {
   return {
     images: modalities > 0,
     marks,
-    readers: marks && (tasks === 0 || input.memory.readersDone === true || readingSet(input.text)),
+    readers:
+      marks &&
+      (tasks === 0 ||
+        input.memory.passed?.includes("readers") === true ||
+        input.memory.folders !== undefined ||
+        readingSet(input.text)),
     models: input.memory.models !== undefined,
     privacy: input.privacy.sites !== undefined && privacyMissing(input.privacy).length === 0,
   };

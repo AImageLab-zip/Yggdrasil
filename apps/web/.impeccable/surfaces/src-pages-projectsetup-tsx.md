@@ -32,3 +32,9 @@ related_targets: []
 - **FIRST VIEWPORT:** "What do you want to change?", the text box, two or three requests made from the project's own names (they fill the box, to finish), and the five decisions with what each holds now.
 - **Beside the conversation:** the list of changes over the preview (over whichever pane shows on a tablet), never folded away. Blue marks a decision with changes not yet published; green stays for "decided" at creation, violet for what the assistant proposes, amber for what needs an answer.
 - **Voice:** questions about saved annotations are the app's ("Settings"), never the assistant's. Three choices at most in kind (archive, change to, keep), none preselected.
+
+## Everything that is possible, listed (owner, 2026-12-28)
+
+- **Job:** the assistant stays the way in, and at each of the five stages the screen shows all that can be chosen, so nobody has to know the tools to ask for them.
+- **The list:** under the assistant's sentence, above the message box: option rows in groups (DESIGN.md), ticked when in the project, complete for the chosen images, never written by the model. "How it works" opens in place. When a row is ticked it stays where it is and its line lands in the log above.
+- **Pace:** "Go on" is always in view and one press a stage is enough; the assistant's word on a stage arrives beside the list, and nobody waits for it.

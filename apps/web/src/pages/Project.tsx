@@ -39,6 +39,7 @@ import {
 import { ProjectUnavailable, projectUnavailable } from "../projects/ProjectState.tsx";
 import { StatusNotice } from "../projects/StatusNotice.tsx";
 import { usePhoneReadOnly } from "../shell/phone.tsx";
+import { UnconnectedModels } from "../wizard/guided/Unconnected.tsx";
 
 const route = getRouteApi("/app/keys/projects/$projectId");
 
@@ -362,6 +363,7 @@ export function ProjectPage() {
       {/* On a phone the overview is read-only: setting up waits for a wider screen. */}
       {!readOnly && <ActivationChecklist project={data} />}
       <KeyNotice projectId={projectId} keys={keys.data} />
+      <UnconnectedModels project={data} />
       <ProjectFigures project={data} pages={projectPages(data)} />
       <ProjectNeeds project={data} />
       <div

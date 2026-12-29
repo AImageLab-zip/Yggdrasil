@@ -1,9 +1,9 @@
 /**
  * The guided setup assistant's knowledge of the platform, generated from the specification so it
- * never falls behind it: what the platform does (`platform.md`, the one hand-written part), the
- * manifest's members (`specs/manifest/v1.schema.json`), how each intent is written
- * (`specs/manifest/canonical-encodings.md`), and the built-in modality and annotation types (the
- * app's plugin registry).
+ * never falls behind it: what the platform does (`platform.md`, the one hand-written part), how
+ * each intent is written (`specs/manifest/canonical-encodings.md`), and the built-in modality and
+ * annotation types (the app's plugin registry). Kept short for a small model: the tools' schemas
+ * say what each operation takes, and the conversation's state what the screen lists.
  *
  * `scripts/guide-gen.ts` (`make gen`) writes it to `apps/api/src/ygg_api/llm/guide_knowledge.md`,
  * which the server puts into the `guide` purpose's system prompt; a test fails when that file is
@@ -13,72 +13,7 @@ import type { AnnotationTypePlugin, PluginRegistry } from "@yggdrasil/plugin-api
 import { pluginRef } from "@yggdrasil/plugin-api/refs";
 import { annotatableLevels } from "@yggdrasil/plugin-api/task-levels";
 import encodings from "../../../../../specs/manifest/canonical-encodings.md?raw";
-import manifestSchema from "../../../../../specs/manifest/v1.schema.json?raw";
 import platform from "./platform.md?raw";
-
-interface SchemaNode {
-  readonly $ref?: string;
-  readonly description?: string;
-  readonly type?: string;
-  readonly enum?: readonly unknown[];
-  readonly properties?: Readonly<Record<string, SchemaNode>>;
-  readonly items?: SchemaNode;
-  readonly required?: readonly string[];
-}
-
-/** The parts of the manifest the knowledge lists, with the members it leaves out. */
-const PARTS: readonly { readonly title: string; readonly def: string; readonly skip?: string[] }[] =
-  [
-    { title: "A modality entry (`modalities[]`)", def: "modality", skip: ["deid"] },
-    { title: "A task (`tasks[]`)", def: "task", skip: ["review"] },
-    { title: "The structure (`structure`)", def: "structure" },
-    { title: "A clinical form field (`structure.clinicalForm[]`)", def: "formField" },
-    { title: "Guides (`guides`)", def: "guides" },
-  ];
-
-/** A description's first sentence, at most `max` characters. */
-function firstSentence(text: string, max = 260): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const end = flat.search(/\.(\s|$)/);
-  const sentence = end === -1 ? flat : flat.slice(0, end + 1);
-  return sentence.length > max ? `${sentence.slice(0, max - 1).trimEnd()}…` : sentence;
-}
-
-function kindOf(node: SchemaNode): string {
-  if (node.enum) return node.enum.map((value) => JSON.stringify(value)).join(" | ");
-  if (node.$ref) return node.$ref.slice(node.$ref.lastIndexOf("/") + 1);
-  if (node.type === "array" && node.items) return `list of ${kindOf(node.items)}`;
-  return node.type ?? "value";
-}
-
-function manifestMembers(): string {
-  const schema = JSON.parse(manifestSchema) as SchemaNode & {
-    $defs: Record<string, SchemaNode>;
-  };
-  const lines: string[] = [
-    "## The manifest",
-    "",
-    `${firstSentence(schema.description ?? "", 400)} Its top-level members: ${Object.keys(
-      schema.properties ?? {},
-    )
-      .filter((key) => key !== "processors")
-      .map((key) => `\`${key}\``)
-      .join(", ")}. You change it only with the operations; this is what they write.`,
-  ];
-  for (const part of PARTS) {
-    const def = schema.$defs[part.def];
-    if (!def?.properties) continue;
-    lines.push("", `### ${part.title}`, "");
-    if (def.description) lines.push(firstSentence(def.description, 400), "");
-    for (const [key, member] of Object.entries(def.properties)) {
-      if (part.skip?.includes(key)) continue;
-      const required = def.required?.includes(key) ? ", required" : "";
-      const description = member.description ? `: ${firstSentence(member.description)}` : "";
-      lines.push(`- \`${key}\` (${kindOf(member)}${required})${description}`);
-    }
-  }
-  return lines.join("\n");
-}
 
 function modalityTypes(registry: PluginRegistry): string {
   const lines = ["## Modality types (`add_modality`'s `plugin`)", ""];
@@ -129,6 +64,23 @@ function annotationTypes(registry: PluginRegistry): string {
   return lines.join("\n");
 }
 
+/**
+ * The canonical encodings as the model needs them: which operation writes which intent. Why each
+ * was chosen, and what new drafts never write, are for people.
+ */
+function encodingTables(): string {
+  const text = encodings.slice(0, encodings.indexOf("## Not written by new drafts")).trim();
+  return text
+    .split("\n")
+    .map((line) => {
+      if (!line.startsWith("|")) return line;
+      const cells = line.split(/(?<!\\)\|/).slice(1, -1);
+      return `|${cells.slice(0, -1).join("|")}|`;
+    })
+    .join("\n")
+    .replace(/^(#+) /gm, "#$1 ");
+}
+
 /** The knowledge pack, Markdown, ending with one newline. */
 export function knowledgePack(registry: PluginRegistry): string {
   const parts = [
@@ -136,8 +88,7 @@ export function knowledgePack(registry: PluginRegistry): string {
     platform.trim(),
     modalityTypes(registry),
     annotationTypes(registry),
-    encodings.trim().replace(/^(#+) /gm, "#$1 "),
-    manifestMembers(),
+    encodingTables(),
   ];
   return `${parts.join("\n\n")}\n`;
 }

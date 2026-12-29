@@ -11393,6 +11393,19 @@
             "description": "The container image to run, pinned by digest, when the entry names one.",
             "title": "Image"
           },
+          "lastSeenAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the entry's processor last reached the server, here or in a project that has it:\nwhether anything would pick up its work. Null when it never did.",
+            "title": "Lastseenat"
+          },
           "note": {
             "anyOf": [
               {
@@ -11445,7 +11458,8 @@
           "publicKeys",
           "createdAt",
           "updatedAt",
-          "dictation"
+          "dictation",
+          "lastSeenAt"
         ],
         "title": "OfferedCatalogEntry",
         "type": "object"

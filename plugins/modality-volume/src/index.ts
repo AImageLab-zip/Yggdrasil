@@ -18,6 +18,7 @@ const BRAIN_MRI: HangingProtocol = {
 /** `ygg.volume@1`: CT, MRI, CBCT and PET/CT volumes from DICOM, NIfTI and NRRD (spec §5). */
 export const volume: ModalityPlugin = {
   descriptor: descriptor as ModalityDescriptor,
+  messageIds: { name: "modality.volume.name", description: "modality.volume.description" },
   deid: deid as DeidCatalog,
   accept: acceptRules(VOLUME_INGEST),
   ingest: () =>

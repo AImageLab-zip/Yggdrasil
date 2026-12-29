@@ -34,6 +34,50 @@ const json = (result: OperationResult) => JSON.parse(result.manifest) as Record<
 const withVolume = () => run(EMPTY, ["add_modality", { plugin: "ygg.volume@1" }]).manifest;
 
 describe("each operation writes exactly its encoding", () => {
+  it("add_modality: formats as people write them, by their IDs", () => {
+    const made = run(EMPTY, [
+      "add_modality",
+      { plugin: "ygg.image2d@1", formats: ["PNG", "jpeg"] },
+    ]);
+    expect(json(made).modalities).toMatchObject([{ formats: ["png", "jpeg"] }]);
+    const changed = run(made.manifest, [
+      "update_modality",
+      { modality: "image2d", formats: ["DICOM"] },
+    ]);
+    expect(json(changed).modalities).toMatchObject([{ formats: ["dicom"] }]);
+  });
+
+  it("set_study_options: a confidence question after its task, known answers, repeats", () => {
+    const task = { type: "ygg.classification.single@1", name: "Finding", items: ["Yes", "No"] };
+    const base = run(withVolume(), ["add_task", { ...task, modality: "volume" }]).manifest;
+    const sure = run(base, [
+      "set_study_options",
+      { task: "finding", confidence: true, name: "How sure?", levels: ["Low", "High"] },
+    ]);
+    expect(json(sure).tasks).toMatchObject([
+      { id: "finding" },
+      {
+        name: "How sure?",
+        type: "ygg.classification.ordinal@1",
+        confidenceOf: "finding",
+        modality: "volume",
+        config: { scale: [{ name: "Low" }, { name: "High" }] },
+      },
+    ]);
+    const none = run(sure.manifest, ["set_study_options", { task: "finding", confidence: false }]);
+    expect(none.manifest).toBe(base);
+    const refused = (input: object) =>
+      applyOperation(base, "set_study_options", input, context).problems[0]?.pointer;
+    expect(refused({ task: "finding", repeatPercent: 10 })).toBe("/input/repeatPercent");
+    expect(refused({ task: "nope", knownAnswers: true })).toBe("/input/task");
+    const all = run(
+      base,
+      ["update_task", { task: "finding", required: true }],
+      ["set_study_options", { task: "finding", knownAnswers: true, repeatPercent: 20 }],
+    );
+    expect(json(all).tasks).toMatchObject([{ knownAnswers: true, repeat: { percent: 20 } }]);
+  });
+
   it("add_modality: the plugin's ID, its first de-identification profile, the given sequences", () => {
     const result = run(EMPTY, [
       "add_modality",

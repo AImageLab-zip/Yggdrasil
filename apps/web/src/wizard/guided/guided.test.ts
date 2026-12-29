@@ -5,6 +5,7 @@
 import { createIntl } from "react-intl";
 import { describe, expect, it } from "vitest";
 import { registry } from "../../plugins.ts";
+import { stepsToPublish } from "../../processors/connect.ts";
 import { serialize } from "../canonical.ts";
 import { readDraft } from "../model.ts";
 import { STARTER_TEMPLATES } from "../templates.ts";
@@ -12,12 +13,15 @@ import { canCreate, decisionStates, type PrivacyFacts } from "./decisions.ts";
 import { describeManifest } from "./describeManifest.ts";
 import {
   type Answer,
+  type DecisionId,
   type DriverContext,
   type LogEntry,
   type Memory,
   openQuestion,
   type ProposalEntry,
-  pendingProposals,
+  pass,
+  type Question,
+  stageOf,
 } from "./driver.ts";
 import {
   applyOperations,
@@ -27,18 +31,22 @@ import {
   startOverLoses,
   startOverText,
   takeTurn,
+  undoneChoice,
   undoOperations,
+  undoPlan,
 } from "./engine.ts";
 import { applyExample, exampleLine, exampleParts } from "./examples.ts";
 import { formatSay } from "./say.ts";
 import {
-  decisionQuestion,
-  nextQuestion,
-  offeredIntents,
+  changeableShapes,
   parseNames,
   scriptedDriver,
+  shapeQuestion,
   shapesFor,
+  thingsOf,
 } from "./scripted.ts";
+import { type Act, allRows, type FormValues, type StageRow } from "./stages.ts";
+import { conversationAt, decodeConversation, encodeConversation } from "./store.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
 const EMPTY = serialize({ manifestVersion: 1, modalities: [], tasks: [] });
@@ -67,6 +75,8 @@ function contextFor(state: State, privacy = UNDECIDED): DriverContext {
     entries: state.entries,
     memory: state.memory,
     models: [],
+    rows: (text) =>
+      allRows({ text: text ?? state.text, registry, memory: state.memory, offered: [], intl }),
     format: (say) => formatSay(intl, registry, say),
   };
 }
@@ -106,64 +116,67 @@ async function begin(text = EMPTY): Promise<State> {
 
 const keyOf = (state: State) => openQuestion(state.entries)?.question.key;
 
+const rowOf = (state: State, id: string): StageRow => {
+  const row = allRows({ ...state, registry, offered: [], intl }).find((r) => r.id === id);
+  if (!row) throw new Error(`no row ${id}`);
+  return row;
+};
+
+/** A row's act, as the screen plays it. */
+async function act(state: State, decision: DecisionId, done: Act | undefined): Promise<State> {
+  if (!done) throw new Error("nothing to do");
+  return takeTurn(
+    driver,
+    state,
+    async (sink) =>
+      sink.propose({
+        decision,
+        chosen: true,
+        operations: done.operations ?? [],
+        ...(done.plan && { plan: done.plan }),
+      }),
+    (s) => contextFor(s),
+    operations,
+    newId,
+  );
+}
+
+/** Ticks a row, or fills in its form. */
+const tick = (state: State, id: string, values?: FormValues) => {
+  const row = rowOf(state, id);
+  return act(state, row.stage, values ? row.form?.act(values) : row.apply);
+};
+
+/** "Go on", as the screen plays it. */
+async function goOn(state: State, privacy = UNDECIDED): Promise<State> {
+  const stage = stageOf(state.memory);
+  if (!stage) throw new Error("no stage");
+  const next = {
+    ...state,
+    entries: closeQuestions(state.entries),
+    memory: pass(state.memory, stage),
+  };
+  return playTurn(
+    next,
+    await collect((sink) => driver.next(contextFor(next, privacy), sink)),
+    operations,
+    newId,
+  );
+}
+
 describe("the scripted driver", () => {
-  it("asks for the images first, offering every registered modality plugin", async () => {
-    const state = await begin();
-    const question = openQuestion(state.entries)?.question;
-    expect(question?.key).toBe("images");
-    expect(question?.options?.map((option) => option.id)).toEqual(
-      registry.modalities().map((plugin) => `${plugin.descriptor.id}@1`),
-    );
-  });
-
-  it("offers only what the images take, grouped by intent", () => {
-    const withVolume = applyOperations(
-      EMPTY,
-      [{ name: "add_modality", input: { plugin: "ygg.volume@1" } }],
-      operations,
-    ).text;
-    expect(offeredIntents(withVolume, registry).map((intent) => intent.id)).toEqual([
-      "outline",
-      "boxes",
-      "points",
-      "classify",
-      "grade",
-      "measure",
-      "note",
-    ]);
-    const withVideo = applyOperations(
-      EMPTY,
-      [{ name: "add_modality", input: { plugin: "ygg.video@1" } }],
-      operations,
-    ).text;
-    expect(offeredIntents(withVideo, registry).map((intent) => intent.id)).toContain("phases");
-    // Forms only: answers per patient, nothing drawn.
-    const forms = applyOperations(
-      EMPTY,
-      [{ name: "add_modality", input: { plugin: "ygg.forms@1" } }],
-      operations,
-    ).text;
-    expect(offeredIntents(forms, registry).map((intent) => intent.id)).toEqual([
-      "classify",
-      "grade",
-      "measure",
-      "note",
-    ]);
-  });
-
-  it("walks the decisions in order, each answer a chosen change applied at once", async () => {
+  it("leads through the stages, each asked once, and ends on the review", async () => {
     let state = await begin();
-    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
+    expect(keyOf(state)).toBe("stage.images");
+    state = await tick(state, "ygg.volume@1");
     expect(readDraft(state.text).modalities.map((m) => m.plugin)).toEqual(["ygg.volume@1"]);
-    expect(keyOf(state)).toBe("marks");
+    // Ticking stays on the stage: the question is still open, and nothing else is asked.
+    expect(keyOf(state)).toBe("stage.images");
 
-    state = await answer(state, { kind: "option", key: "marks", option: "outline" });
-    expect(keyOf(state)).toBe("marks.names");
-    state = await answer(state, {
-      kind: "input",
-      key: "marks.names",
-      values: { names: "Liver\nTumour, Portal vein\nliver" },
-      context: { intent: "outline" },
+    state = await goOn(state);
+    expect(keyOf(state)).toBe("stage.marks");
+    state = await tick(state, "ygg.segmentation.labelmap@1", {
+      names: "Liver\nTumour, Portal vein\nliver",
     });
     const [task] = readDraft(state.text).tasks;
     expect(task).toMatchObject({
@@ -174,138 +187,35 @@ describe("the scripted driver", () => {
     expect(((task?.config?.labels ?? []) as { name: string }[]).map((label) => label.name)).toEqual(
       ["Liver", "Tumour", "Portal vein"],
     );
-    expect(keyOf(state)).toBe("marks.more");
 
-    state = await answer(state, { kind: "option", key: "marks.more", option: "done" });
-    expect(keyOf(state)).toBe("readers");
-    state = await answer(state, { kind: "option", key: "readers", option: "two" });
+    state = await goOn(state);
+    expect(keyOf(state)).toBe("stage.readers");
+    state = await tick(state, "readers-two");
     expect(readDraft(state.text).tasks[0]).toMatchObject({ readers: 2 });
-    // Two readers on an outline: a correction stage is proposed, not applied.
-    const [waiting] = pendingProposals(state.entries);
-    expect(waiting?.proposal.chosen).toBe(false);
-    expect(readDraft(state.text).tasks[0]?.correction).toBeUndefined();
-    expect(keyOf(state)).toBe("models");
 
-    state = await answer(state, { kind: "option", key: "models", option: "none" });
-    expect(state.memory.models).toBe("none");
-    expect(keyOf(state)).toBe("privacy");
-    // Privacy decided outside the log (the full editor's pieces): the review is offered.
-    const done = await collect((sink) => driver.next(contextFor(state, DECIDED), sink));
-    expect(done).toEqual([{ ask: expect.objectContaining({ key: "done" }) }]);
+    state = await goOn(state);
+    expect(keyOf(state)).toBe("stage.models");
+    state = await goOn(state);
+    expect(keyOf(state)).toBe("stage.privacy");
+    state = await goOn(state, DECIDED);
+    expect(keyOf(state)).toBe("done");
+    expect(state.entries.filter((entry) => entry.kind === "question")).toHaveLength(6);
   });
 
-  it("names a classification's question and its answers", async () => {
+  it("goes back to a stage and on again to the first one not passed", async () => {
     let state = await begin();
-    state = await answer(state, { kind: "option", key: "images", option: "ygg.image2d@1" });
-    state = await answer(state, { kind: "option", key: "marks", option: "classify" });
-    state = await answer(state, {
-      kind: "input",
-      key: "marks.names",
-      values: { name: "Diagnosis", names: "Melanoma\nNevus" },
-      context: { intent: "classify", asksName: "true" },
-    });
-    expect(readDraft(state.text).tasks[0]).toMatchObject({
-      name: "Diagnosis",
-      type: "ygg.classification.single@1",
-    });
-  });
-
-  it("asks every question as a multiple choice unless its answers exclude each other", async () => {
-    const state = await begin();
-    const images = openQuestion(state.entries)?.question;
-    expect(images?.multiple).toBe(true);
-    // Clinical forms have no images: chosen on their own.
-    expect(images?.options?.filter((option) => option.exclusive).map((o) => o.id)).toEqual([
-      "ygg.forms@1",
-    ]);
-    const withVolume = {
-      ...state,
-      text: applyOperations(
-        EMPTY,
-        [{ name: "add_modality", input: { plugin: "ygg.volume@1" } }],
-        operations,
-      ).text,
-    };
-    const context = contextFor(withVolume);
-    expect(nextQuestion(context)).toMatchObject({ key: "marks", multiple: true });
-    // Models: several at once, or none for now, which goes alone.
-    const offered = {
-      ...context,
-      models: [
-        { id: "m1", name: "One" },
-        { id: "m2", name: "Two" },
-      ],
-    };
-    const models = decisionQuestion("models", offered);
-    expect(models.multiple).toBe(true);
-    expect(models.options?.find((option) => option.id === "none")?.exclusive).toBe(true);
-    // Without models to offer, the one answer is to go on.
-    expect(decisionQuestion("models", context).multiple).toBeUndefined();
-    // One reading plan for every task.
-    const withTask = applyOperations(
-      context.text,
-      [{ name: "add_task", input: { type: "ygg.value.text@1", name: "Notes" } }],
+    state = await tick(state, "ygg.volume@1");
+    state = await goOn(state);
+    const context = contextFor(state);
+    state = playTurn(
+      state,
+      await collect((sink) => driver.reopen("images", context, sink)),
       operations,
-    ).text;
-    const readers = decisionQuestion("readers", { ...context, text: withTask });
-    expect(readers.key).toBe("readers");
-    expect(readers.multiple).toBeUndefined();
-  });
-
-  it("adds every image type chosen, each its own change with Undo", async () => {
-    let state = await begin();
-    state = await answer(state, {
-      kind: "options",
-      key: "images",
-      options: ["ygg.volume@1", "ygg.image2d@1"],
-    });
-    expect(readDraft(state.text).modalities.map((m) => m.plugin)).toEqual([
-      "ygg.volume@1",
-      "ygg.image2d@1",
-    ]);
-    const cards = state.entries.filter(
-      (entry): entry is ProposalEntry => entry.kind === "proposal" && entry.status === "accepted",
+      newId,
     );
-    expect(cards.map((card) => card.added?.modalities)).toEqual([["volume"], ["image2d"]]);
-    expect(keyOf(state)).toBe("marks");
-  });
-
-  it("asks the names of each thing to mark chosen together, in turn", async () => {
-    let state = await begin();
-    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
-    // Ticked in another order: added in the catalog's.
-    state = await answer(state, {
-      kind: "options",
-      key: "marks",
-      options: ["note", "grade", "outline"],
-    });
-    expect(openQuestion(state.entries)?.question).toMatchObject({
-      key: "marks.names",
-      context: { intent: "outline", next: "grade note" },
-    });
-    state = await answer(state, {
-      kind: "input",
-      key: "marks.names",
-      values: { names: "Liver" },
-      context: { intent: "outline", next: "grade note" },
-    });
-    expect(openQuestion(state.entries)?.question).toMatchObject({
-      key: "marks.names",
-      context: { intent: "grade", asksName: "true", next: "note" },
-    });
-    state = await answer(state, {
-      kind: "input",
-      key: "marks.names",
-      values: { name: "Severity", names: "Mild\nSevere" },
-      context: { intent: "grade", asksName: "true", next: "note" },
-    });
-    // The note needs no names: added at once, then the next question.
-    expect(readDraft(state.text).tasks.map((task) => task.type)).toEqual([
-      "ygg.segmentation.labelmap@1",
-      "ygg.classification.ordinal@1",
-      "ygg.value.text@1",
-    ]);
-    expect(keyOf(state)).toBe("marks.more");
+    expect([stageOf(state.memory), keyOf(state)]).toEqual(["images", "stage.images"]);
+    state = await goOn(state);
+    expect(stageOf(state.memory)).toBe("marks");
   });
 
   it("offers a mask only where readers can paint it", () => {
@@ -353,7 +263,7 @@ describe("the scripted driver", () => {
 
   it("changes how a task's things are marked from What to mark, its labels and readers kept", async () => {
     let state = await begin();
-    state = await answer(state, { kind: "option", key: "images", option: "ygg.image2d@1" });
+    state = await tick(state, "ygg.image2d@1");
     const cells = applyOperations(
       state.text,
       [
@@ -369,16 +279,23 @@ describe("the scripted driver", () => {
       operations,
     );
     state = { ...state, text: cells.text };
-    const marks = decisionQuestion("marks", contextFor(state));
-    const change = marks.options?.find((option) => option.id === "shape:cells");
-    expect(change).toMatchObject({ exclusive: true, help: { v: { way: "Painted mask" } } });
-    state = await answer(state, { kind: "option", key: "marks", option: "shape:cells" });
-    const question = openQuestion(state.entries)?.question;
-    expect(question && formatSay(intl, registry, question.text)).toBe(
+    // The row of the mask holds the task, and says it can be marked another way.
+    expect(rowOf(state, "ygg.segmentation.labelmap@1").used).toMatchObject([
+      { id: "cells", reshape: "cells" },
+    ]);
+    const [found] = changeableShapes({ text: state.text, registry });
+    if (!found) throw new Error("cannot be changed");
+    const question: Question = shapeQuestion(
+      found.operation,
+      found.types,
+      thingsOf(["Glia", "Neuron"], found.task),
+      contextFor(state),
+    );
+    expect(formatSay(intl, registry, question.text)).toBe(
       "Glia and Neuron: how should they be marked?",
     );
     // The three others: the one it has is not a change.
-    expect(question?.options?.map((option) => option.id)).toEqual([
+    expect(question.options?.map((option) => option.id)).toEqual([
       "ygg.geometry.point@1",
       "ygg.geometry.box@1",
       "ygg.geometry.polygon@1",
@@ -387,7 +304,7 @@ describe("the scripted driver", () => {
       kind: "option",
       key: "marks.shape",
       option: "ygg.geometry.polygon@1",
-      ...(question?.context && { context: question.context }),
+      ...(question.context && { context: question.context }),
     });
     const [task, ...others] = readDraft(state.text).tasks;
     expect(others).toEqual([]);
@@ -397,27 +314,6 @@ describe("the scripted driver", () => {
     expect(describeManifest(readDraft(state.text), registry, intl)).toContain(
       "Readers trace outlines around Glia and Neuron on 2d images.",
     );
-  });
-
-  it("remembers every model chosen, or none", async () => {
-    const base = await begin();
-    const context = contextFor(base);
-    const chosen = await collect((sink) =>
-      driver.receive({ kind: "options", key: "models", options: ["m1", "m2"] }, context, sink),
-    );
-    expect(chosen).toContainEqual({ remember: { models: ["m1", "m2"] } });
-    const none = await collect((sink) =>
-      driver.receive({ kind: "option", key: "models", option: "none" }, context, sink),
-    );
-    expect(none).toEqual([{ remember: { models: "none" } }]);
-  });
-
-  it("shows the answers of a multiple choice as one list", () => {
-    expect(
-      formatSay(intl, registry, {
-        list: [{ modality: "ygg.volume@1", part: "name" }, { plain: "Photos" }],
-      }),
-    ).toBe("Volumes and Photos");
   });
 
   it("reads names one per line, or by commas, once each", () => {
@@ -451,14 +347,14 @@ describe("moves on the log", () => {
     const asked = await begin();
     expect(startOverLoses(asked.entries, EMPTY)).toBe(false);
     expect(startOverLoses(asked.entries, draft)).toBe(true);
-    const answered = await answer(asked, { kind: "option", key: "images", option: "ygg.volume@1" });
+    const answered = await tick(asked, "ygg.volume@1");
     expect(startOverLoses(answered.entries, answered.text)).toBe(true);
   });
 
   it("logs a refused operation with its reason and leaves the draft unchanged", async () => {
     let state = await begin();
-    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
-    state = await answer(state, { kind: "option", key: "marks", option: "note" });
+    state = await tick(state, "ygg.volume@1");
+    state = await tick(state, "ygg.value.text@1", { name: "Notes" });
     const images = state.entries.find(
       (entry): entry is ProposalEntry =>
         entry.kind === "proposal" && entry.proposal.decision === "images",
@@ -475,10 +371,9 @@ describe("moves on the log", () => {
 
   it("puts a task's reading plan back on Undo", async () => {
     let state = await begin();
-    state = await answer(state, { kind: "option", key: "images", option: "ygg.volume@1" });
-    state = await answer(state, { kind: "option", key: "marks", option: "note" });
-    state = await answer(state, { kind: "option", key: "marks.more", option: "done" });
-    state = await answer(state, { kind: "option", key: "readers", option: "two" });
+    state = await tick(state, "ygg.volume@1");
+    state = await tick(state, "ygg.value.text@1", { name: "Notes" });
+    state = await tick(state, "readers-two");
     const plan = state.entries.find(
       (entry): entry is ProposalEntry =>
         entry.kind === "proposal" && entry.proposal.decision === "readers",
@@ -487,6 +382,63 @@ describe("moves on the log", () => {
     const undone = applyOperations(state.text, reverse, operations);
     expect(undone.applied).toBe(true);
     expect(readDraft(undone.text).tasks[0]?.readers).toBeUndefined();
+  });
+});
+
+describe("a choice made on the list", () => {
+  const TWO = { kind: "n-independent" as const, n: 2 };
+  const statuses = (state: State) =>
+    state.entries.flatMap((entry) => (entry.kind === "proposal" ? [entry.status] : []));
+  const withTask = async () => {
+    const images = await tick(await begin(), "ygg.volume@1");
+    return tick(images, "ygg.value.text@1", { name: "Notes" });
+  };
+  const proposing = (state: State, operation: string, input: unknown): State =>
+    playTurn(
+      state,
+      [
+        {
+          propose: {
+            decision: "readers",
+            chosen: false,
+            operations: [{ name: operation as "set_reading_plan", input }],
+          },
+        },
+      ],
+      operations,
+      newId,
+    );
+
+  it("sets aside the waiting proposal that would set the same, and only that", async () => {
+    const plan = { task: "notes", plan: TWO };
+    const known = { task: "notes", knownAnswers: true };
+    const base = proposing(
+      proposing(await withTask(), "set_reading_plan", plan),
+      "set_study_options",
+      known,
+    );
+    const read = await tick(base, "readers-two");
+    expect(statuses(read).slice(2)).toEqual(["dismissed", "pending", "accepted"]);
+    // One person reads each patient of a reader's folder: two readers are no longer proposed.
+    const folders = await tick(base, "folders-readers", { count: "2" });
+    expect(statuses(folders).slice(2)).toEqual(["dismissed", "pending", "accepted"]);
+    // Batches say nothing of how many read.
+    const batches = await tick(base, "folders-batches", { count: "2" });
+    expect(statuses(batches).slice(2)).toEqual(["pending", "pending", "accepted"]);
+  });
+
+  it("replaces the line of an earlier choice of the same, which Undo brings back", async () => {
+    const one = await tick(await withTask(), "folders-readers", { count: "2" });
+    const two = await tick(one, "twice");
+    expect(statuses(two).slice(2)).toEqual(["replaced", "accepted"]);
+    const last = two.entries.at(-1) as ProposalEntry;
+    expect(statuses({ ...two, entries: undoneChoice(two.entries, last.id) }).slice(2)).toEqual([
+      "accepted",
+      "undone",
+    ]);
+    expect(undoPlan(two.memory, last).folders).toEqual(one.memory.folders);
+    const read = await tick(await tick(two, "readers-two"), "readers-one");
+    expect(statuses(read).slice(2)).toEqual(["replaced", "accepted", "replaced", "accepted"]);
   });
 });
 
@@ -579,6 +531,47 @@ describe("describeManifest", () => {
   });
 });
 
+describe("models still to connect", () => {
+  it("are kept with whatever conversation follows, and older choices read as before", () => {
+    const step = { id: "helper", trigger: "manual", access: "per-job" } as const;
+    const kept = decodeConversation(
+      encodeConversation({ entries: [], memory: {}, base: 0, unconnected: [step] }),
+    );
+    expect(conversationAt(kept, 1)).toEqual({
+      entries: [],
+      memory: {},
+      base: 1,
+      unconnected: [step],
+    });
+    expect(stepsToPublish([step], [step, { ...step, id: "other" }])).toEqual([
+      { ...step, id: "other" },
+    ]);
+    const older = decodeConversation(
+      JSON.stringify({ v: 1, entries: [], memory: { models: ["a"] } }),
+    );
+    expect(older.memory.models).toEqual([{ id: "a" }]);
+  });
+});
+
+describe("a conversation kept before the stages", () => {
+  it("goes on from the stage it had reached, its old question closed", () => {
+    const kept = (memory: object, key: string) =>
+      decodeConversation(
+        JSON.stringify({
+          v: 1,
+          memory,
+          entries: [{ id: "q", kind: "question", question: { key, text: { plain: "?" } } }],
+        }),
+      );
+    const readers = kept({ marksDone: true, assistant: true }, "readers");
+    expect(readers.memory).toEqual({ assistant: true, passed: ["images", "marks"] });
+    expect(openQuestion(readers.entries)).toBeUndefined();
+    expect(stageOf(kept({ marksDone: true, readersDone: true }, "models").memory)).toBe("models");
+    // The review's question is today's too.
+    expect(openQuestion(kept({}, "done").entries)).toBeDefined();
+  });
+});
+
 describe("examples", () => {
   const brain = STARTER_TEMPLATES.find((t) => t.id === "brain-tumour-mri");
   if (!brain) throw new Error("no brain template");
@@ -591,7 +584,7 @@ describe("examples", () => {
 
   it("apply through the normaliser as accepted changes, then the open decisions are asked", async () => {
     const applied = applyExample(brain, { registry, legacyProcessors: false }, {});
-    expect(applied.memory).toEqual({ marksDone: true, readersDone: true });
+    expect(applied.memory).toEqual({ passed: ["images"] });
     expect(exampleParts(applied.text, registry, intl)).toEqual([
       "Images: Brain MRI (Volumes), 4 sequences",
       "Task “Tumour segmentation”: paint 3 structures",
@@ -608,6 +601,7 @@ describe("examples", () => {
       "decided",
     ]);
     expect(canCreate(states)).toBe(false);
-    expect(nextQuestion(contextFor(state)).key).toBe("models");
+    // From what readers do on them: its tasks are ticked there, and the rest can be seen.
+    expect(stageOf(state.memory)).toBe("marks");
   });
 });

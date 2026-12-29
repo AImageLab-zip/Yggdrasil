@@ -1,14 +1,11 @@
 /**
- * The scripted conversation driver: guided creation without a language model. It walks the five
- * decisions in order and asks only what is still open, with the options the installation really
- * offers: image types from the registered modality plugins, what to mark grouped by intent (each
- * intent one canonical annotation type, `specs/manifest/canonical-encodings.md`), reading plans
- * from `set_reading_plan`'s vocabulary, models from the installation's catalog. Each answer
- * becomes typed operations the person chose, applied at once with Undo. Deterministic: the same
- * draft, memory and answer always give the same turns.
+ * The scripted conversation driver: the project's set-up without a language model, and the lead
+ * into each stage with one. It walks the five decisions in order and asks one short question at
+ * each; what can be done there is the screen's own list (`stages.ts`, `StageList.tsx`), whose rows
+ * apply typed operations at once with Undo. Deterministic: the same draft, memory and answer
+ * always give the same turns.
  */
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
-import { pluginRef } from "@yggdrasil/plugin-api/refs";
 import { parseManifest } from "../canonical.ts";
 import { applyOperation, MARK_TYPES, type ReadingPlan } from "../operations.ts";
 import {
@@ -20,171 +17,10 @@ import {
   type DriverContext,
   type ProposedOperation,
   type Question,
-  type QuestionOption,
   type Say,
+  stageOf,
 } from "./driver.ts";
 import type { GuidedMessageKey } from "./messages.ts";
-
-/** What a person can ask readers to do, each written as one annotation type. */
-export interface Intent {
-  readonly id: string;
-  readonly type: string;
-  /** How its items are named: labels, options, levels lowest first, a measure, or none. */
-  readonly items: "labels" | "options" | "levels" | "measure" | "none";
-  readonly group: "image" | "answer" | "time";
-  /** The task's name when the person gives none. */
-  readonly name: GuidedMessageKey;
-  readonly label: GuidedMessageKey;
-  readonly help: GuidedMessageKey;
-  /** The follow-up question for its names (none for a note). */
-  readonly question?: GuidedMessageKey;
-  readonly namesLabel?: GuidedMessageKey;
-  readonly placeholder?: GuidedMessageKey;
-  /** Whether the names question also asks the task's own name (the question readers answer). */
-  readonly asksName?: boolean;
-}
-
-export const INTENTS: readonly Intent[] = [
-  {
-    id: "outline",
-    type: "ygg.segmentation.labelmap@1",
-    items: "labels",
-    group: "image",
-    name: "intent.outline.name",
-    label: "intent.outline",
-    help: "intent.outline.help",
-    question: "intent.outline.question",
-    namesLabel: "intent.outline.names",
-    placeholder: "intent.outline.placeholder",
-  },
-  {
-    id: "boxes",
-    type: "ygg.geometry.box@1",
-    items: "labels",
-    group: "image",
-    name: "intent.boxes.name",
-    label: "intent.boxes",
-    help: "intent.boxes.help",
-    question: "intent.boxes.question",
-    namesLabel: "intent.boxes.names",
-    placeholder: "intent.boxes.placeholder",
-  },
-  {
-    id: "points",
-    type: "ygg.geometry.point@1",
-    items: "labels",
-    group: "image",
-    name: "intent.points.name",
-    label: "intent.points",
-    help: "intent.points.help",
-    question: "intent.points.question",
-    namesLabel: "intent.points.names",
-    placeholder: "intent.points.placeholder",
-  },
-  {
-    id: "classify",
-    type: "ygg.classification.single@1",
-    items: "options",
-    group: "answer",
-    name: "intent.classify.name",
-    label: "intent.classify",
-    help: "intent.classify.help",
-    question: "intent.classify.question",
-    namesLabel: "intent.classify.names",
-    placeholder: "intent.classify.placeholder",
-    asksName: true,
-  },
-  {
-    id: "grade",
-    type: "ygg.classification.ordinal@1",
-    items: "levels",
-    group: "answer",
-    name: "intent.grade.name",
-    label: "intent.grade",
-    help: "intent.grade.help",
-    question: "intent.grade.question",
-    namesLabel: "intent.grade.names",
-    placeholder: "intent.grade.placeholder",
-    asksName: true,
-  },
-  {
-    id: "measure",
-    type: "ygg.value.number@1",
-    items: "measure",
-    group: "answer",
-    name: "intent.measure.name",
-    label: "intent.measure",
-    help: "intent.measure.help",
-    question: "intent.measure.question",
-  },
-  {
-    id: "note",
-    type: "ygg.value.text@1",
-    items: "none",
-    group: "answer",
-    name: "intent.note.name",
-    label: "intent.note",
-    help: "intent.note.help",
-  },
-  {
-    id: "phases",
-    type: "ygg.temporal.phases@1",
-    items: "labels",
-    group: "time",
-    name: "intent.phases.name",
-    label: "intent.phases",
-    help: "intent.phases.help",
-    question: "intent.phases.question",
-    namesLabel: "intent.phases.names",
-    placeholder: "intent.phases.placeholder",
-  },
-  {
-    id: "moments",
-    type: "ygg.temporal.frame-tag@1",
-    items: "labels",
-    group: "time",
-    name: "intent.moments.name",
-    label: "intent.moments",
-    help: "intent.moments.help",
-    question: "intent.moments.question",
-    namesLabel: "intent.moments.names",
-    placeholder: "intent.moments.placeholder",
-  },
-  {
-    id: "events",
-    type: "ygg.signal.event@1",
-    items: "labels",
-    group: "time",
-    name: "intent.events.name",
-    label: "intent.events",
-    help: "intent.events.help",
-    question: "intent.events.question",
-    namesLabel: "intent.events.names",
-    placeholder: "intent.events.placeholder",
-  },
-];
-
-const GROUPS: Readonly<Record<Intent["group"], GuidedMessageKey>> = {
-  image: "group.image",
-  answer: "group.answer",
-  time: "group.time",
-};
-
-/** The reading plans offered as quick answers, in `set_reading_plan`'s vocabulary. */
-export const PLANS: readonly {
-  readonly id: string;
-  readonly plan: ReadingPlan;
-  readonly label: GuidedMessageKey;
-  readonly help: GuidedMessageKey;
-}[] = [
-  { id: "one", plan: { kind: "one-reader" }, label: "plan.one", help: "plan.one.help" },
-  {
-    id: "two",
-    plan: { kind: "n-independent", n: 2 },
-    label: "plan.two",
-    help: "plan.two.help",
-  },
-];
 
 const say = (m: GuidedMessageKey, v?: Record<string, string | number>): Say =>
   v ? { m, v } : { m };
@@ -213,28 +49,6 @@ function shape(text: string): DraftShape {
   };
 }
 
-/** The modality entries whose plugin offers annotation type `type`. */
-function entriesOffering(draft: DraftShape, type: string, registry: PluginRegistry) {
-  return draft.modalities.filter((entry) =>
-    registry.modality(entry.plugin)?.descriptor.annotationTypes.includes(type),
-  );
-}
-
-/**
- * The intents this draft can take: those a modality entry's plugin offers, and those answered per
- * patient (a forms-only project has no viewer).
- */
-export function offeredIntents(text: string, registry: PluginRegistry): Intent[] {
-  const draft = shape(text);
-  return INTENTS.filter((intent) => {
-    const type = registry.annotationType(intent.type);
-    if (!type) return false;
-    return (
-      entriesOffering(draft, intent.type, registry).length > 0 || type.levels.includes("patient")
-    );
-  });
-}
-
 /** Names typed one per line (or separated by commas or semicolons), trimmed, once each. */
 export function parseNames(text: string): string[] {
   const names: string[] = [];
@@ -245,9 +59,14 @@ export function parseNames(text: string): string[] {
   return names.slice(0, 50);
 }
 
-/** Tasks a reading plan applies to: every task but those of a region (they follow their own). */
-function readTasks(draft: DraftShape) {
-  return draft.tasks.filter((task) => task.level !== "region");
+/**
+ * Tasks a reading plan applies to: every task but those of a region and the
+ * confidence questions (they follow their own).
+ */
+export function readTasks<
+  T extends { readonly level?: string; readonly confidenceOf?: string },
+>(draft: { readonly tasks: readonly T[] }): T[] {
+  return draft.tasks.filter((task) => task.level !== "region" && task.confidenceOf === undefined);
 }
 
 /** Whether the draft already says how its tasks are read (a template, the full editor). */
@@ -255,59 +74,7 @@ export function readingSet(text: string): boolean {
   return shape(text).tasks.some((task) => task.readers !== undefined || task.correction === true);
 }
 
-/** The tasks a correction stage fits after several readers: outlines (masks). */
-function correctable(draft: DraftShape) {
-  return readTasks(draft).filter((task) => task.type.startsWith("ygg.segmentation."));
-}
-
-// --- Questions --------------------------------------------------------------------------------
-
-/**
- * One line on what each built-in image type holds, shorter than the plugin's description (which
- * a tile would wrap over several lines); a catalog plugin shows its own description.
- */
-const IMAGE_HINTS: Readonly<Record<string, GuidedMessageKey>> = {
-  "ygg.volume": "image.volume",
-  "ygg.image2d": "image.image2d",
-  "ygg.video": "image.video",
-  "ygg.slide": "image.slide",
-  "ygg.ultrasound": "image.ultrasound",
-  "ygg.mesh": "image.mesh",
-  "ygg.signal": "image.signal",
-  "ygg.forms": "image.forms",
-};
-
-/**
- * Image types that cannot go with others: a project of clinical forms has no images, so it is
- * chosen on its own.
- */
-const ALONE: ReadonlySet<string> = new Set(["ygg.forms"]);
-
-function imagesQuestion(context: DriverContext): Question {
-  const draft = shape(context.text);
-  const options: QuestionOption[] = context.registry.modalities().map((plugin) => {
-    const ref = pluginRef(plugin.descriptor);
-    return {
-      id: ref,
-      label: { modality: ref, part: "name" },
-      ...(ALONE.has(plugin.descriptor.id) && { exclusive: true }),
-      ...(IMAGE_HINTS[plugin.descriptor.id]
-        ? { help: say(IMAGE_HINTS[plugin.descriptor.id] as GuidedMessageKey) }
-        : plugin.descriptor.description !== undefined && {
-            help: { modality: ref, part: "description" } as Say,
-          }),
-    };
-  });
-  return {
-    key: "images",
-    decision: "images",
-    text: say(draft.modalities.length > 0 ? "q.images.more" : "q.images"),
-    help: say("q.images.help"),
-    options,
-    // One project can hold several kinds (a CT, X-rays and clinical photos): each is an entry.
-    multiple: true,
-  };
-}
+// --- Marking another way ------------------------------------------------------------------------
 
 /** Each way to mark, with what the reader does and what comes out of it. */
 const SHAPES: Readonly<Record<string, { label: GuidedMessageKey; help: GuidedMessageKey }>> = {
@@ -345,7 +112,7 @@ export function shapeQuestion(
   operation: ProposedOperation,
   types: readonly string[],
   names: readonly string[],
-  context: DriverContext,
+  context: Pick<DriverContext, "format">,
   {
     chosen = true,
     recommended,
@@ -378,7 +145,7 @@ export function shapeQuestion(
 }
 
 /** The drawn tasks that could be marked another way, with the ways they could change to. */
-function changeableShapes(context: DriverContext) {
+export function changeableShapes(context: Pick<DriverContext, "text" | "registry">) {
   return shape(context.text).tasks.flatMap((task) => {
     if (!(task.type in SHAPES)) return [];
     const operation: ProposedOperation = { name: "update_task", input: { task: task.id } };
@@ -399,79 +166,34 @@ export const thingsOf = (labels: readonly string[], task: { id: string; name?: u
 const plainName = (item: { id: string; name?: unknown }) =>
   typeof item.name === "string" ? item.name : item.id;
 
-/** The option of the marks question that changes how a task's things are marked. */
-const CHANGE_SHAPE = "shape:";
+// --- Stages -------------------------------------------------------------------------------------
 
-function marksQuestion(context: DriverContext): Question {
-  const draft = shape(context.text);
-  return {
-    key: "marks",
-    decision: "marks",
-    text: say(draft.tasks.length > 0 ? "q.marks.more" : "q.marks"),
-    help: say("q.marks.help"),
-    // Readers can outline, classify and write a note on the same item: each choice is a task.
-    multiple: true,
-    options: [
-      ...offeredIntents(context.text, context.registry).map((intent) => ({
-        id: intent.id,
-        label: say(intent.label),
-        help: say(intent.help),
-        group: say(GROUPS[intent.group]),
-      })),
-      ...changeableShapes(context).map(({ task }) => ({
-        id: `${CHANGE_SHAPE}${task.id}`,
-        label: say("shape.change", { task: plainName(task) }),
-        help: say("shape.now", {
-          way: context.format(say(SHAPES[task.type]?.label ?? "shape.mask")),
-        }),
-        exclusive: true,
-      })),
-    ],
-  };
+const STAGE_QUESTIONS: Readonly<
+  Record<DecisionId, { text: GuidedMessageKey; help: GuidedMessageKey }>
+> = {
+  images: { text: "q.images", help: "q.images.help" },
+  marks: { text: "q.marks", help: "q.marks.help" },
+  readers: { text: "q.readers", help: "q.readers.help" },
+  models: { text: "q.models", help: "q.models.help" },
+  privacy: { text: "q.privacy", help: "q.privacy.help" },
+};
+
+/** With no model that fits, the Models stage says so instead of asking. */
+function modelsQuestion(decision: DecisionId, { models }: DriverContext) {
+  if (decision !== "models" || models.some(({ fits }) => fits)) return undefined;
+  return models.length > 0
+    ? ({ text: "q.models.apart", help: "q.models.apartHelp" } as const)
+    : ({ text: "q.models.none", help: "q.models.noneHelp" } as const);
 }
 
-/** One reading plan applies to every task: its answers exclude each other. */
-function readersQuestion(): Question {
+/** The question a stage starts with; the screen's list under it is what answers it. */
+export function stageQuestion(decision: DecisionId, context: DriverContext): Question {
+  const { text, help } = modelsQuestion(decision, context) ?? STAGE_QUESTIONS[decision];
   return {
-    key: "readers",
-    decision: "readers",
-    text: say("q.readers"),
-    help: say("q.readers.help"),
-    options: PLANS.map((plan) => ({ id: plan.id, label: say(plan.label), help: say(plan.help) })),
-  };
-}
-
-function modelsQuestion(context: DriverContext): Question {
-  return {
-    key: "models",
-    decision: "models",
-    text: say(context.models.length > 0 ? "q.models" : "q.models.none"),
-    help: say(context.models.length > 0 ? "q.models.help" : "q.models.noneHelp"),
-    // Several models can run on the same images (a segmentation, a classifier).
-    ...(context.models.length > 0 && { multiple: true }),
-    options: [
-      ...context.models.map((model) => ({
-        id: model.id,
-        label: { plain: model.name } as Say,
-        ...(model.description && { help: { plain: model.description } as Say }),
-      })),
-      {
-        id: "none",
-        label: say(context.models.length > 0 ? "models.skip" : "models.goOn"),
-        help: say("models.skip.help"),
-        exclusive: true,
-      },
-    ],
-  };
-}
-
-function privacyQuestion(): Question {
-  return {
-    key: "privacy",
-    decision: "privacy",
-    text: say("q.privacy"),
-    help: say("q.privacy.help"),
-    input: { kind: "privacy" },
+    key: `stage.${decision}`,
+    decision,
+    text: say(text),
+    help: say(help),
   };
 }
 
@@ -485,232 +207,36 @@ function doneQuestion(): Question {
   };
 }
 
-/**
- * The next question for this draft and memory: the first decision still open, in order. Null
- * never happens: once everything is decided it offers the review.
- */
-export function nextQuestion(context: DriverContext): Question {
-  const draft = shape(context.text);
-  const formFields = draft.structure?.clinicalForm?.length ?? 0;
-  const { memory } = context;
-  if (draft.modalities.length === 0) return imagesQuestion(context);
-  if (draft.tasks.length === 0 && formFields === 0) return marksQuestion(context);
-  if (!memory.marksDone && !memory.readersDone && !readingSet(context.text)) {
-    return moreQuestion();
-  }
-  if (context.decisions.readers === "open" && readTasks(draft).length > 0) {
-    return readersQuestion();
-  }
-  if (memory.models === undefined) return modelsQuestion(context);
-  if (context.decisions.privacy !== "decided") return privacyQuestion();
-  return doneQuestion();
+/** Leads into the stage the conversation is at, once: its question, or the review's. */
+export function lead(context: DriverContext, sink: ConversationSink): void {
+  const stage = stageOf(context.memory) ?? "done";
+  if (context.memory.led === stage) return;
+  sink.ask(stage === "done" ? doneQuestion() : stageQuestion(stage, context));
+  sink.remember({ ...context.memory, led: stage });
 }
 
-/** Another task or done: one or the other. */
-function moreQuestion(): Question {
-  return {
-    key: "marks.more",
+/** The person's answer as the driver's turns: how a task is marked. */
+export function receive(answer: Answer, sink: ConversationSink): void {
+  if (answer.kind === "text" || answer.key !== "marks.shape") return;
+  const [type] = chosenOptions(answer);
+  const name = answer.context?.operation;
+  if (!type || (name !== "add_task" && name !== "update_task")) return;
+  const input: unknown = JSON.parse(answer.context?.input ?? "{}");
+  const reason = answer.context?.reason;
+  sink.propose({
     decision: "marks",
-    text: say("q.marks.another"),
-    options: [
-      { id: "another", label: say("more.another"), help: say("more.another.help") },
-      { id: "done", label: say("more.done"), help: say("more.done.help") },
-    ],
-  };
-}
-
-/**
- * The names of a task of `intent`. `then`: the intents chosen with it that still follow, asked
- * in turn once this one is answered.
- */
-function namesQuestion(intent: Intent, then: readonly Intent[] = []): Question {
-  return {
-    key: intent.items === "measure" ? "marks.measure" : "marks.names",
-    decision: "marks",
-    text: say(intent.question ?? "intent.measure.question"),
-    ...(intent.items === "measure"
-      ? { input: { kind: "measure" } }
-      : {
-          input: {
-            kind: "names",
-            label: say(intent.namesLabel ?? "intent.outline.names"),
-            ...(intent.placeholder && { placeholder: say(intent.placeholder) }),
-          },
-        }),
-    context: {
-      intent: intent.id,
-      ...(intent.asksName && { asksName: "true" }),
-      ...(then.length > 0 && { next: then.map((intent) => intent.id).join(" ") }),
-    },
-  };
-}
-
-/**
- * The tasks of the intents chosen together, in the catalog's order: those named by nobody (a
- * note) are added at once, until one needs names; its question carries the rest.
- */
-function addIntents(intents: readonly Intent[], context: DriverContext, sink: ConversationSink) {
-  for (const [index, intent] of intents.entries()) {
-    if (intent.items !== "none") {
-      sink.ask(namesQuestion(intent, intents.slice(index + 1)));
-      return;
-    }
-    const operation = taskOperation(intent, {}, context);
-    if (operation) sink.propose({ decision: "marks", chosen: true, operations: [operation] });
-  }
-}
-
-/** The intents of these IDs, in the catalog's order. */
-const intentsOf = (ids: readonly string[]) => INTENTS.filter((intent) => ids.includes(intent.id));
-
-/** The question a decision starts from, asked again when the person selects it. */
-export function decisionQuestion(decision: DecisionId, context: DriverContext): Question {
-  switch (decision) {
-    case "images":
-      return imagesQuestion(context);
-    case "marks":
-      return shape(context.text).modalities.length === 0
-        ? imagesQuestion(context)
-        : marksQuestion(context);
-    case "readers":
-      return shape(context.text).tasks.length === 0 ? marksQuestion(context) : readersQuestion();
-    case "models":
-      return modelsQuestion(context);
-    case "privacy":
-      return privacyQuestion();
-  }
-}
-
-// --- Answers ----------------------------------------------------------------------------------
-
-/** The operation that adds a task of `intent` with the person's names. */
-export function taskOperation(
-  intent: Intent,
-  values: Readonly<Record<string, string>>,
-  context: DriverContext,
-): ProposedOperation | undefined {
-  const draft = shape(context.text);
-  const entry = entriesOffering(draft, intent.type, context.registry)[0];
-  const typed = values.name?.trim().slice(0, 200);
-  const name = typed || context.format(say(intent.name));
-  const input: Record<string, unknown> = { type: intent.type, name };
-  if (entry) input.modality = entry.id;
-  if (intent.items === "measure") {
-    const unit = values.unit?.trim().slice(0, 32);
-    if (unit) input.unit = unit;
-  } else if (intent.items !== "none") {
-    const items = parseNames(values.names ?? "");
-    if (items.length === 0) return undefined;
-    input.items = items;
-  }
-  return { name: "add_task", input };
+    chosen: answer.context?.inferred !== "true",
+    operations: [withType({ name, input }, type)],
+    ...(reason && { reason: { plain: reason } }),
+  });
 }
 
 /** The reading plan for every task the plan applies to. */
-export function planOperations(planId: string, text: string): ProposedOperation[] {
-  const plan = PLANS.find((candidate) => candidate.id === planId)?.plan;
-  if (!plan) return [];
+export function planOperations(plan: ReadingPlan, text: string): ProposedOperation[] {
   return readTasks(shape(text)).map((task) => ({
     name: "set_reading_plan",
     input: { task: task.id, plan },
   }));
-}
-
-/**
- * After a plan with several readers, a correction stage for the outline tasks: proposed, not
- * chosen, since the person did not ask for it.
- */
-export function correctionOperations(planId: string, text: string): ProposedOperation[] {
-  const plan = PLANS.find((candidate) => candidate.id === planId)?.plan;
-  if (!plan || plan.kind === "one-reader") return [];
-  return correctable(shape(text)).map((task) => ({
-    name: "set_reading_plan",
-    input: { task: task.id, plan, correction: true },
-  }));
-}
-
-/** The person's answer as the driver's turns. */
-export function receive(answer: Answer, context: DriverContext, sink: ConversationSink): void {
-  if (answer.kind === "text") return;
-  const chosen = chosenOptions(answer);
-  switch (answer.key) {
-    case "images":
-      if (chosen.length === 0) return;
-      // Each kind its own entry and its own line with Undo.
-      for (const plugin of chosen) {
-        sink.propose({
-          decision: "images",
-          chosen: true,
-          operations: [{ name: "add_modality", input: { plugin } }],
-        });
-      }
-      return;
-    case "marks": {
-      const change = changeableShapes(context).find(
-        ({ task }) => chosen[0] === `${CHANGE_SHAPE}${task.id}`,
-      );
-      if (change) {
-        const labels = (change.task.config?.labels ?? []).map(plainName);
-        sink.ask(
-          shapeQuestion(change.operation, change.types, thingsOf(labels, change.task), context),
-        );
-      } else addIntents(intentsOf(chosen), context, sink);
-      return;
-    }
-    case "marks.shape": {
-      const [type] = chosen;
-      const name = answer.context?.operation;
-      if (!type || (name !== "add_task" && name !== "update_task")) return;
-      const input: unknown = JSON.parse(answer.context?.input ?? "{}");
-      const reason = answer.context?.reason;
-      sink.propose({
-        decision: "marks",
-        chosen: answer.context?.inferred !== "true",
-        operations: [withType({ name, input }, type)],
-        ...(reason && { reason: { plain: reason } }),
-      });
-      return;
-    }
-    case "marks.names":
-    case "marks.measure": {
-      if (answer.kind !== "input") return;
-      const intent = INTENTS.find((candidate) => candidate.id === answer.context?.intent);
-      if (!intent) return;
-      const operation = taskOperation(intent, answer.values, context);
-      if (operation) sink.propose({ decision: "marks", chosen: true, operations: [operation] });
-      const then = answer.context?.next?.split(" ").filter(Boolean) ?? [];
-      if (then.length > 0) addIntents(intentsOf(then), context, sink);
-      return;
-    }
-    case "marks.more":
-      if (chosen[0] === "another") sink.ask(marksQuestion(context));
-      else if (chosen[0] === "done") sink.remember({ ...context.memory, marksDone: true });
-      return;
-    case "readers": {
-      const [plan] = chosen;
-      if (plan === undefined) return;
-      const operations = planOperations(plan, context.text);
-      sink.remember({ ...context.memory, marksDone: true, readersDone: true });
-      if (operations.length > 0) sink.propose({ decision: "readers", chosen: true, operations });
-      const correction = correctionOperations(plan, context.text);
-      if (correction.length > 0) {
-        sink.propose({
-          decision: "readers",
-          chosen: false,
-          operations: correction,
-          reason: say("reason.correction"),
-        });
-      }
-      return;
-    }
-    case "models": {
-      if (chosen.length === 0) return;
-      const none = chosen.includes("none");
-      sink.remember({ ...context.memory, models: none ? "none" : chosen });
-      if (!none) sink.say({ m: "models.later" });
-      return;
-    }
-  }
 }
 
 /** The scripted driver: the questions above, nothing typed freely. */
@@ -718,13 +244,14 @@ export function scriptedDriver(): ConversationDriver {
   return {
     acceptsText: false,
     async next(context, sink) {
-      sink.ask(nextQuestion(context));
+      lead(context, sink);
     },
-    async receive(answer, context, sink) {
-      receive(answer, context, sink);
+    async receive(answer, _context, sink) {
+      receive(answer, sink);
     },
     async reopen(decision, context, sink) {
-      sink.ask(decisionQuestion(decision, context));
+      sink.ask(stageQuestion(decision, context));
+      sink.remember({ ...context.memory, stage: decision, led: decision });
     },
   };
 }

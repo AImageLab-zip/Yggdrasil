@@ -42,6 +42,7 @@ import { api, unwrap } from "../api/client.ts";
 import { registry } from "../plugins.ts";
 import { typeName as pluginTypeName } from "../pluginText.ts";
 import { addAreaTask, areaChoices, limitedBy, takesArea } from "./area.ts";
+import { confidenceLevels } from "./confidence.ts";
 import { ItemList, useSelectedItem } from "./ItemList.tsx";
 import {
   ConfigField,
@@ -223,14 +224,6 @@ const drawsAreaMessage = defineMessage<{ tasks: string }>({
 const confidenceName = defineMessage<{ task: string }>({
   id: "wizard.tasks.confidenceName",
   defaultMessage: "Confidence: {task}",
-});
-
-const confidenceLevels = defineMessages({
-  1: { id: "wizard.tasks.confidence.level1", defaultMessage: "Very unsure" },
-  2: { id: "wizard.tasks.confidence.level2", defaultMessage: "Unsure" },
-  3: { id: "wizard.tasks.confidence.level3", defaultMessage: "Neither sure nor unsure" },
-  4: { id: "wizard.tasks.confidence.level4", defaultMessage: "Sure" },
-  5: { id: "wizard.tasks.confidence.level5", defaultMessage: "Very sure" },
 });
 
 const CONFIDENCE_TYPE = "ygg.classification.ordinal@1";

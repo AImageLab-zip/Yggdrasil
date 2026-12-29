@@ -21,6 +21,15 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For project admins
 
+- **Setting up a project shows everything you can choose.** You still describe your study in your own words, or answer the questions. Now each step also lists all that can be done there: the kinds of images, every way to mark or measure on them (there were 10, now all of about 26), questions, facts about the patient, written guidelines, questions that appear only after an answer, and who reads. Tick a row to add it; every change has Undo. What your images cannot take is left out. **Go on** leads to the next step.
+- **"How it works" on every row** opens a short explanation in place: a small drawing, how readers do it, and what data you get. Ask the assistant how something works and it opens the same one.
+- **Folders are part of the set-up.** Under "Who reads" you say how to divide the work: a folder for each reader, folders by batch, or one open list, and a small folder read by two if you want to measure agreement. They are made empty with the project; you add people and patients later.
+- **Models that fit your study, chosen while you set it up.** The Models step offers only what your installation has and your tasks can use, each with its author's description and when it works: before the reader, or while they mark. The assistant proposes the one that helps, with its reason, or says that none does; you decide. The project gets them as you create it, with nothing to do on the Processors page. If one cannot be connected, the project's page says which and finishes when you press **Try again**. Before, the list showed every model that opened your images, and you connected them yourself.
+- **Add processor lists what fits first**, then what reads the same images but needs something more. An old version of a processor is no longer offered beside its newest.
+- **For studies of the readers**, the set-up now offers how sure readers are of each answer, known answers, and hidden repeats. They were only in the full editor.
+- **Before you create it**, the review also lists what you did not use, step by step, so nothing is missed. "Privacy" is now called "Details": title, sites, how long data is kept, ethics reference.
+- **Changing a published project** has the same lists, behind **What else is possible?**
+- **A first message sent as soon as the page opened no longer loses its changes.** The conversation showed them as made, but the draft stayed empty.
 - **Setting up a project no longer asks about its encryption.** There is no declaration to record: an end-to-end encrypted project sets its encryption up by itself as soon as its setup opens, and says so only if that fails, with **Try again**. Your administrator chose the kind of encryption when the project was created. The Encryption step is gone from the settings; making a project a public demo, and choosing the tasks its visitors see, is now under **Basics**.
 - **Server-encrypted projects no longer show export workers.** There is nothing to register, compare or choose: this server packages the releases by itself. If it cannot right now, the Releases page says so and to ask the administrator. Their releases no longer carry the label "Visible to this server's operator" either, which is always true there. End-to-end encrypted projects still choose who packages their releases.
 - **Folders divide the work.** A folder holds patients, and the names on it are the people who read it, each of them all of it. A folder without names, and patients in no folder, stay open to every reader, so a project without folders works as before. In a folder with names, "Next item" goes to those people only and anyone else can look but not annotate. Moving a patient or changing the names never deletes an answer. They are on the Data page, under **Folders**: one table says who reads what and how far they are.
@@ -35,6 +44,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For model developers
 
+- **A plugin says how it reads in the project set-up** (plugin API 1.19.0): `card`, with a short title, how readers do it, what data comes out and an optional drawing. A plugin without one is listed too, by its name and description.
 - **A processor can read annotations only if there are any.** Mark an input `"optional": true` in the descriptor and the processor also runs on items that have none; on upload it does not wait for them. Descriptors without the field work as before.
 
 - **Upload asks nothing about anonymity.** Names in file metadata are removed as before. Text and faces in the pictures are not: the project's members see them and keep them private, as the invitation now says, and they are covered before a release.

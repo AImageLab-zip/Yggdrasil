@@ -9,160 +9,30 @@
  * descriptor files, tokens) is a superadmin's, in the console.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import type {
-  Manifest,
-  PipelineInput,
-  PipelineOutput,
-  PipelineStep,
-  ProcessorDescriptor,
-} from "@yggdrasil/specs";
+import type { Manifest, PipelineStep, ProcessorDescriptor } from "@yggdrasil/specs";
 import { api, unwrap } from "../api/client.ts";
 import { keyWorker } from "../crypto/keys.ts";
 import { projectKeysQuery, projectQuery } from "../projects/data.ts";
 import { onLatestLog, signed } from "../projects/members.ts";
 import { type Processor, processorsQuery, register, removeProcessor } from "./api.ts";
 import type { OfferedProcessor } from "./catalog.ts";
-import {
-  bindable,
-  entryIdOf,
-  entryProblems,
-  isSeriesOutput,
-  newEntry,
-  type TaskRef,
-} from "./descriptor.ts";
+import { bindable, entryProblems, isSeriesOutput, type TaskRef } from "./descriptor.ts";
 
 /** The steps a manifest holds as processors' readers see it (`withPipeline`). */
 export function stepsOf(manifest: Partial<Manifest> | undefined): PipelineStep[] {
   return (manifest?.processors ?? []) as PipelineStep[];
 }
 
-/** A task's labels as the editor lists them: ID and display name. */
-export interface LabelRef {
-  readonly id: string;
-  readonly name: string;
-}
-
-/** The labels of a manifest task, names opened where the app could open them. */
-export function taskLabels(manifest: Partial<Manifest> | undefined, taskId: string): LabelRef[] {
-  const task = manifest?.tasks?.find((t) => t.id === taskId);
-  const labels = (task?.config as { labels?: { id?: unknown; name?: unknown }[] } | undefined)
-    ?.labels;
-  return (labels ?? []).flatMap((label) =>
-    typeof label.id === "string"
-      ? [{ id: label.id, name: typeof label.name === "string" ? label.name : label.id }]
-      : [],
-  );
-}
-
-/** The labels an output writes, named by the descriptor where it names them (1.63.0). */
-export function outputLabels(descriptor: ProcessorDescriptor, outputId: string): LabelRef[] {
-  const output = descriptor.outputs.find((o) => o.id === outputId);
-  if (!output || isSeriesOutput(output)) return [];
-  const names = (output as { labelNames?: Record<string, string> }).labelNames ?? {};
-  return (output.labels ?? []).map((id) => ({ id, name: names[id] ?? id }));
-}
-
-/** The labels an input reads, when the descriptor lists them (1.63.0). */
-export function inputLabels(descriptor: ProcessorDescriptor, inputId: string): LabelRef[] {
-  const input = (descriptor.inputs.annotations ?? []).find((a) => a.id === inputId) as
-    | { labels?: string[]; labelNames?: Record<string, string> }
-    | undefined;
-  const names = input?.labelNames ?? {};
-  return (input?.labels ?? []).map((id) => ({ id, name: names[id] ?? id }));
-}
-
-const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" }) === 0;
-
-/**
- * A first mapping of `from` onto `to`: a label with the same ID passes as it is, one with the
- * same name (whatever the case) maps to it, and the others map to nothing (left out), which the
- * editor shows for the admin to choose. Null when every label passes as it is.
- */
-export function guessMapping(
-  from: readonly LabelRef[],
-  to: readonly LabelRef[],
-): Record<string, string | null> | null {
-  const ids = new Set(to.map((label) => label.id));
-  const mapping: Record<string, string | null> = {};
-  let needed = false;
-  for (const label of from) {
-    if (ids.has(label.id)) continue;
-    needed = true;
-    mapping[label.id] =
-      to.find((t) => same(t.name, label.name) || same(t.id, label.name))?.id ?? null;
-  }
-  return needed ? mapping : null;
-}
-
-/** The modality plugins a manifest's data has. */
-export function manifestPlugins(manifest: Partial<Manifest> | undefined): Set<string> {
-  return new Set((manifest?.modalities ?? []).map((m) => m.plugin));
-}
-
-/** A catalog entry the editor can add, with the step it would add and why it cannot yet. */
-export interface Offer {
-  readonly offer: OfferedProcessor;
-  readonly step: PipelineStep;
-  /** Outputs that no task of the manifest can take: add such a task in setup first. */
-  readonly needsTask: readonly string[];
-}
-
-/**
- * The catalog entries a project admin can add (per-job processors the installation runs, so
- * the browser registers them with their keys), reading data the project has: each with the step
- * it would add (`newEntry`, its outputs' labels mapped onto the bound tasks' by `guessMapping`).
- */
-export function offers(
-  offered: readonly OfferedProcessor[],
-  manifest: Partial<Manifest> | undefined,
-  steps: readonly PipelineStep[],
-): Offer[] {
-  const plugins = manifestPlugins(manifest);
-  const tasks: TaskRef[] = manifest?.tasks ?? [];
-  return offered.flatMap((offer) => {
-    const descriptor = offer.parsed.descriptor;
-    if (offer.publicKeys === null || descriptor.access !== "per-job") return [];
-    if (!descriptor.inputs.modalities.some((plugin) => plugins.has(plugin))) return [];
-    const id = entryIdOf(
-      descriptor,
-      steps.map((s) => s.id),
-    );
-    const entry = newEntry(descriptor, id, tasks);
-    const outputs: PipelineOutput[] = [];
-    const needsTask: string[] = [];
-    for (const output of descriptor.outputs) {
-      if (isSeriesOutput(output)) {
-        const modality = manifest?.modalities?.find((m) => m.plugin === output.modality);
-        if (modality) outputs.push({ output: output.id, modality: modality.id });
-        else needsTask.push(output.id);
-        continue;
-      }
-      const bound =
-        entry.outputs?.find((b) => b.output === output.id)?.task ??
-        tasks.find((task) => task.type === output.type)?.id;
-      if (bound === undefined) {
-        needsTask.push(output.id);
-        continue;
-      }
-      const mapping = guessMapping(
-        outputLabels(descriptor, output.id),
-        taskLabels(manifest, bound),
-      );
-      outputs.push({ output: output.id, task: bound, ...(mapping && { labels: mapping }) });
-    }
-    const [first, ...rest] = outputs;
-    const step: PipelineStep = {
-      id,
-      name: descriptor.name,
-      catalogEntry: offer.id,
-      trigger: entry.trigger,
-      access: entry.access,
-      ...(entry.inputs && { inputs: entry.inputs as [PipelineInput, ...PipelineInput[]] }),
-      ...(first && { outputs: [first, ...rest] }),
-    };
-    return [{ offer, step, needsTask }];
-  });
-}
+export {
+  guessMapping,
+  inputLabels,
+  type LabelRef,
+  manifestPlugins,
+  type Offer,
+  offers,
+  outputLabels,
+  taskLabels,
+} from "./fitting.ts";
 
 /** Tasks an output of `descriptor` can write into: those of its type (labels can be mapped). */
 export function writableTasks(

@@ -10703,6 +10703,12 @@ export interface components {
              */
             image: string | null;
             /**
+             * Lastseenat
+             * @description When the entry's processor last reached the server, here or in a project that has it:
+             *     whether anything would pick up its work. Null when it never did.
+             */
+            lastSeenAt: string | null;
+            /**
              * Note
              * @description Who runs it and how to get it.
              */

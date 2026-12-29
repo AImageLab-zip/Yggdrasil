@@ -14,6 +14,7 @@ import { meshSamples } from "./sample.ts";
  */
 export const mesh: ModalityPlugin = {
   descriptor: descriptor as ModalityDescriptor,
+  messageIds: { name: "modality.mesh.name", description: "modality.mesh.description" },
   deid: deid as DeidCatalog,
   accept: acceptRules(MESH_INGEST),
   ingest: () =>

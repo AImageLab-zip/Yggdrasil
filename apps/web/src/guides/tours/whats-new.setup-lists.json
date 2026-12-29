@@ -1,0 +1,13 @@
+{
+  "id": "whats-new.setup-lists",
+  "steps": [
+    {
+      "anchor": "guide-button",
+      "body": [
+        {
+          "message": "guide.whatsNew.setupLists"
+        }
+      ]
+    }
+  ]
+}

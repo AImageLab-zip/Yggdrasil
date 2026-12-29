@@ -31,9 +31,10 @@ export const INSTITUTION = "E2E Institute of Imaging";
 
 /**
  * The stand-in LLM provider (OpenAI-compatible, `llm-stub.ts`) that Playwright starts for the
- * whole run: the suite never calls a real provider.
+ * whole run: the suite never calls a real provider. `YGG_E2E_LLM_PORT` moves it, on a machine where
+ * another run holds the port: Playwright would otherwise use that one's answers.
  */
-export const LLM_STUB_PORT = 8189;
+export const LLM_STUB_PORT = Number(process.env.YGG_E2E_LLM_PORT ?? 8189);
 
 /** API settings for every server process and `ygg-admin` call of the suite. */
 export const apiEnv: Record<string, string> = {

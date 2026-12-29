@@ -138,8 +138,8 @@ test("the setup wizard of a new project", async ({ page }) => {
   await expect(page.locator(".driver-popover")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator('[data-guide="guided-questions"]').click();
-  await page.locator('[data-guide="guided-option"][data-option="ygg.volume@1"]').click();
-  await page.locator('[data-guide="guided-choose"]').click();
+  await page.locator('[data-guide="guided-row"][data-row="ygg.volume@1"]').click();
+  await page.locator('[data-guide="guided-go-on"]').click();
   await expect(page.locator('[data-guide="workspace-preview-shell"]')).toBeVisible();
   expect(violations, "CSP violations").toEqual([]);
 });

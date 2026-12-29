@@ -92,6 +92,34 @@ export function typeHelp(
   };
 }
 
+/**
+ * How a plugin's option reads in the project set-up (1.19.0): the row that offers it, and its "How
+ * it works" card. Built-in plugins name catalog messages of the app, catalog plugins messages of
+ * their own catalogs.
+ */
+export interface PluginCard {
+  /** The row's few words, from the reader's side ("Paint structures"); without it, the name. */
+  readonly title?: HelpMessage;
+  /** How readers do it, in two sentences at most. */
+  readonly how: HelpMessage;
+  /** What data comes out of it, in one sentence. */
+  readonly data?: HelpMessage;
+  /** A small picture, where one helps (`Drawing` of `@yggdrasil/ui`); it takes no props. */
+  readonly drawing?: ComponentType;
+}
+
+/**
+ * Where an annotation type stands among what readers can be asked to do: marked on the image, a
+ * measure taken on it, a question answered, or marked in time.
+ */
+export type TypeGroup = "image" | "measure" | "question" | "time";
+
+/** An annotation type's card (1.19.0). */
+export interface TypeCard extends PluginCard {
+  /** Without it, a type that draws is `image` and any other `question`. */
+  readonly group?: TypeGroup;
+}
+
 /** The value a show-if condition compares (`specs/README.md`, Show-if conditions). */
 export type ConditionValue = string | number | boolean | readonly string[];
 
@@ -134,6 +162,11 @@ export interface AnnotationTypePlugin<Body = unknown, Config = unknown> {
    * of its own catalogs (see `nameId`).
    */
   readonly helpIds?: { readonly description: string; readonly example: string };
+  /**
+   * The type's row and "How it works" card in the project set-up (1.19.0). Optional: without it
+   * the row shows the type's name and the card its `description` and `example`.
+   */
+  readonly card?: TypeCard;
   /** The body schema and its validator. */
   readonly body: SchemaCheck<Body>;
   /** The task-config schema and its validator. */

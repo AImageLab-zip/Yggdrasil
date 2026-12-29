@@ -35,6 +35,7 @@ import type { GuideRequest, SendGuide } from "./guideStream.ts";
 import { ASK, changeTools, SAY } from "./guideTools.ts";
 import { proposalText } from "./operationText.ts";
 import { formatSay } from "./say.ts";
+import { allRows } from "./stages.ts";
 import { conversationAt, decodeConversation, encodeConversation } from "./store.ts";
 
 const intl = createIntl({ locale: "en-GB", messages: {}, onError: () => {} });
@@ -149,6 +150,15 @@ function contextOf(existing: ChangeContext["existing"], base = PUBLISHED) {
       entries: state.entries,
       memory: state.memory,
       models: [],
+      rows: (text) =>
+        allRows({
+          text: text ?? state.text,
+          registry,
+          memory: state.memory,
+          offered: [],
+          intl,
+          changing: true,
+        }),
       format: (say) => formatSay(intl, registry, say),
     };
   };
@@ -397,6 +407,31 @@ describe("changing a published project", () => {
     expect(state.text).toBe(START);
   });
 
+  it("links the screens an answer names without its places, when it changed nothing", async () => {
+    const placesOf = async (answered: Turn) => {
+      const { driver } = model(answered, turnOf());
+      const state = await answer(driver, NEW, text("x"), contextOf(savedWork({}).existing));
+      const said = state.entries.find((entry) => entry.kind === "say" && "plain" in entry.text);
+      return said?.kind === "say" ? said.places : "nothing said";
+    };
+    const plain = (words: string): Turn => ({
+      ...turnOf(),
+      content: [{ type: "text", text: words }],
+    });
+    // Plain text has no `places`; a `say` may leave them out.
+    expect(await placesOf(plain("That is done on the People screen."))).toEqual(["people"]);
+    expect(
+      await placesOf(turnOf(call("say", { text: "See Folders, or Processors.", places: [] }))),
+    ).toEqual(["folders", "processors"]);
+    // The words in a sentence about something else are not a screen's name.
+    expect(await placesOf(plain("Two people read each image."))).toBeUndefined();
+    const renamed = turnOf(
+      call("update_task", { task: "finding", name: "Result", stated: true }),
+      call("say", { text: "The People screen lists who reads it." }),
+    );
+    expect(await placesOf(renamed)).toBeUndefined();
+  });
+
   it("leads to the full editor when the assistant fails, over the limit or not", async () => {
     const limit = new ApiError(new Response(null, { status: 429 }), {
       type: "urn:ygg:problem:rate-limited",
@@ -552,6 +587,7 @@ describe("a change's card in the log", () => {
       set_reading_plan: { task: "lesions", plan: { kind: "n-independent", n: 3 } },
       set_area: { task: "lesions", limited: true },
       set_show_if: { task: "finding", condition: null },
+      set_study_options: { task: "finding", confidence: true, repeatPercent: 10 },
       add_form_field: { type: "ygg.value.number@1", name: "Age" },
       update_form_field: { field: "age", required: true },
       remove_form_field: { field: "age" },

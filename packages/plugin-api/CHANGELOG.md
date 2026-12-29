@@ -1,5 +1,10 @@
 # Changelog of `@yggdrasil/plugin-api`
 
+## 1.19.0 (28 December 2026)
+
+- **How a plugin reads in the project set-up.** `AnnotationTypePlugin.card` (`TypeCard`) and `ModalityPlugin.card` (`PluginCard`): the few words of the row that offers it, how readers do it, what data comes out, an optional small drawing and, for a type, its group (`image`, `measure`, `question`, `time`). The set-up lists every registered plugin that fits, so a plugin without a card is there too: by its name, with its description and example as the card.
+- Optional and backward compatible: plugins built against 1.18 load unchanged.
+
 ## 1.18.0 (23 December 2026)
 
 - **Which entry a series is, known or guessed.** `ScannedSeries.matched`: true when the files or their paths tell which of several fitting `entries` a series is. The upload page uploads it at once; without it, and with several entries, it asks the uploader. Optional: a plugin built against 1.17 has its series of several entries asked about.

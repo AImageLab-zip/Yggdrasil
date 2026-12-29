@@ -7,17 +7,14 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import type { Manifest, PipelineStep } from "@yggdrasil/specs";
 import { Button } from "@yggdrasil/ui";
 import { ArrowLeft, Send } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { registry } from "../../plugins.ts";
-import {
-  DictationChoice,
-  useAddSetupDictation,
-  useSetupDictation,
-} from "../../processors/Dictation.tsx";
-import type { DictationPlan } from "../../processors/dictationSetup.ts";
+import { DictationChoice, useSetupDictation } from "../../processors/Dictation.tsx";
+import { dictationOffer, dictationPlan } from "../../processors/dictationSetup.ts";
 import { blocksPublishing, type DraftProblem } from "../check.ts";
 import { useText } from "../items.tsx";
 import { readDraft } from "../model.ts";
@@ -28,12 +25,30 @@ import { manifestCheckQuery, publish } from "../setup.ts";
 import { decisionNames } from "./Decisions.tsx";
 import { type DecisionStatus, type PrivacyFacts, privacyMissing } from "./decisions.ts";
 import { describeManifest } from "./describeManifest.ts";
-import { DECISIONS, type DecisionId } from "./driver.ts";
-import { deleteConversation } from "./store.ts";
+import { DECISIONS, type DecisionId, NO_FOLDERS } from "./driver.ts";
+import { chosenModels, connectionText, modelOffers, modelSteps } from "./models.ts";
+import { folderWords } from "./operationText.ts";
+import { makeFolders, plannedFolders } from "./plannedFolders.ts";
+import { formatValues } from "./say.ts";
+import { type StageInput, unusedRows } from "./stages.ts";
+import { deleteConversation, keepUnconnected } from "./store.ts";
 
 const messages = defineMessages({
   title: { id: "guided.review.title", defaultMessage: "Review and create" },
   project: { id: "guided.review.project", defaultMessage: "Your project" },
+  modelLeft: {
+    id: "guided.review.modelLeft",
+    defaultMessage: "not added, as no task can hold what it writes any more.",
+  },
+  modelSilent: {
+    id: "guided.review.modelSilent",
+    defaultMessage: "Nothing runs it at the moment: its work waits until something does.",
+  },
+  unused: { id: "guided.review.unused", defaultMessage: "What you did not use" },
+  unusedText: {
+    id: "guided.review.unusedText",
+    defaultMessage: "Nothing here is missing. Go back to add any of it, now or in a later version.",
+  },
   before: { id: "guided.review.before", defaultMessage: "Before you create it" },
   checking: { id: "guided.review.checking", defaultMessage: "The server is checking the draft…" },
   ready: {
@@ -54,6 +69,15 @@ const messages = defineMessages({
 const openMessage = defineMessage<{ decision: string }>({
   id: "guided.review.open",
   defaultMessage: "{decision} is still open.",
+});
+const unusedMessage = defineMessage<{ stage: string; count: number }>({
+  id: "guided.review.unusedStage",
+  defaultMessage: "{stage}: {count, number} more",
+});
+const foldersMessage = defineMessage<{ folders: string }>({
+  id: "guided.review.folders",
+  defaultMessage:
+    "Folders: {folders}. They start empty: put people on them on the Data page, and patients in them as you upload.",
 });
 const waitingMessage = defineMessage<{ decision: string }>({
   id: "guided.review.waiting",
@@ -122,6 +146,7 @@ export function Review({
   wizard,
   states,
   facts,
+  input,
   problems,
   onBack,
   onGoTo,
@@ -130,6 +155,8 @@ export function Review({
   wizard: WizardState;
   states: Readonly<Record<DecisionId, DecisionStatus>>;
   facts: PrivacyFacts;
+  /** What the stages list, for what was not used, and what was chosen outside the manifest. */
+  input: StageInput;
   /** The client's blocking problems. */
   problems: readonly DraftProblem[];
   onBack: () => void;
@@ -145,22 +172,48 @@ export function Review({
     () => describeManifest(readDraft(wizard.text), registry, intl, text),
     [wizard.text, intl, text],
   );
+  const folders = input.memory.folders ?? NO_FOLDERS;
+  const divided = folders.divide !== "none" || folders.twice;
+  const unused = useMemo(() => unusedRows(input), [input]);
   const clientBlocking = problems.filter(blocksPublishing);
   const dryRun = useQuery({
     ...manifestCheckQuery(project, wizard.text),
     enabled: clientBlocking.length === 0 && !readOnly,
   });
   const dictation = useSetupDictation(project, wizard.text);
-  const addDictation = useAddSetupDictation(project.id);
+  // The models chosen that still fit, then dictation, as one pipeline.
+  const chosen = useMemo(() => modelSteps(input.offered, input.text, input.memory), [input]);
+  const steps = useMemo(() => {
+    if (!wizard.dictation || !dictation) return chosen.steps;
+    const manifest = JSON.parse(wizard.text) as Manifest;
+    const offer = dictationOffer(input.offered);
+    return dictationPlan(manifest, chosen.steps, new Map(), offer)?.steps ?? chosen.steps;
+  }, [wizard.dictation, wizard.text, dictation, chosen, input.offered]);
+  const models = useMemo(() => {
+    const wanted = new Set(chosenModels(input.memory).map(({ id }) => id));
+    return modelOffers(input).filter(({ id }) => wanted.has(id));
+  }, [input]);
   const create = useMutation({
     // What to add is fixed at the press: publishing ends the draft it comes from.
-    mutationFn: ({ manifest }: { manifest: string; dictation: DictationPlan | null }) =>
-      publish(queryClient, project.id, manifest, 1, wizard.encryptText),
-    onSuccess: async (_, chosen) => {
+    mutationFn: async ({
+      manifest,
+      folders: names,
+      models: steps,
+    }: {
+      manifest: string;
+      folders: readonly string[];
+      models: readonly PipelineStep[];
+    }) => {
+      await makeFolders(queryClient, project.id, names);
+      // Kept before the project exists: whatever happens next, they are connected or named.
+      await keepUnconnected(queryClient, project.id, steps);
+      await publish(queryClient, project.id, manifest, 1, wizard.encryptText);
+    },
+    onSuccess: async () => {
       await deleteConversation(queryClient, project.id).catch(() => undefined);
+      // The project's page connects them (`Unconnected.tsx`): this one is gone once version 1 is
+      // published.
       await navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
-      // From the project's page: this one is gone once version 1 is published.
-      await addDictation(chosen.dictation, chosen.manifest);
     },
     onError: (error) => wizard.refuse(serverProblems(error)),
   });
@@ -213,6 +266,15 @@ export function Review({
           {sentences.map((sentence) => (
             <p key={sentence}>{sentence}</p>
           ))}
+          {models.map((model) => (
+            <p key={model.id} data-guide="guided-review-model">
+              {model.name}: {connectionText(intl, model) ?? intl.formatMessage(messages.modelLeft)}
+              {!model.running && ` ${intl.formatMessage(messages.modelSilent)}`}
+            </p>
+          ))}
+          {divided && (
+            <p>{intl.formatMessage(foldersMessage, { folders: folderWords(folders, intl) })}</p>
+          )}
         </div>
         {dictation && (
           <DictationChoice
@@ -254,6 +316,40 @@ export function Review({
           </p>
         )}
       </ReviewPart>
+      {unused.length > 0 && (
+        <ReviewPart id="guided-review-unused" title={intl.formatMessage(messages.unused)}>
+          <p className="text-xs text-fg-muted">{intl.formatMessage(messages.unusedText)}</p>
+          <div className="flex flex-col border-y border-line" data-guide="guided-review-unused">
+            {unused.map(({ stage, rows }) => (
+              <details key={stage} className="border-b border-line last:border-b-0">
+                <summary className="cursor-pointer px-2 py-1.5 text-sm outline-none hover:bg-subtle focus-visible:focus-ring pointer-coarse:py-2.5">
+                  {formatValues(intl, unusedMessage, {
+                    stage: intl.formatMessage(decisionNames[stage]),
+                    count: rows.length,
+                  })}
+                </summary>
+                <div className="flex flex-col items-start gap-1 px-2 pb-2 ps-6 text-sm">
+                  <p className="text-fg-muted">
+                    {intl.formatList(
+                      rows.map((row) => row.label),
+                      { type: "unit" },
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="rounded-control underline outline-none focus-visible:focus-ring"
+                    onClick={() => onGoTo(stage)}
+                  >
+                    {intl.formatMessage(goToMessage, {
+                      decision: intl.formatMessage(decisionNames[stage]),
+                    })}
+                  </button>
+                </div>
+              </details>
+            ))}
+          </div>
+        </ReviewPart>
+      )}
       <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
         <p className="text-xs text-fg-muted">
           <FormattedMessage {...messages.permanent} />
@@ -268,7 +364,8 @@ export function Review({
           onPress={() =>
             create.mutate({
               manifest: wizard.text,
-              dictation: wizard.dictation ? dictation : null,
+              folders: plannedFolders(folders, intl),
+              models: steps,
             })
           }
           data-guide="guided-create"
