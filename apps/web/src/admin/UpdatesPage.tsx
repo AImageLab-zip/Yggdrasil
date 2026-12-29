@@ -93,7 +93,6 @@ const messages = defineMessages({
   replaces: { id: "admin.updates.replaces", defaultMessage: "It replaces what you are writing." },
   nothingSent: { id: "admin.updates.nothingSent", defaultMessage: "Nothing sent yet." },
   when: { id: "admin.updates.when", defaultMessage: "When" },
-  by: { id: "admin.updates.by", defaultMessage: "By" },
   people: { id: "admin.updates.people", defaultMessage: "People" },
 });
 
@@ -127,6 +126,11 @@ const skippedMessage = defineMessage<{ count: number }>({
 const sentPeople = defineMessage<{ subject: string }>({
   id: "admin.updates.sentPeople",
   defaultMessage: "Who “{subject}” was for",
+});
+
+const sentBy = defineMessage<{ email: string }>({
+  id: "admin.updates.sentBy",
+  defaultMessage: "By {email}",
 });
 
 const deliveredOf = defineMessage<{ delivered: number; recipients: number }>({
@@ -532,7 +536,6 @@ function SentEmails({
           <TableHeader>
             <Column isRowHeader>{intl.formatMessage(messages.subject)}</Column>
             <Column>{intl.formatMessage(messages.when)}</Column>
-            <Column>{intl.formatMessage(messages.by)}</Column>
             <Column className="text-end">{intl.formatMessage(messages.people)}</Column>
           </TableHeader>
           <TableBody items={data}>
@@ -541,15 +544,20 @@ function SentEmails({
                 <Cell>
                   <Button
                     variant="ghost"
-                    className="-ms-2 h-auto min-h-control py-1 text-start wrap-anywhere whitespace-normal underline underline-offset-2"
+                    className="-ms-2 h-auto min-h-control max-w-full shrink justify-start py-1 text-start wrap-anywhere whitespace-normal underline underline-offset-2"
                     onPress={() => setOpen(row)}
                     data-guide="console-update-sent-open"
                   >
                     {row.subject}
                   </Button>
+                  {/* Under the subject, so that the row fits a phone. */}
+                  {row.sentBy && (
+                    <p className="text-xs wrap-anywhere text-fg-muted">
+                      {intl.formatMessage(sentBy, { email: row.sentBy })}
+                    </p>
+                  )}
                 </Cell>
-                <Cell className="whitespace-nowrap">{formatWhen(intl, row.sentAt, "")}</Cell>
-                <Cell className="wrap-anywhere">{row.sentBy ?? ""}</Cell>
+                <Cell className="sm:whitespace-nowrap">{formatWhen(intl, row.sentAt, "")}</Cell>
                 <Cell className="text-end whitespace-nowrap tabular-nums">
                   {intl.formatMessage(deliveredOf, {
                     delivered: row.delivered,
