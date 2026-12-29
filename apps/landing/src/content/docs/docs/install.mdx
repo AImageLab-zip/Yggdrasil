@@ -132,7 +132,7 @@ The first start creates the database, the bucket and its key, migrates, and obta
 
 ## The first superadmin
 
-Superadmins approve project requests (which creates the project, invites the requester as its first admin and copies what the request says about the project, never who sent it, into a brief its admins see when they set it up), set quotas and manage accounts. They cannot read project data unless a project admin adds them as members. Each superadmin is emailed when a verified project request arrives; the console's **Requests** page turns that off for their own account, and its navigation counts the requests they have not seen.
+Superadmins approve project requests (which creates the project, invites the requester as its first admin and copies what the request says about the project, never who sent it, into a brief its admins see when they set it up), set quotas and manage accounts. The Console shows them no images or annotations. They can add an admin to a server-encrypted project, and whoever runs the server can read its data; an end-to-end encrypted project opens to them only if one of its admins adds them. Each superadmin is emailed when a verified project request arrives; the console's **Requests** page turns that off for their own account, and its navigation counts the requests they have not seen.
 
 ```bash
 docker compose -f deploy/compose.yml exec api ygg-admin create-superadmin you@example.org
@@ -307,7 +307,7 @@ The prefix `exports/` holds export archives: plain, unencrypted zips of what a p
 :::
 
 :::danger[Backups do not hold keys]
-Every file and record in a backup is encrypted with keys that only project members' devices hold, so a backup restores a project only while its members can still unlock their keys. If every admin of a project loses access to their keys, nobody can recover the data, the operator included. Each end-to-end encrypted project needs at least two admins, and each member should keep their data password safe. The only recovery at launch is re-share: a member who lost their keys starts over with new ones, and an admin shares the project key with them again after comparing a safety code.
+Every file and record in a backup is encrypted, and the backup does not hold the keys. A server-encrypted project's key is also held by the server, under `deploy/secrets/open_projects_key`: keep that file, since without it the server can let nobody in, and guard it, since whoever has it and the backup can read the project. An end-to-end encrypted project's keys are only on its members' devices: if every admin loses access to their keys, nobody can recover the data, the operator included. Each such project needs at least two admins, and each member should keep their data password safe. The only recovery there is re-share: a member who lost their keys starts over with new ones, and an admin shares the project key with them again after comparing a safety code.
 :::
 
 ## Export worker

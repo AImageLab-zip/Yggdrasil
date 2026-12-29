@@ -77,7 +77,7 @@ The server needs some plaintext to route data, enforce permissions and report us
 - data: how many patients, studies, series and files there are, their sizes, modality types, upload times and site;
 - annotations: who annotated what and when, task progress and status, but not the content.
 
-Clinical values, pseudonyms, descriptions, images, annotation content and processor logs are encrypted.
+Clinical values, pseudonyms, descriptions, images, annotation content and processor logs are encrypted. The operator can still read them in a server-encrypted project, because the server holds its key.
 
 ## The honest limits
 
@@ -93,7 +93,7 @@ Clinical values, pseudonyms, descriptions, images, annotation content and proces
 - **An approved device gets your keys.** Approve only your own devices, and only when both screens show the same code.
 - **Server-encrypted projects** are readable by the operator, by design (above).
 - **Export archives are not encrypted.** Until it expires, an archive on the server can be read by whoever holds its link (and its code, when the link has one), by the operator, and by anyone with access to the server's storage.
-- **Lost keys mean lost data.** If every admin of a project loses access to their keys, nobody can recover the data, including the operator. End-to-end encrypted projects need at least two admins, and every member keeps a data password.
+- **Lost keys mean lost data.** If every admin of an end-to-end encrypted project loses access to their keys, nobody can recover the data, including the operator. These projects need at least two admins, and every member keeps a data password.
 
 ## Reporting a vulnerability
 

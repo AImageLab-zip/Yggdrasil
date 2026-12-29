@@ -132,7 +132,7 @@ Il primo avvio crea il database, il bucket e la sua chiave, esegue le migrazioni
 
 ## Il primo superamministratore
 
-I superamministratori approvano le richieste di progetto (il che crea il progetto, invita chi lo ha richiesto come suo primo amministratore e copia ciò che la richiesta dice del progetto, mai chi l'ha inviata, in una descrizione iniziale che i suoi amministratori vedono quando lo impostano), impostano le quote e gestiscono gli account. Non possono leggere i dati di un progetto a meno che un amministratore del progetto non li aggiunga come membri. Ogni superamministratore riceve un'email quando arriva una richiesta di progetto verificata; la pagina **Richieste** della console lo disattiva per il proprio account, e la sua navigazione conta le richieste che non ha ancora visto.
+I superamministratori approvano le richieste di progetto (il che crea il progetto, invita chi lo ha richiesto come suo primo amministratore e copia ciò che la richiesta dice del progetto, mai chi l'ha inviata, in una descrizione iniziale che i suoi amministratori vedono quando lo impostano), impostano le quote e gestiscono gli account. La Console non mostra loro immagini né annotazioni. Possono aggiungere un amministratore a un progetto cifrato lato server, e chi gestisce il server può leggerne i dati; un progetto cifrato end-to-end si apre per loro solo se uno dei suoi amministratori li aggiunge. Ogni superamministratore riceve un'email quando arriva una richiesta di progetto verificata; la pagina **Richieste** della console lo disattiva per il proprio account, e la sua navigazione conta le richieste che non ha ancora visto.
 
 ```bash
 docker compose -f deploy/compose.yml exec api ygg-admin create-superadmin you@example.org
@@ -307,7 +307,7 @@ Il prefisso `exports/` contiene gli archivi di esportazione: zip in chiaro, non 
 :::
 
 :::danger[I backup non contengono chiavi]
-Ogni file e record in un backup è cifrato con chiavi che solo i dispositivi dei membri del progetto possiedono, quindi un backup ripristina un progetto solo finché i suoi membri possono ancora sbloccare le proprie chiavi. Se ogni amministratore di un progetto perde l'accesso alle proprie chiavi, nessuno può recuperare i dati, gestore incluso. Ogni progetto cifrato end-to-end ha bisogno di almeno due amministratori, e ogni membro dovrebbe conservare al sicuro la sua password dei dati. L'unica modalità di recupero al lancio è la ricondivisione: un membro che ha perso le proprie chiavi ricomincia con chiavi nuove, e un amministratore condivide di nuovo con lui la chiave del progetto dopo aver confrontato un codice di sicurezza.
+Ogni file e record in un backup è cifrato, e il backup non contiene le chiavi. La chiave di un progetto cifrato lato server è anche del server, protetta da `deploy/secrets/open_projects_key`: conserva quel file, perché senza il server non può far entrare nessuno, e custodiscilo, perché chi ha il file e il backup può leggere il progetto. Le chiavi di un progetto cifrato end-to-end sono solo sui dispositivi dei suoi membri: se ogni amministratore perde l'accesso alle proprie chiavi, nessuno può recuperare i dati, gestore incluso. Ogni progetto di questo tipo ha bisogno di almeno due amministratori, e ogni membro dovrebbe conservare al sicuro la sua password dei dati. Lì l'unica modalità di recupero è la ricondivisione: un membro che ha perso le proprie chiavi ricomincia con chiavi nuove, e un amministratore condivide di nuovo con lui la chiave del progetto dopo aver confrontato un codice di sicurezza.
 :::
 
 ## Worker di esportazione

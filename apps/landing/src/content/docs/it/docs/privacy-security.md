@@ -77,7 +77,7 @@ Il server ha bisogno di alcuni dati in chiaro per instradare i dati, applicare i
 - dati: quanti pazienti, studi, serie e file ci sono, le loro dimensioni, i tipi di modalità, gli orari di caricamento e il centro;
 - annotazioni: chi ha annotato cosa e quando, l'avanzamento delle attività e il loro stato, ma non il contenuto.
 
-Valori clinici, pseudonimi, descrizioni, immagini, contenuto delle annotazioni e log dei processori sono cifrati.
+Valori clinici, pseudonimi, descrizioni, immagini, contenuto delle annotazioni e log dei processori sono cifrati. In un progetto cifrato lato server il gestore può comunque leggerli, perché il server ne possiede la chiave.
 
 ## I limiti, onestamente
 
@@ -93,7 +93,7 @@ Valori clinici, pseudonimi, descrizioni, immagini, contenuto delle annotazioni e
 - **Un dispositivo approvato riceve le tue chiavi.** Approva solo i tuoi dispositivi, e solo quando entrambi gli schermi mostrano lo stesso codice.
 - **I progetti cifrati dal server** sono leggibili dal gestore, per scelta (sopra).
 - **Gli archivi di esportazione non sono cifrati.** Fino alla scadenza, un archivio sul server può essere letto da chi ne possiede il link (e il codice, quando il link ne ha uno), dal gestore e da chiunque abbia accesso allo storage del server.
-- **Chiavi perse significano dati persi.** Se tutti gli amministratori di un progetto perdono l'accesso alle loro chiavi, nessuno può recuperare i dati, nemmeno il gestore. I progetti cifrati end-to-end hanno bisogno di almeno due amministratori, e ogni membro ha una password dei dati.
+- **Chiavi perse significano dati persi.** Se tutti gli amministratori di un progetto cifrato end-to-end perdono l'accesso alle loro chiavi, nessuno può recuperare i dati, nemmeno il gestore. Questi progetti hanno bisogno di almeno due amministratori, e ogni membro ha una password dei dati.
 
 ## Segnalare una vulnerabilità
 
