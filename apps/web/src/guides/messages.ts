@@ -762,7 +762,7 @@ const pageTours = defineMessages({
   },
   "guide.console.users.updates": {
     id: "guide.console.users.updates",
-    defaultMessage: "Write to the people who asked for news.",
+    defaultMessage: "Write to the people you pick about updates.",
   },
   "guide.console.updates.form": {
     id: "guide.console.updates.form",
@@ -772,17 +772,23 @@ const pageTours = defineMessages({
     id: "guide.console.updates.preview",
     defaultMessage: "How the email looks, with the link that stops them.",
   },
+  "guide.console.updates.people": {
+    id: "guide.console.updates.people",
+    defaultMessage:
+      "Tick people, or filter and select all shown. People who did not ask for updates are marked and added apart; people who unsubscribed cannot be picked.",
+  },
   "guide.console.updates.test": {
     id: "guide.console.updates.test",
-    defaultMessage: "Sends it to you alone. Each change of the text needs a new test.",
+    defaultMessage: "Sends it to you alone, if you want to see it in your mailbox first.",
   },
   "guide.console.updates.send": {
     id: "guide.console.updates.send",
-    defaultMessage: "Sends the tested text to everybody who asked for updates, once.",
+    defaultMessage: "Shows who gets it before it goes. Nobody gets the same text twice.",
   },
   "guide.console.updates.sent": {
     id: "guide.console.updates.sent",
-    defaultMessage: "What was sent, when, by whom and to how many.",
+    defaultMessage:
+      "What was sent, when and by whom. A subject opens the list of people, and lets you send the text to others.",
   },
   "guide.console.users.table": {
     id: "guide.console.users.table",

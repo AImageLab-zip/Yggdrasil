@@ -169,6 +169,24 @@ async def project_creation(db: AsyncSession, user: User) -> ProjectCreation:
     return ProjectCreation(allowed=allowed, created=created, limit=user.project_limit)
 
 
+class UpdatesChoice(StrEnum):
+    """What a person said about emails about updates (``auth.updates``)."""
+
+    ASKED = "asked"
+    """They asked for them, and that stands."""
+    NONE = "none"
+    """They never said anything."""
+    STOPPED = "stopped"
+    """They stopped them: nobody writes to them until they ask again."""
+
+    @classmethod
+    def of(cls, user: User) -> UpdatesChoice:
+        given, withdrawn = user.updates_consented_at, user.updates_withdrawn_at
+        if withdrawn is not None and (given is None or withdrawn >= given):
+            return cls.STOPPED
+        return cls.NONE if given is None else cls.ASKED
+
+
 class UpdatesConsent(ApiModel):
     """The account's consent to emails about updates (``auth.updates``)."""
 
@@ -177,15 +195,14 @@ class UpdatesConsent(ApiModel):
     consented_at: datetime | None = None
     """When it was last given."""
     withdrawn_at: datetime | None = None
-    """When it was last withdrawn."""
+    """When it was last withdrawn, or refused by a person who never gave it."""
 
     @classmethod
     def of(cls, user: User) -> UpdatesConsent:
-        given, withdrawn = user.updates_consented_at, user.updates_withdrawn_at
         return cls(
-            wanted=given is not None and (withdrawn is None or withdrawn < given),
-            consented_at=given,
-            withdrawn_at=withdrawn,
+            wanted=UpdatesChoice.of(user) is UpdatesChoice.ASKED,
+            consented_at=user.updates_consented_at,
+            withdrawn_at=user.updates_withdrawn_at,
         )
 
 

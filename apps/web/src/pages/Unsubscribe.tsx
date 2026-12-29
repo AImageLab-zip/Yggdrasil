@@ -15,7 +15,7 @@ const messages = defineMessages({
   done: { id: "unsubscribe.done", defaultMessage: "Stopped" },
   next: {
     id: "unsubscribe.next",
-    defaultMessage: "Changed your mind? Ask for them again on your Profile page.",
+    defaultMessage: "Changed your mind? Ask for them on your Profile page.",
   },
 });
 

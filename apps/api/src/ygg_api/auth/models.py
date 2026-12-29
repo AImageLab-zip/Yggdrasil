@@ -176,8 +176,9 @@ class User(IdMixin, TimestampMixin, Base):
     ``terms_acceptances``)."""
     terms_accepted_at: Mapped[datetime | None] = _ts(nullable=True)
 
-    # Emails about updates (``auth.updates``): on the person's consent only, which stands while it
-    # was given later than it was withdrawn. The latest of each time is kept.
+    # Emails about updates (``auth.updates``): the consent stands while it was given later than it
+    # was withdrawn. The latest of each time is kept. Withdrawn alone: they stopped emails they
+    # never asked for. Neither: they never said anything.
     updates_consented_at: Mapped[datetime | None] = _ts(nullable=True)
     updates_withdrawn_at: Mapped[datetime | None] = _ts(nullable=True)
 

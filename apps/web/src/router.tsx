@@ -687,9 +687,9 @@ const adminUserRoute = createRoute({
   component: lazyRouteComponent(() => import("./admin/UserPage.tsx"), "AdminUserPage"),
 });
 
-/** Emails about updates, for the people who asked for them. */
+/** Emails about updates, for the people a superadmin picks: the one Console page a phone shows. */
 const adminUpdatesRoute = createRoute({
-  staticData: { title: "updateEmails" },
+  staticData: { title: "updateEmails", phone: "full" },
   getParentRoute: () => adminRoute,
   path: "updates",
   component: lazyRouteComponent(() => import("./admin/UpdatesPage.tsx"), "AdminUpdatesPage"),

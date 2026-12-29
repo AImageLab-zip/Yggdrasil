@@ -18,6 +18,14 @@
       ]
     },
     {
+      "anchor": "console-update-people",
+      "body": [
+        {
+          "message": "guide.console.updates.people"
+        }
+      ]
+    },
+    {
       "anchor": "console-update-test",
       "body": [
         {
