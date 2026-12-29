@@ -171,6 +171,20 @@ def test_dicom_with_a_second_picture_stops() -> None:
         blacken(raw.getvalue(), DICOM, [box((0, 1), (0, 1))])
 
 
+@pytest.mark.parametrize("name", ["CT_small.dcm", "SC_rgb_rle_2frame.dcm"])
+def test_dicom_with_frames_its_header_does_not_state_stops(name: str) -> None:
+    dataset = pydicom.dcmread(io.BytesIO(read(name)))
+    if dataset.file_meta.TransferSyntaxUID.is_compressed:
+        dataset.NumberOfFrames = 1
+    else:
+        # A second frame, which no viewer shows and nobody can cover.
+        dataset.PixelData = dataset.PixelData * 2
+    raw = io.BytesIO()
+    dataset.save_as(raw)
+    with pytest.raises(CoverError, match="than its header states"):
+        blacken(raw.getvalue(), DICOM, [box((0, 3), (0, 3))])
+
+
 @pytest.mark.parametrize(
     ("name", "why"),
     [
@@ -338,6 +352,21 @@ def test_nifti_on_every_volume_of_the_file(dtype: Any, packed: bool) -> None:
     assert (now[mask] == min(0, values.min())).all()
     # The same bytes every time: an archive part is written again after a lost lease.
     assert done == blacken(given, {"format": "nifti"}, [region])
+
+
+def test_a_volume_with_voxels_its_header_does_not_state_stops() -> None:
+    data = nib.Nifti1Image(np.ones((4, 4, 2), np.uint8), np.eye(4)).to_bytes()
+    region = box((0, 1), (0, 1), (0, 0))
+    assert blacken(data + b"\0\0", {"format": "nifti"}, [region])
+    with pytest.raises(CoverError, match="more voxels"):
+        blacken(data + bytes([7] * 16), {"format": "nifti"}, [region])
+    head = (
+        b"NRRD0005\ntype: uint8\ndimension: 3\nspace: left-posterior-superior\nsizes: 2 2 1\n"
+        b"space directions: (1,0,0) (0,1,0) (0,0,1)\nkinds: domain domain domain\n"
+        b"encoding: raw\nspace origin: (0,0,0)\n\n"
+    )
+    with pytest.raises(CoverError, match="more voxels"):
+        blacken(head + bytes([9] * 8), {"format": "nrrd"}, [box((0, 0), (0, 0))])
 
 
 @pytest.mark.parametrize("encoding", ["raw", "gzip"])

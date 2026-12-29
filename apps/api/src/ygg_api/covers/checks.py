@@ -104,6 +104,12 @@ async def remove_covers(db: AsyncSession, moment: datetime, *where: Any) -> None
     )
 
 
-async def reopen(db: AsyncSession, series_id: uuid.UUID | None) -> None:
-    """A series got another file: whoever checked it did not see that one."""
-    await db.execute(delete(PictureCheck).where(PictureCheck.series_id == series_id))
+async def reopen(db: AsyncSession, series_id: uuid.UUID | None) -> bool:
+    """A series got another file, or a box on it changed: whoever checked it did not see that.
+    Whether somebody had."""
+    gone = await db.scalars(
+        delete(PictureCheck)
+        .where(PictureCheck.series_id == series_id)
+        .returning(PictureCheck.series_id)
+    )
+    return gone.first() is not None

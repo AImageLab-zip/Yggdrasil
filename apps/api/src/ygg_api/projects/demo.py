@@ -96,11 +96,16 @@ async def set_demo(
             raise ProblemError(
                 409,
                 "covered-pictures",
-                "Some pictures have covered parts. Visitors would get them uncovered: make a "
-                "release and start the demo from it.",
+                "Somebody covered parts of these pictures, or a processor suggests to. Visitors of "
+                "a demo get the uploaded files, so they would see what is under the boxes. Make a "
+                "release, which blacks the parts out, and start a demo from its files.",
             )
         data_check = require_check(body.data_check) if body.demo else None
         project.demo = body.demo
+        if body.demo:
+            # A demo's pictures are shown as they are: nothing can be covered or checked there
+            # (and `projects.update` refuses to turn it on again while it is one).
+            project.anonymize = project.check_first = False
         await audit.append(
             db,
             audit.AuditAction.PROJECT_DEMO,

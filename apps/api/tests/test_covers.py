@@ -91,8 +91,28 @@ async def cover(setup: Lab, member: Any, series: str, **extra: Any) -> dict[str,
     return found
 
 
-async def check(setup: Any, member: Member, series: str) -> httpx2.Response:
-    return await member.http.put(f"{setup.url}/covers/pictures/{series}/checked")
+def digest(files: list[str]) -> str:
+    return hashlib.sha256(b"".join(sorted(uuid.UUID(f).bytes for f in files))).hexdigest()
+
+
+async def files_of(setup: Any, series: str) -> list[str]:
+    listed = await setup.admin.get(f"{setup.url}/assets", params={"seriesId": series})
+    assert listed.status_code == 200, listed.text
+    return [
+        row["id"]
+        for row in listed.json()["items"]
+        if row["role"] == "source" and row["state"] == "complete"
+    ]
+
+
+async def check(
+    setup: Any, member: Member, series: str, files: list[str] | None = None
+) -> httpx2.Response:
+    """As an app does that shows the picture's files (those it has now, unless given)."""
+    seen = await files_of(setup, series) if files is None else files
+    return await member.http.put(
+        f"{setup.url}/covers/pictures/{series}/checked", json={"files": digest(seen)}
+    )
 
 
 async def pictures(setup: Any, http: httpx2.AsyncClient, **params: Any) -> list[dict[str, Any]]:
@@ -312,6 +332,49 @@ async def test_pictures_are_to_check_until_somebody_says_so(lab: Lab) -> None:
     assert (await check(lab, lab.scoped, first.series[0])).status_code == 404
 
 
+async def test_a_box_changed_or_removed_puts_the_picture_back(lab: Lab) -> None:
+    """Whoever checked it saw the name covered: moved or gone, the box may show it."""
+    await switch(lab)
+    series = (await lab.tree()).series[0]
+    http = lab.annotator.http
+    box = await cover(lab, lab.annotator, series)
+
+    async def checked() -> bool:
+        return bool(await pictures(lab, http, state="checked"))
+
+    assert (await check(lab, lab.other, series)).status_code == 200
+    assert await checked()
+    moved = lab.sign(
+        http, payload(), annotation_id=box["id"], revision=2, target=on(series), task=COVERS
+    )
+    url = f"{lab.url}/covers/{box['id']}"
+    body = {"revision": 2, "payload": moved, "derivedFrom": []}
+    assert (await http.post(f"{url}/revisions", json=body)).status_code == 201
+    assert not await checked()
+
+    assert (await check(lab, lab.other, series)).status_code == 200
+    assert (await http.delete(url)).status_code == 204
+    assert not await checked()
+
+
+async def test_nobody_checks_files_they_did_not_see(lab: Lab) -> None:
+    await switch(lab)
+    series = (await lab.tree()).series[0]
+    await lab.asset(series)
+    seen = await files_of(lab, series)
+    assert seen
+    # Another file arrives while the page is open.
+    await lab.asset(series)
+    late = await check(lab, lab.annotator, series, seen)
+    assert refusal(late) == (409, "picture-changed")
+    assert await pictures(lab, lab.annotator.http, state="checked") == []
+    assert (await check(lab, lab.annotator, series)).status_code == 200
+    # One already checked is no way round it, and a request must say what it saw.
+    assert refusal(await check(lab, lab.other, series, seen)) == (409, "picture-changed")
+    url = f"{lab.url}/covers/pictures/{series}/checked"
+    assert (await lab.annotator.http.put(url)).status_code == 422
+
+
 async def test_checked_first_keeps_pictures_from_the_queue(lab: Lab) -> None:
     await publish(lab, readers=1)
     tree = await lab.tree(studies=2)
@@ -450,7 +513,11 @@ async def test_a_demo_project_shows_no_covered_picture(
     refused = await lab.admin.put(f"{lab.url}/demo", json=demo)
     assert refusal(refused) == (409, "covered-pictures")
     assert (await lab.admin.delete(f"{lab.url}/covers/{box['id']}")).status_code == 204
-    assert (await lab.admin.put(f"{lab.url}/demo", json=demo)).status_code == 200
+    # Without boxes it may be one, and the mode goes off with it: visitors have no boxes to read.
+    await switch(lab, True, checkFirst=True)
+    made = await lab.admin.put(f"{lab.url}/demo", json=demo)
+    assert made.status_code == 200, made.text
+    assert (made.json()["anonymize"], made.json()["checkFirst"]) == (False, False)
     http = lab.annotator.http
     refused = await http.post(f"{lab.url}/covers", json=signed(lab, http, on(series)))
     assert refusal(refused) == (409, "project-demo")
@@ -541,12 +608,15 @@ async def test_a_release_blacks_out_its_copy_only(rig: Rig) -> None:
     root = await rig.root()
     before = await stored(rig, asset)
     export = await rig.start([*items, rig.grant("cover", box["id"], root, revision=1)], stated(box))
-    # Removed after the start: this release still applies what it was granted.
+    assert (await rig.detail(export))["coversChanged"] is False
+    # Removed after the start: this release still applies what it was granted, and says so.
     removed = await rig.lab.annotator.http.delete(f"{rig.url}/covers/{box['id']}")
     assert removed.status_code == 204
     await rig.run()
     detail = await rig.detail(export)
     assert detail["status"] == "ready", rig.opened_note(export, detail["error"])
+    [listed] = (await rig.lab.admin.get(f"{rig.url}/exports")).json()["items"]
+    assert (detail["coversChanged"], listed["coversChanged"]) == (True, True)
     assert (detail["covers"], detail["pictures"]) == ("apply", {"total": 1, "checked": 0})
 
     archive = await rig.download(export)
