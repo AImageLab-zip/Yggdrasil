@@ -3,6 +3,7 @@
  * tool, the boxes on this picture and what processors suggest, and one main button, "Nothing else
  * to hide", which checks the picture and opens the next.
  */
+import type { Counter } from "@yggdrasil/cornerstone/counter";
 import { Button, cn, NumberField, selectedCellClasses } from "@yggdrasil/ui";
 import { ToolAction, useShortcut } from "@yggdrasil/viewer-shell";
 import {
@@ -18,7 +19,13 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ToggleButton } from "react-aria-components";
-import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
+import {
+  defineMessage,
+  defineMessages,
+  FormattedMessage,
+  type IntlShape,
+  useIntl,
+} from "react-intl";
 import { NEXT_KEY, TOOL_KEYS } from "../annotate/keys.ts";
 import { PanelNote, PanelSection, Segmented } from "../annotate/PanelSection.tsx";
 import { errorMessage } from "../errors.ts";
@@ -94,18 +101,38 @@ const dismissesMessage = defineMessage<{ count: number }>({
   defaultMessage:
     "Also dismisses {count, plural, one {the suggestion} other {the # suggestions}} left.",
 });
+type HeldValues = { first: number; last: number; scope: string; plane: string; count: number };
 const reachMessages = {
-  slices: defineMessage<{ first: number; last: number; scope: string }>({
+  slices: defineMessage<HeldValues>({
     id: "anonymize.reach.slices",
     defaultMessage:
-      "{scope, select, all {All slices} one {Slice {first}} other {Slices {first} to {last}}}",
+      "{scope, select, all {All slices} one {{plane, select, axial {Axial slice} sagittal {Sagittal slice} other {Coronal slice}} {first}} other {{plane, select, axial {Axial slices} sagittal {Sagittal slices} other {Coronal slices}} {first} to {last}}}",
   }),
-  frames: defineMessage<{ first: number; last: number; scope: string }>({
+  frames: defineMessage<HeldValues>({
     id: "anonymize.reach.frames",
     defaultMessage:
-      "{scope, select, all {Whole clip} one {Frame {first}} other {Frames {first} to {last}}}",
+      "{scope, select, all {Whole clip} one {Frame {first}} some {{count} frames} other {Frames {first} to {last}}}",
   }),
 };
+
+/** What a box holds for, in the numbers its viewer shows. */
+function heldText(
+  intl: IntlShape,
+  { reach, counter }: Pick<Listed, "reach" | "counter">,
+  kind: "slices" | "frames" | null,
+): string | null {
+  if (!reach || !counter || !kind) return null;
+  const all = scopeOf(reach) === "all";
+  const shown = counter.shown(reach.first, reach.last);
+  const [first, last] = shown ?? [0, 0];
+  return intl.formatMessage(reachMessages[kind], {
+    first,
+    last,
+    plane: counter.plane ?? "axial",
+    count: reach.last - reach.first + 1,
+    scope: all ? "all" : !shown ? "some" : first === last ? "one" : "range",
+  });
+}
 
 export interface AnonymizePanelProps {
   readonly anonymize: Anonymize;
@@ -439,15 +466,8 @@ function BoxRow({
   const { selected, select, remove, accept, dismiss, forget, setReach, kind } = anonymize;
   const chosen = selected === item.id;
   const suggestion = item.processor !== null;
-  const { reach } = item;
-  const held =
-    reach && kind
-      ? intl.formatMessage(reachMessages[kind], {
-          first: reach.first + 1,
-          last: reach.last + 1,
-          scope: scopeOf(reach),
-        })
-      : null;
+  const { reach, counter } = item;
+  const held = heldText(intl, item, kind);
   let note: ReactNode = null;
   if (item.saving === "retrying") note = <FormattedMessage {...messages.retrying} />;
   else if (item.saving === "refused") {
@@ -513,41 +533,58 @@ function BoxRow({
         )}
       </div>
       {note && <p className="px-3 pb-1.5 text-xs text-fg-muted">{note}</p>}
-      {chosen && !suggestion && item.mine && reach && kind && (
-        <ReachFields reach={reach} kind={kind} onChange={(next) => setReach(item.id, next)} />
+      {chosen && !suggestion && item.mine && reach && counter && kind && (
+        <ReachFields
+          reach={reach}
+          counter={counter}
+          kind={kind}
+          onChange={(next) => setReach(item.id, next)}
+        />
       )}
     </li>
   );
 }
 
-/** The slices or frames a box holds for: this one, a range, or all. */
+/**
+ * The slices or frames a box holds for: this one, a range, or all. The numbers are the viewer's
+ * (`Counter`); what is kept is the file's indices that hold all of them.
+ */
 function ReachFields({
   reach,
+  counter,
   kind,
   onChange,
 }: {
   reach: Reach;
+  counter: Counter;
   kind: "slices" | "frames";
   onChange: (reach: Reach) => void;
 }) {
   const intl = useIntl();
+  const [first, last] = counter.shown(reach.first, reach.last) ?? [counter.from, counter.to];
   // Where "this slice" goes back to: the first the box held for.
-  const [home, setHome] = useState(reach.first);
+  const [home, setHome] = useState(first);
   const [ranged, setRanged] = useState(false);
-  const found = scopeOf(reach);
-  const scope = ranged && found !== "all" ? "range" : found;
+  const all = scopeOf(reach) === "all";
+  const found = all ? "all" : first === last ? "one" : "range";
+  const scope = ranged && !all && counter.ordered ? "range" : found;
   const slices = kind === "slices";
+  /** Holds for the viewer's numbers `a` to `b`. */
+  const hold = (a: number, b: number) => {
+    const indices = counter.indices(a, b);
+    if (indices) onChange({ ...reach, first: indices[0], last: indices[1] });
+  };
   const field = (name: "first" | "last") => (
     <NumberField
       label={intl.formatMessage(name === "first" ? messages.from : messages.to)}
-      minValue={1}
-      maxValue={reach.count}
+      minValue={counter.from}
+      maxValue={counter.to}
       step={1}
-      value={reach[name] + 1}
+      value={name === "first" ? first : last}
       onChange={(value) => {
         if (!Number.isFinite(value)) return;
-        const next = { ...reach, [name]: Math.round(value) - 1 };
-        onChange(next.first > next.last ? { ...next, first: next.last, last: next.first } : next);
+        if (name === "first") hold(Math.round(value), last);
+        else hold(first, Math.round(value));
       }}
       data-guide={`anonymize-${name}`}
     />
@@ -560,10 +597,14 @@ function ReachFields({
         value={scope}
         options={[
           { id: "one", label: intl.formatMessage(slices ? messages.slice : messages.frame) },
-          {
-            id: "range",
-            label: intl.formatMessage(slices ? messages.sliceRange : messages.frameRange),
-          },
+          ...(counter.ordered
+            ? [
+                {
+                  id: "range" as const,
+                  label: intl.formatMessage(slices ? messages.sliceRange : messages.frameRange),
+                },
+              ]
+            : []),
           {
             id: "all",
             label: intl.formatMessage(slices ? messages.allSlices : messages.allFrames),
@@ -572,13 +613,13 @@ function ReachFields({
         onChange={(next) => {
           setRanged(next === "range");
           if (next === "all") {
-            setHome(reach.first);
+            setHome(first);
             onChange({ ...reach, first: 0, last: reach.count - 1 });
           } else if (next === "one") {
-            const at = found === "all" ? home : reach.first;
-            onChange({ ...reach, first: at, last: at });
-          } else if (found === "all") {
-            onChange({ ...reach, first: home, last: Math.min(home + 1, reach.count - 1) });
+            const at = all ? home : first;
+            hold(at, at);
+          } else if (all) {
+            hold(home, Math.min(home + 1, counter.to));
           }
         }}
       />

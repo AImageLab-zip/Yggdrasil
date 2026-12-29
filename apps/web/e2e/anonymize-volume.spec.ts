@@ -86,8 +86,37 @@ test("a box on a slice, on all of them, and on a video", async ({ page }, testIn
   await page.mouse.up();
   const cover = panel.locator('[data-guide="anonymize-cover"]');
   await expect(cover).toHaveCount(1);
-  await expect(cover).toContainText(/Slice \d+/);
   await shows(page, series, "axial", inside, true);
+  await expectSynced(page);
+
+  // The panel counts as the viewer does, though the file stores its slices the other way round.
+  const counted = async () => {
+    const text = await page
+      .locator('[data-guide="volume-axial"] [data-guide="volume-position"] [data-compact]')
+      .getAttribute("data-compact");
+    return Number(text?.split("/")[0]);
+  };
+  const drawn = await counted();
+  await expect(cover).toContainText(`Axial slice ${drawn}`);
+  // Two slices more, by the number the viewer gives them: those turn black, and the next does not.
+  await cover.getByText("Range", { exact: true }).click();
+  const first = cover.locator('[data-guide="anonymize-first"]').getByRole("textbox");
+  await expect(first).toHaveValue(String(drawn));
+  await first.fill(String(drawn - 2));
+  await first.press("Enter");
+  await first.blur();
+  await expect(cover).toContainText(`Axial slices ${drawn - 2} to ${drawn}`);
+  await expectSynced(page);
+  await page.locator('[data-guide="volume-axial"]').hover();
+  for (const back of [1, 2, 3]) {
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(counted).toBe(drawn - back);
+    const here: Point3 = [inside[0], inside[1], (await hook.focalPoint("axial"))[2]];
+    await shows(page, series, "axial", here, back < 3);
+  }
+  for (const _ of [1, 2, 3]) await page.keyboard.press("ArrowDown");
+  await expect.poll(counted).toBe(drawn);
+  await cover.getByText("This slice", { exact: true }).click();
   await expectSynced(page);
 
   // The coronal plane through the box shows it on that slice alone.

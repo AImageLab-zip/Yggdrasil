@@ -5,6 +5,7 @@
  * on, over covers instead of a task's shapes.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Counter, frameCounter, sliceCounter } from "@yggdrasil/cornerstone/counter";
 import type { CoverBox } from "@yggdrasil/cornerstone/covers";
 import { uuidv7 } from "@yggdrasil/crypto";
 import type { Selector, Target } from "@yggdrasil/specs";
@@ -23,6 +24,7 @@ import {
   type Reach,
   reachOf,
   shapeSelector,
+  sliceAxis,
   withReach,
 } from "./boxes.ts";
 import { type Cover, type CoverRow, refreshCovers, setDismissed } from "./data.ts";
@@ -53,6 +55,8 @@ export interface Listed {
   readonly mine: boolean;
   readonly removable: boolean;
   readonly reach: Reach | undefined;
+  /** The numbers the viewer shows for what the box holds for: the panel speaks in them. */
+  readonly counter: Counter | undefined;
   readonly saving: PendingCover["failed"] | "saving" | null;
 }
 
@@ -122,6 +126,16 @@ export function useAnonymize({
     const meta = asset === null ? undefined : metaOf.get(asset);
     return meta?.video?.frames ?? meta?.dicom?.frames ?? 1;
   };
+  const files = useMemo(
+    () => (assets ?? []).map(({ row, meta }) => ({ id: row.id, meta })),
+    [assets],
+  );
+  const counterOf = (box: CoverBox): Counter | undefined =>
+    box.asset === null
+      ? volume && sliceCounter(volume, sliceAxis(box, volume.dimensions), box)
+      : files.length > 0
+        ? frameCounter(files, box.asset)
+        : undefined;
   const [armed, setArmed] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   // Another picture, or the mode entered: the box tool is ready, nothing is selected.
@@ -153,11 +167,12 @@ export function useAnonymize({
             mine: author === userId,
             removable: author === userId || admin,
             reach: reachOf(cover.box, volume, framesOf(cover.box.asset)),
+            counter: counterOf(cover.box),
             saving: isPending(cover) ? (cover.failed ?? "saving") : null,
           },
         ];
       }),
-    [list, userId, admin, volume, metaOf],
+    [list, userId, admin, volume, metaOf, files],
   );
   const covers = useMemo(() => listed?.filter(({ processor }) => !processor), [listed]);
   const suggestions = useMemo(
