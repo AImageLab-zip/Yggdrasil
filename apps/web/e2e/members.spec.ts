@@ -46,8 +46,7 @@ const memberRow = (page: Page, email: string) =>
     .filter({ hasText: email });
 
 /**
- * Proof that a member holds the key: the app decrypts the project's protocol on the overview
- * (project secrets are for admins).
+ * Proof that a member holds the key: the app decrypts the project's protocol on the overview.
  */
 async function expectKey(page: Page, project: FreshProject): Promise<void> {
   await page.getByRole("link", { name: project.title }).click();

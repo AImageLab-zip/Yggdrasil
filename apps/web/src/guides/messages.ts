@@ -517,12 +517,7 @@ const pageTours = defineMessages({
   },
   "guide.account.tabs": {
     id: "guide.account.tabs",
-    defaultMessage:
-      "Your account in one place: profile and preferences, security and signed-in browsers.",
-  },
-  "guide.profile.preferences": {
-    id: "guide.profile.preferences",
-    defaultMessage: "The language and theme of the app are in your account menu: this opens it.",
+    defaultMessage: "Your account in one place: profile, security and signed-in browsers.",
   },
   "guide.devices.signOutOthers": {
     id: "guide.devices.signOutOthers",
