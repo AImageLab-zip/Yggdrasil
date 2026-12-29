@@ -1,6 +1,7 @@
 """Emails about updates (spec §9, §13): the consent and the link that withdraws it, and what a
 superadmin writes and sends to the people they pick."""
 
+import re
 import uuid
 from datetime import UTC, datetime
 from email import message_from_bytes
@@ -190,7 +191,8 @@ async def test_what_is_written_cannot_break_an_email(
 
 def test_the_text_is_quoted_and_its_addresses_become_links() -> None:
     page = as_html('<b>Hi</b>\nsee https://a.example/x?y=1&z="2 (or https://b.example/).\n\nBye')
-    assert page == (
+    # Without how it looks: what is quoted, and what is a link.
+    assert re.sub(r' (class|style)="[^"]*"', "", page) == (
         '<p>&lt;b&gt;Hi&lt;/b&gt;<br>see <a href="https://a.example/x?y=1&amp;z=">'
         "https://a.example/x?y=1&amp;z=</a>&quot;2 (or "
         '<a href="https://b.example/">https://b.example/</a>).</p><p>Bye</p>'
@@ -301,7 +303,7 @@ async def test_it_goes_to_who_is_picked_but_never_to_who_stopped_them(
     [mine] = await mail_to(english.email)
     assert mine["Subject"] == "New viewer"
     assert "https://example.org/a?b=1&c=2." in mine["Text"]
-    assert '<a href="https://example.org/a?b=1&amp;c=2">' in mine["HTML"]
+    assert '<a href="https://example.org/a?b=1&amp;c=2" ' in mine["HTML"]
     [theirs] = await mail_to(italian.email)
     assert theirs["Subject"] == "Nuovo visualizzatore"
     # The reason is the true one, for each, in both parts.
@@ -419,7 +421,7 @@ async def test_emails_to_many_do_not_hold_back_a_sign_in_code(
 
 def test_a_long_address_in_a_header_is_not_folded(settings: Settings) -> None:
     """What `compose` relies on, for an installation with a long name."""
-    msg = mail.message(settings, to="a@example.org", subject="s", text="t", html="h")
+    msg = mail.message(settings, to="a@example.org", subject="s", headline="h", text="t", html="h")
     msg.policy = msg.policy.clone(max_line_length=998)
     address = f"<https://{'long.' * 20}example.org/v1/updates/unsubscribe/{'a' * 97}>"
     msg["List-Unsubscribe"] = address

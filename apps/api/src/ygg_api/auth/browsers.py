@@ -12,7 +12,6 @@ account's very first sign-in is not told.
 
 import hashlib
 import hmac
-import html
 import logging
 import re
 import uuid
@@ -172,7 +171,8 @@ TEXTS = catalog(
     {
         "en": {
             "subject": "Your Yggdrasil account was opened on a new browser",
-            "opened": "Your Yggdrasil account was opened on a new browser: {browser}, {when}.",
+            "headline": "Your account was opened on a new browser",
+            "opened": "{browser}, {when}.",
             "you": "If this was you, nothing else is needed.",
             "not-you": "If it was not you, sign that browser out here. Then change the password "
             "of your email: someone else can read it.",
@@ -183,8 +183,8 @@ TEXTS = catalog(
         },
         "it": {
             "subject": "Il tuo account Yggdrasil è stato aperto su un nuovo browser",
-            "opened": "Il tuo account Yggdrasil è stato aperto su un nuovo browser: {browser}, "
-            "{when}.",
+            "headline": "Il tuo account è stato aperto su un nuovo browser",
+            "opened": "{browser}, {when}.",
             "you": "Se sei stato tu, non serve altro.",
             "not-you": "Se non sei stato tu, disconnetti quel browser da qui. Poi cambia la "
             "password della tua email: qualcun altro può leggerla.",
@@ -222,16 +222,25 @@ async def send_new_browser_email(session_id: str) -> None:
         browser=browser_name(session.user_agent, locale),
         when=format_datetime(session.created_at, locale),
     )
+    opened_on = opened_on[0].upper() + opened_on[1:]  # "An unknown browser, …".
     # In the fragment, so the token reaches no server log on the way.
     url = f"{settings.web_origins[0]}/new-browser#{sign_out_token(settings, session.id)}"
     text = f"{opened_on}\n\n{texts['you']}\n\n{texts['not-you']}\n{url}\n"
     page = (
-        f"<p>{html.escape(opened_on)}</p><p>{html.escape(texts['you'])}</p>"
-        f"<p>{html.escape(texts['not-you'])}</p>{mail.button(url, texts['button'])}"
-        f'<p><a href="{html.escape(url)}">{html.escape(url)}</a></p>'
+        mail.p(opened_on)
+        + mail.p(texts["you"])
+        + mail.p(texts["not-you"])
+        + mail.button(url, texts["button"])
+        + mail.small(mail.link(url))
     )
     msg = mail.message(
-        settings, to=to, subject=texts["subject"], text=text, html=page, locale=locale
+        settings,
+        to=to,
+        subject=texts["subject"],
+        headline=texts["headline"],
+        text=text,
+        html=page,
+        locale=locale,
     )
     await mail.send(settings, msg)
     logger.info("New-browser email sent")

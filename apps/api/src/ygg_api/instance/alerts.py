@@ -13,7 +13,6 @@ They carry plaintext instance metadata only (spec §4): an account's email, the 
 and the start of its text, the disk's free space, and link to the console.
 """
 
-import html
 import logging
 import uuid
 from typing import Literal
@@ -42,13 +41,14 @@ TEXTS = catalog(
     {
         "en": {
             "superadmin.subject": "New superadmin: {email}",
+            "superadmin.headline": "There is a new superadmin",
             "superadmin.body": "{actor} made {email} a superadmin of this instance.",
             "superadmin.unknown": "A superadmin",
             "superadmin.why": "Every superadmin gets this email. If you did not expect it, "
             "check the account in the console.",
             "superadmin.button": "Open the account",
             "feedback.subject": "New feedback: {kind}",
-            "feedback.body": "{who} sent feedback ({kind}):",
+            "feedback.body": "{who} wrote:",
             "feedback.button": "Open the feedback",
             "feedback.why": "You get this email as a superadmin of this instance. Turn it off on "
             "the console's Feedback page.",
@@ -67,13 +67,14 @@ TEXTS = catalog(
         },
         "it": {
             "superadmin.subject": "Nuovo superamministratore: {email}",
+            "superadmin.headline": "C'è un nuovo superamministratore",
             "superadmin.body": "{actor} ha reso {email} superamministratore di questa istanza.",
             "superadmin.unknown": "Un superamministratore",
             "superadmin.why": "Ogni superamministratore riceve questa email. Se non te "
             "l'aspettavi, controlla l'account nella console.",
             "superadmin.button": "Apri l'account",
             "feedback.subject": "Nuovo feedback: {kind}",
-            "feedback.body": "{who} ha inviato un feedback ({kind}):",
+            "feedback.body": "{who} ha scritto:",
             "feedback.button": "Apri il feedback",
             "feedback.why": "Ricevi questa email come superamministratore di questa istanza. "
             "Disattivala nella pagina Feedback della console.",
@@ -169,7 +170,7 @@ async def send_superadmin_alert(
         to, chosen = found
         locale = pick(chosen, settings.default_locale)
         texts = TEXTS[locale]
-        quote = ""
+        quote = headline = ""  # The subject, but where that holds an address.
         if kind == "disk":
             disk = disks.measure(settings)
             if disk.status not in ("low", "critical"):
@@ -200,6 +201,7 @@ async def send_superadmin_alert(
             body = texts["superadmin.body"].format(
                 actor=actor or texts["superadmin.unknown"], email=account
             )
+            headline = texts["superadmin.headline"]
             url = f"{origin}/admin/users/{object_id}"
             button, why = texts["superadmin.button"], texts["superadmin.why"]
         else:
@@ -211,20 +213,27 @@ async def send_superadmin_alert(
             who = sender.get("name") or sender.get("email") or "?"
             kind_name = texts[f"kind.{row.kind.value}"]
             subject = texts["feedback.subject"].format(kind=kind_name)
-            body = texts["feedback.body"].format(who=who, kind=kind_name)
+            body = texts["feedback.body"].format(who=who)
             quote = row.text if len(row.text) <= EXCERPT else f"{row.text[:EXCERPT]}…"
             url = f"{origin}/admin/feedback?item={row.id}"
             button, why = texts["feedback.button"], texts["feedback.why"]
     subject = " ".join(subject.split())  # No line breaks in headers.
     text = body + (f"\n\n{quote}" if quote else "") + f"\n\n{texts['open']} {url}\n\n{why}\n"
-    page = f"<p>{html.escape(body)}</p>"
-    if quote:
-        page += f"<blockquote><p>{html.escape(quote).replace(chr(10), '<br>')}</p></blockquote>"
-    page += (
-        f"{mail.button(url, button)}"
-        f'<p>{html.escape(texts["open"])} <a href="{html.escape(url)}">{html.escape(url)}</a></p>'
-        f"<p>{html.escape(why)}</p>"
+    page = (
+        mail.p(body)
+        + (mail.quote(quote) if quote else "")
+        + mail.button(url, button)
+        + mail.small(texts["open"], " ", mail.link(url))
+        + mail.small(why)
     )
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+    msg = mail.message(
+        settings,
+        to=to,
+        subject=subject,
+        headline=headline or subject,
+        text=text,
+        html=page,
+        locale=locale,
+    )
     await mail.send(settings, msg)
     logger.info("Superadmin alert sent", extra={"kind": kind})

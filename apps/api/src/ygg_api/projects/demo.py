@@ -14,7 +14,6 @@ may ask to join; the project's admins are emailed, see the request on the member
 invite the person as usual (which ends the request), or dismiss it.
 """
 
-import html
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -461,14 +460,18 @@ async def send_join_request_email(project_id: str, user_id: str) -> None:
         asked = texts["asked"].format(who=who, title=title)
         invite = texts["invite"].format(email=requester.email, url=url)
         text = f"{asked}\n\n{invite}\n"
+        before, link, after = mail.linked(texts["invite"], url)
         page = (
-            f"<p>{html.escape(asked)}</p>{mail.button(url, texts['button'])}"
-            f"<p>{html.escape(invite)}</p>"
+            mail.p(asked)
+            + mail.button(url, texts["button"])
+            + mail.small(before.format(email=requester.email), link, after)
         )
+        subject = texts["subject"].format(title=title)
         msg = mail.message(
             settings,
             to=admin.email,
-            subject=texts["subject"].format(title=title),
+            subject=subject,
+            headline=subject,
             text=text,
             html=page,
             locale=language,

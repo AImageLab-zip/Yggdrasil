@@ -8,6 +8,7 @@ import {
   Cell,
   Checkbox,
   Column,
+  Logo,
   Row,
   Table,
   TableBody,
@@ -423,7 +424,8 @@ function PeopleListRow({
   );
 }
 
-/** One version as it reads in a mail program: quoted text and links, nothing else. */
+/** One version as the email shows it (`ygg_api.mail`): the subject as the headline of its black
+ * band, then quoted text and links, nothing else. */
 function Preview({
   lang,
   subject,
@@ -441,17 +443,24 @@ function Preview({
   const intl = useIntl();
   return (
     <article
-      className="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface p-4 text-sm"
+      className="flex min-w-0 flex-col rounded-panel border border-line bg-surface text-sm"
       data-guide={`console-update-preview-${lang}`}
     >
-      <h3 lang={lang} className="font-semibold wrap-anywhere">
-        {subject.trim() || (
-          <span className="font-normal text-fg-muted">
-            {intl.formatMessage(messages.noSubject)}
-          </span>
-        )}
-      </h3>
-      <div lang={lang} className="flex flex-col gap-3 wrap-anywhere">
+      {/* Black in both themes, as in the email. */}
+      <header data-theme="dark" className="flex flex-col gap-5 bg-ink-950 p-4 pb-5 text-fg">
+        <p className="flex items-center gap-2 font-semibold">
+          <Logo size={20} />
+          Yggdrasil
+        </p>
+        <h3 lang={lang} className="text-xl font-bold text-balance wrap-anywhere">
+          {subject.trim() || (
+            <span className="font-normal text-fg-muted">
+              {intl.formatMessage(messages.noSubject)}
+            </span>
+          )}
+        </h3>
+      </header>
+      <div lang={lang} className="flex flex-col gap-3 p-4 wrap-anywhere">
         {text.trim() ? (
           paragraphs(text).map((lines, i) => (
             <p key={i} className="whitespace-pre-line">
@@ -481,7 +490,7 @@ function Preview({
           <p className="text-fg-muted">{intl.formatMessage(messages.noText)}</p>
         )}
       </div>
-      <div className="flex flex-col gap-1 border-t border-line pt-2 text-xs text-fg-muted">
+      <div className="flex flex-col gap-1 px-4 pb-4 text-xs text-fg-muted">
         {asked && (
           <p>
             {unasked && <FormattedMessage {...messages.whoAsked} />}{" "}

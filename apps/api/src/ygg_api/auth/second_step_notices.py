@@ -2,7 +2,6 @@
 reset or turned off, a recovery code used. Whoever took the mailbox
 reads them too, but so does its owner."""
 
-import html
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -31,8 +30,7 @@ TEXTS = catalog(
     {
         "en": {
             "on.subject": "Second sign-in step turned on",
-            "on.body": "The second sign-in step of your Yggdrasil account was turned on, {when}. "
-            "Your other browsers were signed out.",
+            "on.body": "On your Yggdrasil account, {when}. Your other browsers were signed out.",
             "changed.subject": "Second sign-in step changed",
             "changed.body": "Your Yggdrasil account got another authenticator app or new recovery "
             "codes, {when}. The earlier ones no longer work.",
@@ -43,10 +41,9 @@ TEXTS = catalog(
             "reset.body": "An operator took away the second sign-in step of your Yggdrasil "
             "account, {when}. If you are an admin, you set it up again at your next sign-in.",
             "off.subject": "Second sign-in step turned off",
-            "off.body": "The second sign-in step of your Yggdrasil account was turned off, {when}.",
+            "off.body": "On your Yggdrasil account, {when}.",
             "recovery-code.subject": "A recovery code was used",
-            "recovery-code.body": "One of the recovery codes of your Yggdrasil account was "
-            "used, {when}. Codes left: {left}.",
+            "recovery-code.body": "On your Yggdrasil account, {when}. Codes left: {left}.",
             "you": "If this was you, or you asked for it, nothing else is needed.",
             "not-you": "If not, change the password of your email, sign out the other browsers "
             "here and tell the operator of this installation:",
@@ -54,8 +51,8 @@ TEXTS = catalog(
         },
         "it": {
             "on.subject": "Secondo passaggio di accesso attivato",
-            "on.body": "Il secondo passaggio di accesso del tuo account Yggdrasil è stato attivato "
-            "il {when}. Gli altri tuoi browser sono stati disconnessi.",
+            "on.body": "Sul tuo account Yggdrasil, il {when}. Gli altri tuoi browser sono stati "
+            "disconnessi.",
             "changed.subject": "Secondo passaggio di accesso cambiato",
             "changed.body": "Il tuo account Yggdrasil ha un'altra app di autenticazione o nuovi "
             "codici di recupero dal {when}. Quelli di prima non funzionano più.",
@@ -67,11 +64,9 @@ TEXTS = catalog(
             "Yggdrasil il {when}. Se sei amministratore, lo configuri di nuovo al prossimo "
             "accesso.",
             "off.subject": "Secondo passaggio di accesso disattivato",
-            "off.body": "Il secondo passaggio di accesso del tuo account Yggdrasil è stato "
-            "disattivato il {when}.",
+            "off.body": "Sul tuo account Yggdrasil, il {when}.",
             "recovery-code.subject": "È stato usato un codice di recupero",
-            "recovery-code.body": "Uno dei codici di recupero del tuo account Yggdrasil è "
-            "stato usato il {when}. Codici rimasti: {left}.",
+            "recovery-code.body": "Sul tuo account Yggdrasil, il {when}. Codici rimasti: {left}.",
             "you": "Se sei stato tu, o l'hai chiesto tu, non serve altro.",
             "not-you": "Altrimenti cambia la password della tua email, disconnetti gli altri "
             "browser da qui e avvisa il gestore di questa installazione:",
@@ -126,13 +121,15 @@ async def send_second_step_email(
     url = f"{settings.web_origins[0]}/account/devices"
     text = f"{body}\n\n{texts['you']}\n\n{texts['not-you']} {url}\n"
     page = (
-        f"<p>{html.escape(body)}</p><p>{html.escape(texts['you'])}</p>"
-        f"<p>{html.escape(texts['not-you'])} "
-        f'<a href="{html.escape(url)}">{html.escape(url)}</a></p>'
-        f"{mail.button(url, texts['button'])}"
+        mail.p(body)
+        + mail.p(texts["you"])
+        + mail.p(texts["not-you"])
+        + mail.button(url, texts["button"])
+        + mail.small(mail.link(url))
     )
+    subject = texts[f"{kind}.subject"]
     msg = mail.message(
-        settings, to=to, subject=texts[f"{kind}.subject"], text=text, html=page, locale=locale
+        settings, to=to, subject=subject, headline=subject, text=text, html=page, locale=locale
     )
     await mail.send(settings, msg)
     logger.info("Second-step email sent", extra={"kind": kind})

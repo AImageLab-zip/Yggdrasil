@@ -9,7 +9,6 @@ instance chain (and the project's, for an end notice). The email names the proje
 plaintext title and links the terms of use; it carries no patient data.
 """
 
-import html
 import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -41,24 +40,23 @@ TEXTS = catalog(
     {
         "en": {
             "end.subject": "Your project ends on {when}: {name}",
-            "end.ends": "The project “{name}” ends on {when}. Its data is then deleted for good.",
+            "end.headline": "Your project {name} ends on {when}",
+            "end.data": "Its data is then deleted for good.",
             "end.export": "Export what you need before then (the project's Export page).",
             "terms.subject": "The terms of use change on {when}",
-            "terms.change": "The terms of use of this service change on {when}.",
             "terms.what": "What changes: {summary}",
-            "terms.link": "The terms of use: {link}",
+            "terms.link": "The terms of use: {url}",
             "why": "You get this email as an admin of a project on this service.",
         },
         "it": {
             "end.subject": "Il tuo progetto termina il {when}: {name}",
-            "end.ends": "Il progetto “{name}” termina il {when}. I suoi dati vengono poi eliminati "
-            "definitivamente.",
+            "end.headline": "Il tuo progetto {name} termina il {when}",
+            "end.data": "I suoi dati vengono poi eliminati definitivamente.",
             "end.export": "Esporta ciò che ti serve prima di allora (pagina Esportazione del "
             "progetto).",
             "terms.subject": "Le condizioni d'uso cambiano il {when}",
-            "terms.change": "Le condizioni d'uso di questo servizio cambiano il {when}.",
             "terms.what": "Che cosa cambia: {summary}",
-            "terms.link": "Le condizioni d'uso: {link}",
+            "terms.link": "Le condizioni d'uso: {url}",
             "why": "Ricevi questa email come amministratore di un progetto su questo servizio.",
         },
     },
@@ -223,18 +221,24 @@ async def send_legal_notice(
     if kind == "end":
         name = " ".join((title or "").split())
         subject = texts["end.subject"].format(when=when, name=name)
-        lines = [texts["end.ends"].format(name=name, when=when), texts["end.export"]]
+        headline = texts["end.headline"].format(name=name, when=when)
+        lines = [texts["end.data"], texts["end.export"]]
     else:
-        subject = texts["terms.subject"].format(when=when)
-        lines = [
-            texts["terms.change"].format(when=when),
-            texts["terms.what"].format(summary=summary),
-        ]
+        subject = headline = texts["terms.subject"].format(when=when)
+        lines = [texts["terms.what"].format(summary=summary)]
+    page = "".join(mail.p(line) for line in lines)
     if link:
-        lines.append(texts["terms.link"].format(link=link))
-    lines.append(texts["why"])
-    text = "\n\n".join(lines) + "\n"
-    page = "".join(f"<p>{html.escape(line)}</p>" for line in lines)
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+        lines.append(texts["terms.link"].format(url=link))
+        page += mail.p(*mail.linked(texts["terms.link"], link))
+    text = "\n\n".join([*lines, texts["why"]]) + "\n"
+    msg = mail.message(
+        settings,
+        to=to,
+        subject=subject,
+        headline=headline,
+        text=text,
+        html=page + mail.small(texts["why"]),
+        locale=locale,
+    )
     await mail.send(settings, msg)
     logger.info("Legal notice sent", extra={"kind": kind})

@@ -9,7 +9,6 @@ again at once, but for its admins, whom another admin or the operator lets back 
 take the mailbox back and sign the other browsers out.
 """
 
-import html
 import logging
 import uuid
 from datetime import datetime
@@ -31,10 +30,11 @@ TEXTS = catalog(
     {
         "en": {
             "subject": "Your Yggdrasil account started over",
+            "headline": "Your account started over",
             "started-over": "someone signed in to your account chose to start over",
             "reset": "an operator made your account start over",
-            "replaced": "Your account started over on {when}: {how}. Your earlier "
-            "password and devices no longer open your data.",
+            "replaced": "On {when}, {how}. Your earlier password and devices no longer open your "
+            "data.",
             "you.open": "If this was you, your projects open as before.",
             "you.admin": "Where you are an admin of a server-encrypted project, another of its "
             "admins or this server's operator has to let you back in first.",
@@ -49,11 +49,12 @@ TEXTS = catalog(
         },
         "it": {
             "subject": "Il tuo account Yggdrasil ha ricominciato",
+            "headline": "Il tuo account ha ricominciato",
             "started-over": "qualcuno che ha eseguito l'accesso al tuo account ha scelto di "
             "ricominciare",
             "reset": "un gestore ha fatto ricominciare il tuo account",
-            "replaced": "Il tuo account ha ricominciato il {when}: {how}. La password e "
-            "i dispositivi di prima non aprono più i tuoi dati.",
+            "replaced": "Il {when} {how}. La password e i dispositivi di prima non aprono più i "
+            "tuoi dati.",
             "you.open": "Se sei stato tu, i tuoi progetti si aprono come prima.",
             "you.admin": "Dove sei amministratore di un progetto cifrato dal server, deve prima "
             "riammetterti un altro dei suoi amministratori o il gestore di questo server.",
@@ -108,12 +109,20 @@ async def send_keys_notice(user_id: str, replaced_at: str, started_over: bool) -
         you = f"{you} {texts['you.admin']}"
     text = f"{replaced}\n\n{you}\n\n{not_you} {url}\n"
     page = (
-        f"<p>{html.escape(replaced)}</p><p>{html.escape(you)}</p>"
-        f"<p>{html.escape(not_you)} "
-        f'<a href="{html.escape(url)}">{html.escape(url)}</a></p>'
-        f"{mail.button(url, texts['button'])}"
+        mail.p(replaced)
+        + mail.p(you)
+        + mail.p(not_you)
+        + mail.button(url, texts["button"])
+        + mail.small(mail.link(url))
     )
-    subject = texts["subject"]
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+    msg = mail.message(
+        settings,
+        to=to,
+        subject=texts["subject"],
+        headline=texts["headline"],
+        text=text,
+        html=page,
+        locale=locale,
+    )
     await mail.send(settings, msg)
     logger.info("Keys notice sent")

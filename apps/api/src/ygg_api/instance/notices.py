@@ -13,7 +13,6 @@ Notices carry the request's plaintext metadata (spec §4: title, requester, inst
 patient data, and link to the request in the console.
 """
 
-import html
 import logging
 import uuid
 from email.message import EmailMessage
@@ -45,7 +44,7 @@ TEXTS = catalog(
     {
         "en": {
             "subject": "New project request: {title}",
-            "arrived": "A new project request arrived: “{title}”, from {who}.",
+            "arrived": "From {who}.",
             "open": "Open it in the console:",
             "button": "Open the request",
             "why": "You get these emails as a superadmin of this instance. Turn them off on the "
@@ -53,7 +52,7 @@ TEXTS = catalog(
             "digest.subject": "Project requests: {count}",
             "digest.count.one": "{count} new project request",
             "digest.count.other": "{count} new project requests",
-            "digest.arrived": "{count} arrived since your last digest and are still pending:",
+            "digest.arrived": "Arrived since your last digest and still pending:",
             "digest.line": "“{title}”, from {who}",
             "digest.more": "…and {more} more.",
             "digest.open": "Open the inbox in the console:",
@@ -63,7 +62,7 @@ TEXTS = catalog(
         },
         "it": {
             "subject": "Nuova richiesta di progetto: {title}",
-            "arrived": "È arrivata una nuova richiesta di progetto: “{title}”, da {who}.",
+            "arrived": "Da {who}.",
             "open": "Aprila nella console:",
             "button": "Apri la richiesta",
             "why": "Ricevi queste email come superamministratore di questa istanza. Disattivale "
@@ -71,7 +70,7 @@ TEXTS = catalog(
             "digest.subject": "Richieste di progetto: {count}",
             "digest.count.one": "{count} nuova richiesta di progetto",
             "digest.count.other": "{count} nuove richieste di progetto",
-            "digest.arrived": "{count} dal tuo ultimo riepilogo, ancora in attesa:",
+            "digest.arrived": "Dal tuo ultimo riepilogo, ancora in attesa:",
             "digest.line": "“{title}”, da {who}",
             "digest.more": "…e altre {more}.",
             "digest.open": "Apri la casella delle richieste nella console:",
@@ -132,15 +131,18 @@ async def send_request_notice(user_id: str, request_id: str) -> None:
     url = f"{settings.web_origins[0]}/admin/requests/{row.id}"
     title = " ".join(row.project_title.split())  # No line breaks in headers.
     who = f"{row.requester_name} ({row.institution}, {row.email})"
-    arrived = texts["arrived"].format(title=title, who=who)
+    arrived = texts["arrived"].format(who=who)
     text = f"{arrived}\n\n{texts['open']} {url}\n\n{texts['why']}\n"
     page = (
-        f"<p>{html.escape(arrived)}</p>{mail.button(url, texts['button'])}"
-        f'<p>{html.escape(texts["open"])} <a href="{html.escape(url)}">{html.escape(url)}</a></p>'
-        f"<p>{html.escape(texts['why'])}</p>"
+        mail.p(arrived)
+        + mail.button(url, texts["button"])
+        + mail.small(texts["open"], " ", mail.link(url))
+        + mail.small(texts["why"])
     )
     subject = texts["subject"].format(title=title)
-    msg = mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+    msg = mail.message(
+        settings, to=to, subject=subject, headline=subject, text=text, html=page, locale=locale
+    )
     await mail.send(settings, msg)
     logger.info("Request notice sent")
 
@@ -209,7 +211,7 @@ def _digest(
     count = texts["digest.count.one" if len(rows) == 1 else "digest.count.other"].format(
         count=len(rows)
     )
-    arrived = texts["digest.arrived"].format(count=count)
+    arrived = texts["digest.arrived"]
     tail = texts["digest.more"].format(more=more) if more else ""
     text = (
         f"{arrived}\n\n"
@@ -218,17 +220,17 @@ def _digest(
         + f"\n\n{texts['digest.open']} {inbox}\n\n{texts['digest.why']}\n"
     )
     page = (
-        f"<p>{html.escape(arrived)}</p><ul>"
-        + "".join(f"<li>{html.escape(line)}</li>" for line in lines)
-        + "</ul>"
-        + (f"<p>{html.escape(tail)}</p>" if tail else "")
+        mail.p(arrived)
+        + mail.bullets(lines)
+        + (mail.p(tail) if tail else "")
         + mail.button(inbox, texts["digest.button"])
-        + f'<p>{html.escape(texts["digest.open"])} <a href="{html.escape(inbox)}">'
-        f"{html.escape(inbox)}</a></p>"
-        f"<p>{html.escape(texts['digest.why'])}</p>"
+        + mail.small(texts["digest.open"], " ", mail.link(inbox))
+        + mail.small(texts["digest.why"])
     )
     subject = texts["digest.subject"].format(count=count)
-    return mail.message(settings, to=to, subject=subject, text=text, html=page, locale=locale)
+    return mail.message(
+        settings, to=to, subject=subject, headline=count, text=text, html=page, locale=locale
+    )
 
 
 # --- Routes -----------------------------------------------------------------------------------
