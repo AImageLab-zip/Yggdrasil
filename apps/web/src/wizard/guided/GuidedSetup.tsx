@@ -43,8 +43,7 @@ import { usePageGuide } from "../../guides/GuideContext.tsx";
 import { TOURS } from "../../guides/tours.ts";
 import { useLocale } from "../../i18n/index.ts";
 import { registry } from "../../plugins.ts";
-import { projectOffersQuery } from "../../processors/catalog.ts";
-import { transcribes } from "../../processors/dictationSetup.ts";
+import { type OfferedProcessor, projectOffersQuery } from "../../processors/catalog.ts";
 import type { Project } from "../../projects/data.ts";
 import { stable } from "../canonical.ts";
 import { nextVersionText } from "../changes.ts";
@@ -71,19 +70,30 @@ import {
   existingDecisions,
   type LogEntry,
   type Memory,
-  type ModelOffer,
   openQuestion,
+  pass,
   pendingProposals,
+  stageOf,
 } from "./driver.ts";
 import { startOverLoses, startOverText } from "./engine.ts";
 import { EXAMPLES, exampleLine } from "./examples.ts";
 import { guideSender } from "./guideStream.ts";
-import { Log } from "./Log.tsx";
+import { Log, ModelNames } from "./Log.tsx";
+import { connectionText, modelOffers } from "./models.ts";
 import { PlaceLinks } from "./Places.tsx";
 import { Privacy } from "./Privacy.tsx";
 import { Review } from "./Review.tsx";
+import {
+  GoOnBar,
+  HowItWorks,
+  type OpenRow,
+  PossibleBar,
+  pressed,
+  StageList,
+} from "./StageList.tsx";
 import { formatSay } from "./say.ts";
-import { scriptedDriver } from "./scripted.ts";
+import { changeableShapes, scriptedDriver, shapeQuestion, thingsOf } from "./scripted.ts";
+import { type Act, allRows, type StageInput, type StageRow, stageRows } from "./stages.ts";
 import { useChange } from "./useChange.ts";
 import { useConversation } from "./useConversation.ts";
 import { useGuidedDraft } from "./useGuidedDraft.ts";
@@ -99,12 +109,12 @@ const messages = defineMessages({
   help: {
     id: "guided.help",
     defaultMessage:
-      "Answer five questions or start from an example. The preview shows what your readers will see.",
+      "Answer five questions or start from an example. Each step lists everything you can choose; the preview shows what your readers will see.",
   },
   helpAssistant: {
     id: "guided.helpAssistant",
     defaultMessage:
-      "Describe it in your own words: the images, what readers mark and who reads them. The assistant asks what is missing; the preview shows what your readers will see.",
+      "Describe it in your own words: the images, what readers mark and who reads them. The assistant sets it up, and each step lists everything else you can choose.",
   },
   assistantOff: {
     id: "guided.assistantOff",
@@ -147,6 +157,10 @@ const messages = defineMessages({
     id: "guided.change.takeBackAll.title",
     defaultMessage: "Take back every change?",
   },
+  foldersElsewhere: {
+    id: "guided.change.folders",
+    defaultMessage: "Who reads which patients is said by the folders, on the Data page.",
+  },
   conversation: { id: "guided.conversation", defaultMessage: "Conversation" },
   previewTitle: { id: "guided.previewTitle", defaultMessage: "What your readers will see" },
   previewText: {
@@ -158,7 +172,7 @@ const messages = defineMessages({
   startOverText: {
     id: "guided.startOver.text",
     defaultMessage:
-      "This clears the conversation and what it set up in the draft: images, tasks, the patient form, reading plans and models. Privacy choices stay.",
+      "This clears the conversation and what it set up in the draft: images, tasks, the patient form, reading plans, folders and models. The title, sites, retention and ethics reference stay.",
   },
   keepGoing: { id: "guided.startOver.keep", defaultMessage: "Keep going" },
 });
@@ -201,24 +215,7 @@ export function changedTasks(before: string, after: string): Set<string> {
   return changed;
 }
 
-/** The models the installation offers for the draft's images. */
-function useModelOffers(projectId: string, text: string, enabled: boolean): ModelOffer[] {
-  const offered = useQuery({ ...projectOffersQuery(projectId), retry: false, enabled });
-  return useMemo(() => {
-    const plugins = new Set(readDraft(text).modalities.map((entry) => entry.plugin));
-    // Dictation writes no first version: the review says whether the project gets it.
-    return (offered.data ?? [])
-      .filter((offer) => !transcribes(offer.parsed.descriptor))
-      .filter((offer) => offer.parsed.descriptor.inputs.modalities.some((ref) => plugins.has(ref)))
-      .map((offer) => ({
-        id: offer.id,
-        name: offer.parsed.descriptor.name,
-        ...(offer.parsed.descriptor.description && {
-          description: offer.parsed.descriptor.description,
-        }),
-      }));
-  }, [offered.data, text]);
-}
+const NOTHING_OFFERED: readonly OfferedProcessor[] = [];
 
 function TopBar({
   project,
@@ -515,7 +512,9 @@ export function GuidedSetup({ project }: { project: Project }) {
     [assistantOn, project.id, locale, changing],
   );
   useEffect(() => () => (driver as { dispose?: () => void }).dispose?.(), [driver]);
-  const models = useModelOffers(project.id, wizard.text, !changing);
+  // What the installation offers this project; `models.ts` says what of it fits the draft.
+  const catalog = useQuery({ ...projectOffersQuery(project.id), retry: false, enabled: !changing });
+  const offered = catalog.data ?? NOTHING_OFFERED;
   const brief = changing ? undefined : project.brief?.trim() || undefined;
   const facts: PrivacyFacts = {
     titled: project.title.trim() !== "",
@@ -559,13 +558,24 @@ export function GuidedSetup({ project }: { project: Project }) {
         },
         entries: state.entries,
         memory: state.memory,
-        models,
+        models: changeContext
+          ? []
+          : modelOffers({ offered, text: state.text, memory: state.memory, registry, intl }),
+        rows: (text) =>
+          allRows({
+            text: text ?? state.text,
+            registry,
+            memory: state.memory,
+            offered,
+            intl,
+            ...(changeContext && { changing: true }),
+          }),
         ...(brief && { brief }),
         ...(changeContext && { change: changeContext }),
         format: (say) => formatSay(intl, registry, say),
       };
     },
-    [models, brief, intl, changeContext],
+    [offered, brief, intl, changeContext],
   );
 
   const conversation = useConversation({
@@ -597,6 +607,24 @@ export function GuidedSetup({ project }: { project: Project }) {
         privacy: facts,
       });
   const question = openQuestion(conversation.entries);
+  // The stage on the screen: a new project's own, or what a published one's list was opened on.
+  const { memory } = conversation;
+  const stage = changing ? memory.stage : stageOf(memory);
+  const stageInput: StageInput = useMemo(
+    () => ({ text: wizard.text, registry, memory, offered, intl, changing }),
+    [wizard.text, memory, offered, intl, changing],
+  );
+  const rows = useMemo(() => (stage ? stageRows(stage, stageInput) : []), [stage, stageInput]);
+  const modelNames = useMemo(
+    () =>
+      new Map(
+        modelOffers(stageInput).map((model) => [
+          model.id,
+          { name: model.name, connects: connectionText(intl, model) },
+        ]),
+      ),
+    [stageInput, intl],
+  );
   const pending = pendingProposals(conversation.entries).length > 0;
   const draft = useMemo(() => readDraft(wizard.text), [wizard.text]);
   const now = useMemo(
@@ -612,46 +640,31 @@ export function GuidedSetup({ project }: { project: Project }) {
   const asked = useRef(false);
   useEffect(() => {
     if (!loaded || !guided.settled || asked.current || readOnly) return;
-    if (started && !question && !pending) {
+    if (started && !question && !pending && memory.led === undefined) {
       asked.current = true;
       void conversation.start();
     }
-  }, [loaded, guided.settled, started, question, pending, readOnly, conversation]);
+  }, [loaded, guided.settled, started, question, pending, memory.led, readOnly, conversation]);
 
   // Saved annotations concerned by a change made elsewhere (the full editor, another admin): asked
   // about instead of "Anything else?", once.
   const waiting = undecided.map((group) => group.key).join(" ");
   const askedFor = useRef("");
   useEffect(() => {
-    if (!loaded || readOnly || conversation.thinking !== false) return;
+    if (!loaded || readOnly || conversation.busy) return;
     if (waiting && askedFor.current !== waiting && question?.question.key.startsWith("change.")) {
       askedFor.current = waiting;
       void conversation.advance();
     }
   }, [loaded, readOnly, waiting, question, conversation]);
 
-  // Privacy decided while its question is open: on to what comes next.
-  const advanced = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (
-      guided.settled &&
-      question?.question.key === "privacy" &&
-      states.privacy.state === "decided" &&
-      advanced.current !== question.id
-    ) {
-      advanced.current = question.id;
-      void conversation.advance({
-        m: "privacy.done",
-        v: { sites: guided.sites ?? 0 },
-      });
-    }
-  }, [guided.settled, guided.sites, question, states.privacy.state, conversation]);
-
   const [reviewing, setReviewing] = useState(false);
   const [askingStartOver, setAskingStartOver] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const [scrollTo, setScrollTo] = useState(0);
+  /** The row opened in the list: its form or its card. */
+  const [openRow, setOpenRow] = useState<OpenRow>();
   const focusWanted = useRef(false);
   const moved = () => {
     focusWanted.current = true;
@@ -751,7 +764,7 @@ export function GuidedSetup({ project }: { project: Project }) {
   const startOverButton = !readOnly && !changing && (
     <Button
       variant="ghost"
-      isDisabled={conversation.thinking !== false}
+      isDisabled={conversation.busy}
       onPress={() =>
         startOverLoses(conversation.entries, wizard.text) ? setAskingStartOver(true) : startOver()
       }
@@ -765,206 +778,302 @@ export function GuidedSetup({ project }: { project: Project }) {
   const selectDecision = (decision: DecisionId) => {
     setReviewing(false);
     setPreviewOpen(false);
+    setOpenRow(undefined);
     void conversation.reopen(decision).then(() => {
       setScrollTo((n) => n + 1);
       moved();
     });
   };
 
+  const act = (done: Act) => {
+    if (stage) void conversation.act(stage, done);
+  };
+  /** "Add" on a card the log shows: the row's own press, on its stage. */
+  const pressFromLog = (row: StageRow) => {
+    if (pressed(row) === "apply" && row.apply) {
+      void conversation.act(row.stage, row.apply);
+      return;
+    }
+    const open = () => setOpenRow({ id: row.id, part: "form" });
+    if (row.stage === stage) open();
+    else void conversation.reopen(row.stage).then(open);
+  };
+  const reshape = (task: string) => {
+    const found = changeableShapes({ text: wizard.text, registry }).find(
+      (candidate) => candidate.task.id === task,
+    );
+    if (!found) return;
+    const labels = (found.task.config?.labels ?? []).map(({ id, name }) =>
+      typeof name === "string" ? name : id,
+    );
+    setOpenRow(undefined);
+    void conversation
+      .ask(
+        shapeQuestion(found.operation, found.types, thingsOf(labels, found.task), {
+          format: (say) => formatSay(intl, registry, say),
+        }),
+      )
+      .then(moved);
+  };
+  const logCard = (id: string) => {
+    const row = allRows(stageInput).find((candidate) => candidate.id === id);
+    return (
+      row && (
+        <HowItWorks
+          titled
+          row={row}
+          disabled={readOnly || conversation.busy}
+          onAdd={
+            readOnly || pressed(row) === "none" || (row.on && !row.form)
+              ? undefined
+              : () => pressFromLog(row)
+          }
+        />
+      )
+    );
+  };
+  const ready =
+    stage === "images" || stage === "marks" || stage === "privacy"
+      ? states[stage].state !== "open"
+      : true;
+
   return (
-    <div className={frame} data-guide="guided-setup">
-      <TopBar
-        project={project}
-        shared={guided.remote}
-        reviewable={change ? change.changes.length > 0 : canReview(states)}
-        onEditor={onEditor}
-        onReview={() => {
-          setReviewing(true);
-          setPreviewOpen(false);
-        }}
-        startOver={startOverButton}
-        previewToggle={
-          <ToggleButton
-            isSelected={previewOpen}
-            onChange={setPreviewOpen}
-            className="xl:hidden"
-            data-guide="guided-preview-toggle"
-          >
-            <Eye aria-hidden />
-            {intl.formatMessage(messages.preview)}
-          </ToggleButton>
-        }
-      />
-      <KeyMaker project={project} />
-      <DecisionsStrip
-        states={states}
-        facts={now}
-        current={reviewing ? undefined : question?.question.decision}
-        onSelect={selectDecision}
-        readOnly={readOnly}
-      />
-      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[clamp(26rem,40%,32.5rem)_minmax(0,1fr)]">
-        {change && !reviewing && (
-          // Always in view: over the preview, or over whichever pane shows on a narrower screen.
-          <ChangesPanel
-            version={guided.published.version}
-            changes={change.changes}
-            describe={change.context.describe}
-            groups={change.survey?.groups ?? []}
-            decisions={decisions}
-            text={wizard.text}
-            onTakeBack={(taken) => void conversation.takeBack([taken])}
-            onTakeBackAll={() => setAskingStartOver(true)}
-            disabled={readOnly || conversation.thinking !== false}
-            className="xl:col-start-2 xl:row-start-1"
-          />
-        )}
-        <section
-          aria-label={intl.formatMessage(messages.conversation)}
-          className={cn(
-            "relative row-start-2 flex min-h-0 min-w-0 flex-col border-line bg-canvas xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:border-e",
-            previewOpen && "max-xl:hidden",
-          )}
-          data-guide="guided-conversation"
-        >
-          {reviewing && change ? (
-            <ChangeReview
-              wizard={wizard}
+    <ModelNames value={modelNames}>
+      <div className={frame} data-guide="guided-setup">
+        <TopBar
+          project={project}
+          shared={guided.remote}
+          reviewable={change ? change.changes.length > 0 : canReview(states)}
+          onEditor={onEditor}
+          onReview={() => {
+            setReviewing(true);
+            setPreviewOpen(false);
+          }}
+          startOver={startOverButton}
+          previewToggle={
+            <ToggleButton
+              isSelected={previewOpen}
+              onChange={setPreviewOpen}
+              className="xl:hidden"
+              data-guide="guided-preview-toggle"
+            >
+              <Eye aria-hidden />
+              {intl.formatMessage(messages.preview)}
+            </ToggleButton>
+          }
+        />
+        <KeyMaker project={project} />
+        <DecisionsStrip
+          states={states}
+          facts={now}
+          current={reviewing ? undefined : stage}
+          onSelect={selectDecision}
+          readOnly={readOnly}
+        />
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[clamp(26rem,40%,32.5rem)_minmax(0,1fr)]">
+          {change && !reviewing && (
+            // Always in view: over the preview, or over whichever pane shows on a narrower screen.
+            <ChangesPanel
               version={guided.published.version}
               changes={change.changes}
               describe={change.context.describe}
-              survey={change.survey}
-              counting={change.counting}
+              groups={change.survey?.groups ?? []}
               decisions={decisions}
-              problems={guided.problems}
-              waiting={pending}
-              onBack={() => setReviewing(false)}
+              text={wizard.text}
               onTakeBack={(taken) => void conversation.takeBack([taken])}
-              onDecide={(group) => {
-                setReviewing(false);
-                void conversation.askAgain(group).then(moved);
-              }}
+              onTakeBackAll={() => setAskingStartOver(true)}
+              disabled={readOnly || conversation.busy}
+              className="xl:col-start-2 xl:row-start-1"
             />
-          ) : reviewing ? (
-            <Review
-              wizard={wizard}
-              states={states}
-              facts={facts}
-              problems={guided.problems}
-              onBack={() => setReviewing(false)}
-              onGoTo={selectDecision}
-              readOnly={readOnly}
-            />
-          ) : (
-            <>
-              <Log
-                entries={conversation.entries}
-                text={wizard.text}
-                conversation={conversation}
-                states={states}
-                brief={brief}
-                readOnly={readOnly}
-                scrollTo={scrollTo}
-                changing={changing}
-                places={(places) => (
-                  <PlaceLinks places={places} projectId={project.id} onEditor={openEditor} />
-                )}
-                answers={
-                  <AnswerArea
-                    question={question}
-                    pending={pending}
-                    readOnly={readOnly}
-                    focusKey={focusKey}
-                    wanted={focusWanted}
-                    onAnswer={(answer, shown) => {
-                      const leads = answer.kind === "option" && answer.option === "review";
-                      if (leads) {
-                        setReviewing(true);
-                        return;
-                      }
-                      void conversation.answer(answer, shown).then(moved);
-                    }}
-                    onBack={() => void conversation.reopen("marks").then(moved)}
-                    privacy={<Privacy wizard={wizard} facts={facts} />}
-                  />
-                }
-              />
-              {changing && absence && (
-                <p
-                  className="flex shrink-0 items-start gap-1.5 border-t border-line bg-surface px-4 py-3 text-sm text-fg-muted lg:px-5"
-                  data-guide="guided-assistant-absent"
-                >
-                  <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  {intl.formatMessage(absenceMessage(absence, true))}
-                </p>
-              )}
-              {driver.acceptsText && (
-                // The composer stays at the foot while the assistant leads, as in any chat.
-                <div className="shrink-0 border-t border-line bg-surface px-4 py-3 lg:px-5">
-                  <FreeTextComposer
-                    driver={driver}
-                    disabled={readOnly}
-                    busy={conversation.thinking !== false}
-                    changing={changing}
-                    notice={
-                      assistant.data?.model && <AssistantNotice model={assistant.data.model} />
-                    }
-                    // Focus stays in the box, as in any chat: the reply is read out from the log.
-                    onSend={(text) =>
-                      void conversation.answer({ kind: "text", text }, { plain: text })
-                    }
-                  />
-                </div>
-              )}
-            </>
           )}
-        </section>
-        <section
-          aria-labelledby="guided-preview-title"
-          className={cn(
-            "relative row-start-2 min-h-0 min-w-0 flex-col gap-2 p-4 xl:col-start-2",
-            previewOpen ? "flex" : "hidden xl:flex",
-          )}
-          data-guide="guided-preview"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <h2 id="guided-preview-title" className="text-sm font-semibold">
-              {intl.formatMessage(messages.previewTitle)}
-            </h2>
-            <p className="text-xs text-fg-muted">{intl.formatMessage(messages.previewText)}</p>
-          </div>
-          <PreviewWorkspace
-            draft={draft}
-            className="min-h-[24rem] flex-1"
-            changed={changed}
-            compact
-          />
-        </section>
-      </div>
-      {askingStartOver && (
-        <Modal isOpen onOpenChange={(open) => !open && setAskingStartOver(false)}>
-          <Dialog
-            title={intl.formatMessage(
-              changing ? messages.takeBackAllTitle : messages.startOverTitle,
+          <section
+            aria-label={intl.formatMessage(messages.conversation)}
+            className={cn(
+              "relative row-start-2 flex min-h-0 min-w-0 flex-col border-line bg-canvas xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:border-e",
+              previewOpen && "max-xl:hidden",
             )}
-            role="alertdialog"
+            data-guide="guided-conversation"
           >
-            <p className="text-sm">
-              {changing
-                ? intl.formatMessage(takeBackAllText, { version: guided.published.version })
-                : intl.formatMessage(messages.startOverText)}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onPress={() => setAskingStartOver(false)}>
-                {intl.formatMessage(messages.keepGoing)}
-              </Button>
-              <Button variant="danger" onPress={startOver} data-guide="guided-start-over-confirm">
-                {intl.formatMessage(changing ? messages.takeBackAll : messages.startOver)}
-              </Button>
+            {reviewing && change ? (
+              <ChangeReview
+                wizard={wizard}
+                version={guided.published.version}
+                changes={change.changes}
+                describe={change.context.describe}
+                survey={change.survey}
+                counting={change.counting}
+                decisions={decisions}
+                problems={guided.problems}
+                waiting={pending}
+                onBack={() => setReviewing(false)}
+                onTakeBack={(taken) => void conversation.takeBack([taken])}
+                onDecide={(group) => {
+                  setReviewing(false);
+                  void conversation.askAgain(group).then(moved);
+                }}
+              />
+            ) : reviewing ? (
+              <Review
+                wizard={wizard}
+                states={states}
+                facts={facts}
+                input={stageInput}
+                problems={guided.problems}
+                onBack={() => setReviewing(false)}
+                onGoTo={selectDecision}
+                readOnly={readOnly}
+              />
+            ) : (
+              <>
+                <Log
+                  entries={conversation.entries}
+                  text={wizard.text}
+                  conversation={conversation}
+                  states={states}
+                  brief={brief}
+                  readOnly={readOnly}
+                  scrollTo={scrollTo}
+                  changing={changing}
+                  places={(places) => (
+                    <PlaceLinks places={places} projectId={project.id} onEditor={openEditor} />
+                  )}
+                  card={logCard}
+                  answers={
+                    <AnswerArea
+                      question={conversation.busy ? undefined : question}
+                      readOnly={readOnly}
+                      focusKey={focusKey}
+                      wanted={focusWanted}
+                      onAnswer={(answer, shown) => {
+                        if (answer.kind === "option" && answer.option === "review") {
+                          setReviewing(true);
+                          return;
+                        }
+                        void conversation.answer(answer, shown).then(moved);
+                      }}
+                    >
+                      {readOnly || !stage ? undefined : stage === "privacy" ? (
+                        <Privacy wizard={wizard} facts={facts} />
+                      ) : rows.length > 0 ? (
+                        <StageList
+                          stage={stage}
+                          rows={rows}
+                          open={openRow}
+                          onOpen={setOpenRow}
+                          onAct={act}
+                          onKeep={(kept) => conversation.keep(stage, kept)}
+                          onReshape={reshape}
+                          disabled={conversation.busy}
+                          foot={
+                            changing && stage === "readers" ? (
+                              <p className="text-sm text-fg-muted">
+                                {intl.formatMessage(messages.foldersElsewhere)}
+                              </p>
+                            ) : undefined
+                          }
+                        />
+                      ) : undefined}
+                    </AnswerArea>
+                  }
+                />
+                {!changing && stage && !readOnly && (
+                  <GoOnBar
+                    stage={stage}
+                    next={stageOf(pass(memory, stage))}
+                    ready={ready}
+                    disabled={conversation.busy}
+                    onGoOn={() => {
+                      setOpenRow(undefined);
+                      void conversation.goOn();
+                      moved();
+                    }}
+                  />
+                )}
+                {changing && !readOnly && (
+                  <PossibleBar
+                    open={stage !== undefined}
+                    disabled={conversation.busy}
+                    onOpen={() => selectDecision("marks")}
+                    onClose={conversation.closeStage}
+                  />
+                )}
+                {changing && absence && (
+                  <p
+                    className="flex shrink-0 items-start gap-1.5 border-t border-line bg-surface px-4 py-3 text-sm text-fg-muted lg:px-5"
+                    data-guide="guided-assistant-absent"
+                  >
+                    <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    {intl.formatMessage(absenceMessage(absence, true))}
+                  </p>
+                )}
+                {driver.acceptsText && (
+                  // The composer stays at the foot while the assistant leads, as in any chat.
+                  <div className="shrink-0 border-t border-line bg-surface px-4 py-3 lg:px-5">
+                    <FreeTextComposer
+                      driver={driver}
+                      disabled={readOnly}
+                      busy={conversation.busy}
+                      changing={changing}
+                      notice={
+                        assistant.data?.model && <AssistantNotice model={assistant.data.model} />
+                      }
+                      // Focus stays in the box, as in any chat: the reply is read out from the log.
+                      onSend={(text) =>
+                        void conversation.answer({ kind: "text", text }, { plain: text })
+                      }
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+          <section
+            aria-labelledby="guided-preview-title"
+            className={cn(
+              "relative row-start-2 min-h-0 min-w-0 flex-col gap-2 p-4 xl:col-start-2",
+              previewOpen ? "flex" : "hidden xl:flex",
+            )}
+            data-guide="guided-preview"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h2 id="guided-preview-title" className="text-sm font-semibold">
+                {intl.formatMessage(messages.previewTitle)}
+              </h2>
+              <p className="text-xs text-fg-muted">{intl.formatMessage(messages.previewText)}</p>
             </div>
-          </Dialog>
-        </Modal>
-      )}
-    </div>
+            <PreviewWorkspace
+              draft={draft}
+              className="min-h-[24rem] flex-1"
+              changed={changed}
+              compact
+            />
+          </section>
+        </div>
+        {askingStartOver && (
+          <Modal isOpen onOpenChange={(open) => !open && setAskingStartOver(false)}>
+            <Dialog
+              title={intl.formatMessage(
+                changing ? messages.takeBackAllTitle : messages.startOverTitle,
+              )}
+              role="alertdialog"
+            >
+              <p className="text-sm">
+                {changing
+                  ? intl.formatMessage(takeBackAllText, { version: guided.published.version })
+                  : intl.formatMessage(messages.startOverText)}
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" onPress={() => setAskingStartOver(false)}>
+                  {intl.formatMessage(messages.keepGoing)}
+                </Button>
+                <Button variant="danger" onPress={startOver} data-guide="guided-start-over-confirm">
+                  {intl.formatMessage(changing ? messages.takeBackAll : messages.startOver)}
+                </Button>
+              </div>
+            </Dialog>
+          </Modal>
+        )}
+      </div>
+    </ModelNames>
   );
 }

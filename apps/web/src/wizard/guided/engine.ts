@@ -18,6 +18,7 @@ import type {
   LogEntry,
   Memory,
   Place,
+  Plan,
   Proposal,
   ProposalEntry,
   ProposedOperation,
@@ -44,6 +45,118 @@ const idsOf = (text: string, member: "tasks" | "modalities"): string[] => {
       )
     : [];
 };
+
+/** `memory` with what `plan` chooses, and what it replaced, for Undo. */
+export function applyPlan(memory: Memory, plan: Plan): { memory: Memory; before: Plan } {
+  return {
+    memory: { ...memory, ...plan },
+    before: {
+      ...("folders" in plan && memory.folders !== undefined && { folders: memory.folders }),
+      ...("models" in plan && memory.models !== undefined && { models: memory.models }),
+    },
+  };
+}
+
+/** `memory` with an accepted proposal's plan taken back. */
+export function undoPlan(memory: Memory, entry: ProposalEntry): Memory {
+  const { plan } = entry.proposal;
+  if (!plan) return memory;
+  const { folders, models, ...rest } = memory;
+  return {
+    ...rest,
+    ...(!("folders" in plan) && folders !== undefined && { folders }),
+    ...(!("models" in plan) && models !== undefined && { models }),
+    ...entry.planBefore,
+  };
+}
+
+/**
+ * What a proposal decides, as keys two proposals share when the later one settles the earlier:
+ * the same task's reading or option, the folders, the models.
+ */
+function decidesOf({ operations, plan }: Proposal): Set<string> {
+  const keys = new Set<string>();
+  for (const { name, input } of operations) {
+    const given = (input ?? {}) as Record<string, unknown>;
+    const about =
+      given.task ?? given.field ?? given.modality ?? given.type ?? given.plugin ?? given.regionOf;
+    keys.add(name === "set_reading_plan" ? `reading:${given.task}` : `${name}:${about ?? ""}`);
+  }
+  if (plan?.folders) keys.add("folders");
+  if (plan?.models) keys.add("models");
+  return keys;
+}
+
+/** Whether `made`, now the person's choice, answers what `waiting` proposes. */
+function settles(made: Proposal, waiting: Proposal): boolean {
+  const decided = decidesOf(made);
+  // A folder for each reader says that one person reads each patient.
+  const alone = made.plan?.folders?.divide === "readers";
+  return [...decidesOf(waiting)].some(
+    (key) => decided.has(key) || (alone && key.startsWith("reading:")),
+  );
+}
+
+/** The waiting proposals that `made` answers, set aside as "Not now" would. */
+export function settleProposals(entries: readonly LogEntry[], made: Proposal): LogEntry[] {
+  return entries.map((entry) =>
+    entry.kind === "proposal" && entry.status === "pending" && settles(made, entry.proposal)
+      ? { ...entry, status: "dismissed" }
+      : entry,
+  );
+}
+
+/** Whether a proposal only sets one thing as a whole, which a later one then replaces. */
+function replaceable({ operations, plan }: Proposal): boolean {
+  if (plan) return operations.length === 0;
+  return (
+    operations.length > 0 &&
+    operations.every(
+      ({ name, input }) =>
+        name === "set_reading_plan" && (input as { correction?: unknown }).correction === undefined,
+    )
+  );
+}
+
+/**
+ * The log once `made` is accepted as the line `id`: the waiting proposals it answers set aside,
+ * and the earlier line that set the same as a whole replaced by it.
+ */
+function madeChoice(entries: readonly LogEntry[], made: Proposal, id: string): LogEntry[] {
+  const settled = settleProposals(entries, made);
+  if (!replaceable(made)) return settled;
+  const keys = decidesOf(made);
+  return settled.map((entry) =>
+    entry.kind === "proposal" &&
+    entry.status === "accepted" &&
+    replaceable(entry.proposal) &&
+    [...decidesOf(entry.proposal)].every((key) => keys.has(key))
+      ? { ...entry, status: "replaced", replacedBy: id }
+      : entry,
+  );
+}
+
+/** The log once the accepted line `id` is undone: what it had replaced stands again. */
+export const undoneChoice = (entries: readonly LogEntry[], id: string): LogEntry[] =>
+  entries.map((entry) => {
+    if (entry.kind !== "proposal") return entry;
+    if (entry.id === id) return { ...entry, status: "undone" };
+    if (entry.status !== "replaced" || entry.replacedBy !== id) return entry;
+    const { replacedBy: _by, ...back } = entry;
+    return { ...back, status: "accepted" };
+  });
+
+/** An accepted proposal in the log: what it changed, and what it settles or replaces. */
+export function acceptedChoice(entries: readonly LogEntry[], accepted: ProposalEntry): LogEntry[] {
+  const others = madeChoice(
+    entries.filter((entry) => entry.id !== accepted.id),
+    accepted.proposal,
+    accepted.id,
+  );
+  // One accepted from the log keeps its place.
+  const at = entries.findIndex((entry) => entry.id === accepted.id);
+  return at === -1 ? [...others, accepted] : others.toSpliced(at, 0, accepted);
+}
 
 /** Applies `operations` in turn to `text`: all of them, or none when one is refused. */
 export function applyOperations(
@@ -83,7 +196,7 @@ export function applyOperations(
 /**
  * The draft as the first screen starts it again: what the conversation set up (images, tasks,
  * the patient form and timepoints, models, guides) taken out; the manifest's version and the
- * project's settings (retention, ethics reference, submission: the Privacy decision's) kept.
+ * project's settings (retention, ethics reference, submission: the Details stage's) kept.
  */
 export function startOverText(text: string): string {
   const manifest = parseManifest(text) ?? {};
@@ -103,16 +216,11 @@ export function startOverLoses(entries: readonly LogEntry[], text: string): bool
 interface TaskShape {
   id: string;
   readers?: number;
-  split?: { design?: string; overlap?: number };
   correction?: boolean;
 }
 
 /** A task's reading plan, in `set_reading_plan`'s vocabulary. */
 export function planOfTask(task: TaskShape): ReadingPlan {
-  const design = task.split?.design;
-  if (design === "everyone") return { kind: "everyone" };
-  if (design === "overlap") return { kind: "overlap", percent: task.split?.overlap ?? 1 };
-  if (design === "site") return { kind: "by-site", n: task.readers ?? 1 };
   if ((task.readers ?? 1) > 1) return { kind: "n-independent", n: task.readers ?? 2 };
   return { kind: "one-reader" };
 }
@@ -143,6 +251,13 @@ export function undoOperations(entry: ProposalEntry): ProposedOperation[] | unde
           name: "set_reading_plan",
           input: { task: task.id, plan: planOfTask(task), correction: task.correction === true },
         });
+        break;
+      }
+      case "set_timepoints": {
+        const { timepoints } = (before.structure ?? {}) as { timepoints?: { name?: unknown }[] };
+        const names = (timepoints ?? []).map(({ name }) => name);
+        if (!names.every((name) => typeof name === "string")) return undefined;
+        undo.push({ name: "set_timepoints", input: { names } });
         break;
       }
       case "set_settings": {
@@ -177,7 +292,7 @@ type TurnEvent =
   | { readonly ask: Question }
   | { readonly propose: Proposal }
   | { readonly refused: Proposal; readonly problems: readonly OperationProblem[] }
-  | { readonly say: Say; readonly places?: readonly Place[] }
+  | { readonly say: Say; readonly places?: readonly Place[]; readonly row?: string }
   | { readonly replace: string; readonly said: Say }
   | { readonly remember: Memory };
 
@@ -199,7 +314,8 @@ export async function collect(
     ask: (question) => events.push({ ask: question }),
     propose: (proposal) => events.push({ propose: proposal }),
     refused: (proposal, problems) => events.push({ refused: proposal, problems }),
-    say: (text, places) => events.push({ say: text, ...(places?.length && { places }) }),
+    say: (text, { places, row } = {}) =>
+      events.push({ say: text, ...(places?.length && { places }), ...(row && { row }) }),
     replace: (text, said) => events.push({ replace: text, said }),
     remember: (memory) => events.push({ remember: memory }),
     thinking,
@@ -251,8 +367,14 @@ export function playTurn(
             [...entries.slice(0, -1), { ...last, question: event.ask, closed: false }]
           : [...closeQuestions(entries), { id: newId(), kind: "question", question: event.ask }];
     } else if ("say" in event) {
-      const { say: text, places } = event;
-      entries.push({ id: newId(), kind: "say", text, ...(places && { places }) });
+      const { say: text, places, row } = event;
+      entries.push({
+        id: newId(),
+        kind: "say",
+        text,
+        ...(places && { places }),
+        ...(row && { row }),
+      });
     } else if ("replace" in event) {
       entries.push({ id: newId(), kind: "say", text: event.said });
       text = event.replace;
@@ -278,7 +400,8 @@ export function playTurn(
         });
         return { entries, memory, text, refused: true };
       }
-      entries.push({
+      const planned = applyPlan(memory, event.propose.plan ?? {});
+      entries = acceptedChoice(entries, {
         id: newId(),
         kind: "proposal",
         proposal: event.propose,
@@ -286,8 +409,10 @@ export function playTurn(
         before: text,
         after: result.text,
         added: result.added,
+        ...(event.propose.plan && { planBefore: planned.before }),
       });
       text = result.text;
+      memory = planned.memory;
     } else {
       entries.push({ id: newId(), kind: "proposal", proposal: event.propose, status: "pending" });
     }
@@ -306,7 +431,7 @@ export function asksSomething(entries: readonly LogEntry[]): boolean {
 
 /**
  * Plays `run`'s turn, then, when no question is left open, the driver's next one: the
- * conversation always ends a turn asking something (or waiting on a proposal).
+ * driver leads into the stage the conversation is at, or asks nothing more.
  */
 export async function takeTurn(
   driver: ConversationDriver,

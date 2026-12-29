@@ -27,7 +27,9 @@ import { publishManifest } from "../wizard/setup.ts";
 import { entriesFor, fitLevel } from "../wizard/taskFit.ts";
 import { openedManifestQuery } from "../wizard/text.ts";
 import { isSeriesOutput, requiredInputs } from "./descriptor.ts";
-import type { LabelRef } from "./pipelineDraft.ts";
+import { type LabelRef, readable, records } from "./fitting.ts";
+
+export { readable };
 
 /** A task the processor needs, as it would be published. */
 export interface NeededTask {
@@ -62,12 +64,6 @@ interface Loose {
 
 /** Levels a job's results may target, from its own level down (spec §10: its target or inside). */
 const DEPTH: readonly TaskLevel[] = ["patient", "study", "series", "asset"];
-
-/** A label ID as people read it: `left-kidney` → "Left kidney". */
-export function readable(id: string): string {
-  const words = id.replace(/[-_.]+/g, " ").trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
-}
 
 /** `count` distinct colours: the label palette, then golden-angle hues past its end. */
 export function labelColors(count: number): string[] {
@@ -150,7 +146,8 @@ const named = (
 /**
  * What `descriptor` lacks in the published manifest, and how to add it, the settings draft
  * (`draft`, its text) considered: null when nothing is missing. An annotation output or a
- * required annotation lacks a task when no published task has its type (what `offers` binds);
+ * required annotation lacks a task when no published task can hold it (`fitting.ts`'s rule, what
+ * `offers` binds) or, for one it reads, has its type;
  * a series output lacks a modality entry of its plugin.
  */
 export function needOf(
@@ -191,8 +188,14 @@ export function needOf(
     type: string,
     declared: readonly LabelRef[],
     name: string,
+    /** The output it writes, whose rule decides which tasks can hold it. */
+    writes?: ProcessorDescriptor["outputs"][number],
   ): Need | null => {
-    const has = (task: DraftTask) => task.type === type;
+    const entries = { modalities: [...liveEntries, ...draftEntries] } as Partial<Manifest>;
+    const has = (task: DraftTask) =>
+      writes
+        ? records(descriptor, writes, task as unknown as Manifest["tasks"][number], entries)
+        : task.type === type;
     if (liveTasks.some(has) || tasks.some((t) => has(t.task))) return null;
     // The settings draft's task of that type, one with every label it writes first.
     const ofType = draftTasks.filter(has);
@@ -244,7 +247,7 @@ export function needOf(
     );
     const name =
       outputs.length > 1 ? `${descriptor.name}: ${readable(output.id)}` : descriptor.name;
-    const problem = plan("output", output.id, output.type ?? "", declared, name);
+    const problem = plan("output", output.id, output.type ?? "", declared, name, output);
     if (problem) return problem;
   }
   for (const input of requiredInputs(descriptor)) {

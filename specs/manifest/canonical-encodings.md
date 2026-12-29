@@ -23,6 +23,9 @@ Every draft that enters from outside the hand editor (an assistant's result, a s
 | A task required before an item counts as done | `required: true` (absent when optional) | `add_task`, `update_task` | The default is optional; absent rather than `false`. |
 | How a task's items are read | one vocabulary (below) | `set_reading_plan` | |
 | A task shown only after another's answer | `showIf` (the AST of the show-if conditions) | `set_show_if` | The one conditional form the Workspace and the statistics read. |
+| How sure readers are of each answer | a task of its own right after the one it rates: `ygg.classification.ordinal@1` with `confidenceOf` naming it, five levels by default, bound like it by the normaliser | `set_study_options` `confidence` | The statistics read calibration from an ordinal scale that names its task; for shapes it is asked per shape. |
+| Reference answers readers are measured against | `knownAnswers: true` | `set_study_options` `knownAnswers` | An admin's own answers are the reference, so nothing else has to be loaded. |
+| Agreement of each reader with themselves | `repeat: { percent }` on a required task; `after` and `seed` at their defaults, absent | `set_study_options` `repeatPercent` | Repeats are chosen by a seed, so that every reader meets the same ones. |
 | How to do a task | `guides.tasks[<task id>]` | `add_task` / `update_task` `guideline` | The task's guideline is one text the Workspace shows with the task; it stays when the task's items change. |
 | When to choose an option, level or label | that item's `guideline` | `update_item` `guideline` | It belongs to the item: it moves, and goes, with it. |
 | What every annotator reads first | `guides.intro` | `set_intro_guide` | |
@@ -35,11 +38,8 @@ One intent vocabulary for who reads each item of a task:
 
 | Plan | Members written | Why |
 | --- | --- | --- |
-| `one-reader` | none (`readers` and `split` absent: any annotator, until one has read it) | The default; a single annotator project needs nothing else. |
-| `n-independent` (n) | `readers: n`, `split: { design: "balanced" }` | The server gives each item exactly n readers with loads differing by at most one, so every item gets its n readings and statistics compare the same number of readers per item. Without a split, an item read by fewer than n before the annotators stop has a gap. |
-| `everyone` | `split: { design: "everyone" }` | Every annotator reads every item (inter-reader studies); `readers` is ignored there, so it is left out. |
-| `overlap` (percent) | `split: { design: "overlap", overlap: percent }` | A share read twice for agreement, the rest once; `readers` is ignored there. |
-| `by-site` (n) | `readers: n`, `split: { design: "site" }` | As `n-independent`, among the annotators of the item's site. |
+| `one-reader` | none (`readers` absent: any annotator, until one has read it) | The default; a single annotator project needs nothing else. |
+| `n-independent` (n) | `readers: n` | Any annotator takes an item until n have read it. Who reads which patients is said by the project's folders, not by the manifest. |
 | with correction | `correction: true` | A second stage after the readers. Not for geometry or region tasks (the schema refuses it), so the operation refuses it there. |
 
 Independence (`independent`) keeps its default (true: readers see each other's work only after submitting their own), and `assignment` stays `open` unless an admin assigns annotators in the People step; the task that draws an area to annotate starts `assigned` (above).
@@ -47,5 +47,6 @@ Independence (`independent`) keeps its default (true: readers see each other's w
 ## Not written by new drafts
 
 - `review` of a task (deprecated since 1.36.0, ignored): correction replaced it.
+- `split` of a task (deprecated since 1.83.0, ignored): folders of patients replaced it, which are no part of the manifest.
 - The manifest's `processors` (since 1.63.0 the project's pipeline holds the processor steps). A draft of a project with no pipeline yet keeps the ones it is given (an imported file, an older published version) until the pipeline takes them over; the guided setup and the draft operations never add any.
 - Members that only restate a default: `readers: 1`, `required: false`, `correction: false`, `autoAccept: false`, `assignment: "open"`, `independent: true`, `knownAnswers: false`, empty lists.

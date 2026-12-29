@@ -6,6 +6,7 @@ import {
   cn,
   EmptyState,
   NumberField,
+  ProgressBar,
   Select,
   SelectItem,
   TextField,
@@ -13,12 +14,20 @@ import {
   TreeItem,
 } from "@yggdrasil/ui";
 import { ShellContext, ToolAction } from "@yggdrasil/viewer-shell";
-import { Filter, RefreshCw, Search, UserCheck, Users } from "lucide-react";
-import { type ReactNode, useContext, useId, useMemo } from "react";
-import { Collection, Input, type Key, SearchField } from "react-aria-components";
+import { Filter, Folder as FolderIcon, RefreshCw, Search, Users } from "lucide-react";
+import { type ReactElement, type ReactNode, useContext, useId, useMemo } from "react";
+import {
+  Collection,
+  Input,
+  type Key,
+  SearchField,
+  TreeHeader,
+  TreeSection,
+} from "react-aria-components";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import type { Schemas } from "../api/client.ts";
 import type { ProjectIndex, SeriesEntry } from "../data/projectIndex.ts";
+import { type Folders, kindOf, progressFor } from "../folders/model.ts";
 import type { ConsensusState } from "../projects/needs.ts";
 import { DerivedBadge } from "./DerivedFrom.tsx";
 import {
@@ -32,10 +41,14 @@ import { modalityName, placedSeriesName, seriesName, studyMessage, studyName } f
 import type { RowWork, StatusFilter } from "./work.ts";
 import {
   ancestorKeys,
+  folderKey,
+  folderSections,
+  isFolderKey,
   isGroupKey,
   locate,
   studyRowKey,
   type WorklistNode,
+  type WorklistSection,
   worklistTree,
 } from "./worklist.ts";
 
@@ -59,7 +72,25 @@ const messages = defineMessages({
   clearFilters: { id: "workspace.worklist.clearFilters", defaultMessage: "Clear filters" },
   status: { id: "workspace.worklist.status", defaultMessage: "Status" },
   statusAll: { id: "workspace.worklist.status.all", defaultMessage: "All" },
-  assigned: { id: "workspace.worklist.assigned", defaultMessage: "Assigned to you" },
+  someone: { id: "workspace.worklist.someone", defaultMessage: "another reader" },
+  unnamed: { id: "workspace.worklist.unnamedFolder", defaultMessage: "Folder (name hidden)" },
+});
+
+/** The headings of a project with folders. */
+const sectionWords = defineMessages({
+  own: { id: "workspace.worklist.section.own", defaultMessage: "Your folders" },
+  open: { id: "workspace.worklist.section.open", defaultMessage: "Open to every reader" },
+  others: { id: "workspace.worklist.section.others", defaultMessage: "Other folders" },
+  all: { id: "workspace.worklist.section.all", defaultMessage: "Folders" },
+  none: { id: "workspace.worklist.section.none", defaultMessage: "No folder" },
+});
+const readByMessage = defineMessage<{ names: string }>({
+  id: "workspace.worklist.readBy",
+  defaultMessage: "Read by {names}",
+});
+const folderProgressLabel = defineMessage<{ done: number; total: number }>({
+  id: "workspace.worklist.folderProgress",
+  defaultMessage: "{done} of {total, plural, one {# patient} other {# patients}} read",
 });
 
 /** A row's status, in words (never colour alone). */
@@ -201,6 +232,16 @@ export interface WorklistProps {
   site?: { readonly value: string; readonly onChange: (siteId: string) => void };
   /** The member's work per row and its filter; none for a member who does not annotate. */
   status?: WorklistStatus;
+  /** The project's folders; without any, the patients are listed as they are. */
+  folders?: WorklistFolders;
+}
+
+/** Folders as one member sees them. */
+export interface WorklistFolders {
+  readonly all: Folders;
+  readonly userId: string;
+  /** The other readers who have finished a patient, by ID. */
+  readonly readBy: (patientId: string) => readonly string[];
 }
 
 /** Status marks and the status filter (`work.ts`). */
@@ -222,7 +263,7 @@ export interface WorklistStatus {
   readonly review?: boolean;
 }
 
-/** A row's marks: assigned, its status in words, a patient's or study's "n of m". */
+/** A row's marks: its status in words, a patient's or study's "n of m". */
 function StatusMarks({
   id,
   status,
@@ -247,12 +288,6 @@ function StatusMarks({
           : work?.status);
   return (
     <>
-      {work?.assigned && (
-        <span className="flex shrink-0 text-fg-muted" title={intl.formatMessage(messages.assigned)}>
-          <UserCheck aria-hidden className="size-3.5" />
-          <span className="sr-only">{intl.formatMessage(messages.assigned)}</span>
-        </span>
-      )}
       {work && work.others > 0 && (
         <span
           className="flex shrink-0 items-center gap-0.5 text-xs text-fg-muted tabular-nums"
@@ -319,6 +354,7 @@ export function Worklist({
   entries = NO_ENTRIES,
   site,
   status,
+  folders,
 }: WorklistProps) {
   const intl = useIntl();
   // In the workspace a pick closes the panels on a phone; the Data page has none.
@@ -330,12 +366,22 @@ export function Worklist({
     selected !== undefined && index.studies.has(selected)
       ? (studyRowKey(index, selected, selectedEntry, order) ?? selected)
       : selected;
+  const grouped = folders && folders.all.items.length > 0 ? folders : undefined;
+  const located = locate(index, selected);
   const current = view ?? {
     text: "",
     siteId: "",
     // The selected item open too: a patient shows its series at once.
     expanded: new Set([
-      ...ancestorKeys(locate(index, selected), index),
+      ...ancestorKeys(located, index),
+      // The member's own folders are open, and the one that holds the selected item.
+      ...(grouped?.all.items ?? [])
+        .filter(
+          (folder) =>
+            kindOf(folder, grouped?.userId ?? "") === "own" ||
+            folder.id === located.patient?.folderId,
+        )
+        .map(({ id }) => folderKey(id)),
       ...(selected ? [selected] : []),
       ...(selectedKey ? [selectedKey] : []),
     ]),
@@ -387,9 +433,80 @@ export function Worklist({
     });
   };
   label(nodes, false);
+  // What a search or a filter finds shows wherever it is: the folders left are all open.
+  const matching = text.trim() !== "" || siteId !== "" || activeFilters > 0 || keep !== undefined;
+  const sections = grouped && folderSections(nodes, grouped.all.items, grouped.userId, matching);
+  const shown = sections ? sections.flatMap((section) => section.nodes) : nodes;
+  const openKeys =
+    sections && matching
+      ? new Set([...expanded, ...shown.map(({ id }) => id).filter(isFolderKey)])
+      : expanded;
+  const nameOf = (id: string) =>
+    grouped?.all.people.get(id) ?? intl.formatMessage(messages.someone);
 
   const renderNode = (node: WorklistNode): ReactNode => {
+    if (node.kind === "folder") {
+      const { folder } = node;
+      const name = folder.name ?? intl.formatMessage(messages.unnamed);
+      const userId = grouped?.userId ?? "";
+      const kind = kindOf(folder, userId);
+      const { done, total } = progressFor(folder, userId);
+      const progress = intl.formatMessage(folderProgressLabel, { done, total });
+      const whose =
+        kind === "others"
+          ? intl.formatList(
+              folder.readers.map((reader) => nameOf(reader.userId)),
+              { type: "conjunction" },
+            )
+          : undefined;
+      return (
+        <TreeItem
+          id={node.id}
+          textValue={name}
+          className="pe-2"
+          data-guide="worklist-folder"
+          data-kind={kind}
+          content={
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <FolderIcon aria-hidden className="text-fg-muted" />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="wrap-anywhere text-dense font-semibold">{name}</span>
+                {whose && (
+                  <span
+                    className="wrap-anywhere text-xs text-fg-muted"
+                    data-guide="worklist-folder-readers"
+                  >
+                    {whose}
+                  </span>
+                )}
+              </span>
+              {total > 0 && (
+                <>
+                  <ProgressBar
+                    aria-label={progress}
+                    value={done}
+                    maxValue={total}
+                    className="w-10 shrink-0"
+                  />
+                  <span
+                    aria-hidden
+                    className="shrink-0 font-mono text-xs text-fg-muted tabular-nums"
+                    title={progress}
+                    data-guide="worklist-folder-progress"
+                  >
+                    {intl.formatMessage(progressMessage, { done, total })}
+                  </span>
+                </>
+              )}
+            </span>
+          }
+        >
+          <Collection items={node.children}>{renderNode}</Collection>
+        </TreeItem>
+      );
+    }
     if (node.kind === "patient") {
+      const readers = grouped?.readBy(node.id) ?? [];
       return (
         <TreeItem
           id={node.id}
@@ -397,23 +514,32 @@ export function Worklist({
           className="pe-2"
           data-guide="worklist-patient"
           content={
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <span
-                className="wrap-anywhere font-mono text-dense font-semibold"
-                title={node.entry.meta.pseudonym}
-              >
-                {node.entry.meta.pseudonym}
-              </span>
-              {filterable && (
-                <span className="ms-auto min-w-0 wrap-break-word text-xs text-fg-muted">
-                  {siteNames.get(node.entry.siteId)}
-                </span>
-              )}
-              {status && (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-2">
                 <span
-                  className={cn("flex shrink-0 items-center gap-1.5", !filterable && "ms-auto")}
+                  className="wrap-anywhere font-mono text-dense font-semibold"
+                  title={node.entry.meta.pseudonym}
                 >
-                  <StatusMarks id={node.id} status={status} counts />
+                  {node.entry.meta.pseudonym}
+                </span>
+                {filterable && (
+                  <span className="ms-auto min-w-0 wrap-break-word text-xs text-fg-muted">
+                    {siteNames.get(node.entry.siteId)}
+                  </span>
+                )}
+                {status && (
+                  <span
+                    className={cn("flex shrink-0 items-center gap-1.5", !filterable && "ms-auto")}
+                  >
+                    <StatusMarks id={node.id} status={status} counts />
+                  </span>
+                )}
+              </span>
+              {readers.length > 0 && (
+                <span className="wrap-anywhere text-xs text-fg-muted" data-guide="worklist-read-by">
+                  {intl.formatMessage(readByMessage, {
+                    names: intl.formatList(readers.map(nameOf), { type: "conjunction" }),
+                  })}
                 </span>
               )}
             </span>
@@ -521,7 +647,10 @@ export function Worklist({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      {...(grouped && { "data-guide": "worklist-folders" })}
+    >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line ps-2 pe-1.5">
         <SearchField
           aria-label={intl.formatMessage(messages.search)}
@@ -633,9 +762,9 @@ export function Worklist({
           <FormattedMessage {...unreadableMessage} values={{ count: index.unreadable.size }} />
         </p>
       )}
-      <Tree
+      <Tree<WorklistNode | WorklistSection>
         aria-label={intl.formatMessage(messages.label)}
-        items={nodes}
+        items={sections ?? nodes}
         selectionMode="single"
         disallowEmptySelection
         selectedKeys={selectedKey ? [selectedKey] : []}
@@ -645,14 +774,15 @@ export function Worklist({
           if (typeof id !== "string") return;
           // Pressing a row opens it, as its arrow does; a modality folder, no item of its own,
           // opens its study laid out by that entry (the series together, in their grid).
-          const node = findNode(nodes, id);
+          const node = findNode(shown, id);
           if (node && node.kind !== "series") {
             const next = new Set(expanded);
-            if (isGroupKey(id) && next.has(id)) next.delete(id);
+            if ((isGroupKey(id) || isFolderKey(id)) && next.has(id)) next.delete(id);
             else next.add(id);
             update({ expanded: next });
           }
           if (node?.kind === "group") onSelect(node.study, node.modality);
+          else if (node?.kind === "folder") return shell?.keepWorklist();
           else if (!isGroupKey(id)) onSelect(id);
           else return;
           // What was opened to pick from closes once a series is picked. A patient, a study or a
@@ -661,8 +791,15 @@ export function Worklist({
           if (shell?.compact || node?.kind === "series") shell?.dismissPanels();
           else shell?.keepWorklist();
         }}
-        expandedKeys={expanded}
-        onExpandedChange={(keys) => update({ expanded: keys })}
+        expandedKeys={openKeys}
+        onExpandedChange={(keys) =>
+          // A folder a search opened is not one the reader opened.
+          update({
+            expanded: matching
+              ? new Set([...keys].filter((key) => !isFolderKey(key) || expanded.has(key)))
+              : keys,
+          })
+        }
         renderEmptyState={() =>
           index.patients.size === 0 ? (
             <EmptyState
@@ -681,7 +818,21 @@ export function Worklist({
         className="min-h-0 flex-1 py-1"
         data-guide="worklist-tree"
       >
-        {renderNode}
+        {(row) =>
+          "nodes" in row ? (
+            <TreeSection id={`section:${row.key}`}>
+              <TreeHeader
+                className="px-3 pt-3 pb-1 text-xs font-semibold text-fg-muted"
+                data-guide={`worklist-section-${row.key}`}
+              >
+                {intl.formatMessage(sectionWords[row.key])}
+              </TreeHeader>
+              <Collection items={row.nodes}>{renderNode}</Collection>
+            </TreeSection>
+          ) : (
+            (renderNode(row) as ReactElement)
+          )
+        }
       </Tree>
       <div className="flex min-h-9 py-1 shrink-0 items-center justify-between gap-2 border-t border-line px-3 text-xs text-fg-muted">
         <span className="wrap-anywhere font-mono tabular-nums" data-guide="worklist-count">

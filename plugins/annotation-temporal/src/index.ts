@@ -29,6 +29,7 @@ import type {
   TemporalPhasesBody,
   TemporalPhasesConfig,
 } from "@yggdrasil/specs";
+import { cards } from "./cards.tsx";
 import { help } from "./help.ts";
 import { FrameTagInput, IntervalInput } from "./inputs.tsx";
 import { PhasesInput, phasesOf } from "./phases.tsx";
@@ -59,6 +60,7 @@ export const temporalInterval: AnnotationTypePlugin<TemporalIntervalBody, Tempor
     version: "1.0.0",
     name: "Interval",
     ...typeHelp(help.interval, help.intervalExample),
+    card: cards.interval,
     body: specsSchema("urn:ygg:schema:types:ygg.temporal.interval:body:1"),
     config: specsSchema("urn:ygg:schema:types:ygg.temporal.interval:config:1"),
     levels: ["series", "asset"],
@@ -105,6 +107,7 @@ export const temporalFrameTag: AnnotationTypePlugin<TemporalFrameTagBody, Tempor
     version: "1.0.0",
     name: "Frame tag",
     ...typeHelp(help.frameTag, help.frameTagExample),
+    card: cards.frameTag,
     body: specsSchema("urn:ygg:schema:types:ygg.temporal.frame-tag:body:1"),
     config: specsSchema("urn:ygg:schema:types:ygg.temporal.frame-tag:config:1"),
     levels: ["series", "asset"],
@@ -157,6 +160,7 @@ export const temporalPhases: AnnotationTypePlugin<TemporalPhasesBody, TemporalPh
   version: "1.0.0",
   name: "Phases",
   ...typeHelp(help.phases, help.phasesExample),
+  card: cards.phases,
   body: specsSchema("urn:ygg:schema:types:ygg.temporal.phases:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.temporal.phases:config:1"),
   levels: ["series", "asset"],
@@ -221,6 +225,7 @@ export const signalInterval: AnnotationTypePlugin<SignalIntervalBody, SignalInte
   version: "1.0.0",
   name: "Signal interval",
   ...typeHelp(help.signalInterval, help.signalIntervalExample),
+  card: cards.signalInterval,
   body: specsSchema("urn:ygg:schema:types:ygg.signal.interval:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.signal.interval:config:1"),
   levels: ["series"],
@@ -262,6 +267,7 @@ export const signalEvent: AnnotationTypePlugin<SignalEventBody, SignalEventConfi
   version: "1.0.0",
   name: "Signal event",
   ...typeHelp(help.signalEvent, help.signalEventExample),
+  card: cards.signalEvent,
   body: specsSchema("urn:ygg:schema:types:ygg.signal.event:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.signal.event:config:1"),
   levels: ["series"],

@@ -109,4 +109,10 @@ Trascina file o una cartella, oppure sceglili. Una sola barra mostra i file invi
 - **Importa file di corrispondenza** dà ai pazienti già noti gli pseudonimi che hanno: usalo quando aggiungi file a pazienti caricati un altro giorno.
 - **Aggiungi un paziente senza file** inserisce solo un modulo clinico.
 
+### Cartelle
+
+In un progetto con le [cartelle](/it/docs/annotate/#cartelle), **Cartella** dice dove vanno i nuovi pazienti: nessuna cartella, una a scelta, oppure **Distribuisci in parti uguali tra le cartelle**, che li assegna a caso alle cartelle con lettori. Gli amministratori possono anche creare lì una **Nuova cartella**; in un progetto senza cartelle la scelta è in **Altre opzioni**. I pazienti già nel progetto restano nella loro cartella, e l'ultima pagina dice quanti sono andati in ognuna.
+
+Se i tuoi file sono in cartelle di pazienti (`Batch 1/P001/…`, `Batch 2/P014/…`), la pagina propone agli amministratori **Usa le mie cartelle** durante l'invio e alla fine: ogni cartella principale diventa una cartella del progetto con il suo nome. È disattivata finché non la scegli, perché ogni membro del progetto vede questi nomi: nessuno può essere il nome di un paziente.
+
 Migliaia di pazienti in una cartella vanno bene; il [comando `ygg`](/it/docs/cli/), che legge le cartelle allo stesso modo, è adatto ai caricamenti automatizzati o eseguiti su un server.

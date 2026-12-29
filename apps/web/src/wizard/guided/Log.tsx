@@ -1,7 +1,7 @@
 /**
  * The conversation's log, read as a chat: each turn under its speaker (the assistant, marked as
- * AI, or the setup's own questions), the person's words on their own side, and the open
- * question's answers inline under it, as part of the turn that asked. Each change is a card in
+ * AI, or the setup's own questions), the person's words on their own side, and what they can do now
+ * under the last turn: the open question's answers and the stage's list. Each change is a card in
  * the words of its operations, violet while it waits for Accept, Change or Not now, one line with
  * Undo once accepted. Square, flat and quiet: no bubbles. A polite live region: new entries are
  * read out, earlier ones are not repeated.
@@ -19,7 +19,16 @@ import {
   TextField,
 } from "@yggdrasil/ui";
 import { Check, Info, Sparkles, Undo2 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   defineMessage,
   defineMessages,
@@ -38,15 +47,14 @@ import {
   type DecisionId,
   type ExampleEntry,
   type LogEntry,
-  openQuestion,
   type Place,
   type ProposalEntry,
   type ProposedOperation,
 } from "./driver.ts";
 import { exampleParts } from "./examples.ts";
-import { proposalText, refusalText } from "./operationText.ts";
+import { type ModelWords, planText, proposalText, refusalText } from "./operationText.ts";
 import { formatSay } from "./say.ts";
-import { PLANS, parseNames } from "./scripted.ts";
+import { parseNames } from "./scripted.ts";
 import type { ConversationApi } from "./useConversation.ts";
 
 const messages = defineMessages({
@@ -77,7 +85,6 @@ const messages = defineMessages({
   entryName: { id: "guided.edit.entryName", defaultMessage: "Name readers see" },
   plan: { id: "guided.edit.plan", defaultMessage: "Who reads each item" },
   readers: { id: "guided.edit.readers", defaultMessage: "Readers per item" },
-  percent: { id: "guided.edit.percent", defaultMessage: "Share read twice (%)" },
   correction: { id: "guided.edit.correction", defaultMessage: "Then a correction stage" },
 });
 
@@ -87,9 +94,6 @@ const planNames: Readonly<Record<ReadingPlan["kind"], MessageDescriptor>> = defi
     id: "guided.edit.plan.several",
     defaultMessage: "Several readers per item, independently",
   },
-  everyone: { id: "guided.edit.plan.everyone", defaultMessage: "Every reader reads every item" },
-  overlap: { id: "guided.edit.plan.overlap", defaultMessage: "A share read twice" },
-  "by-site": { id: "guided.edit.plan.bySite", defaultMessage: "Readers from the item's own site" },
 });
 
 const notChanged = defineMessage<{ title: string }>({
@@ -113,12 +117,20 @@ const attention = defineMessage<{ decision: string; problem: string }>({
   defaultMessage: "{decision} needs attention: {problem}",
 });
 
+/** The names of the installation's models, by ID, for the lines that choose them. */
+export const ModelNames = createContext<ReadonlyMap<string, ModelWords>>(new Map());
+
 /** A proposal's title and detail, from its operations' words or, failing that, their summaries. */
 function useProposalWords(entry: ProposalEntry, text: string) {
   const intl = useIntl();
+  const models = useContext(ModelNames);
+  const planned = entry.proposal.plan && planText(entry.proposal.plan, models, intl);
+  if (planned && entry.proposal.operations.length === 0) return planned;
   // The draft before it names what it removes, too.
   const draft = entry.before ?? text;
   const words = proposalText(entry.proposal.operations, draft, registry, intl);
+  // A model with the task it needs: both in one line.
+  if (planned) return { title: planned.title, ...(words && { detail: words.title }) };
   return (
     words ?? {
       title: entry.proposal.operations.map((op) => op.name.replaceAll("_", " ")).join(", "),
@@ -165,17 +177,11 @@ function ProposalEditor({
   const plan = input.plan as ReadingPlan | undefined;
   const [kind, setKind] = useState<ReadingPlan["kind"]>(plan?.kind ?? "one-reader");
   const [n, setN] = useState(plan && "n" in plan ? plan.n : 2);
-  const [percent, setPercent] = useState(plan && "percent" in plan ? plan.percent : 20);
   const [correction, setCorrection] = useState(input.correction === true);
   if (!first) return null;
   const apply = () => {
     if (first.name === "set_reading_plan") {
-      const next: ReadingPlan =
-        kind === "n-independent" || kind === "by-site"
-          ? { kind, n }
-          : kind === "overlap"
-            ? { kind, percent }
-            : { kind };
+      const next: ReadingPlan = kind === "n-independent" ? { kind, n } : { kind };
       onApply(
         operations.map((op) => ({
           name: op.name,
@@ -209,9 +215,9 @@ function ProposalEditor({
           value={kind}
           onChange={(value) => setKind(value as ReadingPlan["kind"])}
         >
-          {PLANS.map((option) => (
-            <Radio key={option.id} value={option.plan.kind}>
-              {intl.formatMessage(planNames[option.plan.kind])}
+          {(["one-reader", "n-independent"] as const).map((kind) => (
+            <Radio key={kind} value={kind}>
+              {intl.formatMessage(planNames[kind])}
             </Radio>
           ))}
         </RadioGroup>
@@ -222,15 +228,6 @@ function ProposalEditor({
             minValue={2}
             maxValue={20}
             onChange={(value) => setN(Number.isNaN(value) ? 2 : value)}
-          />
-        )}
-        {kind === "overlap" && (
-          <NumberField
-            label={intl.formatMessage(messages.percent)}
-            value={percent}
-            minValue={1}
-            maxValue={100}
-            onChange={(value) => setPercent(Number.isNaN(value) ? 20 : value)}
           />
         )}
         <Checkbox isSelected={correction} onChange={setCorrection}>
@@ -635,7 +632,7 @@ function Typing() {
 
 /**
  * The log, scrolled to its newest entry, with the brief and attention notices around it, and
- * under the open question, its answers (`answers`).
+ * under them what the person can do now (`answers`).
  */
 export function Log({
   entries,
@@ -648,12 +645,15 @@ export function Log({
   answers,
   changing = false,
   places = () => null,
+  card = () => null,
 }: {
   entries: readonly LogEntry[];
   /** A published project is being changed, not a new one set up. */
   changing?: boolean;
   /** Links to the screens a sentence points to. */
   places?: (places: readonly Place[]) => ReactNode;
+  /** The "How it works" card of the row a sentence is about; nothing once the row is gone. */
+  card?: (row: string) => ReactNode;
   text: string;
   conversation: ConversationApi;
   states: Readonly<Record<DecisionId, DecisionStatus>>;
@@ -661,7 +661,7 @@ export function Log({
   readOnly: boolean;
   /** Bumped to scroll to the newest entry (after selecting a decision). */
   scrollTo: number;
-  /** The open question's answers, shown under it. */
+  /** The open question's answers and the stage's list, under the log. */
   answers: ReactNode;
 }) {
   const intl = useIntl();
@@ -669,29 +669,51 @@ export function Log({
   const count = entries.length;
   const streaming = conversation.streaming;
   const thinking = conversation.thinking;
-  // To the newest entry; when the answers under the open question are taller than the log, to
-  // the question instead, so it is read before its answers.
+  // Where the person reads from: their last words, or the question of the stage just opened. The
+  // list under it is often taller than the pane, so this goes to the top, not the list's end.
+  const leads = entries.findLast(
+    (entry) => entry.kind === "answer" || (entry.kind === "question" && !entry.closed),
+  );
+  const newest = entries.at(-1);
+  /** The person ticked a row: its line lands in the log above, and the row stays where it is. */
+  const ticked =
+    newest?.kind === "proposal" && newest.proposal.chosen && !newest.proposal.assistant;
+  /** Where the list under the log was, as last seen: kept there when a line lands above it. */
+  const under = useRef<HTMLDivElement>(null);
+  const underAt = useRef(0);
+  const measure = () => {
+    underAt.current = under.current?.getBoundingClientRect().top ?? 0;
+  };
   const toNewest = () => {
     const element = scroller.current;
     if (!element) return;
     element.scrollTop = element.scrollHeight;
-    const asked = element.querySelector<HTMLElement>('[data-open="true"]');
-    if (asked) {
-      const top = asked.getBoundingClientRect().top - element.getBoundingClientRect().top;
+    const lead = element.querySelector<HTMLElement>('[data-lead="true"]');
+    if (lead) {
+      const top = lead.getBoundingClientRect().top - element.getBoundingClientRect().top;
       if (top < 0) element.scrollTop += top - 16;
     }
   };
-  useEffect(toNewest, [count, scrollTo, thinking]);
+  const seen = useRef(count);
+  // Before paint, so the row pressed does not jump.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element || seen.current === count) return;
+    seen.current = count;
+    if (ticked) {
+      element.scrollTop += (under.current?.getBoundingClientRect().top ?? 0) - underAt.current;
+    } else toNewest();
+  }, [count, ticked]);
+  useLayoutEffect(measure);
+  useEffect(toNewest, [scrollTo]);
   // While the assistant writes, the newest line stays in view, unless the person scrolled up to
   // read: then the log stays where they are.
   const following = useRef(true);
   useEffect(() => {
     const element = scroller.current;
-    if (element && streaming !== undefined && following.current) {
-      element.scrollTop = element.scrollHeight;
-    }
+    if (element && streaming !== undefined && following.current) toNewest();
   }, [streaming]);
-  // The log's own height changes (the window, the composer growing): the newest entry stays in view.
+  // The log's own height changes (the window, the composer growing): what is in view stays.
   useEffect(() => {
     const element = scroller.current;
     if (!element || typeof ResizeObserver === "undefined") return;
@@ -704,8 +726,10 @@ export function Log({
   const notices = DECISIONS.flatMap((decision) =>
     states[decision].problems.slice(0, 1).map((problem) => ({ decision, problem })),
   );
-  const list = turns(entries);
-  const open = openQuestion(entries);
+  // A line replaced by a later choice of the same is not shown: that one says how it stands.
+  const list = turns(
+    entries.filter((entry) => entry.kind !== "proposal" || entry.status !== "replaced"),
+  );
   // The turn in progress continues its speaker's last lines, or starts under its name.
   const continuing = list.at(-1)?.speaker === (thinking === "counting" ? "guide" : "assistant");
   return (
@@ -719,6 +743,7 @@ export function Log({
       onScroll={(event) => {
         const element = event.currentTarget;
         following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+        measure();
       }}
     >
       <div className="flex min-h-full flex-col justify-end gap-3">
@@ -741,11 +766,14 @@ export function Log({
               <li
                 key={entry.id}
                 className={cn("flex flex-col gap-1.5", starts && "mt-2 first:mt-0")}
-                {...(entry === open && { "data-open": "true" })}
+                {...(entry === leads && { "data-lead": "true" })}
               >
                 {starts && speaker && <SpeakerLine speaker={speaker} changing={changing} />}
                 <Entry entry={entry} text={text} conversation={conversation} readOnly={readOnly} />
                 {entry.kind === "say" && entry.places && places(entry.places)}
+                {entry.kind === "say" && entry.row !== undefined && (
+                  <div className="max-w-[34rem]">{card(entry.row)}</div>
+                )}
               </li>
             ))}
             {notices.map(({ decision, problem }) => (
@@ -801,7 +829,9 @@ export function Log({
             </p>
           </div>
         )}
-        {!thinking && answers}
+        <div ref={under} className="mt-3 empty:hidden">
+          {answers}
+        </div>
       </div>
     </div>
   );

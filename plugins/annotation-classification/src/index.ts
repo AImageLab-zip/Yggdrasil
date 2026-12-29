@@ -20,6 +20,7 @@ import type {
   ClassificationSingleConfig,
   Name,
 } from "@yggdrasil/specs";
+import { cards } from "./cards.tsx";
 import {
   MultipleChoiceDisplay,
   OrdinalScaleDisplay,
@@ -59,6 +60,7 @@ export const singleChoice: AnnotationTypePlugin<
   version: "1.0.0",
   name: "Single choice",
   ...typeHelp(help.single, help.singleExample),
+  card: cards.single,
   body: specsSchema("urn:ygg:schema:types:ygg.classification.single:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.classification.single:config:1"),
   levels,
@@ -97,6 +99,7 @@ export const multipleChoice: AnnotationTypePlugin<
   version: "1.0.0",
   name: "Multiple choice",
   ...typeHelp(help.multi, help.multiExample),
+  card: cards.multi,
   body: specsSchema("urn:ygg:schema:types:ygg.classification.multi:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.classification.multi:config:1"),
   levels,
@@ -144,6 +147,7 @@ export const yesNo: AnnotationTypePlugin<ClassificationBooleanBody, Classificati
   version: "1.0.0",
   name: "Yes or no",
   ...typeHelp(help.boolean, help.booleanExample),
+  card: cards.boolean,
   body: specsSchema("urn:ygg:schema:types:ygg.classification.boolean:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.classification.boolean:config:1"),
   levels,
@@ -177,6 +181,7 @@ export const ordinalScale: AnnotationTypePlugin<
   version: "1.0.0",
   name: "Ordinal scale",
   ...typeHelp(help.ordinal, help.ordinalExample),
+  card: cards.ordinal,
   body: specsSchema("urn:ygg:schema:types:ygg.classification.ordinal:body:1"),
   config: specsSchema("urn:ygg:schema:types:ygg.classification.ordinal:config:1"),
   levels,

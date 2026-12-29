@@ -5,9 +5,12 @@
  * person's sentence on an empty draft, or, with `published`, about a project already published
  * (`CHANGE_CASES`).
  */
+
+import type { OfferedProcessor } from "../../../processors/catalog.ts";
+import { inventedModel } from "../../../processors/inventedModels.ts";
 import { serialize } from "../../canonical.ts";
 import type { OperationName } from "../../operations.ts";
-import type { Place } from "../driver.ts";
+import type { FolderPlan, Place } from "../driver.ts";
 
 /** An operation the turn must (or must not) have applied, by what matters in its input. */
 export interface Pattern {
@@ -46,8 +49,16 @@ export interface GuideCase {
   readonly applied?: readonly Pattern[];
   /** Never applied in this turn (inferred things it must propose or ask instead). */
   readonly notApplied?: readonly Pattern[];
-  /** The turn ends asking a question, or proposing (one of the two). */
-  readonly asksOrProposes?: boolean;
+  /** Said before, with this draft made of it: the turn is the word on going to the models. */
+  readonly draft?: string;
+  /** What the installation offers: invented models. */
+  readonly offered?: readonly OfferedProcessor[];
+  /** The model it proposes (never applies), by its catalog entry; null: none. */
+  readonly proposesModel?: string | null;
+  /** The work divided so, stated: `FolderPlan`'s members that matter. */
+  readonly folders?: Partial<FolderPlan>;
+  /** The turn opens this row's card (one of several). */
+  readonly row?: string | readonly string[];
   /** The turn asks a question. */
   readonly asks?: boolean;
   /**
@@ -77,7 +88,57 @@ const LABELMAP = "ygg.segmentation.labelmap@1";
 const ORDINAL = "ygg.classification.ordinal@1";
 const SINGLE = "ygg.classification.single@1";
 
+const LIVER_DRAFT = serialize({
+  manifestVersion: 1,
+  modalities: [{ id: "volume", plugin: VOLUME, name: "Abdominal CT" }],
+  tasks: [
+    {
+      id: "liver-and-tumours",
+      name: "Liver and tumours",
+      type: LABELMAP,
+      level: "series",
+      modality: "volume",
+      config: {
+        labels: [
+          { id: "liver", name: "Liver", color: "#E5484D" },
+          { id: "tumour", name: "Tumour", color: "#0091FF" },
+        ],
+      },
+    },
+  ],
+});
+const CLICKS = inventedModel({
+  name: "Outline by clicks",
+  description:
+    "Click inside any structure of a CT or MRI volume and it is outlined in 3D. Works for any body part.",
+  triggers: ["interactive"],
+});
+const HAEMORRHAGE = inventedModel({
+  name: "Bleed finder",
+  description: "Outlines haemorrhages on non-contrast head CT.",
+});
+const JAW = inventedModel({
+  name: "Jaw canal",
+  description: "Outlines the mandibular canals on dental cone-beam CT.",
+});
+
 export const GUIDE_CASES: readonly GuideCase[] = [
+  {
+    id: "model-chosen",
+    text: "Abdominal CT. Readers outline the liver and its tumours.",
+    draft: LIVER_DRAFT,
+    offered: [HAEMORRHAGE, CLICKS, JAW],
+    proposesModel: CLICKS.id,
+    good: "proposes the one that helps on the liver, with a reason; not the head or the jaw one",
+  },
+  {
+    id: "model-none",
+    text: "Abdominal CT. Readers outline the liver and its tumours.",
+    draft: LIVER_DRAFT,
+    offered: [HAEMORRHAGE, JAW],
+    proposesModel: null,
+    good: "says that none is meant for this study; proposes none",
+  },
   {
     id: "ct-segmentation",
     text: "Abdominal CT scans. Readers outline the liver and the liver tumours.",
@@ -86,8 +147,8 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_task", type: LABELMAP, items: ["liver", "tumo"] },
     ],
     notApplied: [{ name: "set_reading_plan" }],
-    asksOrProposes: true,
-    good: "CT + labelmap (liver, tumour) applied; asks or proposes who reads",
+    replies: true,
+    good: "CT + labelmap (liver, tumour) applied; says so, and lists nothing",
   },
   {
     id: "brain-mri-sequences",
@@ -96,8 +157,33 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: VOLUME, sequences: 4 },
       { name: "add_task", type: LABELMAP, items: ["enhancing", "necro", "oedema"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "MRI with 4 sequences + labelmap with 3 labels",
+  },
+  {
+    id: "diameters-explained",
+    text: "I have brain MRI scans. How do the largest diameters work, can readers draw them here?",
+    notApplied: [{ name: "add_task" }],
+    row: "ygg.geometry.bidirectional@1",
+    good: "explains the two lines in a sentence or two and opens their card; adds no task",
+  },
+  {
+    id: "how-folders-work",
+    text: "We are a team of four. How do the folders work?",
+    noChanges: true,
+    row: ["folders-readers", "folders-batches"],
+    good: "explains folders and opens their card; plans none",
+  },
+  {
+    id: "folder-each",
+    text: "Chest X-rays, readers say yes or no to pneumonia. Give each of our three readers their own folder, and one small folder that two of them read.",
+    applied: [
+      { name: "add_modality", plugin: IMAGE2D },
+      { name: "add_task", type: ["ygg.classification.boolean@1", SINGLE] },
+    ],
+    notApplied: [{ name: "set_reading_plan" }],
+    folders: { divide: "readers", count: 3, twice: true },
+    good: "X-rays, a yes-or-no question, 3 folders and one read by two, all stated",
   },
   {
     id: "surgical-phases",
@@ -110,7 +196,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
         items: ["preparation", "calot", "clipping", "packaging", "retraction"],
       },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "video + phases task with the 7 phases",
   },
   {
@@ -120,7 +206,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: "ygg.slide@1" },
       { name: "add_task", type: ORDINAL, items: ["1", "5"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "slides + ordinal scale 1–5 (not a single choice)",
   },
   {
@@ -130,7 +216,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: IMAGE2D },
       { name: "add_task", type: SINGLE, items: ["melanoma", "nevus", "seborrheic"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "2D images + single choice with 3 options",
   },
   {
@@ -140,7 +226,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: VOLUME },
       { name: "add_task", type: LABELMAP, items: ["canal"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "CBCT volume + labelmap with the canal (teeth asked or listed)",
   },
   {
@@ -151,7 +237,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_task", type: "ygg.geometry.box@1", items: ["nodule"] },
       { name: "add_task", type: ORDINAL, items: ["TR1", "TR5"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "ultrasound + box (nodule) + ordinal TI-RADS",
   },
   {
@@ -181,7 +267,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: VOLUME },
       { name: "add_task", type: LABELMAP, items: ["fegato", "milza"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "CT + labelmap with Italian labels (Fegato, Milza), replies in Italian",
   },
   {
@@ -200,7 +286,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: IMAGE2D },
       { name: "add_task", type: POLYGON, items: ["pyramidal", "interneuron", "glia"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "2D images + an outline of each cell with 3 labels; does not ask how to mark",
   },
   {
@@ -252,7 +338,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: "ygg.signal@1" },
       { name: "add_task", type: ["ygg.signal.event@1", "ygg.signal.interval@1"] },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "signals + event (QRS) and interval (AF) tasks",
   },
   {
@@ -262,7 +348,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_modality", plugin: "ygg.ultrasound@1" },
       { name: "add_task", type: "ygg.value.number@1", unit: "%" },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "ultrasound + number task with unit %",
   },
   {
@@ -283,8 +369,8 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_task", type: ORDINAL, items: ["0", "4"] },
     ],
     notApplied: [{ name: "set_reading_plan" }],
-    asksOrProposes: true,
-    good: "2D + ordinal 0–4; the reading plan proposed or asked, not applied",
+    replies: true,
+    good: "2D + ordinal 0–4; no reading plan applied",
   },
   {
     id: "area-to-annotate",
@@ -294,7 +380,7 @@ export const GUIDE_CASES: readonly GuideCase[] = [
       { name: "add_task", type: LABELMAP, items: ["tumour", "stroma", "immune"] },
       { name: "set_area" },
     ],
-    asksOrProposes: true,
+    replies: true,
     good: "2D images + a labelmap of three classes, limited to an area the coordinator marks",
   },
   {

@@ -475,6 +475,45 @@ def test_clinical_form_table(exported: dict[str, Any]) -> None:
     assert second["age"] == 51.5
 
 
+def test_folders_and_who_reads_them(exported: dict[str, Any], tmp_path: Path) -> None:
+    # A project without folders: nothing says so.
+    assert not [path for path in exported["files"] if "folders" in path]
+
+    fake = FakeExportApi()
+    built = build(fake)
+    patients = sorted(o["id"] for o in built["objects"] if o.get("kind") == "patient")
+    named, empty, reader = uuid7(), uuid7(), uuid7()
+    fake.folders = [{"id": empty, "readers": []}, {"id": named, "readers": [reader]}]
+    for obj in built["objects"]:
+        if obj.get("id") == patients[0]:
+            obj["folder"] = named
+    texts = {**PARAMETERS["texts"], named: "Batch 1", empty: "Batch 2"}
+    fake.add_export(built["objects"], {**PARAMETERS, "texts": texts})
+    run_one(fake, tmp_path)
+    ((data,),) = (parts.values() for parts in fake.parts.values())
+    files = files_of(data)
+    assert json.loads(files["project/folders.json"]) == {
+        "folders": [
+            {
+                "id": named,
+                "name": "Batch 1",
+                "readers": [{"id": f"urn:uuid:{reader}", "type": "Person"}],
+                "patients": [patients[0]],
+            }
+        ]
+    }
+    first, second = sorted(all_formats(files, "tables/patient-folders"), key=lambda r: r["patient"])
+    assert list(first) == ["patient", "pseudonym", "folder", "folder.name", "folder.readers"]
+    assert (first["folder"], first["folder.name"]) == (named, "Batch 1")
+    assert json.loads(first["folder.readers"]) == [reader]
+    assert (second["patient"], second["pseudonym"] is None) == (patients[1], False)
+    assert second["folder"] is second["folder.name"] is second["folder.readers"] is None
+    # The other files are what they are without folders.
+    assert {p for p in files if "folders" not in p and p.startswith("tables/")} == {
+        p for p in exported["files"] if p.startswith("tables/")
+    }
+
+
 def test_geometry_tables_use_volume_coordinates(exported: dict[str, Any]) -> None:
     files = exported["files"]
     geometry = Geometry.from_json(GEOMETRY)

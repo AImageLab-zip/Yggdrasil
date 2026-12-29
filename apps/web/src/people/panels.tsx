@@ -1,7 +1,7 @@
 /**
  * The pieces of the People page, which the setup wizard's members step shows too: the "needs you"
  * items (a changed key to confirm with its safety code), the people table with its row menu and
- * dialogs, the roles legend, requests to join a demo project, the readers of assigned and split
+ * dialogs, the roles legend, requests to join a demo project, the readers of assigned
  * tasks.
  */
 import {
@@ -11,6 +11,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   Badge,
   Button,
@@ -632,17 +633,31 @@ export function MembersPanel({ project }: { project: Project }) {
   );
 }
 
-/** The readers of assigned and split tasks, or why there is nothing to show. */
+/** The readers of assigned tasks, or why there is nothing to show. */
 export function Readers({ project, members }: { project: Project; members: Member[] }) {
   return (
     <div className="flex flex-col gap-4">
-      <TaskAssignments project={project} members={members} />
-      <div className="hidden only:block">
-        <EmptyState
-          size="compact"
-          title={<FormattedMessage {...messages.readersNone} />}
-          data-guide="readers-none"
-        />
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <FormattedMessage {...messages.readersFolders} />
+        <Link
+          to="/projects/$projectId/data"
+          params={{ projectId: project.id }}
+          search={{ view: "folders" }}
+          className="text-signal-600 underline focus-visible:focus-ring"
+          data-guide="readers-folders"
+        >
+          <FormattedMessage {...messages.openFolders} />
+        </Link>
+      </p>
+      <div className="contents">
+        <TaskAssignments project={project} members={members} />
+        <div className="hidden only:block">
+          <EmptyState
+            size="compact"
+            title={<FormattedMessage {...messages.readersNone} />}
+            data-guide="readers-none"
+          />
+        </div>
       </div>
     </div>
   );

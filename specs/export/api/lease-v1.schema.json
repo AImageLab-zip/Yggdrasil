@@ -113,6 +113,23 @@
             },
             "additionalProperties": false
           }
+        },
+        "folders": {
+          "description": "The project's folders of patients, in their order (since 1.84.0), each with the members who read it; none: open to every reader. Their names are encrypted, so the parameters' `texts` give them, by folder ID. Absent without folders.",
+          "type": "array",
+          "items": {
+            "title": "ExportFolder",
+            "type": "object",
+            "required": ["id", "readers"],
+            "properties": {
+              "id": { "$ref": "urn:ygg:schema:common:1#/$defs/uuid" },
+              "readers": {
+                "type": "array",
+                "items": { "$ref": "urn:ygg:schema:common:1#/$defs/uuid" }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

@@ -28,7 +28,13 @@ import { parseManifest, pointerOf, serialize, stable } from "./canonical.ts";
 import { blocksPublishing, checkDraft, type DraftProblem } from "./check.ts";
 import { freshId, slugOf } from "./ids.ts";
 import type { Draft, DraftField, DraftModality, DraftTask, Named } from "./model.ts";
-import { type Normalisation, normalisable, normalizeManifest, startingLevel } from "./normalize.ts";
+import {
+  type Normalisation,
+  normalisable,
+  normalizeManifest,
+  repeatable,
+  startingLevel,
+} from "./normalize.ts";
 
 // --- Results ----------------------------------------------------------------------------------
 
@@ -141,10 +147,7 @@ const condition: InputSchema = { type: "object", additionalProperties: true };
 /** The reading plans, one vocabulary (`canonical-encodings.md`). */
 export type ReadingPlan =
   | { readonly kind: "one-reader" }
-  | { readonly kind: "n-independent"; readonly n: number }
-  | { readonly kind: "everyone" }
-  | { readonly kind: "overlap"; readonly percent: number }
-  | { readonly kind: "by-site"; readonly n: number };
+  | { readonly kind: "n-independent"; readonly n: number };
 
 // --- Inputs -------------------------------------------------------------------------------------
 
@@ -209,6 +212,14 @@ export interface OperationInputs {
     shape?: "outline" | "box";
   };
   set_show_if: HolderInput & { condition: Condition | null };
+  set_study_options: {
+    task: string;
+    confidence?: boolean;
+    name?: string;
+    levels?: string[];
+    knownAnswers?: boolean;
+    repeatPercent?: number | null;
+  };
   add_form_field: ItemsInput & { type: string; name: string; required?: boolean };
   update_form_field: { field: string; name?: string; required?: boolean };
   remove_form_field: { field: string };
@@ -426,6 +437,17 @@ export const MARK_TYPES: readonly string[] = [
   "ygg.segmentation.labelmap@1",
 ];
 
+/** Formats by their descriptor's ID: also named as people write them ("PNG", "NIfTI"). */
+function formatIds(formats: readonly string[], known: readonly { id: string; name: string }[]) {
+  return formats.map((given) => {
+    const named = given.toLowerCase();
+    return (
+      known.find((format) => format.id === named || format.name.toLowerCase() === named)?.id ??
+      given
+    );
+  });
+}
+
 const op = <K extends OperationName>(operation: Operation<K>) => operation;
 
 export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
@@ -456,7 +478,7 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
         plugin: pluginRef(descriptor),
       };
       if (input.name !== undefined) entry.name = input.name;
-      if (input.formats) entry.formats = [...input.formats];
+      if (input.formats) entry.formats = formatIds(input.formats, descriptor.formats);
       if (input.sequences) {
         if (!descriptor.supportsSequences) {
           return refuse("/input/sequences", "plugin-id", `${descriptor.id} has no sequences.`);
@@ -490,7 +512,7 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
       },
       ["modality"],
     ),
-    run: (draft, input) => {
+    run: (draft, input, registry) => {
       const entry = draft.modalities.find((m) => m.id === input.modality);
       if (!entry) {
         return refuse("/input/modality", "unknown-ref", `No modality entry "${input.modality}".`);
@@ -501,7 +523,8 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
         said.push(`renamed it "${input.name}"`);
       }
       if (input.formats !== undefined) {
-        setOrDelete(entry, "formats", input.formats && [...input.formats]);
+        const known = registry.modality(entry.plugin)?.descriptor.formats ?? [];
+        setOrDelete(entry, "formats", input.formats && formatIds(input.formats, known));
         said.push(input.formats ? `formats ${input.formats.join(", ")}` : "all formats");
       }
       if (input.sequences !== undefined) {
@@ -677,7 +700,6 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
         task.config = { labels: task.config?.labels ?? [] };
         if (task.correction && !input.type.startsWith("ygg.segmentation.")) {
           delete task.correction;
-          if (task.split) delete task.split.correctors;
           said.push("correction stage removed");
         }
         said.push(`now ${input.type}`);
@@ -838,15 +860,14 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
 
   set_reading_plan: op<"set_reading_plan">({
     description:
-      "Who reads each item of a task: `one-reader`; `n-independent` (n readers each, balanced); `everyone`; `overlap` (percent of items read twice); `by-site` (n readers among the item's site's annotators). With `correction`, a correction stage follows the readers (not for geometry or region tasks).",
+      "Who reads each item of a task: `one-reader`; `n-independent` (n readers each). With `correction`, a correction stage follows the readers (not for geometry or region tasks).",
     input: object(
       {
         task: id,
         plan: object(
           {
-            kind: { enum: ["one-reader", "n-independent", "everyone", "overlap", "by-site"] },
+            kind: { enum: ["one-reader", "n-independent"] },
             n: int(1, 20),
-            percent: int(1, 100),
           },
           ["kind"],
         ),
@@ -858,39 +879,16 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
       const found = findTask(draft, input.task);
       if (!found) return refuse("/input/task", "unknown-ref", `No task "${input.task}".`);
       const [task] = found;
-      const plan = input.plan as ReadingPlan & { n?: number; percent?: number };
-      if ((plan.kind === "n-independent" || plan.kind === "by-site") && plan.n === undefined) {
+      const plan = input.plan as ReadingPlan & { n?: number };
+      if (plan.kind === "n-independent" && plan.n === undefined) {
         return refuse("/input/plan/n", "required", "Say how many readers each item takes.");
-      }
-      if (plan.kind === "overlap" && plan.percent === undefined) {
-        return refuse("/input/plan/percent", "required", "Say what per cent is read twice.");
       }
       // One encoding per plan (canonical-encodings.md); the rest of the workflow stays.
       delete task.readers;
-      delete task.split;
-      let said: string;
-      switch (plan.kind) {
-        case "one-reader":
-          said = "one reader per item";
-          break;
-        case "n-independent":
-          task.readers = plan.n;
-          task.split = { design: "balanced" };
-          said = `${plan.n} independent readers per item, loads balanced`;
-          break;
-        case "everyone":
-          task.split = { design: "everyone" };
-          said = "every annotator reads every item";
-          break;
-        case "overlap":
-          task.split = { design: "overlap", overlap: plan.percent };
-          said = `${plan.percent}% of the items read twice, the rest once`;
-          break;
-        case "by-site":
-          task.readers = plan.n;
-          task.split = { design: "site" };
-          said = `${plan.n} readers per item among its site's annotators`;
-          break;
+      let said = "one reader per item";
+      if (plan.kind === "n-independent") {
+        task.readers = plan.n;
+        said = `${plan.n} independent readers per item`;
       }
       if (input.correction !== undefined) {
         setOrDelete(task, "correction", input.correction || undefined);
@@ -970,6 +968,73 @@ export const OPERATIONS: { readonly [K in OperationName]: Operation<K> } = {
             ? `${found.what} "${found.item.id}" is always shown.`
             : `${found.what} "${found.item.id}" is shown only when its condition holds.`,
       };
+    },
+  }),
+
+  set_study_options: op<"set_study_options">({
+    description:
+      "Options of a study of the readers, for one task, off by default. `confidence`: each reader also says how sure they are of each answer (`name` is that question, `levels` its scale from least sure, both in the person's language; 1 to 5 without them). `knownAnswers`: an admin's answers are the reference readers are measured against, which they never see. `repeatPercent`: that share of the items comes back later, unannounced, for a second reading (null: none; a required task only).",
+    input: object(
+      {
+        task: id,
+        confidence: bool,
+        name: str(),
+        levels: list(str(), 2, 10),
+        knownAnswers: bool,
+        repeatPercent: orNull(int(1, 50)),
+      },
+      ["task"],
+    ),
+    run: (draft, input) => {
+      const found = findTask(draft, input.task);
+      if (!found) return refuse("/input/task", "unknown-ref", `No task "${input.task}".`);
+      const [task, index] = found;
+      if (task.confidenceOf !== undefined) {
+        return refuse("/input/task", "inapplicable", "It is itself a confidence question.");
+      }
+      const said: string[] = [];
+      const rating = draft.tasks.find((other) => other.confidenceOf === task.id);
+      if (input.confidence === false && rating) {
+        draft.tasks = draft.tasks.filter((other) => other !== rating);
+        said.push("no confidence question");
+      } else if (input.confidence && !rating) {
+        const name =
+          input.name ?? `Confidence: ${typeof task.name === "string" ? task.name : task.id}`;
+        const levels = input.levels ?? ["1", "2", "3", "4", "5"];
+        draft.tasks.splice(index + 1, 0, {
+          id: freshId(
+            `${task.id}-confidence`,
+            draft.tasks.map((other) => other.id),
+          ),
+          name,
+          type: "ygg.classification.ordinal@1",
+          level: task.level,
+          config: { scale: levels.map((level, at) => ({ id: String(at + 1), name: level })) },
+          confidenceOf: task.id,
+        });
+        said.push("readers say how confident they are");
+      }
+      if (input.knownAnswers !== undefined) {
+        setOrDelete(task, "knownAnswers", input.knownAnswers || undefined);
+        said.push(input.knownAnswers ? "admins' answers are known answers" : "no known answers");
+      }
+      if (input.repeatPercent !== undefined) {
+        if (input.repeatPercent === null) delete task.repeat;
+        else {
+          if (!repeatable(task)) {
+            return refuse(
+              "/input/repeatPercent",
+              "inapplicable",
+              "Only a required task that is always shown can be repeated, and nothing marked in time.",
+            );
+          }
+          task.repeat = { ...task.repeat, percent: input.repeatPercent };
+        }
+        said.push(
+          input.repeatPercent === null ? "no repeats" : `${input.repeatPercent}% read twice`,
+        );
+      }
+      return { summary: `Task "${task.id}": ${said.join("; ") || "unchanged"}.` };
     },
   }),
 

@@ -98,6 +98,30 @@
       "error": null
     },
     {
+      "kind": "folder",
+      "writer": "member",
+      "keyMode": "derived",
+      "error": null
+    },
+    {
+      "kind": "folder",
+      "writer": "member",
+      "keyMode": "sealed",
+      "error": "rejected"
+    },
+    {
+      "kind": "folder",
+      "writer": "processor",
+      "keyMode": "derived",
+      "error": "rejected"
+    },
+    {
+      "kind": "folder",
+      "writer": "processor",
+      "keyMode": "sealed",
+      "error": "rejected"
+    },
+    {
       "kind": "annotation",
       "writer": "member",
       "keyMode": "derived",

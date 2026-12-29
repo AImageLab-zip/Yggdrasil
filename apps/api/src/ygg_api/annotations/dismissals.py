@@ -25,7 +25,7 @@ from sqlalchemy import Select, func, select
 from ygg_api import audit
 from ygg_api.annotations.models import Annotation, AnnotationStatus, ProposalDismissal
 from ygg_api.annotations.routes import Annotator, _check_assigned, _current_task, _visible
-from ygg_api.annotations.service import Target
+from ygg_api.annotations.service import Scope, Target, locate
 from ygg_api.auth.sessions import CurrentAuth
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError
@@ -100,11 +100,13 @@ async def _dismissible(
         )
     if row.status != AnnotationStatus.PROPOSAL:
         # Ground truth: dismissing it changes the caller's own answer, so they must be a reader.
+        target = Target(kind=row.target_kind, id=row.target_id)
         await _check_assigned(
             db,
             access,
             await _current_task(db, access, row.task_id),
-            Target(kind=row.target_kind, id=row.target_id),
+            target,
+            await locate(db, Scope(access.project, access.site_scope), target),
             auth.user.id,
             [],
             row.frame,

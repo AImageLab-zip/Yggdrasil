@@ -56,6 +56,7 @@ const messages = defineMessages({
   },
   noReaders: { id: "project.home.noReaders", defaultMessage: "No annotations yet" },
   managePeople: { id: "project.home.managePeople", defaultMessage: "Manage people" },
+  folders: { id: "project.home.folders", defaultMessage: "Folders" },
   columnReader: { id: "project.home.columnReader", defaultMessage: "Reader" },
   columnRole: { id: "project.home.columnRole", defaultMessage: "Role" },
   columnSubmitted: { id: "project.home.columnSubmitted", defaultMessage: "Submitted" },
@@ -461,6 +462,8 @@ export function ProjectFigures({
   );
 }
 
+const cardLink =
+  "inline-flex min-h-6 items-center rounded-control text-xs text-fg-muted underline-offset-2 outline-none hover:text-fg hover:underline focus-visible:focus-ring";
 const TH = "px-3 py-2 text-start font-medium";
 const TD = "px-3 py-2 whitespace-nowrap tabular-nums";
 
@@ -631,16 +634,27 @@ export function ReadersCard({ project, className }: { project: Project; classNam
     <Card
       title={<FormattedMessage {...messages.readers} />}
       action={
-        canManage && (
+        <span className="flex items-center gap-4">
           <Link
-            to="/projects/$projectId/people"
+            to="/projects/$projectId/data"
             params={{ projectId: project.id }}
-            className="inline-flex min-h-6 items-center rounded-control text-xs text-fg-muted underline-offset-2 outline-none hover:text-fg hover:underline focus-visible:focus-ring"
-            data-guide="project-readers-people"
+            search={{ view: "folders" }}
+            className={cardLink}
+            data-guide="project-readers-folders"
           >
-            <FormattedMessage {...messages.managePeople} />
+            <FormattedMessage {...messages.folders} />
           </Link>
-        )
+          {canManage && (
+            <Link
+              to="/projects/$projectId/people"
+              params={{ projectId: project.id }}
+              className={cardLink}
+              data-guide="project-readers-people"
+            >
+              <FormattedMessage {...messages.managePeople} />
+            </Link>
+          )}
+        </span>
       }
       className={className}
       guide="project-readers"

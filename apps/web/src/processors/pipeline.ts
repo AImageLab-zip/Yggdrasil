@@ -22,6 +22,9 @@ import {
   isSeriesOutput,
   seriesTaken,
 } from "./descriptor.ts";
+import { SILENT_MS } from "./fitting.ts";
+
+export { SILENT_MS };
 
 /** Where a processor entry stands, worst first in `PROCESSOR_STATES` order. */
 export type ProcessorState =
@@ -141,12 +144,6 @@ export function registrationOf(
   // A revoked registration is gone from the page: the entry reads as not registered.
   return processors.find((p) => p.processor === entry && p.status === "active");
 }
-
-/**
- * How long a registration may go without its processor reaching the server before the page says
- * nothing picks up its jobs. A running processor asks for work at least every minute.
- */
-export const SILENT_MS = 5 * 60_000;
 
 /**
  * Whether the processor has not reached the server for `SILENT_MS`: since it was last seen, or,

@@ -50,13 +50,47 @@ interface Answer {
   readonly calls?: readonly Call[];
 }
 
+/** Why it proposes the model that helps (`guided-models.spec.ts`). */
+export const MODEL_REASON = "One click outlines the liver, for readers to correct.";
+/** What it says of a row it is asked about, whose card the page then opens. */
+export const GUIDE_EXPLAINS = "Readers draw two lines across a lesion, and get both lengths.";
+
 /**
- * The guide: a sentence about the liver gets its stated changes, then one proposal; one about
- * cells, which does not say how to mark them, a task that names every way that serves.
+ * The guide: a sentence about the liver gets its stated changes and one listed row that fits; one
+ * about cells, which does not say how to mark them, a task that names every way that serves; a
+ * question about diameters, the row that explains them; going on to who reads, one proposal.
  */
 function guide(chat: Chat): Answer {
   const first = chat.messages[1]?.content ?? "";
-  const tools = chat.messages.filter((m) => m.role === "tool").length;
+  // Its changes made, it has nothing to add.
+  if (chat.messages.some((message) => message.role === "tool")) return {};
+  if (first.includes('The person went on to "models"')) {
+    const model = /- (m[0-9]+): Click helper/.exec(first)?.[1];
+    const input = { model, stated: false, reason: MODEL_REASON };
+    return model ? { calls: [{ id: "g7", name: "connect_model", input }] } : {};
+  }
+  if (first.includes('The person went on to "')) {
+    return first.includes('The person went on to "readers"') && first.includes('"outlines"')
+      ? {
+          calls: [
+            {
+              id: "g4",
+              name: "set_reading_plan",
+              input: {
+                task: "outlines",
+                plan: { kind: "n-independent", n: 2 },
+                stated: false,
+                reason: GUIDE_REASON,
+              },
+            },
+          ],
+        }
+      : {};
+  }
+  if (/The person wrote: <person>[^<]*diameters/i.test(first)) {
+    const input = { text: GUIDE_EXPLAINS, row: "ygg.geometry.bidirectional@1" };
+    return { calls: [{ id: "g6", name: "say", input }] };
+  }
   if (/The person wrote: <person>[^<]*cells/i.test(first)) {
     return {
       calls: [
@@ -76,35 +110,19 @@ function guide(chat: Chat): Answer {
     };
   }
   if (/The person wrote: <person>[^<]*liver/i.test(first)) {
-    if (tools === 0) {
-      return {
-        calls: [
-          { id: "g1", name: "say", input: { text: GUIDE_SAYS } },
-          { id: "g2", name: "add_modality", input: { plugin: "ygg.volume@1", stated: true } },
-          {
-            id: "g3",
-            name: "add_task",
-            input: {
-              type: "ygg.segmentation.labelmap@1",
-              name: "Outlines",
-              items: ["Liver", "Tumour"],
-              shapes: ["ygg.segmentation.labelmap@1"],
-              stated: true,
-            },
-          },
-        ],
-      };
-    }
     return {
       calls: [
+        { id: "g1", name: "say", input: { text: GUIDE_SAYS } },
+        { id: "g2", name: "add_modality", input: { plugin: "ygg.volume@1", stated: true } },
         {
-          id: "g4",
-          name: "set_reading_plan",
+          id: "g3",
+          name: "add_task",
           input: {
-            task: "outlines",
-            plan: { kind: "n-independent", n: 2 },
-            stated: false,
-            reason: GUIDE_REASON,
+            type: "ygg.segmentation.labelmap@1",
+            name: "Outlines",
+            items: ["Liver", "Tumour"],
+            shapes: ["ygg.segmentation.labelmap@1"],
+            stated: true,
           },
         },
       ],

@@ -8,7 +8,7 @@ import {
   Text,
   type ValidationResult,
 } from "react-aria-components";
-import { type GuideProps, withClassName } from "../cn.ts";
+import { cn, type GuideProps, withClassName } from "../cn.ts";
 import { FieldLabel } from "./FieldLabel.tsx";
 import { descriptionClasses, errorClasses, fieldClasses } from "./fields.ts";
 
@@ -65,5 +65,20 @@ export function Radio({ className, children, ...props }: RadioProps) {
         </>
       )}
     </RACRadio>
+  );
+}
+
+/** The radio's mark alone, for a row that is one of several choices and draws itself. */
+export function RadioMark({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-4 shrink-0 items-center justify-center rounded-full border bg-surface",
+        on ? "border-signal-600" : "border-line-strong",
+      )}
+    >
+      {on && <span className="size-2 rounded-full bg-signal-600" />}
+    </span>
   );
 }

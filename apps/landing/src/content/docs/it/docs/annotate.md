@@ -7,6 +7,8 @@ Gli annotatori rispondono alle **attività** di un progetto nell'area di lavoro:
 
 ## Modalità annotazione
 
+Nel menu del progetto, a sinistra, **Area di lavoro** apre l'area di lavoro sul tuo prossimo paziente. **Dati**, subito sotto, contiene i pazienti, le cartelle del progetto e, per chi può caricare, il pulsante **Carica**.
+
 L'area di lavoro si apre in **modalità visualizzazione**: scorri i pazienti nella worklist, che resta accanto alle immagini mentre scegli (con un clic, o con le frecce e **Invio**), usa ogni strumento del visualizzatore e leggi le tue risposte in **Risposte** nella barra laterale. Il primo pulsante della barra in alto, o **T**, nasconde la worklist e la mostra di nuovo; il browser lo ricorda. Per rispondere, porta **Visualizza | Annota** della barra in alto su **Annota** (o premi **Shift+A**); **Visualizza** o **Esc** la lascia. La modalità annotazione mette il pannello delle attività al posto della worklist e aggiunge gli strumenti dell'attività mostrata (le modalità del pennello, gli strumenti di disegno, la segmentazione intelligente) alla barra degli strumenti sopra l'immagine; su un video il lettore si ferma e resta sul suo fotogramma.
 
 Il pannello delle attività mostra **un'attività alla volta**: sceglila in cima al pannello. Un'attività di segmentazione o di forme compare da sola, le domande di un elemento insieme. In fondo al pannello, una piccola barra mostra quante attività dell'elemento sono completate, e **Attività successiva** passa alla prossima; sull'ultima diventa **Elemento successivo**. Il pannello contiene solo ciò che serve all'attività: le sue etichette (un selettore sotto una scheda dell'etichetta corrente quando sono più di cinque; l'etichetta usata per ultima resta corrente sull'elemento successivo) e le impostazioni dello strumento attivo. Solo l'attività mostrata ha i suoi strumenti nella barra. Passa sopra uno strumento per vederne nome e tasto; la guida spiega ciascuno.
@@ -94,9 +96,22 @@ Quando il progetto associa un processore di trascrizione a un'attività a testo 
 
 Il processore riceve la tua voce e nessun dato del progetto, e dichiara di non conservare alcun audio. Per impostazione predefinita si conserva solo il testo; un'attività impostata per conservare le registrazioni memorizza la registrazione di ogni dettatura, cifrata, insieme alla tua risposta, dove puoi riascoltarla, e la esporta.
 
+## Cartelle
+
+In un progetto con le **cartelle**, la worklist mostra per prime le tue, aperte, ognuna con quanti dei suoi pazienti hai finito. **Elemento successivo** resta nelle tue cartelle e in ciò che è aperto a tutti i lettori. In **Altre cartelle** puoi aprire i pazienti di chiunque e guardare; **Annota** dice allora di chi è la cartella e non accetta risposte. Ogni paziente dice chi lo ha già letto ("Letto da Marco"), mai che cosa ha risposto.
+
+### Dividere il lavoro (amministratori del progetto)
+
+Le cartelle dicono chi legge quali pazienti. Senza cartelle, ogni lettore può leggere ogni paziente: chi arriva prima.
+
+- **Le persone di una cartella la leggono tutta**, e nessun altro ci annota. Una cartella senza persone è aperta a tutti i lettori, come i pazienti in nessuna cartella. Le attività con persone assegnate (pagina **Persone**) le mantengono, qualunque sia la cartella.
+- **Dati → Cartelle** mostra ogni cartella con le sue persone e quanti pazienti ha finito ognuna. **Nuova cartella** ne crea una vuota; scegli una cartella nella tabella per vederne i pazienti, spuntane alcuni e premi **Sposta in una cartella**.
+- **Dividi i pazienti** divide in parti uguali e a caso i pazienti in nessuna cartella, o quelli spuntati: una cartella per ogni lettore scelto, o un certo numero di cartelle. Per misurare l'accordo, indica quanti pazienti leggono in due: vanno in una cartella a parte. Il risultato si vede prima che si crei qualcosa.
+- Spostare un paziente, cambiare i lettori o eliminare una cartella non elimina mai una risposta. Quando l'ultima persona lascia una cartella, questa si apre a tutti i lettori: la pagina lo dice prima.
+
 ## Correzione e opinioni
 
-Un'attività può aggiungere una **fase di correzione**. I suoi lettori rispondono prima a ogni elemento da soli; quando tutti i lettori di un elemento hanno inviato, gli altri annotatori dell'attività trovano l'elemento in **Elemento successivo**, e l'attività elenca le **Annotazioni dei lettori da correggere**. Parti da una con **Usa questa risposta** (**Parti da questa** per una maschera), correggila, o lasciala invariata per confermarla: la tua annotazione è la correzione, e l'ultima correzione è il valore dell'attività sull'elemento. I lettori non correggono i propri elementi. Quando l'attività divide i suoi elementi, può anche assegnare dei **correttori per elemento**: allora solo i correttori assegnati a un elemento lo trovano e lo correggono.
+Un'attività può aggiungere una **fase di correzione**. I suoi lettori rispondono prima a ogni elemento da soli; quando tutti i lettori di un elemento hanno inviato, gli altri annotatori dell'attività trovano l'elemento in **Elemento successivo**, e l'attività elenca le **Annotazioni dei lettori da correggere**. Parti da una con **Usa questa risposta** (**Parti da questa** per una maschera), correggila, o lasciala invariata per confermarla: la tua annotazione è la correzione, e l'ultima correzione è il valore dell'attività sull'elemento. I lettori non correggono i propri elementi.
 
 Un'attività può invece essere aperta alla **correzione collettiva**, per sistemare un dataset insieme: tutti vedono il lavoro di tutti, e l'attività elenca **Lavoro degli altri**, le risposte, le forme e le maschere inviate dagli altri annotatori. Con **Usa** parti da una e la migliori: ottieni una copia tua, e la loro resta com'è. Nell'elenco, gli elementi su cui altri hanno lavorato dicono quanti (**2 altri**), e il filtro di stato offre **Annotati da altri** e **Non annotati da nessuno**.
 

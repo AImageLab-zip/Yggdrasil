@@ -1,7 +1,7 @@
 /**
  * A project's people, for its admins: who has access, with what role, sites and permissions, in
  * one table, what needs the admin (a changed key to confirm) above it, and inviting in the side
- * panel. Tabs keep the readers of assigned and split tasks and a demo project's requests to join.
+ * panel. Tabs keep the readers of assigned tasks and a demo project's requests to join.
  * The tab is in the URL (`view`). No access history: records stay out of the UI (Console only).
  */
 import { useQuery } from "@tanstack/react-query";

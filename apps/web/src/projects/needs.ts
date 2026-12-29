@@ -67,12 +67,16 @@ export function waitingForKey<T extends Pick<Schemas["MemberOut"], "state" | "ke
     .slice(0, REVIEWED);
 }
 
-/** Multi-reader tasks with completed targets: the ones that may wait for a consensus. */
+/**
+ * Tasks with completed targets several people read: the ones that may wait for a consensus.
+ * `shared`: tasks whose patients may be in a folder with several names, whatever they ask.
+ */
 export function consensusTasks(
   tasks: readonly Pick<TaskProgress, "task" | "readers" | "completed">[],
+  shared: ReadonlySet<string> = new Set(),
 ): { task: string; readers: number }[] {
   return tasks
-    .filter((task) => task.readers > 1 && task.completed > 0)
+    .filter((task) => (task.readers > 1 || shared.has(task.task)) && task.completed > 0)
     .map(({ task, readers }) => ({ task, readers }));
 }
 
@@ -90,7 +94,8 @@ const OPINION = new Set<AnnotationRow["status"]>(["submitted", "proposal"]);
  * first waiting target, as Home shows them, and every worklist item (the target's series, else its
  * study, else its patient) with its state, outdated winning.
  * Corrections, known answers, second readings of a repeat and a dataset's imported answers are no
- * opinions.
+ * opinions. On a patient `namesOf` gives names for (its folder's), those are the readers: each of
+ * them, two at least.
  */
 export function pendingConsensus(
   rows: readonly Pick<
@@ -114,6 +119,7 @@ export function pendingConsensus(
     | "seriesId"
   >[],
   readers: number,
+  namesOf: (patientId: string) => readonly string[] | undefined = () => undefined,
 ): {
   count: number;
   first?: AnnotationRow["target"];
@@ -122,6 +128,7 @@ export function pendingConsensus(
   type Entry = {
     target: AnnotationRow["target"];
     item: string;
+    patientId: string;
     readers: Set<string>;
     opinions: (typeof rows)[number][];
   };
@@ -141,6 +148,7 @@ export function pendingConsensus(
       entry = {
         target: row.target,
         item: row.seriesId ?? row.studyId ?? row.patientId,
+        patientId: row.patientId,
         readers: new Set(),
         opinions: [],
       };
@@ -160,7 +168,11 @@ export function pendingConsensus(
       if (!consensusCurrent(consensus, entry.opinions)) items.set(entry.item, "outdated");
       continue;
     }
-    if (entry.readers.size < readers) continue;
+    const names = namesOf(entry.patientId);
+    const enough = names
+      ? names.length > 1 && names.every((id) => entry.readers.has(`user:${id}`))
+      : readers > 1 && entry.readers.size >= readers;
+    if (!enough) continue;
     count++;
     first ??= entry.target;
     if (items.get(entry.item) !== "outdated") items.set(entry.item, "waiting");

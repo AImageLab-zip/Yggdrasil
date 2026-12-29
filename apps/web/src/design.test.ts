@@ -125,6 +125,7 @@ test("the accent never fills a button, nav item or count (DESIGN.md, the Ink Act
     "packages/cornerstone/src/VideoBar.tsx",
     "apps/web/src/replay/ReplayPlayer.tsx",
     "apps/web/src/wizard/guided/Answers.tsx",
+    "apps/web/src/wizard/guided/StageList.tsx",
   ];
   expect(
     strays(/(?<![\w-]|before:)bg-signal-[5-9]00(?![\w/])/).filter(

@@ -66,14 +66,6 @@
       ]
     },
     {
-      "anchor": "split-loads",
-      "body": [
-        {
-          "message": "guide.members.split"
-        }
-      ]
-    },
-    {
       "anchor": "members-view-requests",
       "body": [
         {

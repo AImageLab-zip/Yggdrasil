@@ -1,5 +1,5 @@
 /**
- * The Privacy decision: what version 1 needs outside the tasks, one part at a time. The public
+ * The Details stage (`privacy`): what version 1 needs outside the tasks, one part at a time. The public
  * title and summary and the sites are the full editor's own pieces (`BasicsStep.tsx`): the same
  * autosave, the same audit record. Retention and the ethics reference go into the manifest through
  * `set_settings`. The encryption is no part: it was chosen when the project was created.

@@ -34,6 +34,50 @@ const json = (result: OperationResult) => JSON.parse(result.manifest) as Record<
 const withVolume = () => run(EMPTY, ["add_modality", { plugin: "ygg.volume@1" }]).manifest;
 
 describe("each operation writes exactly its encoding", () => {
+  it("add_modality: formats as people write them, by their IDs", () => {
+    const made = run(EMPTY, [
+      "add_modality",
+      { plugin: "ygg.image2d@1", formats: ["PNG", "jpeg"] },
+    ]);
+    expect(json(made).modalities).toMatchObject([{ formats: ["png", "jpeg"] }]);
+    const changed = run(made.manifest, [
+      "update_modality",
+      { modality: "image2d", formats: ["DICOM"] },
+    ]);
+    expect(json(changed).modalities).toMatchObject([{ formats: ["dicom"] }]);
+  });
+
+  it("set_study_options: a confidence question after its task, known answers, repeats", () => {
+    const task = { type: "ygg.classification.single@1", name: "Finding", items: ["Yes", "No"] };
+    const base = run(withVolume(), ["add_task", { ...task, modality: "volume" }]).manifest;
+    const sure = run(base, [
+      "set_study_options",
+      { task: "finding", confidence: true, name: "How sure?", levels: ["Low", "High"] },
+    ]);
+    expect(json(sure).tasks).toMatchObject([
+      { id: "finding" },
+      {
+        name: "How sure?",
+        type: "ygg.classification.ordinal@1",
+        confidenceOf: "finding",
+        modality: "volume",
+        config: { scale: [{ name: "Low" }, { name: "High" }] },
+      },
+    ]);
+    const none = run(sure.manifest, ["set_study_options", { task: "finding", confidence: false }]);
+    expect(none.manifest).toBe(base);
+    const refused = (input: object) =>
+      applyOperation(base, "set_study_options", input, context).problems[0]?.pointer;
+    expect(refused({ task: "finding", repeatPercent: 10 })).toBe("/input/repeatPercent");
+    expect(refused({ task: "nope", knownAnswers: true })).toBe("/input/task");
+    const all = run(
+      base,
+      ["update_task", { task: "finding", required: true }],
+      ["set_study_options", { task: "finding", knownAnswers: true, repeatPercent: 20 }],
+    );
+    expect(json(all).tasks).toMatchObject([{ knownAnswers: true, repeat: { percent: 20 } }]);
+  });
+
   it("add_modality: the plugin's ID, its first de-identification profile, the given sequences", () => {
     const result = run(EMPTY, [
       "add_modality",
@@ -363,20 +407,9 @@ describe("each operation writes exactly its encoding", () => {
       return rest;
     };
     expect(plan({ plan: { kind: "one-reader" } })).toEqual({});
-    expect(plan({ plan: { kind: "n-independent", n: 3 } })).toEqual({
+    expect(plan({ plan: { kind: "n-independent", n: 3 }, correction: true })).toEqual({
       readers: 3,
-      split: { design: "balanced" },
-    });
-    expect(plan({ plan: { kind: "everyone" }, correction: true })).toEqual({
-      split: { design: "everyone" },
       correction: true,
-    });
-    expect(plan({ plan: { kind: "overlap", percent: 20 } })).toEqual({
-      split: { design: "overlap", overlap: 20 },
-    });
-    expect(plan({ plan: { kind: "by-site", n: 2 } })).toEqual({
-      readers: 2,
-      split: { design: "site" },
     });
     // Correction is not for geometry tasks: refused, the draft unchanged.
     const boxes = run(start, [
@@ -633,7 +666,7 @@ describe("operations", () => {
       { type: "ygg.classification.single@1", name: "Side", items: ["Left", "Right"] },
     ]).manifest;
     const steps: [OperationName, unknown][] = [
-      ["set_reading_plan", { task: "side", plan: { kind: "overlap", percent: 10 } }],
+      ["set_reading_plan", { task: "side", plan: { kind: "n-independent", n: 2 } }],
       ["update_task", { task: "side", name: "Laterality", required: true, guideline: "G." }],
       ["set_show_if", { task: "side", condition: null }],
       ["set_timepoints", { names: ["Baseline"] }],
@@ -728,13 +761,7 @@ describe("operations", () => {
             "set_reading_plan",
             {
               task,
-              plan: pick([
-                { kind: "one-reader" },
-                { kind: "n-independent", n: 2 },
-                { kind: "everyone" },
-                { kind: "overlap", percent: 15 },
-                { kind: "by-site", n: 3 },
-              ]),
+              plan: pick([{ kind: "one-reader" }, { kind: "n-independent", n: 2 }]),
               correction: random() < 0.3,
             },
           ],

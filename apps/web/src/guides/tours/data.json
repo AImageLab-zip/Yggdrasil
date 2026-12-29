@@ -1,0 +1,45 @@
+{
+  "id": "data",
+  "steps": [
+    {
+      "anchor": "data-views",
+      "body": [
+        {
+          "message": "guide.data.views"
+        }
+      ]
+    },
+    {
+      "anchor": "data-worklist",
+      "body": [
+        {
+          "message": "guide.data.list"
+        }
+      ]
+    },
+    {
+      "anchor": "data-patient",
+      "body": [
+        {
+          "message": "guide.data.patient"
+        }
+      ]
+    },
+    {
+      "anchor": "project-upload",
+      "body": [
+        {
+          "message": "guide.data.upload"
+        }
+      ]
+    },
+    {
+      "anchor": "data-continue",
+      "body": [
+        {
+          "message": "guide.data.continue"
+        }
+      ]
+    }
+  ]
+}

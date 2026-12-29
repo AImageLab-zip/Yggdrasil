@@ -23,10 +23,12 @@ describe("kept uploads", () => {
         },
       ],
       mapping: new Map([["MRN-1", "P-1"]]),
+      folder: { kind: "share" },
       run,
     });
     const kept = decodeKept(text);
     expect(kept?.siteId).toBe("site");
+    expect(kept?.folder).toEqual({ kind: "share" });
     expect(kept?.patients[0]?.pseudonym).toBe("P-1");
     expect([...(kept?.mapping ?? [])]).toEqual([["MRN-1", "P-1"]]);
     expect(kept?.run.id("series:s")).toBe(series);

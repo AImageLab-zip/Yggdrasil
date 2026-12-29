@@ -366,6 +366,8 @@ export function workspaceTour(options: WorkspaceTourOptions): Tour {
     }),
     // The worklist's toggle is the top bar's first button.
     ...step("toggle-worklist", [message("workspace.worklist", { key: WORKLIST_KEY })]),
+    // Shown only in a project with folders, while the worklist is open.
+    ...step("worklist-tree", [message("workspace.folders")], { within: "worklist-folders" }),
     ...step("workspace-viewer", [message("workspace.viewer")]),
     // The toolbar, above the image.
     ...step("viewer-toolbar", [message("workspace.toolbar")]),

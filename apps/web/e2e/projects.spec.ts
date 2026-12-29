@@ -1275,6 +1275,7 @@ test("guides: the upload tour on an empty page shows an example patient for its 
   const page = await context.newPage();
   await signInSeeded(page, ADA);
   await card(page).getByRole("link", { name: SEED_TITLE }).click();
+  await page.locator('[data-guide="project-data"]').click();
   await page.locator('[data-guide="project-upload"]').click();
   await expect(page.locator('[data-guide="upload-drop"]')).toBeVisible();
   await expect(page.locator('[data-guide="upload-patient"]')).toHaveCount(0);

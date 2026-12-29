@@ -6,7 +6,7 @@
  */
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { defineMessages, type IntlShape } from "react-intl";
-import { modalityName } from "../../pluginText.ts";
+import { modalityName, typeTitle } from "../../pluginText.ts";
 import { limitedBy } from "../area.ts";
 import type { Draft, DraftField, DraftModality, DraftTask } from "../model.ts";
 import { formatValues } from "./say.ts";
@@ -101,16 +101,6 @@ const m = defineMessages({
     defaultMessage:
       "Each item is read by {n, plural, one {# reader} other {# readers}}, independently.",
   },
-  everyone: { id: "guided.describe.everyone", defaultMessage: "Every reader reads every item." },
-  overlap: {
-    id: "guided.describe.overlap",
-    defaultMessage: "{percent, number, ::percent} of the items are read twice, the rest once.",
-  },
-  bySite: {
-    id: "guided.describe.bySite",
-    defaultMessage:
-      "Each item is read by {n, plural, one {# reader} other {# readers}} of its own site.",
-  },
   forTasks: { id: "guided.describe.forTasks", defaultMessage: "For {tasks}: {sentence}" },
   correction: {
     id: "guided.describe.correction",
@@ -176,6 +166,10 @@ export function describeManifest(
     return entry.name === undefined
       ? kind.toLocaleLowerCase(intl.locale)
       : name(entry.name, entry.id);
+  };
+  const titleOf = (ref: string) => {
+    const type = registry.annotationType(ref);
+    return type ? typeTitle(intl, type) : ref;
   };
   const sentences: string[] = [];
 
@@ -248,7 +242,7 @@ export function describeManifest(
       sentences.push(formatValues(intl, m.outlines, values));
     } else if (base === "ygg.geometry.point") sentences.push(formatValues(intl, m.points, values));
     else if (base.startsWith("ygg.geometry.")) {
-      const type = registry.annotationType(task.type)?.name ?? task.type;
+      const type = titleOf(task.type);
       sentences.push(
         formatValues(intl, m.shapes, { ...values, type: type.toLocaleLowerCase(intl.locale) }),
       );
@@ -284,7 +278,7 @@ export function describeManifest(
       sentences.push(formatValues(intl, m.intervals, values));
     } else if (base.startsWith("ygg.signal.")) sentences.push(formatValues(intl, m.events, values));
     else {
-      const type = registry.annotationType(task.type)?.name ?? task.type;
+      const type = titleOf(task.type).toLocaleLowerCase(intl.locale);
       sentences.push(formatValues(intl, m.other, { ...values, type }));
     }
   }
@@ -292,14 +286,7 @@ export function describeManifest(
   // How each item is read: one sentence when every task is read alike.
   const read = draft.tasks.filter((task) => task.level !== "region");
   const planOf = (task: DraftTask): string => {
-    const design = (task.split as { design?: string; overlap?: number } | undefined)?.design;
-    if (design === "everyone") return formatValues(intl, m.everyone);
-    if (design === "overlap") {
-      const percent = (task.split as { overlap?: number }).overlap ?? 0;
-      return formatValues(intl, m.overlap, { percent: percent / 100 });
-    }
     const n = task.readers ?? 1;
-    if (design === "site") return formatValues(intl, m.bySite, { n });
     return n > 1 ? formatValues(intl, m.nReaders, { n }) : formatValues(intl, m.oneReader);
   };
   const plans = new Map<string, DraftTask[]>();

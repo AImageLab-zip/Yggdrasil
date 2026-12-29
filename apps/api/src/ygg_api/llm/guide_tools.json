@@ -579,7 +579,7 @@
   },
   {
     "name": "set_reading_plan",
-    "description": "Who reads each item of a task: `one-reader`; `n-independent` (n readers each, balanced); `everyone`; `overlap` (percent of items read twice); `by-site` (n readers among the item's site's annotators). With `correction`, a correction stage follows the readers (not for geometry or region tasks). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "description": "Who reads each item of a task: `one-reader`; `n-independent` (n readers each). With `correction`, a correction stage follows the readers (not for geometry or region tasks). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -594,21 +594,13 @@
             "kind": {
               "enum": [
                 "one-reader",
-                "n-independent",
-                "everyone",
-                "overlap",
-                "by-site"
+                "n-independent"
               ]
             },
             "n": {
               "type": "integer",
               "minimum": 1,
               "maximum": 20
-            },
-            "percent": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
             }
           },
           "required": [
@@ -727,6 +719,66 @@
       },
       "required": [
         "condition",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_study_options",
+    "description": "Options of a study of the readers, for one task, off by default. `confidence`: each reader also says how sure they are of each answer (`name` is that question, `levels` its scale from least sure, both in the person's language; 1 to 5 without them). `knownAnswers`: an admin's answers are the reference readers are measured against, which they never see. `repeatPercent`: that share of the items comes back later, unannounced, for a second reading (null: none; a required task only). Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "confidence": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 2,
+          "maxItems": 10
+        },
+        "knownAnswers": {
+          "type": "boolean"
+        },
+        "repeatPercent": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "task",
         "stated"
       ],
       "additionalProperties": false
@@ -1011,6 +1063,79 @@
     }
   },
   {
+    "name": "divide_work",
+    "description": "How the patients are divided among the readers, in folders made empty with the project: `readers`, one folder for each reader (`folders`: how many readers); `batches`, that many folders, open to every reader; `none`, one open list. `readByTwo`: one more small folder that two people read, to measure their agreement. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "divide": {
+          "enum": [
+            "none",
+            "readers",
+            "batches"
+          ]
+        },
+        "folders": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "readByTwo": {
+          "type": "boolean"
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "divide",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "connect_model",
+    "description": "Connect one of the models the state lists to the project. `model`: its ID there (`m1`). `tasks`: IDs of the tasks it is for, among those listed with it; leave it out for the ones it fits best. Set `stated` to true only for what the person said outright (applied at once, with Undo); false for what you infer (it waits for the person to accept, with your `reason`).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "maxItems": 50
+        },
+        "stated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "model",
+        "stated"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "ask_question",
     "description": "Ask the person one question about one decision, with up to 5 short quick answers when the choices are clear (none: they answer in their own words). Set `multiple` to true when the answers can go together (several image types, several things to mark, several models), false only when they exclude each other (one reading plan for every task). Ends your turn.",
     "input_schema": {
@@ -1065,7 +1190,7 @@
   },
   {
     "name": "say",
-    "description": "Say one or two short sentences to the person: what you understood, what you did, or what the platform can do. Plain text, no Markdown.",
+    "description": "Say one or two short sentences to the person, never a question (`ask_question` asks). Plain text, no Markdown. `row`: the ID of the listed row your sentence explains or suggests, whose “How it works” card then opens under it; null when it is about none.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -1073,10 +1198,22 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 600
+        },
+        "row": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
-        "text"
+        "text",
+        "row"
       ],
       "additionalProperties": false
     }

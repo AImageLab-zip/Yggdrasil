@@ -8,23 +8,20 @@ members' annotations of the same task and target; the server marks it (`Annotati
 when it is created, so the reader counts leave it out. Processors' proposals are corrected the
 same way, in either stage: a reading derived from a proposal is still a reading.
 
-The item's readings are complete when, with a `split`, each reader the split gives the item has
-submitted, and otherwise when at least `readers` members have. The task's final value on the item
-is then its latest submitted correction (spec §6).
-
-With a split's `correctors`, the split also names each item's correctors (`split`): only they
-correct it, and see its readers' annotations to correct.
+The item's readings are complete when at least `readers` members have submitted or, on a patient
+whose folder has names (`folders`), when each of those has: they are its readers. The task's final
+value on the item is then its latest submitted correction (spec §6).
 """
 
 import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, exists, func, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from ygg_api.annotations import split, tasks
+from ygg_api.annotations import folders, tasks
 from ygg_api.annotations.models import FIRST_READING, Annotation, AnnotationStatus
 from ygg_api.errors import InvalidParam, ProblemError
 from ygg_api.projects.models import Project
@@ -62,10 +59,11 @@ def reading(row: Any = Annotation) -> ColumnElement[bool]:
 
 
 def readings_complete(
-    project_id: uuid.UUID, task: tasks.Json, target_id: Any, frame: Any = None
+    project_id: uuid.UUID, task: tasks.Json, target_id: Any, patient_id: Any, frame: Any = None
 ) -> ColumnElement[bool]:
-    """Whether the readers of ``task`` have all submitted on ``target_id`` (a value or a column
-    of a correlated query), as SQL. ``frame``: a video frame's masks count per frame."""
+    """Whether the readers of ``task`` have all submitted on ``target_id``, an item of
+    ``patient_id`` (values or columns of a correlated query), as SQL. ``frame``: a video frame's
+    masks count per frame."""
     done = aliased(Annotation)
     on_item = [
         done.project_id == project_id,
@@ -77,24 +75,18 @@ def readings_complete(
     ]
     if frame is not None:
         on_item.append(done.frame.is_not_distinct_from(frame))
-    if split.split_of(task) is not None:
-        reader = aliased(split.ItemAssignment)
-        assigned = and_(
-            reader.project_id == project_id,
-            reader.task_id == task["id"],
-            reader.target_id == target_id,
-            reader.stage == split.READER,
-        )
-        return and_(
-            exists().where(assigned),
-            ~exists().where(
-                assigned, ~exists().where(*on_item, done.author_user_id == reader.user_id)
-            ),
-        )
     readers = (
         select(func.count(func.distinct(done.author_user_id))).where(*on_item).scalar_subquery()
     )
-    return readers >= int(task.get("readers", 1))
+    enough = readers >= int(task.get("readers", 1))
+    if not folders.applies(task):
+        return enough
+    return or_(
+        and_(~folders.named(patient_id), enough),
+        folders.every_name(
+            patient_id, lambda user: exists().where(*on_item, done.author_user_id == user)
+        ),
+    )
 
 
 async def classify(
@@ -102,6 +94,7 @@ async def classify(
     project: Project,
     task: tasks.Json | None,
     target_id: uuid.UUID,
+    patient_id: uuid.UUID,
     user_id: uuid.UUID,
     derived_from: Sequence[uuid.UUID],
     frame: int | None,
@@ -110,10 +103,9 @@ async def classify(
     checked: other members' annotations of the same task and target among them make it one,
     which needs a task with a correction stage (422 `no-correction`), submitted inputs (422
     `correction-inputs`), complete readings (409 `readings-incomplete`) and a corrector who is
-    not one of the item's split readers (403 `reader-corrects`) and, when the split assigns
-    correctors (`split.correctors`), one of the item's (403 `not-a-corrector`). On a task that
-    derives from any annotation (`derive: "any"`) it is no correction, only submitted inputs are
-    checked (422 `derive-inputs`)."""
+    not a name on the patient's folder (403 `reader-corrects`). On a task that derives from any
+    annotation (`derive: "any"`) it is no correction, only submitted inputs are checked (422
+    `derive-inputs`)."""
     if task is None or not derived_from:
         return False
     found = list(
@@ -146,19 +138,13 @@ async def classify(
         )
     if any(status is not AnnotationStatus.SUBMITTED for _, status in found):
         raise _bad(pointer, "correction-inputs", "A correction derives from submitted annotations.")
-    if split.split_of(task) is not None and await split.is_reader(
-        db, project, task, target_id, user_id
-    ):
+    if folders.applies(task) and await db.scalar(select(folders.reads(patient_id, user_id))):
         raise ProblemError(
-            403, "reader-corrects", "The task's split makes you a reader of this item."
+            403, "reader-corrects", "You read this patient's folder: another member corrects it."
         )
-    if split.correctors_of(task) and not await split.is_corrector(
-        db, project, task, target_id, user_id
+    if not await db.scalar(
+        select(readings_complete(project.id, task, target_id, patient_id, frame))
     ):
-        raise ProblemError(
-            403, "not-a-corrector", "The task's split gives this item's correction to others."
-        )
-    if not await db.scalar(select(readings_complete(project.id, task, target_id, frame))):
         raise ProblemError(
             409, "readings-incomplete", "The item's readers have not all submitted yet."
         )

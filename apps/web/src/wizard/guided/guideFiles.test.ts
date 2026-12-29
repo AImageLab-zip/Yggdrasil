@@ -9,8 +9,11 @@ import { registry } from "../../plugins.ts";
 import { checkInput, OPERATIONS, type OperationName } from "../operations.ts";
 import {
   ASK,
+  CONNECT,
+  CREATING_ONLY,
   changeTools,
   changeToolsFile,
+  DIVIDE,
   GUIDE_EXCLUDED,
   guideTools,
   guideToolsFile,
@@ -29,24 +32,34 @@ describe("the guide's generated files", () => {
     expect(read("guide_knowledge.md"), STALE).toBe(knowledgePack(registry));
   });
 
-  it("offer every operation but the Privacy decision's, and the two acts", () => {
+  it("offer every operation but the Details stage's, the folders, the models and the two acts", () => {
     const names = guideTools().map((tool) => tool.name);
     const operations = Object.keys(OPERATIONS) as OperationName[];
     expect(names).toEqual([
       ...operations.filter((name) => !GUIDE_EXCLUDED.includes(name)),
+      DIVIDE,
+      CONNECT,
       ASK,
       SAY,
     ]);
     expect(names).not.toContain("set_settings");
   });
 
-  it("changing a published project has the same tools, and `say` can point elsewhere", () => {
+  it("changing a published project has the same tools but folders and models, and `say` can point elsewhere", () => {
     const tools = changeTools();
-    expect(tools.map((tool) => tool.name)).toEqual(guideTools().map((tool) => tool.name));
+    expect(tools.map((tool) => tool.name)).toEqual(
+      guideTools()
+        .map((tool) => tool.name)
+        .filter((name) => !CREATING_ONLY.includes(name)),
+    );
     const say = tools.find((tool) => tool.name === SAY);
     if (!say) throw new Error("no say");
-    expect(checkInput(say.input_schema, { text: "On People.", places: ["people"] })).toEqual([]);
-    expect(checkInput(say.input_schema, { text: "x", places: ["nowhere"] })).toHaveLength(1);
+    expect(
+      checkInput(say.input_schema, { text: "On People.", row: null, places: ["people"] }),
+    ).toEqual([]);
+    expect(
+      checkInput(say.input_schema, { text: "x", row: null, places: ["nowhere"] }),
+    ).toHaveLength(1);
   });
 
   it("check an operation's input as the operation does, plus `stated` and `reason`", () => {
@@ -66,7 +79,7 @@ describe("the guide's generated files", () => {
       "`ygg.volume@1`",
       "`ygg.temporal.phases@1`",
       "Reading plans",
-      "### A task (`tasks[]`)",
+      "set_study_options",
     ]) {
       expect(pack).toContain(part);
     }

@@ -14,6 +14,7 @@ import { signalSamples } from "./sample.ts";
  */
 export const signal: ModalityPlugin = {
   descriptor: descriptor as ModalityDescriptor,
+  messageIds: { name: "modality.signal.name", description: "modality.signal.description" },
   deid: deid as DeidCatalog,
   accept: acceptRules(SIGNAL_INGEST),
   ingest: () =>

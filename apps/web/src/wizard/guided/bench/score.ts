@@ -100,15 +100,43 @@ export function scoreTurn(guideCase: GuideCase, turn: TurnSummary): CaseScore {
       failures.push(`applied without being stated: ${describe(pattern)}`);
     }
   }
-  if (guideCase.asksOrProposes && questions + pending === 0)
-    failures.push("neither asks nor proposes");
+  const { folders } = guideCase;
+  const planned = proposals.find((entry) => entry.status === "accepted" && entry.proposal.plan)
+    ?.proposal.plan?.folders;
+  if (
+    folders &&
+    !Object.entries(folders).every(
+      ([key, value]) => planned?.[key as keyof typeof planned] === value,
+    )
+  ) {
+    failures.push("does not divide the work as said");
+  }
+  const { proposesModel } = guideCase;
+  if (proposesModel !== undefined) {
+    const models = proposals.flatMap((entry) => {
+      const chosen = entry.proposal.plan?.models;
+      return Array.isArray(chosen) ? chosen.map(({ id }) => `${entry.status} ${id}`) : [];
+    });
+    const wanted = proposesModel === null ? [] : [`pending ${proposesModel}`];
+    if (models.join() !== wanted.join()) {
+      failures.push(
+        proposesModel === null ? "proposes a model" : "does not propose the model that helps",
+      );
+    }
+  }
+  if (guideCase.row !== undefined) {
+    const rows = typeof guideCase.row === "string" ? [guideCase.row] : guideCase.row;
+    if (!turn.entries.some((entry) => entry.kind === "say" && rows.includes(entry.row ?? ""))) {
+      failures.push(`does not open the card of ${rows.join(" or ")}`);
+    }
+  }
   // The screen's own "anything else?" is not the assistant asking.
   const own = asked.filter((entry) => !entry.question.key.startsWith("change.")).length;
   if (guideCase.asks && own === 0) failures.push("asks nothing");
   const asksShape = asked.some((entry) => entry.question.key === "marks.shape");
   if (guideCase.asksShape && !asksShape) failures.push("does not ask how to mark");
   if (!guideCase.asksShape && asksShape) failures.push("asks how to mark");
-  if (guideCase.noChanges && applied.length + proposed.length > 0)
+  if (guideCase.noChanges && applied.length + proposed.length + pending > 0)
     failures.push("changed the draft");
   if (guideCase.only) {
     const others = [...applied, ...proposed].filter(

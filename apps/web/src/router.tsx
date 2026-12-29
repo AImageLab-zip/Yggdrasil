@@ -17,6 +17,7 @@ import { type ComponentType, lazy, Suspense } from "react";
 import type { RepeatReading } from "./annotate/tasks.ts";
 import { safeRedirect } from "./auth/redirect.ts";
 import { meQuery } from "./auth/session.ts";
+import { parseDataSearch } from "./folders/search.ts";
 import { GuideProvider } from "./guides/GuideContext.tsx";
 import { parsePeopleSearch } from "./people/search.ts";
 import { pluginsReady } from "./pluginsReady.ts";
@@ -267,14 +268,14 @@ const statisticsRoute = createRoute({
 
 /**
  * A project's data: its patients in the worklist, inside the project's pages, and the picked
- * patient's studies and series (`item`, kept in the address for the way back from the workspace).
+ * patient's studies and series (`item`, kept in the address for the way back from the workspace),
+ * and its folders (`view`).
  */
 const dataRoute = createRoute({
   staticData: { title: "data" },
   getParentRoute: () => keysRoute,
   path: "projects/$projectId/data",
-  validateSearch: (search: Record<string, unknown>): { item?: string } =>
-    typeof search.item === "string" ? { item: search.item } : {},
+  validateSearch: parseDataSearch,
   component: gatedPage(() => import("./pages/Data.tsx"), "DataPage", "data"),
 });
 

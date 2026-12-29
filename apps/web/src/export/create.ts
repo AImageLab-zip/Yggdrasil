@@ -22,6 +22,7 @@ import { uuidv7 } from "@yggdrasil/crypto";
 import { type ExportParameters, validate } from "@yggdrasil/specs";
 import { api, type Schemas, unwrap } from "../api/client.ts";
 import { keyWorker, toBase64 } from "../crypto/keys.ts";
+import { folderNames } from "../folders/data.ts";
 import { DATA_CHECK } from "../projects/dataCheck.tsx";
 import { onLatestLog } from "../projects/members.ts";
 import { verifiedTaskTypes } from "../projects/published.ts";
@@ -244,8 +245,14 @@ export async function createExport(
   { resolved, choice, options, progress, onDraft, scope: shown, snapshot }: Creation,
 ): Promise<Created> {
   const internal = options.purpose === "internal";
-  // The archive says it too: the worker writes it in the export manifest.
-  const plaintext = checkedParameters({ ...options.parameters, ...(internal && { internal }) });
+  // The archive says it too: the worker writes it in the export manifest. A worker cannot open
+  // the folders' names either; one that predates them ignores the texts it does not look up.
+  const texts = { ...(await folderNames(queryClient, projectId)), ...options.parameters.texts };
+  const plaintext = checkedParameters({
+    ...options.parameters,
+    ...(Object.keys(texts).length > 0 && { texts }),
+    ...(internal && { internal }),
+  });
   progress({ phase: "collect", done: 0, total: 0 });
   const collected = (done: number) => progress({ phase: "collect", done, total: 0 });
   const scope =

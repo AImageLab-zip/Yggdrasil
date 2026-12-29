@@ -369,9 +369,15 @@ GATES: dict[str, GateSpec] = {
     "annotations_list_sessions": P.DATA_READ,
     # Task assignments: members read them; admins set them, as part of the manifest.
     "annotations_list_assignments": P.PROJECT_READ,
-    # Item splits: how split tasks share their items among annotators (brought up to date first).
-    "annotations_list_splits": P.PROJECT_READ,
     "annotations_set_assignment": P.MANIFEST_EDIT,
+    # Folders of patients: members see them within their site; admins manage them.
+    "data_list_folders": P.DATA_READ,
+    "data_create_folder": P.MANIFEST_EDIT,
+    "data_order_folders": P.MANIFEST_EDIT,
+    "data_move_patients": P.MANIFEST_EDIT,
+    "data_rename_folder": P.MANIFEST_EDIT,
+    "data_delete_folder": P.MANIFEST_EDIT,
+    "data_set_folder_readers": P.MANIFEST_EDIT,
     "processors_list_processors": P.PROJECT_READ,
     "processors_list_proposal_runs": P.PROCESSORS_MANAGE,
     "processors_offer_proposal_run": P.PROCESSORS_MANAGE,

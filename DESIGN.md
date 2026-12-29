@@ -321,6 +321,8 @@ Text field, number, date, combo box and select share one anatomy: one cell high,
 
 **Codes** (`CodeField`): a code of a fixed number of digits has a box for each, 44 px high, in mono, with a wider gap in the middle. The amber ring is on the box the next digit goes to; a digit about to be replaced has the text-selection ground. Under the boxes there is one text input, never one per digit. Codes with letters, or too long for one row, are text fields.
 
+**Option rows** (the project set-up's lists): one line each in groups between 1 px lines, 32 px high, 14 px text. The mark at the start is the tick box, or the radio's where the group is one choice; what of it is in the project follows in muted text; "How it works" closes the line as a 12 px underlined link. A row opens in place, never a window: its short form, or its card, a 120 by 80 px drawing (label colours on the image well) beside two or three sentences. Long lists stay calm by saying nothing else on the line.
+
 ### Navigation
 Tabs are 14 px medium muted text; the selected tab turns `fg` with a 2 px `signal-600` underline. App navigation marks the current page with the selected tint and a 2 px square start bar. The rail's Workspace entry, which leaves the project's pages, is an ink-outlined cell, so the page's own primary action stays the only ink fill. On a phone the landing site's header is one row, its links in a menu under it (a native popover, rows 48 px high). Menus are flat lists in an overlay, items one cell high with a `subtle` focus background; a checked item has a green tick. A router link drawn as a button (`buttonClasses`) gets the same hover and focus ring from CSS.
 

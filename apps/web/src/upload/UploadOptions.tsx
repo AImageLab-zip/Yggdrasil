@@ -4,6 +4,7 @@
  */
 import { Button, Checkbox } from "@yggdrasil/ui";
 import { FileSpreadsheet, UserPlus } from "lucide-react";
+import type { ReactNode } from "react";
 import { FileTrigger } from "react-aria-components";
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { useDocsLink } from "../api/instance.ts";
@@ -64,6 +65,9 @@ export interface UploadOptionsProps {
   readonly onNameSeries: (on: boolean) => void;
   readonly onMapping: (list: FileList | null) => void;
   readonly onAddPatient: () => void;
+  /** The "Folder" choice, in a project that has none yet. */
+  readonly folder?: ReactNode;
+  readonly folderChosen: boolean;
 }
 
 export function UploadOptions(props: UploadOptionsProps) {
@@ -71,7 +75,7 @@ export function UploadOptions(props: UploadOptionsProps) {
     <details
       className="text-sm"
       // What is on for the next upload shows.
-      open={props.checkFirst || props.nameSeries || undefined}
+      open={props.checkFirst || props.nameSeries || props.folderChosen || undefined}
       data-guide="upload-options"
     >
       <summary className="w-fit cursor-pointer py-1 text-fg-muted outline-none hover:text-fg focus-visible:focus-ring">
@@ -115,6 +119,7 @@ export function UploadOptions(props: UploadOptionsProps) {
             <FormattedMessage {...messages.mappingHelp} />
           </p>
         </div>
+        {props.folder}
         <Button onPress={props.onAddPatient} data-guide="upload-add-patient">
           <UserPlus aria-hidden />
           <FormattedMessage {...messages.addPatient} />

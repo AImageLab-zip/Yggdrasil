@@ -3113,6 +3113,11 @@
           "annotation-session.end",
           "annotation-session.discard",
           "task.assign",
+          "folder.create",
+          "folder.update",
+          "folder.delete",
+          "folder.readers",
+          "folder.move",
           "processor.register",
           "processor.wrap",
           "processor.token",
@@ -5494,6 +5499,19 @@
             "description": "A derived series' source (contracts 1.28.0), which its metadata repeats, signed.",
             "title": "Derivedfrom"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder a patient is in (plaintext, spec \u00a74), in an export's inputs only.",
+            "title": "Folder"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -7551,6 +7569,211 @@
         "title": "FeedbackUpdate",
         "type": "object"
       },
+      "FolderIn": {
+        "additionalProperties": false,
+        "properties": {
+          "encMeta": {
+            "$ref": "#/components/schemas/EncMeta",
+            "description": "The folder's name (`entity-meta-v1`, kind `folder`)."
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "encMeta"
+        ],
+        "title": "FolderIn",
+        "type": "object"
+      },
+      "FolderOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "folderIds": {
+            "description": "Every folder of the project, in the order wanted.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "title": "Folderids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "folderIds"
+        ],
+        "title": "FolderOrder",
+        "type": "object"
+      },
+      "FolderOut": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "Patients whose items all have the readings they need.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "encMeta": {
+            "$ref": "#/components/schemas/EncMeta"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "patients": {
+            "title": "Patients",
+            "type": "integer"
+          },
+          "readers": {
+            "description": "The names on it; empty: open to every reader.",
+            "items": {
+              "$ref": "#/components/schemas/FolderReading"
+            },
+            "title": "Readers",
+            "type": "array"
+          },
+          "total": {
+            "description": "Patients with something to read.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "patients",
+          "done",
+          "total",
+          "id",
+          "encMeta",
+          "readers"
+        ],
+        "title": "FolderOut",
+        "type": "object"
+      },
+      "FolderPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their profile name; null for an account without one.",
+            "title": "Name"
+          },
+          "userId": {
+            "format": "uuid",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "title": "FolderPerson",
+        "type": "object"
+      },
+      "FolderReaders": {
+        "additionalProperties": false,
+        "properties": {
+          "userIds": {
+            "description": "The names on the folder from now on (the list replaces the previous one); none: open to\nevery reader.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Userids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "userIds"
+        ],
+        "title": "FolderReaders",
+        "type": "object"
+      },
+      "FolderReading": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "Patients of the folder they finished: nothing in them waits for this reader any more.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Patients of the folder with something for them to read.",
+            "title": "Total",
+            "type": "integer"
+          },
+          "userId": {
+            "format": "uuid",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "done",
+          "total"
+        ],
+        "title": "FolderReading",
+        "type": "object"
+      },
+      "FolderUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "encMeta": {
+            "$ref": "#/components/schemas/EncMeta"
+          }
+        },
+        "required": [
+          "encMeta"
+        ],
+        "title": "FolderUpdate",
+        "type": "object"
+      },
+      "Folders": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In the project's order. A member limited to a site gets the folders that hold a patient\nof that site, that name them, or that are empty; one who may upload, every folder.",
+            "items": {
+              "$ref": "#/components/schemas/FolderOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "noFolder": {
+            "$ref": "#/components/schemas/PatientsRead",
+            "description": "The patients in no folder, open to every reader."
+          },
+          "people": {
+            "description": "The names on the folders listed, and whoever else submitted a reading of a patient the\ncaller may see: `GET \u2026/annotations/work` says by ID who has read which.",
+            "items": {
+              "$ref": "#/components/schemas/FolderPerson"
+            },
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "noFolder",
+          "people"
+        ],
+        "title": "Folders",
+        "type": "object"
+      },
       "GrantedKey": {
         "additionalProperties": false,
         "properties": {
@@ -8221,30 +8444,14 @@
         "additionalProperties": false,
         "properties": {
           "corrects": {
-            "description": "Whether the caller may correct the item once its readers have all submitted: no reader of\nit and, when the split assigns correctors, one of them.",
+            "description": "Whether the caller may correct the item once its readers have all submitted: they are no\nname on its patient's folder.",
             "title": "Corrects",
             "type": "boolean"
           },
           "readers": {
-            "description": "How many readers the split gives the item: each of them submits before it is corrected.",
+            "description": "How many readers the folder gives the item: each of them submits before it is corrected.",
             "title": "Readers",
             "type": "integer"
-          },
-          "stage": {
-            "anyOf": [
-              {
-                "enum": [
-                  "reader",
-                  "corrector"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the split makes the caller on this item: one of its readers, one of its assigned\ncorrectors (`split.correctors`), or neither.",
-            "title": "Stage"
           },
           "targetId": {
             "format": "uuid",
@@ -8252,7 +8459,7 @@
             "type": "string"
           },
           "task": {
-            "description": "A task of the current manifest with a split and a correction stage.",
+            "description": "A task of the current manifest with a correction stage that folders apply to.",
             "title": "Task",
             "type": "string"
           }
@@ -8260,7 +8467,6 @@
         "required": [
           "task",
           "targetId",
-          "stage",
           "corrects",
           "readers"
         ],
@@ -8271,7 +8477,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "description": "Per task with a split and a correction stage and per target asked for in the caller's\nscope at the task's level and modality entry.",
+            "description": "Per task with a correction stage and per target asked for, in the caller's scope at the\ntask's level and modality entry, whose patient is in a folder with names. Any other item\nwaits for the task's `readers`, and its correctors are those who did not read it.",
             "items": {
               "$ref": "#/components/schemas/ItemStage"
             },
@@ -9123,6 +9329,31 @@
         "title": "KeysIn",
         "type": "object"
       },
+      "LeaseFolder": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "readers": {
+            "description": "The members whose names are on it (spec \u00a76); none: open to every reader.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Readers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "readers"
+        ],
+        "title": "LeaseFolder",
+        "type": "object"
+      },
       "LeaseOut": {
         "additionalProperties": false,
         "description": "`urn:ygg:schema:processor:api:lease:1`.",
@@ -9232,6 +9463,21 @@
       "LeaseProject": {
         "additionalProperties": false,
         "properties": {
+          "folders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeaseFolder"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folders of patients, in their order, with their readers; absent without folders. Their\nnames are encrypted: the admin's client gives them with the parameters' `texts`.",
+            "title": "Folders"
+          },
           "sites": {
             "description": "The project's sites (ID and display name, plaintext, spec \u00a74), for the dataset card's\ncounts per site.",
             "items": {
@@ -10712,6 +10958,55 @@
         "title": "MigrationState",
         "type": "object"
       },
+      "MovePatients": {
+        "additionalProperties": false,
+        "properties": {
+          "folderId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where they go; null: to no folder.",
+            "title": "Folderid"
+          },
+          "patientIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Patientids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patientIds",
+          "folderId"
+        ],
+        "title": "MovePatients",
+        "type": "object"
+      },
+      "Moved": {
+        "additionalProperties": false,
+        "properties": {
+          "moved": {
+            "description": "How many patients changed folder.",
+            "title": "Moved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "moved"
+        ],
+        "title": "Moved",
+        "type": "object"
+      },
       "MultipartSlot": {
         "additionalProperties": false,
         "properties": {
@@ -11098,6 +11393,19 @@
             "description": "The container image to run, pinned by digest, when the entry names one.",
             "title": "Image"
           },
+          "lastSeenAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the entry's processor last reached the server, here or in a project that has it:\nwhether anything would pick up its work. Null when it never did.",
+            "title": "Lastseenat"
+          },
           "note": {
             "anyOf": [
               {
@@ -11150,7 +11458,8 @@
           "publicKeys",
           "createdAt",
           "updatedAt",
-          "dictation"
+          "dictation",
+          "lastSeenAt"
         ],
         "title": "OfferedCatalogEntry",
         "type": "object"
@@ -11753,6 +12062,19 @@
             "$ref": "#/components/schemas/EncMeta",
             "description": "Pseudonym code, demographics, clinical form values."
           },
+          "folderId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder it goes into, of this project; null for none. Later moves are\n`POST \u2026/folders/move`'s.",
+            "title": "Folderid"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -11802,6 +12124,19 @@
           },
           "encMeta": {
             "$ref": "#/components/schemas/EncMeta"
+          },
+          "folderId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder it is in; absent for none, and for a demo project's visitors.",
+            "title": "Folderid"
           },
           "id": {
             "format": "uuid",
@@ -11861,6 +12196,51 @@
         "title": "PatientPage",
         "type": "object"
       },
+      "PatientRead": {
+        "additionalProperties": false,
+        "properties": {
+          "patientId": {
+            "format": "uuid",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "readers": {
+            "description": "The names on the patient's folder with something to read in it, and whoever else\nsubmitted a reading there.",
+            "items": {
+              "$ref": "#/components/schemas/PatientReader"
+            },
+            "title": "Readers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patientId",
+          "readers"
+        ],
+        "title": "PatientRead",
+        "type": "object"
+      },
+      "PatientReader": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "Whether they finished the patient: nothing in it waits for them any more.",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "userId": {
+            "format": "uuid",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "done"
+        ],
+        "title": "PatientReader",
+        "type": "object"
+      },
       "PatientUpdate": {
         "additionalProperties": false,
         "description": "Members present are replaced.",
@@ -11894,6 +12274,33 @@
           }
         },
         "title": "PatientUpdate",
+        "type": "object"
+      },
+      "PatientsRead": {
+        "additionalProperties": false,
+        "description": "Patients the caller may see, and how far their reading is.",
+        "properties": {
+          "done": {
+            "description": "Patients whose items all have the readings they need.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "patients": {
+            "title": "Patients",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Patients with something to read.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "patients",
+          "done",
+          "total"
+        ],
+        "title": "PatientsRead",
         "type": "object"
       },
       "Payload": {
@@ -14263,33 +14670,6 @@
           "tasks"
         ],
         "title": "ReaderActivity",
-        "type": "object"
-      },
-      "ReaderLoad": {
-        "additionalProperties": false,
-        "properties": {
-          "done": {
-            "description": "Of those, the items with the reader's submitted annotation (the corrector's submitted\ncorrection).",
-            "title": "Done",
-            "type": "integer"
-          },
-          "items": {
-            "description": "Items the split gives the reader (or corrector).",
-            "title": "Items",
-            "type": "integer"
-          },
-          "userId": {
-            "format": "uuid",
-            "title": "Userid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "userId",
-          "items",
-          "done"
-        ],
-        "title": "ReaderLoad",
         "type": "object"
       },
       "ReaderTask": {
@@ -17152,24 +17532,6 @@
         "title": "SnapshotSealRequest",
         "type": "object"
       },
-      "Splits": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "Every task of the current manifest with a split.",
-            "items": {
-              "$ref": "#/components/schemas/TaskSplitOut"
-            },
-            "title": "Items",
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Splits",
-        "type": "object"
-      },
       "StartOver": {
         "additionalProperties": false,
         "description": "A new identity and bundle for an account that lost every way to unlock its keys.",
@@ -17867,7 +18229,7 @@
             "description": "Live annotations of the task."
           },
           "completed": {
-            "description": "Targets with at least `readers` members' submitted annotations (with a split, one of each\nof the item's readers) and, for a task with a correction stage, a submitted correction.\nSince 1.65.0 processors' outputs taken as they are (`autoAccept`) no longer count, as in the\nqueue: they show in `byStatus`.",
+            "description": "Targets with at least `readers` members' submitted annotations (on a patient whose folder\nhas names, one of each of those) and, for a task with a correction stage, a submitted\ncorrection.\nSince 1.65.0 processors' outputs taken as they are (`autoAccept`) no longer count, as in the\nqueue: they show in `byStatus`.",
             "title": "Completed",
             "type": "integer"
           },
@@ -17916,44 +18278,6 @@
           "mine"
         ],
         "title": "TaskProgress",
-        "type": "object"
-      },
-      "TaskSplitOut": {
-        "additionalProperties": false,
-        "properties": {
-          "correctors": {
-            "description": "With the split's `correctors`: the items each corrector corrects.",
-            "items": {
-              "$ref": "#/components/schemas/ReaderLoad"
-            },
-            "title": "Correctors",
-            "type": "array"
-          },
-          "items": {
-            "description": "Items of the task with at least one reader.",
-            "title": "Items",
-            "type": "integer"
-          },
-          "readers": {
-            "items": {
-              "$ref": "#/components/schemas/ReaderLoad"
-            },
-            "title": "Readers",
-            "type": "array"
-          },
-          "task": {
-            "description": "The task's ID in the current manifest.",
-            "title": "Task",
-            "type": "string"
-          }
-        },
-        "required": [
-          "task",
-          "items",
-          "readers",
-          "correctors"
-        ],
-        "title": "TaskSplitOut",
         "type": "object"
       },
       "TermsAccept": {
@@ -18670,6 +18994,14 @@
             "title": "Others",
             "type": "boolean"
           },
+          "patients": {
+            "description": "Who reads each patient and who has finished it, on independent tasks too: never what they\nanswered. Patients without a name or a reading are left out.",
+            "items": {
+              "$ref": "#/components/schemas/PatientRead"
+            },
+            "title": "Patients",
+            "type": "array"
+          },
           "truncated": {
             "description": "More rows than `WORK_LIMIT`: the list is cut.",
             "title": "Truncated",
@@ -18679,7 +19011,8 @@
         "required": [
           "manifestVersion",
           "items",
-          "truncated"
+          "truncated",
+          "patients"
         ],
         "title": "Work",
         "type": "object"
@@ -18687,12 +19020,6 @@
       "WorkItem": {
         "additionalProperties": false,
         "properties": {
-          "assigned": {
-            "default": false,
-            "description": "Present (true) when a split names the caller among the target's readers or correctors.",
-            "title": "Assigned",
-            "type": "boolean"
-          },
           "others": {
             "default": 0,
             "description": "Since 1.65.0, on tasks that are not independent (`independent: false`) only: how many\nother members hold a live annotation (draft or submitted) of the task on the target. Absent\nwhen none, and always on independent tasks, whose readings stay blind. No names.",
@@ -18743,7 +19070,7 @@
                 "type": "null"
               }
             ],
-            "description": "`todo` when the queue still offers the target to the caller for this task; else the\ncaller's own annotations of it: `draft` when one of them is a draft, else `submitted`; null\nfor a target only assigned to them.",
+            "description": "`todo` when the queue still offers the target to the caller for this task; else the\ncaller's own annotations of it: `draft` when one of them is a draft, else `submitted`; null\nfor a target only other members worked on.",
             "title": "Status"
           },
           "studyId": {
@@ -28743,7 +29070,7 @@
     },
     "/v1/projects/{project_id}/annotations/stages": {
       "get": {
-        "description": "The caller's stage on each item of the split tasks with a correction stage: whether they\nread it or correct it, so the workspace offers the readers' annotations to correct only to\nwhom the server lets correct them (spec \u00a76).",
+        "description": "On the items of folders with names, for the tasks with a correction stage: whether the\ncaller reads or corrects them, so the workspace offers the readers' annotations to correct\nonly to whom the server lets correct them (spec \u00a76).",
         "operationId": "annotations_get_stages",
         "parameters": [
           {
@@ -28877,7 +29204,7 @@
     },
     "/v1/projects/{project_id}/annotations/work": {
       "get": {
-        "description": "The caller's own work per task and target, for the worklist's status marks and filter\n(spec \u00a712): open work as the queue has it, their annotations' status, their assignments,\nand on tasks that are not independent how many other members worked on each target.\nPlaintext columns only (spec \u00a74); other readers' answers are never involved.",
+        "description": "The caller's own work per task and target, for the worklist's status marks and filter\n(spec \u00a712): open work as the queue has it, their annotations' status, and on tasks that are\nnot independent how many other members worked on each target; and per patient who reads it\nand who has finished. Plaintext columns only (spec \u00a74); other readers' answers are never\ninvolved.",
         "operationId": "annotations_get_work",
         "parameters": [
           {
@@ -31438,6 +31765,448 @@
         "summary": "Start Export",
         "tags": [
           "exports"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/folders": {
+      "get": {
+        "description": "The project's folders in order, the names on each, and how far the reading is over the\npatients the caller may see: who has finished how many, never what they answered.",
+        "operationId": "data_list_folders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folders"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "List Folders",
+        "tags": [
+          "data"
+        ]
+      },
+      "post": {
+        "description": "Create an empty folder without names, last in the order; a retry with the same ID returns\nthe first one (200).",
+        "operationId": "data_create_folder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Already created"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Create Folder",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/folders/move": {
+      "post": {
+        "description": "Move patients into a folder, or out of any. Annotations stay as they are, their authors'.",
+        "operationId": "data_move_patients",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovePatients"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Moved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Move Patients",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/folders/order": {
+      "put": {
+        "description": "Put the project's folders in the order given, which names each of them once (409\n`folders-changed` otherwise).",
+        "operationId": "data_order_folders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Order Folders",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/folders/{folder_id}": {
+      "delete": {
+        "description": "Delete a folder. Its patients go to no folder; none is deleted.",
+        "operationId": "data_delete_folder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Delete Folder",
+        "tags": [
+          "data"
+        ]
+      },
+      "patch": {
+        "operationId": "data_rename_folder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Rename Folder",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/folders/{folder_id}/readers": {
+      "put": {
+        "description": "Put names on a folder (the list replaces the previous one; empty opens it to every\nreader). Each must be an active or invited member who annotates.",
+        "operationId": "data_set_folder_readers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderReaders"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Set Folder Readers",
+        "tags": [
+          "data"
         ]
       }
     },
@@ -36600,60 +37369,6 @@
         "summary": "Seal Snapshot",
         "tags": [
           "snapshots"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/splits": {
-      "get": {
-        "description": "How the current manifest's split tasks share their items among annotators: for a member\nlimited to a site, that site's items only (audit SEC-08).",
-        "operationId": "annotations_list_splits",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Splits"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "4XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Client error"
-          },
-          "5XX": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Server error"
-          }
-        },
-        "summary": "List Splits",
-        "tags": [
-          "annotations"
         ]
       }
     },

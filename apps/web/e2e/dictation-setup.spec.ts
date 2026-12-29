@@ -58,8 +58,7 @@ test.use({
   permissions: ["microphone"],
 });
 
-const option = (page: Page, id: string) =>
-  page.locator(`[data-guide="guided-option"][data-option="${id}"]`);
+const row = (page: Page, id: string) => page.locator(`[data-guide="guided-row"][data-row="${id}"]`);
 const decision = (page: Page, id: string) => page.locator(`[data-guide="guided-decision-${id}"]`);
 
 /** The scripted processor under a name of this run's own, run with claims as its operator does. */
@@ -117,16 +116,23 @@ async function setUpWithNote(browser: Browser, project: FreshProject): Promise<P
   await expect(page.locator(".driver-popover")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator('[data-guide="guided-questions"]').click();
-  await option(page, "ygg.volume@1").click();
-  await page.locator('[data-guide="guided-choose"]').click();
-  await option(page, "note").click();
-  await page.locator('[data-guide="guided-choose"]').click();
-  await option(page, "done").click();
-  await option(page, "one").click();
+  const goOn = page.locator('[data-guide="guided-go-on"]');
+  await row(page, "ygg.volume@1").click();
+  await goOn.click();
+  await row(page, "ygg.value.text@1").click();
+  await page
+    .locator('[data-guide="guided-row-form"]')
+    .getByRole("textbox", { name: "Question readers answer" })
+    .fill("Notes");
+  await page.locator('[data-guide="guided-add"]').click();
+  await goOn.click();
+  await goOn.click();
   // A transcriber draws no first version: it is not among the models.
-  await expect(option(page, "none")).toBeVisible();
-  await expect(page.locator('[data-guide="guided-option"]')).not.toContainText(["Dictation"]);
-  await option(page, "none").click();
+  await expect(page.locator('[data-guide="guided-question"]').last()).toContainText("model");
+  await expect(
+    page.locator('[data-guide="guided-row"]').filter({ hasText: "Dictation" }),
+  ).toHaveCount(0);
+  await goOn.click();
   await page.locator('[data-guide="guided-privacy-sites"]').click();
   await page.getByRole("textbox", { name: "New site" }).fill("Modena");
   await page.getByRole("button", { name: "Add site" }).click();

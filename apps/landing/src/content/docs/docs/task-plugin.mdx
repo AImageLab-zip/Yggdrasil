@@ -71,6 +71,7 @@ The type (`AnnotationTypePlugin`) also says:
 | `extent`, `compare` | How large an answer is (a volume, an area, a duration, a count…), and how two readers' answers compare pair by pair (overlap or distance) when no scale fits. |
 | `display` | The answer as text, which the task panel shows outside annotation mode (plugin API 1.8.0). Without it, the panel shows the control, disabled. |
 | `nameId`, `helpIds` | The catalog IDs that translate the type's name, description and example (plugin API 1.10.0; `typeHelp(description, example)` gives `description`, `example` and `helpIds` from two messages). |
+| `card` | The type's row and "How it works" card in the project set-up (plugin API 1.19.0): `title`, a few words from the reader's side; `how`, how readers do it, in two sentences at most; `data`, what comes out, in one; `drawing`, a small picture (`Drawing` of `@yggdrasil/ui`); `group`, `image`, `measure`, `question` or `time`. Texts are messages of your catalogs. Without it the set-up lists the type by its name, with its description and example. |
 | `numberKeys` | What the digit keys pick. On the task panel, `pick` also gets the item the control last reported with `onItemFocus` (a tooth, a row), so a digit can apply to that item only (plugin API 1.10.0). |
 | `references`, `guidelines` | The configuration's IDs that answers use, and per-item guidelines, for types with options or labels. |
 

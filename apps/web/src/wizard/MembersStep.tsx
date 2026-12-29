@@ -1,15 +1,13 @@
 /**
  * Step 7, members (spec §8, §11 step 7): the members page's invite flow and table. An end-to-end
  * encrypted project needs at least two admins holding its key and becomes active once they do; a
- * server-encrypted one is active from its creation. Split tasks
- * show how their items would be shared among the annotators.
+ * server-encrypted one is active from its creation.
  */
 import { defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { InviteDialog } from "../people/dialogs.tsx";
 import { MembersPanel } from "../people/panels.tsx";
 import { useEncryption, waitsForPeople } from "../projects/encryption.ts";
 import { HelpTip, Notice, type WizardState } from "./parts.tsx";
-import { SplitPreview } from "./SplitPreview.tsx";
 
 const messages = defineMessages({
   line: {
@@ -55,7 +53,6 @@ export function MembersStep({ wizard }: { wizard: WizardState }) {
         </Notice>
       ) : null}
       <MembersPanel project={project} />
-      <SplitPreview wizard={wizard} />
     </div>
   );
 }

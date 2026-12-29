@@ -55,6 +55,12 @@ const refused = defineMessage<{ code: string }>({
   id: "unsavedDrafts.refused",
   defaultMessage: "Refused ({code}). Edit, retry or discard.",
 });
+/** What the server answers to a new annotation in a folder that names other people. */
+const NOT_A_READER = "not-a-reader";
+const movedMessage = defineMessage({
+  id: "unsavedDrafts.moved",
+  defaultMessage: "Not sent: other people read this patient's folder now. Copy or discard it.",
+});
 const savedAtMessage = defineMessage<{ time: Date }>({
   id: "unsavedDrafts.savedAt",
   defaultMessage: "kept {time, date, short} {time, time, short}",
@@ -88,6 +94,8 @@ export function problemEntry(
   problem: DraftProblem,
   discard: () => void,
   open?: (target: Target) => void,
+  /** Its patient is in a folder that names other people: the mask has nowhere to go. */
+  moved = false,
 ): UnsavedEntry {
   if (problem.kind === "unreadable") {
     return {
@@ -101,7 +109,7 @@ export function problemEntry(
     taskId: problem.taskId,
     target: problem.target,
     savedAt: problem.savedAt,
-    reason: { kind: problem.kind },
+    reason: moved ? { kind: "refused", code: NOT_A_READER } : { kind: problem.kind },
     text: problem.text,
     discard,
     ...(open && problem.kind === "mask" && { open: () => open(problem.target) }),
@@ -113,7 +121,7 @@ function reasonText(reason: UnsavedEntry["reason"]): MessageDescriptor {
     case "unreadable":
       return unreadable;
     case "refused":
-      return refused;
+      return reason.code === NOT_A_READER ? movedMessage : refused;
     case "task-removed":
       return messages.taskRemoved;
     case "mask":

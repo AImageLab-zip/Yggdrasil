@@ -2,7 +2,7 @@
  * Step 5, annotation tasks (spec §6, §11 step 5): a type from the catalog bound to a level and,
  * at the series and asset levels, to a modality entry whose descriptor lists the type (region
  * tasks name the geometry or segmentation task they refine); the type's config editor; required,
- * readers, how items are split and assigned, independent opinions and the consensus rule, the
+ * readers, who annotates them, independent opinions and the consensus rule, the
  * correction stage, community correction, whether processors' outputs count as they are, show-if; and the task's
  * written guideline.
  *
@@ -38,11 +38,11 @@ import {
   type MessageDescriptor,
   useIntl,
 } from "react-intl";
-import { SPLIT_DESIGNS, type SplitDesign } from "../annotate/split.ts";
 import { api, unwrap } from "../api/client.ts";
 import { registry } from "../plugins.ts";
 import { typeName as pluginTypeName } from "../pluginText.ts";
 import { addAreaTask, areaChoices, limitedBy, takesArea } from "./area.ts";
+import { confidenceLevels } from "./confidence.ts";
 import { ItemList, useSelectedItem } from "./ItemList.tsx";
 import {
   ConfigField,
@@ -113,18 +113,7 @@ const messages = defineMessages({
     id: "wizard.tasks.assignmentText",
     defaultMessage: "Chosen on the People page after publishing.",
   },
-  split: { id: "wizard.tasks.split", defaultMessage: "Split items" },
-  splitText: {
-    id: "wizard.tasks.splitText",
-    defaultMessage: "Fixed by the seed; previewed in People.",
-  },
-  overlap: { id: "wizard.tasks.overlap", defaultMessage: "Items read twice (%)" },
   seed: { id: "wizard.tasks.seed", defaultMessage: "Seed" },
-  correctors: { id: "wizard.tasks.correctors", defaultMessage: "Correctors per item" },
-  correctorsText: {
-    id: "wizard.tasks.correctorsText",
-    defaultMessage: "Empty: any other annotator.",
-  },
   consensus: { id: "wizard.tasks.consensus", defaultMessage: "Consensus" },
   consensusText: {
     id: "wizard.tasks.consensusText",
@@ -237,14 +226,6 @@ const confidenceName = defineMessage<{ task: string }>({
   defaultMessage: "Confidence: {task}",
 });
 
-const confidenceLevels = defineMessages({
-  1: { id: "wizard.tasks.confidence.level1", defaultMessage: "Very unsure" },
-  2: { id: "wizard.tasks.confidence.level2", defaultMessage: "Unsure" },
-  3: { id: "wizard.tasks.confidence.level3", defaultMessage: "Neither sure nor unsure" },
-  4: { id: "wizard.tasks.confidence.level4", defaultMessage: "Sure" },
-  5: { id: "wizard.tasks.confidence.level5", defaultMessage: "Very sure" },
-});
-
 const CONFIDENCE_TYPE = "ygg.classification.ordinal@1";
 
 const withdrawnMessage = defineMessage<{ type: string }>({
@@ -278,20 +259,6 @@ const assignmentMessages = defineMessages({
   assigned: { id: "wizard.tasks.assignment.assigned", defaultMessage: "Assigned people" },
 });
 
-const splitMessages = defineMessages({
-  none: {
-    id: "wizard.tasks.split.none",
-    defaultMessage: "First come, until each item has its readers",
-  },
-  everyone: { id: "wizard.tasks.split.everyone", defaultMessage: "Everyone reads every item" },
-  balanced: { id: "wizard.tasks.split.balanced", defaultMessage: "Readers per item, balanced" },
-  overlap: {
-    id: "wizard.tasks.split.overlap",
-    defaultMessage: "One reader, some items read twice",
-  },
-  site: { id: "wizard.tasks.split.site", defaultMessage: "Readers per item, from the item's site" },
-});
-
 const consensusMessages = defineMessages({
   default: { id: "wizard.tasks.consensus.default", defaultMessage: "The type's rule" },
   "majority-vote": { id: "wizard.tasks.consensus.majority", defaultMessage: "Majority vote" },
@@ -312,8 +279,6 @@ const DEPTH: Readonly<Record<TaskLevel, number>> = {
   region: 4,
 };
 const ASSIGNMENTS = ["open", "assigned"] as const;
-/** `none` stands for no `split` in the manifest: first come, first served. */
-const SPLITS = ["none", ...SPLIT_DESIGNS] as const;
 /** `default` stands for no `consensus` in the manifest: the annotation type's own rule. */
 const CONSENSUS = ["default", "majority-vote", "median", "mean", "staple", "adjudicator"] as const;
 
@@ -351,7 +316,6 @@ function bind(draft: Draft, task: DraftTask, level: TaskLevel): void {
     }
   } else if (level === "region") {
     delete task.modality;
-    delete task.split;
     const targets = regionTargets(draft, task.id);
     if (!targets.some((t) => t.id === task.regionOf)) {
       const first = targets[0];
@@ -542,10 +506,7 @@ function TaskFields({
   };
   const text = useText();
   /** Whether some items take more than one reader: consensus and independence then apply. */
-  const multiReader =
-    task.split?.design === "everyone" ||
-    task.split?.design === "overlap" ||
-    (task.readers ?? 1) > 1;
+  const multiReader = (task.readers ?? 1) > 1;
   if (withdrawnTask(task, wizard.base)) {
     return (
       <Notice tone="warn" guide="task-withdrawn">
@@ -803,106 +764,20 @@ function TaskFields({
         }
       />
       <div className="flex flex-wrap items-start gap-3" data-guide="task-workflow">
-        {task.level !== "region" && (
-          <Select
-            label={intl.formatMessage(messages.split)}
-            description={task.split ? intl.formatMessage(messages.splitText) : undefined}
-            value={task.split?.design ?? "none"}
-            onChange={(key) =>
-              key !== null &&
-              update((t) => {
-                if (key === "none") {
-                  delete t.split;
-                  return;
-                }
-                const design = key as SplitDesign;
-                const seed = t.split?.seed;
-                const correctors = t.split?.correctors;
-                t.split = {
-                  design,
-                  ...(design === "overlap" ? { overlap: t.split?.overlap ?? 20 } : {}),
-                  ...(seed !== undefined ? { seed } : {}),
-                  ...(correctors !== undefined && design !== "everyone" ? { correctors } : {}),
-                };
-              })
-            }
-            className="min-w-40"
-            data-guide="task-split"
-          >
-            {SPLITS.map((split) => (
-              <SelectItem key={split} id={split}>
-                {intl.formatMessage(splitMessages[split])}
-              </SelectItem>
-            ))}
-          </Select>
-        )}
-        {task.split?.design === "overlap" && (
-          <NumberField
-            label={intl.formatMessage(messages.overlap)}
-            value={task.split.overlap ?? 20}
-            onChange={(overlap) =>
-              update((t) => {
-                if (t.split) t.split.overlap = Number.isNaN(overlap) ? 20 : overlap;
-              })
-            }
-            minValue={1}
-            maxValue={100}
-            step={1}
-            className="w-40"
-          />
-        )}
-        {task.split && (
-          <NumberField
-            label={intl.formatMessage(messages.seed)}
-            value={task.split.seed ?? 0}
-            onChange={(seed) =>
-              update((t) => {
-                if (!t.split) return;
-                if (Number.isNaN(seed) || seed === 0) delete t.split.seed;
-                else t.split.seed = seed;
-              })
-            }
-            minValue={0}
-            maxValue={2147483647}
-            step={1}
-            className="w-32"
-          />
-        )}
-        {task.correction === true && task.split && task.split.design !== "everyone" && (
-          <NumberField
-            label={intl.formatMessage(messages.correctors)}
-            description={intl.formatMessage(messages.correctorsText)}
-            value={task.split.correctors ?? Number.NaN}
-            onChange={(correctors) =>
-              update((t) => {
-                if (!t.split) return;
-                if (Number.isNaN(correctors)) delete t.split.correctors;
-                else t.split.correctors = correctors;
-              })
-            }
-            minValue={1}
-            maxValue={20}
-            step={1}
-            className="w-40"
-            data-guide="task-correctors"
-          />
-        )}
-        {(!task.split || task.split.design === "balanced" || task.split.design === "site") && (
-          <NumberField
-            label={intl.formatMessage(messages.readers)}
-            description={intl.formatMessage(messages.readersText)}
-            value={task.readers ?? 1}
-            onChange={(readers) =>
-              update((t) => {
-                t.readers = Number.isNaN(readers) ? 1 : readers;
-              })
-            }
-            minValue={1}
-            maxValue={20}
-            step={1}
-            className="w-40"
-          />
-        )}
+        <NumberField
+          label={intl.formatMessage(messages.readers)}
+          description={intl.formatMessage(messages.readersText)}
+          value={task.readers ?? 1}
+          onChange={(readers) =>
+            update((t) => {
+              t.readers = Number.isNaN(readers) ? 1 : readers;
+            })
+          }
+          minValue={1}
+          maxValue={20}
+          step={1}
+          className="w-40"
+        />
         <Select
           label={intl.formatMessage(messages.assignment)}
           description={
@@ -991,10 +866,7 @@ function TaskFields({
               onChange={(on) =>
                 update((t) => {
                   if (on) t.correction = true;
-                  else {
-                    delete t.correction;
-                    delete t.split?.correctors;
-                  }
+                  else delete t.correction;
                 })
               }
               data-guide="task-correction"

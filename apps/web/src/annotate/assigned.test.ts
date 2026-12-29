@@ -34,6 +34,30 @@ describe("othersTasks", () => {
     });
   });
 
+  it("are every task without people of its own, on a patient of somebody else's folder", () => {
+    const assigned = [
+      { task: "grade", userIds: ["me"] },
+      { task: "area", userIds: ["other"] },
+    ];
+    const theirs = { own: false, mine: new Set<string>() };
+    expect(others(MANIFEST, assigned, annotator, theirs)).toEqual({
+      open: "folder",
+      area: "people",
+      cells: "folder",
+    });
+    expect(others(MANIFEST, assigned, annotator, { ...theirs, own: true })).toEqual({
+      area: "people",
+    });
+    // What the member answered there before, or may correct now, stays theirs.
+    expect(others(MANIFEST, assigned, annotator, { ...theirs, mine: new Set(["open"]) })).toEqual({
+      area: "people",
+      cells: "folder",
+    });
+    // Admins too look only, but for known answers.
+    const gold = { tasks: [task("open"), task("gold", { knownAnswers: true })] } as Manifest;
+    expect(others(gold, [], admin, theirs)).toEqual({ open: "folder" });
+  });
+
   it("leave an admin the known answers, whoever is assigned", () => {
     const gold = { tasks: [task("grade", { assignment: "assigned", knownAnswers: true })] };
     const assigned = [{ task: "grade", userIds: ["other"] }];

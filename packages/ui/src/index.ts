@@ -27,6 +27,7 @@ export {
   Modal,
   type ModalProps,
 } from "./components/Dialog.tsx";
+export { Drawing, type DrawingProps, DrawnSlice } from "./components/Drawing.tsx";
 export {
   type DroppedFile,
   DropZone,
@@ -71,6 +72,7 @@ export {
   Radio,
   RadioGroup,
   type RadioGroupProps,
+  RadioMark,
   type RadioProps,
 } from "./components/RadioGroup.tsx";
 export {

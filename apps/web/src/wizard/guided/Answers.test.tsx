@@ -25,10 +25,7 @@ function show(key: string, wanted: boolean) {
     <IntlProvider locale="en-GB">
       <AnswerArea
         question={{ id: "q", kind: "question", question }}
-        pending={false}
         onAnswer={() => {}}
-        onBack={() => {}}
-        privacy={null}
         readOnly={false}
         focusKey={1}
         wanted={{ current: wanted }}

@@ -6,13 +6,12 @@
  */
 import type { PluginRegistry } from "@yggdrasil/plugin-api";
 import { defineMessages, type IntlShape } from "react-intl";
-import { modalityName } from "../../pluginText.ts";
+import { modalityName, typeTitle } from "../../pluginText.ts";
 import { type Draft, type DraftTask, readDraft } from "../model.ts";
 import { enterDraft, type NormaliseContext } from "../normalize.ts";
 import { STARTER_TEMPLATES, type StarterTemplate } from "../templates.ts";
-import type { Memory } from "./driver.ts";
+import { type Memory, pass } from "./driver.ts";
 import { formatValues } from "./say.ts";
-import { readingSet } from "./scripted.ts";
 
 const m = defineMessages({
   outline: {
@@ -22,7 +21,6 @@ const m = defineMessages({
   boxes: { id: "guided.example.boxes", defaultMessage: "draw boxes" },
   points: { id: "guided.example.points", defaultMessage: "mark points" },
   outlines: { id: "guided.example.outlines", defaultMessage: "trace outlines" },
-  shapes: { id: "guided.example.shapes", defaultMessage: "draw shapes" },
   classify: { id: "guided.example.classify", defaultMessage: "classify" },
   many: { id: "guided.example.many", defaultMessage: "tick findings" },
   yesNo: { id: "guided.example.yesNo", defaultMessage: "answer yes or no" },
@@ -69,8 +67,8 @@ const count = (task: DraftTask, key: string) => {
 
 /** What one task asks of readers, in a few words. */
 export function taskWhat(task: DraftTask, registry: PluginRegistry, intl: IntlShape): string {
-  const base = typeBase(task.type);
-  switch (base) {
+  const type = registry.annotationType(task.type);
+  switch (typeBase(task.type)) {
     case "ygg.segmentation.labelmap":
       return formatValues(intl, m.outline, { count: count(task, "labels") });
     case "ygg.geometry.box":
@@ -96,11 +94,8 @@ export function taskWhat(task: DraftTask, registry: PluginRegistry, intl: IntlSh
     case "ygg.temporal.frame-tag":
       return formatValues(intl, m.moments);
     default:
-      if (base.startsWith("ygg.geometry.")) return formatValues(intl, m.shapes);
       return formatValues(intl, m.other, {
-        type: (registry.annotationType(task.type)?.name ?? task.type).toLocaleLowerCase(
-          intl.locale,
-        ),
+        type: (type ? typeTitle(intl, type) : task.type).toLocaleLowerCase(intl.locale),
       });
   }
 }
@@ -189,7 +184,7 @@ export function exampleParts(text: string, registry: PluginRegistry, intl: IntlS
 
 /**
  * An example applied to the draft: the template normalised as any outside draft is, and what the
- * conversation then knows (its tasks are complete; how items are read, when the template says).
+ * conversation then knows: its images are chosen, so it goes on from what readers do on them.
  */
 export function applyExample(
   template: StarterTemplate,
@@ -199,6 +194,6 @@ export function applyExample(
   const { text } = enterDraft(template.text, context);
   return {
     text,
-    memory: { ...memory, marksDone: true, ...(readingSet(text) && { readersDone: true }) },
+    memory: pass(memory, "images"),
   };
 }

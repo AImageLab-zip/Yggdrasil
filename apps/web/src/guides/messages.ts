@@ -87,7 +87,7 @@ const pageTours = defineMessages({
   "guide.project.pages": {
     id: "guide.project.pages",
     defaultMessage:
-      "The project's pages your role may open, in the menu: Workspace, Upload, People, Processors, Statistics, Releases and Settings. The menu stays on every page of the project.",
+      "The project's pages your role may open, in the menu: Workspace, Data, People, Processors, Statistics, Releases and Settings. The menu stays on every page of the project.",
   },
   "guide.project.figures": {
     id: "guide.project.figures",
@@ -128,18 +128,56 @@ const pageTours = defineMessages({
   },
   "guide.members.readersTab": {
     id: "guide.members.readersTab",
-    defaultMessage:
-      "Readers: who annotates the tasks that assign their readers, and how split tasks share their items.",
+    defaultMessage: "Readers: who annotates the tasks that assign their readers.",
   },
   "guide.members.assignments": {
     id: "guide.members.assignments",
     defaultMessage:
       "Tasks that only the people assigned annotate: tick who annotates each one. Changes apply at once.",
   },
-  "guide.members.split": {
-    id: "guide.members.split",
+  "guide.data.views": {
+    id: "guide.data.views",
+    defaultMessage: "Folders: who reads which patients. Patients: every patient, with its images.",
+  },
+  "guide.data.list": {
+    id: "guide.data.list",
     defaultMessage:
-      "Tasks that split their items: how many items each reader has, and how many they finished.",
+      "Every patient you may see. Search by pseudonym, and pick one to see its studies and series.",
+  },
+  "guide.data.patient": {
+    id: "guide.data.patient",
+    defaultMessage: "The picked patient's series. Pick one to open it in the workspace.",
+  },
+  "guide.data.upload": {
+    id: "guide.data.upload",
+    defaultMessage: "Adds images to the project: new patients, or more of those there are.",
+  },
+  "guide.data.continue": {
+    id: "guide.data.continue",
+    defaultMessage: "Opens the next item of your queue, ready to annotate.",
+  },
+  "guide.folders.table": {
+    id: "guide.folders.table",
+    defaultMessage:
+      "The people on a folder read every patient in it, and nobody else annotates there. A folder without people is open to every reader. The bars show how many patients each reader has finished.",
+  },
+  "guide.folders.divide": {
+    id: "guide.folders.divide",
+    defaultMessage:
+      "Shares the patients in no folder evenly: one folder for each reader, or a number of folders. Some patients can go to two people, to measure agreement. You see the result before anything is made.",
+  },
+  "guide.folders.new": {
+    id: "guide.folders.new",
+    defaultMessage: "An empty folder. Move patients into it and put people on it.",
+  },
+  "guide.folders.readers": {
+    id: "guide.folders.readers",
+    defaultMessage:
+      "Who reads the folder. Changing it, or moving a patient, never deletes an answer.",
+  },
+  "guide.folders.patients": {
+    id: "guide.folders.patients",
+    defaultMessage: "The patients of the folder picked in the table. Tick some to move them.",
   },
   "guide.members.confirm": {
     id: "guide.members.confirm",
@@ -812,7 +850,7 @@ const pageTours = defineMessages({
   "guide.setupGuided.ownWords": {
     id: "guide.setupGuided.ownWords",
     defaultMessage:
-      "Describe your project in your own words. The assistant asks what is missing and proposes each change for you to accept.",
+      "Describe your project in your own words. The assistant makes the changes you state and proposes the rest for you to accept.",
   },
   "guide.setupGuided.start": {
     id: "guide.setupGuided.start",
@@ -822,12 +860,12 @@ const pageTours = defineMessages({
   "guide.setupGuided.conversation": {
     id: "guide.setupGuided.conversation",
     defaultMessage:
-      "Each answer becomes a change you can undo. A violet card is a proposal: accept it, change it or set it aside.",
+      "Each step lists everything you can choose: tick a row to add it, or press How it works to read about it. Every change can be undone. A violet card is a proposal: accept it, change it or set it aside.",
   },
   "guide.setupGuided.decisions": {
     id: "guide.setupGuided.decisions",
     defaultMessage:
-      "Five decisions make a project. Each turns green once decided; select one to change it.",
+      "Five steps make a project. Each turns green once decided; select one to go back to it.",
   },
   "guide.setupGuided.preview": {
     id: "guide.setupGuided.preview",
@@ -857,7 +895,7 @@ const pageTours = defineMessages({
   "guide.setupChange.decisions": {
     id: "guide.setupChange.decisions",
     defaultMessage:
-      "The project as it is. What you changed is marked in blue; select a decision to change it without typing.",
+      "The project as it is. What you changed is marked in blue; select a step to see everything that is possible there, and change it without typing.",
   },
   "guide.setupChange.preview": {
     id: "guide.setupChange.preview",
@@ -958,11 +996,6 @@ const pageTours = defineMessages({
     id: "guide.setup.tasks.workflow",
     defaultMessage: "Readers per item, the correction stage and whether the task is required.",
   },
-  "guide.setup.tasks.split": {
-    id: "guide.setup.tasks.split",
-    defaultMessage:
-      "How items are split: everyone reads every item, a number of readers per item, one reader with a share read twice, or readers from the item's site. The seed fixes who reads what.",
-  },
   "guide.setup.tasks.research": {
     id: "guide.setup.tasks.research",
     defaultMessage:
@@ -1000,11 +1033,6 @@ const pageTours = defineMessages({
     id: "guide.setup.members.admins",
     defaultMessage:
       "Invite people. An end-to-end encrypted project needs a second admin: with one, the data is lost if that admin loses access.",
-  },
-  "guide.setup.members.split": {
-    id: "guide.setup.members.split",
-    defaultMessage:
-      "Split tasks: the share of the items each reader would read, and the agreement statistics the design allows.",
   },
   "guide.setup.guides.intro": {
     id: "guide.setup.guides.intro",
@@ -1125,6 +1153,16 @@ const pageTours = defineMessages({
     id: "guide.whatsNew.correction",
     defaultMessage:
       "New: answers are no longer accepted or rejected. A task can add a correction stage: once an item's readers submit, another annotator starts from their answers and corrects them, and the latest correction is the task's value. Processors' proposals are corrected the same way.",
+  },
+  "guide.whatsNew.setupLists": {
+    id: "guide.whatsNew.setupLists",
+    defaultMessage:
+      "New: setting up a project shows everything you can choose, step by step, and How it works explains each choice, the models that fit your tasks included. For a published project it is under Settings: change it, then What else is possible?",
+  },
+  "guide.whatsNew.folders": {
+    id: "guide.whatsNew.folders",
+    defaultMessage:
+      "New: folders divide the work. The people on a folder read all of its patients; the others can look. Project admins make them in Data, in the project's menu, under Folders. The worklist shows your folders first, and who has already read each patient.",
   },
   "guide.whatsNew.statistics": {
     id: "guide.whatsNew.statistics",
@@ -1366,6 +1404,11 @@ const generated = defineMessages({
     id: "guide.workspace.worklist",
     defaultMessage:
       "This shows or hides the worklist ({key}): patients, studies and series, with a thumbnail of each series that has one. Search by pseudonym and pick one to open it. In View the list stays beside the images; in Annotate it closes once you pick, unless you pin it. Drag its edge to resize it.",
+  },
+  "guide.workspace.folders": {
+    id: "guide.workspace.folders",
+    defaultMessage:
+      "The patients are in folders. Yours come first: Next item stays in them and in what is open to every reader. In other people's folders you can look, not annotate. Each patient says who has already read it.",
   },
   "guide.workspace.viewer": {
     id: "guide.workspace.viewer",

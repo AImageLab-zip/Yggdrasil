@@ -20,6 +20,7 @@ import { ProcessorsPanel } from "../processors/ProcessorsPanel.tsx";
 import { PROCESSOR_VIEWS, type ProcessorView } from "../processors/search.ts";
 import { projectQuery } from "../projects/data.ts";
 import { usePublishedManifest } from "../projects/manifest.ts";
+import { UnconnectedModels } from "../wizard/guided/Unconnected.tsx";
 
 const route = getRouteApi("/app/keys/projects/$projectId/processors");
 
@@ -109,6 +110,7 @@ function Page({ projectId }: { projectId: string }) {
           id="pipeline"
           className="flex flex-col pt-4 frame:min-h-0 frame:flex-1 frame:pb-0"
         >
+          <UnconnectedModels project={project.data} />
           <PipelineView
             project={project.data}
             manifest={manifest}
