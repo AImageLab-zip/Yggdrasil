@@ -38,7 +38,7 @@ export function LinkPage({
   next: ReactNode;
   act: (token: string) => Promise<unknown>;
   /** Names the page's guide anchors. */
-  guide: "new-browser" | "remove-admin";
+  guide: "new-browser" | "remove-admin" | "unsubscribe";
 }) {
   const intl = useIntl();
   const [token] = useState(() => location.hash.slice(1));

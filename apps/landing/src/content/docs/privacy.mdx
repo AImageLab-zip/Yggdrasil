@@ -33,7 +33,9 @@ Before upload, the browser removes identifying metadata from the files; identifi
 
 **Readable metadata.** To route data, enforce permissions and report usage, the service keeps some metadata readable. The [privacy and security model](/docs/privacy-security/) and the platform specification (section 4) list it in full. In short:
 
-- **Your account:** email address, your given and family name, affiliation type and institution, which versions of the research-use terms you accepted and when, status, whether you created the account yourself through the demo sign-up, sign-in times, your public keys, your sessions (browser user agent, a coarse network address such as an IPv4 /24, times, whether you asked to be remembered), a random identifier for each browser you asked to be remembered on (so we can email you when your account is opened on a new one), if you use a second sign-in step, when you turned it on, your authenticator app's secret (encrypted) and your recovery codes (as hashes), the hours in which you used the service (so the operator can plan maintenance when few people are working), and which in-page guides you have been offered (page names and roles such as "project, admin", and the last "what's new" note you saw), so they are not offered again on another device. Your private keys are stored only encrypted, in a bundle that a known device or your data password opens; while a new device of yours is being approved, the server also holds a short code, public values and your bundle key encrypted to that device, for at most 10 minutes. When your keys are replaced, the server records when.
+- **Your account:** email address, your given and family name, affiliation type and institution (a demo account gives no affiliation type until a project invites it), which versions of the research-use terms you accepted and when, status, whether you created the account yourself through the demo sign-up, sign-in times, your public keys, your sessions (browser user agent, a coarse network address such as an IPv4 /24, times, whether you asked to be remembered), a random identifier for each browser you asked to be remembered on (so we can email you when your account is opened on a new one), if you use a second sign-in step, when you turned it on, your authenticator app's secret (encrypted) and your recovery codes (as hashes), the hours in which you used the service (so the operator can plan maintenance when few people are working), and which in-page guides you have been offered (page names and roles such as "project, admin", and the last "what's new" note you saw), so they are not offered again on another device. Your private keys are stored only encrypted, in a bundle that a known device or your data password opens; while a new device of yours is being approved, the server also holds a short code, public values and your bundle key encrypted to that device, for at most 10 minutes. When your keys are replaced, the server records when.
+- **Emails about updates, only if you ask for them:** when you asked for them and when you stopped them.
+- **Visits to a demo project:** that your demo account opened it, and when first and last. Nothing of what you looked at or tried. The operator reads it as totals: how many people opened a demo, and how many came back.
 - **Projects and memberships:** your role and permissions in each project, invitations (with the invitee's email address), and a signed log of membership changes.
 - **Requests to join a demo project:** which demo project you asked to join and when. The project's admins see your email address, name, affiliation type and institution with the request, and are emailed about it; it ends when they invite or dismiss you.
 - **Project structure:** IDs, sizes, counts, times, modality types, the de-identification receipt and annotation progress. No names, dates of birth or other direct identifiers are part of it.
@@ -49,6 +51,8 @@ Before upload, the browser removes identifying metadata from the files; identifi
 | --- | --- | --- |
 | Running the operator's research projects | Project data and its metadata | {privacy.basisResearch} |
 | Running your account: sign-in, sessions, keys, invitations | Account data | {privacy.basisAccounts} |
+| Emailing you about updates to Yggdrasil, if you ask for it | Email address, language, when you asked and when you stopped | Your consent, Art. 6(1)(a) |
+| Knowing how many people the demo reaches | Demo accounts, first and last visit to a demo project | {privacy.basisSecurity} |
 | Handling project requests | Request data | {privacy.basisRequests} |
 | Security: rate limits, audit log, investigating abuse | Account data, audit log, server logs | {privacy.basisSecurity} |
 
@@ -62,6 +66,8 @@ No decision about you is made by automated means. The operator does not sell dat
 | Deleted items (patients, studies, series, files, annotations) | Their encrypted rows stay as markers for **90 days** after the deletion, so members' apps learn of it, then are removed. |
 | Your account | While you are a member of a project or have a pending invitation, then {privacy.accountRetention}. |
 | A demo account (created through the demo sign-up) | {demoAccountRetention} |
+| Your consent to emails about updates | Until you withdraw it. When you gave it and when you withdrew it stay with your account, to show that the emails were asked for, and go with it. |
+| Visits to a demo project | With your account or the project, whichever goes first. |
 | Sessions | A session ends after 14 days without use, 30 days after it began, or when you sign out or revoke it; on a browser you did not ask to be remembered on, when the browser closes or after 12 hours. Ended sessions are removed 30 days later. |
 | Browsers you asked to be remembered on | Until you sign that browser out from your account, or **400 days** after you last signed in there. |
 | Your second sign-in step | Until you turn it off, change it, or an operator resets it. |
@@ -77,7 +83,7 @@ No decision about you is made by automated means. The operator does not sell dat
 ## Who receives it
 
 - **Hosting:** the service runs on {privacy.hosting}, in the European Union.
-- **Email:** sign-in codes, security notices about your account, invitations and replies to requests are sent through {privacy.emailProvider}, which sees the recipient's address and the message.
+- **Email:** sign-in codes, security notices about your account, invitations, replies to requests and, if you asked for them, emails about updates are sent through {privacy.emailProvider}, which sees the recipient's address and the message.
 - **AI models:** the service may use AI models to help with some tasks, such as setting up a project or translating its texts. What you type to its assistant and the text it works on go {assistantRecipient ?? `to the model's provider${llmProviderName ? ` (${llmProviderName})` : ""}`}. Images, annotations and keys are never among them.
 - **Processors a project chooses:** a project's admins may register processing services, which receive the keys of only the data each job needs. They act for the operator. Some of them, such as the AI agents that read images, send part of what they work on (for example pictures of a scan's slices) to an outside AI provider; whoever starts one is asked to allow it first.
 - **Whoever holds an export link:** a project's admins decide whom they give an export's link (and its code, if they protect it with one); anyone holding it can download the archive until it expires.
@@ -88,6 +94,8 @@ Project data is stored in the European Union. What goes to an outside AI provide
 ## Your rights
 
 You have the right to access your data, to have it corrected or deleted, to restrict or object to its processing, and to data portability, within the limits the GDPR sets. Where processing is based on consent, you may withdraw it at any time.
+
+**To stop emails about updates**, use the link at the end of any of them (you need not sign in), your mail program's own unsubscribe button, or the box on your Profile page in the app. It takes effect at once, and what was sent before stays lawful.
 
 - For **project data**, write to the operator or the DPO. The operator answers. In an end-to-end encrypted project it cannot read the content: the project's members can.
 - For **account, sign-in and request data**, write to <OperatorEmail /> or the DPO.

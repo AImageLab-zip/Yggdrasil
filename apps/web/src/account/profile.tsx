@@ -41,6 +41,12 @@ const versionMessage = defineMessage<{ version: string }>({
   defaultMessage: "Version {version}",
 });
 
+/** The box that asks for emails about updates, on the sign-up page and in the profile. */
+export const updatesLabel = defineMessage({
+  id: "profile.updates",
+  defaultMessage: "Email me about updates to Yggdrasil",
+});
+
 /** The profile as the form edits it: every field text, the affiliation null until chosen. */
 export interface ProfileDraft {
   givenName: string;
@@ -58,12 +64,17 @@ export function draftOf(profile: Profile | null | undefined): ProfileDraft {
   };
 }
 
-/** The draft as the API takes it, or null while a field is missing or too long. */
-export function completeProfile(draft: ProfileDraft): Profile | null {
+/**
+ * The draft as the API takes it, or null while a field is missing or too long. `asked`: whether the
+ * account says its kind of affiliation (`Me.asksAffiliation`: a demo account that only visits does
+ * not).
+ */
+export function completeProfile(draft: ProfileDraft, asked: boolean): Profile | null {
   const givenName = draft.givenName.trim();
   const familyName = draft.familyName.trim();
   const institution = draft.institution.trim();
-  if (!givenName || !familyName || !institution || !draft.affiliation) return null;
+  if (!givenName || !familyName || !institution) return null;
+  if (asked && !draft.affiliation) return null;
   if (givenName.length > 100 || familyName.length > 100 || institution.length > 200) return null;
   return { givenName, familyName, affiliation: draft.affiliation, institution };
 }
@@ -101,11 +112,14 @@ export function ProfileFields({
   onChange,
   showErrors = false,
   autoFocus = false,
+  asksAffiliation = true,
 }: {
   draft: ProfileDraft;
   onChange: (draft: ProfileDraft) => void;
   showErrors?: boolean;
   autoFocus?: boolean;
+  /** Without it the kind of affiliation is left out, unless the account has one. */
+  asksAffiliation?: boolean;
 }) {
   const intl = useIntl();
   const required = intl.formatMessage(messages.required);
@@ -139,21 +153,23 @@ export function ProfileFields({
           errorMessage={required}
         />
       </div>
-      <RadioGroup
-        label={intl.formatMessage(messages.affiliation)}
-        value={draft.affiliation}
-        onChange={(value) => set("affiliation")(value as Affiliation)}
-        isRequired
-        isInvalid={showErrors && !draft.affiliation}
-        errorMessage={required}
-        data-guide="profile-affiliation"
-      >
-        {AFFILIATIONS.map((id) => (
-          <Radio key={id} value={id}>
-            <FormattedMessage {...affiliationNames[id]} />
-          </Radio>
-        ))}
-      </RadioGroup>
+      {(asksAffiliation || draft.affiliation) && (
+        <RadioGroup
+          label={intl.formatMessage(messages.affiliation)}
+          value={draft.affiliation}
+          onChange={(value) => set("affiliation")(value as Affiliation)}
+          isRequired
+          isInvalid={showErrors && !draft.affiliation}
+          errorMessage={required}
+          data-guide="profile-affiliation"
+        >
+          {AFFILIATIONS.map((id) => (
+            <Radio key={id} value={id}>
+              <FormattedMessage {...affiliationNames[id]} />
+            </Radio>
+          ))}
+        </RadioGroup>
+      )}
       <TextField
         label={intl.formatMessage(messages.institution)}
         description={intl.formatMessage(messages.institutionHelp)}

@@ -163,6 +163,29 @@ describe("DailyColumns", () => {
     expect(table.querySelectorAll('[role="row"]')).toHaveLength(3);
     await expectNoAxeViolations();
   });
+
+  it("names weeks and months, and lists the empty ones too", async () => {
+    const chart = (unit: "week" | "month", dates: string[]) => (
+      <IntlProvider locale="en" messages={messages}>
+        <main>
+          <DailyColumns
+            title="New"
+            series={dates.map((date, value) => ({ date, value }))}
+            unit={unit}
+            guide="chart"
+          />
+        </main>
+      </IntlProvider>
+    );
+    const { rerender } = render(chart("week", ["2026-12-21", "2026-12-28"]));
+    const readout = () => screen.getByRole("slider").getAttribute("aria-valuetext");
+    expect(readout()).toBe("Week of Dec 28: 1");
+    expect(screen.getByText("1 in total; at most 1 in one week.")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Show as table" }));
+    expect(screen.getByRole("grid").querySelectorAll('[role="row"]')).toHaveLength(3);
+    rerender(chart("month", ["2026-11-01", "2026-12-01"]));
+    expect(readout()).toBe("Dec 2026: 1");
+  });
 });
 
 function request(id: string, overrides: Partial<ProjectRequest> = {}): ProjectRequest {

@@ -513,6 +513,10 @@ const pageTours = defineMessages({
     id: "guide.profile.terms",
     defaultMessage: "The research-use terms you accepted, and when.",
   },
+  "guide.profile.updates": {
+    id: "guide.profile.updates",
+    defaultMessage: "Whether we email you about updates to Yggdrasil, and since when.",
+  },
   "guide.account.tabs": {
     id: "guide.account.tabs",
     defaultMessage:
@@ -584,6 +588,10 @@ const pageTours = defineMessages({
     id: "guide.removeAdmin.act",
     defaultMessage: "Takes back only the admin the email names, in that one project.",
   },
+  "guide.unsubscribe.act": {
+    id: "guide.unsubscribe.act",
+    defaultMessage: "Stops only the emails about updates. You need not sign in.",
+  },
   "guide.newBrowser.signOut": {
     id: "guide.newBrowser.signOut",
     defaultMessage: "Signs out only the browser the email names.",
@@ -605,6 +613,14 @@ const pageTours = defineMessages({
     id: "guide.signUp.email",
     defaultMessage:
       "Your email address. The browser runs a short check first, then a code is sent there.",
+  },
+  "guide.signUp.profile": {
+    id: "guide.signUp.profile",
+    defaultMessage: "Who you are, as the operators of this instance see it.",
+  },
+  "guide.signUp.updates": {
+    id: "guide.signUp.updates",
+    defaultMessage: "Tick it to hear about new versions. Your Profile page changes it later.",
   },
   "guide.signUp.signIn": {
     id: "guide.signUp.signIn",
@@ -739,6 +755,34 @@ const pageTours = defineMessages({
   "guide.console.users.search": {
     id: "guide.console.users.search",
     defaultMessage: "Find accounts by email.",
+  },
+  "guide.console.users.tier": {
+    id: "guide.console.users.tier",
+    defaultMessage: "Demo accounts alone, with how many came in and how many came back.",
+  },
+  "guide.console.users.updates": {
+    id: "guide.console.users.updates",
+    defaultMessage: "Write to the people who asked for news.",
+  },
+  "guide.console.updates.form": {
+    id: "guide.console.updates.form",
+    defaultMessage: "The subject and the text, in English and, if you want, in Italian.",
+  },
+  "guide.console.updates.preview": {
+    id: "guide.console.updates.preview",
+    defaultMessage: "How the email looks, with the link that stops them.",
+  },
+  "guide.console.updates.test": {
+    id: "guide.console.updates.test",
+    defaultMessage: "Sends it to you alone. Each change of the text needs a new test.",
+  },
+  "guide.console.updates.send": {
+    id: "guide.console.updates.send",
+    defaultMessage: "Sends the tested text to everybody who asked for updates, once.",
+  },
+  "guide.console.updates.sent": {
+    id: "guide.console.updates.sent",
+    defaultMessage: "What was sent, when, by whom and to how many.",
   },
   "guide.console.users.table": {
     id: "guide.console.users.table",

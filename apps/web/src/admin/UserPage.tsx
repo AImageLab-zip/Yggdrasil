@@ -1007,7 +1007,13 @@ export function AdminUserPage() {
               </Fact>
               <Fact label={intl.formatMessage(messages.affiliation)}>
                 {user.profile
-                  ? `${intl.formatMessage(affiliationNames[user.profile.affiliation])} · ${user.profile.institution}`
+                  ? [
+                      user.profile.affiliation &&
+                        intl.formatMessage(affiliationNames[user.profile.affiliation]),
+                      user.profile.institution,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
                   : intl.formatMessage(messages.noProfile)}
               </Fact>
               <Fact label={intl.formatMessage(messages.terms)}>

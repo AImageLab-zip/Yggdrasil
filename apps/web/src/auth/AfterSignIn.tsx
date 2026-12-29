@@ -65,6 +65,11 @@ export function AfterSignIn({
   if (stage === "keys" && keys.data && status.data && !unlocked) {
     return <Unlock bundle={keys.data} onSignIn remember={remember} />;
   }
+  return <Opening />;
+}
+
+/** What a sign-in says while the app opens. */
+export function Opening() {
   return (
     <p role="status" className="text-sm text-fg-muted">
       <FormattedMessage {...messages.opening} />

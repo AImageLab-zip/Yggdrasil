@@ -1,7 +1,8 @@
 /**
  * What the app asks before anything else (spec §9): the account's profile and its acceptance of
  * the research-use terms in force. A new version of the terms asks again, with the profile
- * already filled in. The layout shows it in place of the page, whatever the address, so the page
+ * already filled in; a demo account a project invited is asked for its kind of affiliation, the one
+ * thing the sign-up page left out. The layout shows it in place of the page, whatever the address, so the page
  * opens once this is done.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +36,11 @@ const messages = defineMessages({
     id: "welcome.newTerms",
     defaultMessage: "The terms changed. Accept them to continue.",
   },
+  affiliation: {
+    id: "welcome.affiliation",
+    defaultMessage: "One more detail before you join a project: your kind of affiliation.",
+  },
+  goOn: { id: "welcome.goOn", defaultMessage: "Continue" },
   profileTitle: { id: "welcome.profileTitle", defaultMessage: "Who you are" },
   accept: { id: "welcome.accept", defaultMessage: "I accept the terms" },
   continue: { id: "welcome.continue", defaultMessage: "Accept and continue" },
@@ -51,19 +57,20 @@ export function Welcome() {
   // The button is always there; a press with something missing marks what.
   const [tried, setTried] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const profile = completeProfile(draft);
-  const termsOnly = !!me?.profile;
+  const profile = completeProfile(draft, me?.asksAffiliation ?? true);
+  const asksTerms = !me?.termsAcceptedAt;
+  const termsOnly = !!me?.profile && !(me.asksAffiliation && !me.profile.affiliation);
   const send = useMutation({
     mutationFn: async () => {
       if (!profile) return;
       if (!sameProfile(profile, me?.profile)) await sendProfile(queryClient, profile);
-      await acceptTerms(queryClient);
+      if (asksTerms) await acceptTerms(queryClient);
     },
     onSuccess: forgetProfileDraft,
   });
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (profile && accepted) {
+    if (profile && (accepted || !asksTerms)) {
       send.mutate();
       return;
     }
@@ -82,7 +89,13 @@ export function Welcome() {
           <FormattedMessage {...messages.title} />
         </h1>
         <p className="text-sm text-fg-muted">
-          <FormattedMessage {...(termsOnly ? messages.newTerms : messages.intro)} />
+          <FormattedMessage
+            {...(!asksTerms
+              ? messages.affiliation
+              : termsOnly
+                ? messages.newTerms
+                : messages.intro)}
+          />
         </p>
       </div>
       <Form ref={form} onSubmit={onSubmit} className="grid gap-4 lg:grid-cols-2 lg:items-start">
@@ -91,21 +104,26 @@ export function Welcome() {
             draft={draft}
             onChange={setDraft}
             showErrors={tried}
-            autoFocus={!termsOnly}
+            autoFocus={!termsOnly && asksTerms}
+            asksAffiliation={me?.asksAffiliation ?? true}
           />
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
-          <TermsText />
-          <Checkbox
-            isSelected={accepted}
-            onChange={setAccepted}
-            isInvalid={tried && !accepted}
-            autoFocus={termsOnly}
-            data-guide="terms-accept"
-          >
-            {intl.formatMessage(messages.accept)}
-          </Checkbox>
-          {tried && !accepted && (
+          {asksTerms && (
+            <>
+              <TermsText />
+              <Checkbox
+                isSelected={accepted}
+                onChange={setAccepted}
+                isInvalid={tried && !accepted}
+                autoFocus={termsOnly}
+                data-guide="terms-accept"
+              >
+                {intl.formatMessage(messages.accept)}
+              </Checkbox>
+            </>
+          )}
+          {asksTerms && tried && !accepted && (
             <p className="text-xs text-error-fg" data-guide="terms-accept-required">
               <FormattedMessage {...messages.acceptRequired} />
             </p>
@@ -117,7 +135,7 @@ export function Welcome() {
           )}
           <div>
             <Button type="submit" variant="primary" isPending={send.isPending}>
-              <FormattedMessage {...messages.continue} />
+              <FormattedMessage {...(asksTerms ? messages.continue : messages.goOn)} />
             </Button>
           </div>
         </div>

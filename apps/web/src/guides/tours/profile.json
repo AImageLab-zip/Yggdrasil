@@ -34,6 +34,14 @@
       ]
     },
     {
+      "anchor": "profile-updates",
+      "body": [
+        {
+          "message": "guide.profile.updates"
+        }
+      ]
+    },
+    {
       "anchor": "terms-text",
       "body": [
         {

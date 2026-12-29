@@ -6,6 +6,8 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For everybody
 
+- **Trying the demo takes one page and a code.** Your email, name and institution, the terms, and you are in: the demo's images open at once. No second form, and the tour waits until you ask for it.
+- **You can ask to be emailed about updates to Yggdrasil**, on the sign-up page or on your Profile page. It is off unless you ask, and every email has a link that stops them without signing in.
 - **Admins with an authenticator app sign in with either code**: the one we email, or the one the app shows. Choose on the sign-in page, or at `ygg login`. The email is no longer needed when you have the app at hand.
 - **Passkeys are gone.** Everybody signs in with the emailed code. If you had a passkey it no longer works, and your data opens with your data password on a browser that is new to you.
 - **Codes have a box for each digit.** Type, paste or let your phone or password manager fill the code in; the arrows or a click on a box put one digit right. Bitwarden and 1Password no longer offer your authenticator's code where the emailed one is asked for.
@@ -59,6 +61,9 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For admins and operators
 
+- **The Console says how many people the demo reached:** demo accounts in all, new per week and per month, how many opened a demo project and how many came back. Visits are counted from this version on, as the first and the last time of each account in each demo.
+- **You can write to the people who asked for updates** (Console, Users, "Email about updates"): in English and, if you want, Italian, with a preview and a test to yourself first. It goes out once, slowly, so that sign-in codes do not wait. Nobody has asked yet: the accounts you have today get nothing until they do. For Gmail and others to show their own unsubscribe button, your mail server has to sign the messages (DKIM).
+- **Your privacy notice changed:** it now names the emails about updates and the visits to demo projects. Read it before you go live.
 - **Update your own export worker** if you run one: releases of pictures with covered parts need it (contracts 1.85.0). One from before refuses them, rather than show what was covered. It holds a covered file in memory: one of more than 1 GiB of pixels stops its release.
 - **The data is checked when it is shared.** Setting a project up no longer asks to declare that its data is anonymized: a server-encrypted project has nothing to declare, and one that waited for it can be published. Whoever creates a release to share, or shows data to the visitors of a public demo, ticks one statement that they checked it for names, dates, labels and faces. The release shows who checked it and when, and the audit log keeps it. Releases made before are unchanged.
 - **A release says first what it is for:** to share with others, with that statement, or for your own work, without it. An internal one is marked "Internal, not checked: may contain personal data" in the list, on its download page and in the archive's `manifest.json`. To share it later, make it anew. An export worker your institution runs has to be updated before it packages internal releases.

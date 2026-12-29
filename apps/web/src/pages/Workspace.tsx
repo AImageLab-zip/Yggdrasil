@@ -1299,14 +1299,20 @@ function Workspace({ project, userId }: { project: Project; userId: string }) {
     [tasksOnScreen],
   );
   // Whether the workspace is still choosing what to open (below): the address names no item.
-  const [enters, setEnters] = useState(() => item === undefined && !small && opensNextItem());
+  // On a phone a reader picks from the list; a demo's visitor sees images there too.
+  const [enters, setEnters] = useState(
+    () => item === undefined && (!small || isVisitor(project)) && opensNextItem(),
+  );
   const entering = enters && item === undefined;
   // The tour starts by itself the first time the account opens the workspace, once what it shows
-  // is on screen (it can be left at any step), and stays in the More menu's Guide.
+  // is on screen (it can be left at any step), and stays in the More menu's Guide. A demo's visitor
+  // came to look: nothing stands in front of the images, and the menu's dot says it is there.
   usePageGuide(
     anonymizing ? TOURS.anonymize : tour,
     anonymizing ? "workspace.anonymize" : `workspace.${project.membership?.role ?? "member"}`,
-    { autoStart: !anonymizing && !entering && index.data !== undefined },
+    {
+      autoStart: !anonymizing && !entering && !isVisitor(project) && index.data !== undefined,
+    },
   );
   const guideBusy = useGuideBusy();
   const startGuide = useStartGuide();

@@ -10,6 +10,30 @@
       ]
     },
     {
+      "anchor": "profile-fields",
+      "body": [
+        {
+          "message": "guide.signUp.profile"
+        }
+      ]
+    },
+    {
+      "anchor": "terms-text",
+      "body": [
+        {
+          "message": "guide.welcome.terms"
+        }
+      ]
+    },
+    {
+      "anchor": "sign-up-updates",
+      "body": [
+        {
+          "message": "guide.signUp.updates"
+        }
+      ]
+    },
+    {
       "anchor": "sign-up-sign-in",
       "body": [
         {

@@ -10,6 +10,14 @@
       ]
     },
     {
+      "anchor": "console-user-tier-filter",
+      "body": [
+        {
+          "message": "guide.console.users.tier"
+        }
+      ]
+    },
+    {
       "anchor": "console-users",
       "body": [
         {
@@ -22,6 +30,14 @@
       "body": [
         {
           "message": "guide.console.projects.terms"
+        }
+      ]
+    },
+    {
+      "anchor": "console-update-emails",
+      "body": [
+        {
+          "message": "guide.console.users.updates"
         }
       ]
     }
