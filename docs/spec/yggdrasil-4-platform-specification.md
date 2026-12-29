@@ -689,7 +689,7 @@ The first release of export (Phase 1b) writes the Yggdrasil Native Export in eve
 
 **Landing page sections**
 
-1. Hero: one sentence on what Yggdrasil does, a real screenshot of the viewer, and two buttons: "Request a hosted project" and "Self-host it"; on an installation that takes sign-ups (section 9), also "Try the demo".
+1. Hero: one sentence on what Yggdrasil does, a real screenshot of the viewer, and two buttons: "Request a project" and "Try the demo" (owner, 29 December 2026), which opens the sign-up of section 9; on an installation that takes no sign-ups, "Read the docs" instead.
 2. How it works: Collect, View, Annotate, Process, Export.
 3. Modalities and annotation types, as a compact grid.
 4. Privacy model in plain language, true for both kinds of project: files are de-identified and encrypted in the browser; the operator can read those of a server-encrypted project, never those of an end-to-end encrypted one (owner, 23 December 2026).
