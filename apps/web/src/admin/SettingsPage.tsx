@@ -70,8 +70,7 @@ const messages = defineMessages({
   heading: { id: "admin.settings.heading", defaultMessage: "Settings" },
   help: {
     id: "admin.settings.help",
-    defaultMessage:
-      "This installation's assistant and dictation. Changes apply at once, for every project.",
+    defaultMessage: "Changes apply at once, for every project.",
   },
   loading: { id: "admin.settings.loading", defaultMessage: "Loading settings…" },
   assistant: { id: "admin.settings.assistant", defaultMessage: "AI assistant" },
@@ -86,7 +85,7 @@ const messages = defineMessages({
   speechText: {
     id: "admin.settings.speechText",
     defaultMessage:
-      "One processor of the catalog, which hears readers dictate their free-text answers. New projects with a free-text task get it unless their admin leaves it out; the others can add it on their Processors page. Each project's admin signs for it.",
+      "One processor of the catalog, which hears readers dictate their free-text answers. New projects with a free-text task get it unless their admin leaves it out; the others can add it on their Processors page.",
   },
   sourceDefault: { id: "admin.settings.sourceDefault", defaultMessage: "Not set." },
   envApplies: {

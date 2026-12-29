@@ -27,7 +27,6 @@ import {
   assistantMessages,
   assistantQuery,
   EncryptedConsent,
-  UsageLine,
 } from "../assistant/assistant.tsx";
 import { useLocale } from "../i18n/index.ts";
 import {
@@ -205,7 +204,6 @@ function TextsDialog({
     text: string;
     written: readonly Written[];
     asked: number;
-    usage: { inputTokens: number; outputTokens: number };
   } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const { running, setRunning, abort } = useRunning();
@@ -258,7 +256,7 @@ function TextsDialog({
         setFailure(intl.formatMessage(messages.noTexts));
         return;
       }
-      setResult({ ...applied, asked: targets.length, usage: turn.usage });
+      setResult({ ...applied, asked: targets.length });
     } catch (error) {
       setFailure(assistantError(intl, error, controller.signal.aborted));
     } finally {
@@ -347,7 +345,6 @@ function TextsDialog({
                   ))}
                 </ul>
               </section>
-              <UsageLine usage={result.usage} />
               <div className="flex justify-end">
                 <Button
                   variant="primary"

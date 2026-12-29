@@ -81,8 +81,7 @@ const pageTours = defineMessages({
   },
   "guide.project.progress": {
     id: "guide.project.progress",
-    defaultMessage:
-      "Each required task's items done, as the server counts submitted annotations within your sites.",
+    defaultMessage: "Each required task's items done, within your sites.",
   },
   "guide.project.pages": {
     id: "guide.project.pages",
@@ -92,7 +91,7 @@ const pageTours = defineMessages({
   "guide.project.figures": {
     id: "guide.project.figures",
     defaultMessage:
-      "A figure per page at a glance: patients, active people, active processors, releases ready (and failed), sealed snapshots and the manifest version. Each opens its page.",
+      "A figure per page at a glance: patients, active people, active processors, releases ready (and failed) and sealed snapshots. Each opens its page.",
   },
   "guide.project.about": {
     id: "guide.project.about",
@@ -465,8 +464,7 @@ const pageTours = defineMessages({
   },
   "guide.statistics.page": {
     id: "guide.statistics.page",
-    defaultMessage:
-      "Statistics: progress as the server counts it, and reports on what the annotations say. Nothing is computed in this browser.",
+    defaultMessage: "Statistics: progress, and reports on what the annotations say.",
   },
   "guide.statistics.days": {
     id: "guide.statistics.days",
@@ -684,12 +682,11 @@ const pageTours = defineMessages({
   },
   "guide.console.projects.table": {
     id: "guide.console.projects.table",
-    defaultMessage: "Every project with its usage and quotas. Plaintext metadata only.",
+    defaultMessage: "Every project with its usage and quotas.",
   },
   "guide.console.projects.filter": {
     id: "guide.console.projects.filter",
-    defaultMessage:
-      "Filter by title, slug or status; sort by any column. The server pages the table: choose the rows per page under it.",
+    defaultMessage: "Filter by title, slug or status; sort by any column.",
   },
   "guide.console.projects.requests": {
     id: "guide.console.projects.requests",

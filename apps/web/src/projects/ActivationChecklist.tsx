@@ -12,29 +12,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Circle } from "lucide-react";
 import type { ReactNode } from "react";
-import {
-  defineMessage,
-  defineMessages,
-  FormattedMessage,
-  type MessageDescriptor,
-  useIntl,
-} from "react-intl";
+import { defineMessages, FormattedMessage, type MessageDescriptor, useIntl } from "react-intl";
 import type { StepId } from "../wizard/steps.ts";
 import { type Project, sitesQuery } from "./data.ts";
 import { useEncryption, waitsForPeople } from "./encryption.ts";
 import { needsSetup } from "./home.ts";
-import { membersQuery } from "./members.ts";
 
 const messages = defineMessages({
   title: { id: "activation.setupTitle", defaultMessage: "To finish setting up" },
-  text: {
-    id: "activation.text",
-    defaultMessage: "Active once two admins have access.",
-  },
-  textActive: {
-    id: "activation.textActive",
-    defaultMessage: "Active. People can work once the first version is published.",
-  },
   manifest: { id: "activation.manifest", defaultMessage: "Manifest published" },
   manifestTodo: { id: "activation.manifestTodo", defaultMessage: "Review and publish" },
   site: { id: "activation.site", defaultMessage: "At least one site" },
@@ -45,12 +30,6 @@ const messages = defineMessages({
   todo: { id: "activation.todo", defaultMessage: "To do" },
 });
 
-const holdingMessage = defineMessage<{ holding: number }>({
-  id: "activation.holding",
-  defaultMessage:
-    "{holding, plural, =0 {No admin holds it yet} one {# admin holds it} other {# admins hold it}}",
-});
-
 /** One thing the setup needs. */
 export interface SetupItem {
   readonly id: "site" | "admin" | "manifest";
@@ -59,33 +38,18 @@ export interface SetupItem {
   readonly step: StepId;
 }
 
-/**
- * The setup's items in the wizard's order, and how many admins hold the key (when the reader
- * may list members). Sites are asked of the server; nothing else is.
- */
-export function useSetupItems(project: Project): {
-  items: SetupItem[];
-  holding: number | null;
-} {
-  const canManage = !!project.membership?.permissions.includes("members.manage");
+/** The setup's items in the wizard's order. Sites are asked of the server; nothing else is. */
+export function useSetupItems(project: Project): SetupItem[] {
   const sites = useQuery({ ...sitesQuery(project.id), enabled: needsSetup(project) });
-  const members = useQuery({
-    ...membersQuery(project.id),
-    enabled: canManage && needsSetup(project),
-  });
   const active = project.status === "active";
   const encryption = useEncryption(project);
-  const items: SetupItem[] = [
+  return [
     { id: "site", done: !!sites.data?.length, step: "basics" },
     ...(waitsForPeople(encryption)
       ? ([{ id: "admin", done: active, step: "members" }] as const)
       : []),
     { id: "manifest", done: (project.manifestVersion ?? 0) > 0, step: "review" },
   ];
-  const holding = members.data
-    ? members.data.filter((m) => m.role === "admin" && m.state === "active").length
-    : null;
-  return { items, holding };
 }
 
 /** The first step the setup still needs, if any. */
@@ -102,13 +66,11 @@ const LABELS: Record<SetupItem["id"], { label: MessageDescriptor; todo: MessageD
 function Item({
   done,
   label,
-  detail,
   link,
   guide,
 }: {
   done: boolean;
   label: ReactNode;
-  detail?: ReactNode;
   link?: ReactNode;
   guide: string;
 }) {
@@ -119,7 +81,6 @@ function Item({
       <Icon aria-hidden className={done ? "size-4 text-ok-fg" : "size-4 text-fg-muted"} />
       <span className="sr-only">{intl.formatMessage(done ? messages.done : messages.todo)}</span>
       <span className={done ? "text-fg-muted" : "font-medium"}>{label}</span>
-      {detail && <span className="text-fg-muted">{detail}</span>}
       {!done && link}
     </li>
   );
@@ -135,7 +96,7 @@ export function ActivationChecklist({
   heading?: 2 | 3;
 }) {
   const canSetUp = !!project.membership?.permissions.includes("manifest.edit");
-  const { items, holding } = useSetupItems(project);
+  const items = useSetupItems(project);
   if (!needsSetup(project)) return null;
   const Heading = heading === 2 ? "h2" : "h3";
   const step = (to: StepId, label: ReactNode) =>
@@ -149,10 +110,6 @@ export function ActivationChecklist({
         {label}
       </Link>
     ) : undefined;
-  const text =
-    project.status === "active" || project.encryption === "server"
-      ? messages.textActive
-      : messages.text;
   return (
     <section
       className="flex flex-col gap-2 rounded-panel border border-warn/40 bg-warn/10 p-4"
@@ -162,9 +119,6 @@ export function ActivationChecklist({
       <Heading id="activation-title" className="text-sm font-semibold">
         <FormattedMessage {...messages.title} />
       </Heading>
-      <p className="text-sm text-fg-muted">
-        <FormattedMessage {...text} />
-      </p>
       <ul className="flex flex-col gap-1.5">
         {items.map((item) => (
           <Item
@@ -172,11 +126,6 @@ export function ActivationChecklist({
             guide={`activation-${item.id}`}
             done={item.done}
             label={<FormattedMessage {...LABELS[item.id].label} />}
-            detail={
-              item.id === "admin" && holding !== null && project.epoch > 0 ? (
-                <FormattedMessage {...holdingMessage} values={{ holding }} />
-              ) : undefined
-            }
             link={step(item.step, <FormattedMessage {...LABELS[item.id].todo} />)}
           />
         ))}

@@ -543,11 +543,6 @@ export function PeopleBoard({
           </TableBody>
         </Table>
       </div>
-      {waits && (
-        <p className="shrink-0 text-xs text-fg-muted" data-guide="members-auto-access">
-          <FormattedMessage {...messages.autoAccess} />
-        </p>
-      )}
       {dialog?.kind === "role" && (
         <RoleDialog projectId={project.id} member={dialog.member} close={close} />
       )}

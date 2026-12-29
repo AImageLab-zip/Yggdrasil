@@ -42,10 +42,6 @@ import {
 
 const messages = defineMessages({
   heading: { id: "admin.updates.heading", defaultMessage: "Emails about updates" },
-  help: {
-    id: "admin.updates.help",
-    defaultMessage: "Only people who asked for them get these emails.",
-  },
   back: { id: "admin.updates.back", defaultMessage: "Users" },
   write: { id: "admin.updates.write", defaultMessage: "Write" },
   preview: { id: "admin.updates.preview", defaultMessage: "Preview" },
@@ -166,14 +162,11 @@ export function AdminUpdatesPage() {
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
       help={
-        <>
-          <FormattedMessage {...messages.help} />{" "}
-          {state.data && (
-            <span data-guide="console-update-recipients">
-              {intl.formatMessage(recipientsMessage, { count })}
-            </span>
-          )}
-        </>
+        state.data && (
+          <span data-guide="console-update-recipients">
+            {intl.formatMessage(recipientsMessage, { count })}
+          </span>
+        )
       }
       back={{ to: "/admin/users", label: <FormattedMessage {...messages.back} /> }}
       guide="console-updates"

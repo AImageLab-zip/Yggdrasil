@@ -44,10 +44,6 @@ import { HealthBadge, healthWarnings, lowDisk, Services } from "./Services.tsx";
 
 const messages = defineMessages({
   heading: { id: "admin.overview.heading", defaultMessage: "Overview" },
-  help: {
-    id: "admin.overview.help",
-    defaultMessage: "What needs a superadmin now.",
-  },
   projects: { id: "admin.overview.projects", defaultMessage: "Projects" },
   online: { id: "admin.overview.online", defaultMessage: "Online now" },
   jobs: { id: "admin.overview.jobs", defaultMessage: "Failed jobs, 24\u00a0h" },
@@ -275,7 +271,7 @@ function worstProjects(sort: ProjectSort, order: "asc" | "desc") {
 interface Trouble {
   readonly key: string;
   readonly text: string;
-  readonly project?: Pick<AdminProject, "id" | "slug">;
+  readonly project?: Pick<AdminProject, "id" | "title">;
 }
 
 /** What needs a superadmin, worst first: services, then projects near trouble. */
@@ -351,7 +347,7 @@ function Attention() {
                 params={{ projectId: item.project.id }}
                 className="font-medium underline-offset-2 outline-none hover:underline focus-visible:focus-ring"
               >
-                {item.project.slug}
+                {item.project.title}
               </Link>
             ) : (
               <Link
@@ -561,7 +557,6 @@ export function AdminOverviewPage() {
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
       badges={health.data && <HealthBadge health={health.data} />}
-      help={<FormattedMessage {...messages.help} />}
       actions={<NewProjectButton />}
       guide="console-overview"
       className="overflow-auto lg:overflow-hidden"

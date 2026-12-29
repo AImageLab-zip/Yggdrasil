@@ -26,7 +26,7 @@ const messages = defineMessages({
   name: { id: "snapshots.new.name", defaultMessage: "Name" },
   nameHelp: {
     id: "snapshots.new.nameHelp",
-    defaultMessage: "e.g. v1.0. Encrypted.",
+    defaultMessage: "e.g. v1.0",
   },
   notes: { id: "snapshots.new.notes", defaultMessage: "Notes" },
   consensus: {

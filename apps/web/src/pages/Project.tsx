@@ -33,7 +33,6 @@ import {
   ProjectAction,
   ProjectFigures,
   ReadersCard,
-  SetUpNote,
   WorkspaceLink,
 } from "../projects/ProjectHome.tsx";
 import { ProjectUnavailable, projectUnavailable } from "../projects/ProjectState.tsx";
@@ -288,7 +287,6 @@ function Header({ project, children }: { project: Project; children?: ReactNode 
     <PageHeader
       media={<ProjectBanner project={project} className="w-40" />}
       title={project.title}
-      status={<span className="font-mono text-xs text-fg-muted">{project.slug}</span>}
       subtitle={
         <div className="flex flex-col gap-1.5 pt-1">
           {project.summary && <p className="text-fg">{project.summary}</p>}
@@ -359,7 +357,6 @@ export function ProjectPage() {
         <ProjectAction project={data} />
       </Header>
       <StatusNotice project={data} />
-      <SetUpNote project={data} />
       {/* On a phone the overview is read-only: setting up waits for a wider screen. */}
       {!readOnly && <ActivationChecklist project={data} />}
       <KeyNotice projectId={projectId} keys={keys.data} />

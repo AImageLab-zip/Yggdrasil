@@ -115,7 +115,6 @@ test("a shell becomes an active project with a signed first manifest", async ({ 
 
   await page.reload();
   await expect(memberRow(page, email)).toContainText("Has access");
-  await expect(page.locator('[data-guide="wizard-active"]')).toBeVisible();
   await expect(page.locator('[data-guide="project-status"]')).toHaveText("Active");
 
   // Every step fits the window: nothing scrolls sideways, and no scroller sits in another.

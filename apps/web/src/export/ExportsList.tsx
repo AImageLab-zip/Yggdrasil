@@ -65,10 +65,6 @@ const messages = defineMessages({
     defaultMessage: "Boxes on its pictures changed after it started. It does not have the changes.",
   },
   title: { id: "export.list.title", defaultMessage: "Releases" },
-  help: {
-    id: "export.list.help",
-    defaultMessage: "Runs on the server; you can close the browser.",
-  },
   live: { id: "export.list.live", defaultMessage: "Live data" },
   frozenUnknown: { id: "export.list.frozenUnknown", defaultMessage: "A snapshot" },
   none: { id: "export.list.none", defaultMessage: "No releases yet." },
@@ -497,14 +493,9 @@ export function ExportsList({
       )}
       data-guide="export-list"
     >
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">
-          <FormattedMessage {...messages.title} />
-        </h2>
-        <span className="text-xs text-fg-muted">
-          <FormattedMessage {...messages.help} />
-        </span>
-      </header>
+      <h2 className="text-sm font-semibold">
+        <FormattedMessage {...messages.title} />
+      </h2>
       {exports.isError && (
         <p role="alert" className="text-sm text-error-fg">
           {errorMessage(intl, exports.error)}

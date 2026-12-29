@@ -114,17 +114,12 @@ Export formats:`,
 const encryptedBodyMessage = defineMessage<{ host: string }>({
   id: "wizard.describe.encryptedBody",
   defaultMessage:
-    "The server never sees them, but the assistant needs them: describing the project sends the description and the draft, names and guidelines included, to {host} in plaintext.",
+    "Describing the project sends the description and the draft, names and guidelines included, to {host} in plaintext.",
 });
 
 const encryptedConfirmMessage = defineMessage<{ host: string }>({
   id: "wizard.describe.encryptedConfirm",
   defaultMessage: "Send them to {host}",
-});
-
-const usageMessage = defineMessage<{ input: number; output: number }>({
-  id: "wizard.describe.usage",
-  defaultMessage: "Tokens used: {input, number} in, {output, number} out.",
 });
 
 const toolMessages = defineMessages({
@@ -377,12 +372,6 @@ export function DescribeDialog({
                   <ManifestChanges before={wizard.text} after={manifest} />
                 </section>
               )}
-              <p className="text-xs text-fg-muted">
-                {intl.formatMessage(usageMessage, {
-                  input: outcome.usage.inputTokens,
-                  output: outcome.usage.outputTokens,
-                })}
-              </p>
               {manifest !== undefined && (
                 <>
                   <div className="flex justify-end">

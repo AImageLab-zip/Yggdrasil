@@ -71,7 +71,7 @@ const messages = defineMessages({
   privateTitle: { id: "wizard.basics.privateTitle", defaultMessage: "Protocol and notes" },
   privateText: {
     id: "wizard.basics.privateText",
-    defaultMessage: "Encrypted: only members read them.",
+    defaultMessage: "Shown only to the project's people.",
   },
   protocol: { id: "wizard.basics.protocol", defaultMessage: "Protocol" },
   notes: { id: "wizard.basics.notes", defaultMessage: "Notes" },
@@ -165,7 +165,7 @@ const messages = defineMessages({
   textPlain: {
     id: "wizard.basics.textPlain",
     defaultMessage:
-      "By default the manifest is plaintext: the server and processors read the names of modalities, sequences, timepoints, fields, tasks, options and labels, and the guidelines. Encrypted, they see only IDs, so per-label progress shows IDs to them.",
+      "By default the manifest is plaintext: the server and processors read the names of modalities, sequences, timepoints, fields, tasks, options and labels, and the guidelines. Encrypted, they see only IDs in their place. In a server-encrypted project the server holds the key, so its operator could still read them.",
   },
   encryptText: {
     id: "wizard.basics.encryptText",

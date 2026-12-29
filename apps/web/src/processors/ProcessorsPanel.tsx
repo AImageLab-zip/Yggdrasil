@@ -57,10 +57,6 @@ import { chainPendingQuery, waitingFor } from "./trigger.ts";
 
 const messages = defineMessages({
   title: { id: "processors.panel.title", defaultMessage: "Processors" },
-  intro: {
-    id: "processors.panel.intro",
-    defaultMessage: "External programs that write proposals.",
-  },
   none: { id: "processors.panel.none", defaultMessage: "No processors registered." },
   noneNext: {
     id: "processors.panel.noneNext",
@@ -112,7 +108,7 @@ const messages = defineMessages({
   catalogTitle: { id: "processors.catalog.title", defaultMessage: "Offered by this installation" },
   catalogText: {
     id: "processors.catalog.text",
-    defaultMessage: "Offered by this installation. Add in Settings, then register.",
+    defaultMessage: "Add in Settings, then register.",
   },
   catalogWizard: {
     id: "processors.catalog.wizard",
@@ -476,9 +472,6 @@ export function ProcessorsPanel({
           </Button>
         )}
       </div>
-      <p className="text-sm text-fg-muted">
-        <FormattedMessage {...messages.intro} />
-      </p>
       {(chainPending.data?.length ?? 0) > 0 && (
         <p className="text-sm text-fg-muted" data-guide="processors-chain-pending">
           <FormattedMessage

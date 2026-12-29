@@ -79,7 +79,7 @@ const messages = defineMessages({
 const subtitleMessage = defineMessage<{ patients: number; series: number }>({
   id: "dataPage.subtitle",
   defaultMessage:
-    "{patients, plural, one {# patient} other {# patients}} · {series, plural, one {# series} other {# series}}. Pick a series to open it in the workspace.",
+    "{patients, plural, one {# patient} other {# patients}} · {series, plural, one {# series} other {# series}}",
 });
 const studiesMessage = defineMessage<{ count: number }>({
   id: "dataPage.studies",

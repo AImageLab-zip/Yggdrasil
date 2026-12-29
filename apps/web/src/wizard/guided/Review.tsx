@@ -53,7 +53,7 @@ const messages = defineMessages({
   checking: { id: "guided.review.checking", defaultMessage: "The server is checking the draft…" },
   ready: {
     id: "guided.review.ready",
-    defaultMessage: "Nothing is missing. The server checked the draft.",
+    defaultMessage: "Nothing is missing.",
   },
   create: { id: "guided.review.create", defaultMessage: "Create project" },
   back: { id: "guided.review.back", defaultMessage: "Back to the questions" },

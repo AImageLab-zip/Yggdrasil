@@ -55,10 +55,6 @@ function sameHost(url: string, source: string): boolean {
 
 const messages = defineMessages({
   heading: { id: "admin.feedback.heading", defaultMessage: "Feedback" },
-  intro: {
-    id: "admin.feedback.intro",
-    defaultMessage: "What people send from the Feedback entry, newest first.",
-  },
   show: { id: "admin.feedback.show", defaultMessage: "Show" },
   notices: { id: "admin.feedback.notices", defaultMessage: "Email me new feedback" },
   open: { id: "admin.feedback.open", defaultMessage: "Open" },
@@ -409,11 +405,7 @@ export function AdminFeedbackPage() {
   const pages = Math.max(1, Math.ceil(total / size));
 
   return (
-    <ConsolePage
-      title={<FormattedMessage {...messages.heading} />}
-      help={<FormattedMessage {...messages.intro} />}
-      actions={<NoticesToggle />}
-    >
+    <ConsolePage title={<FormattedMessage {...messages.heading} />} actions={<NoticesToggle />}>
       <Toolbar>
         <Select
           label={intl.formatMessage(messages.show)}

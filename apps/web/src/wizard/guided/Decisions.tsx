@@ -37,7 +37,6 @@ const stateNames: Readonly<Record<DecisionState, MessageDescriptor>> = defineMes
 
 const messages = defineMessages({
   strip: { id: "guided.decisions", defaultMessage: "Decisions" },
-  yours: { id: "guided.decisions.yours", defaultMessage: "Five decisions, each one yours" },
   cell: { id: "guided.decision.cell", defaultMessage: "{name}, {state}" },
   asItIs: { id: "guided.decisions.asItIs", defaultMessage: "The project as it is" },
   now: { id: "guided.decision.now", defaultMessage: "{name}: {now}" },
@@ -148,9 +147,6 @@ export function DecisionsRow({
           </li>
         ))}
       </ul>
-      {!facts && (
-        <p className="ms-auto text-sm text-fg-muted">{intl.formatMessage(messages.yours)}</p>
-      )}
     </div>
   );
 }

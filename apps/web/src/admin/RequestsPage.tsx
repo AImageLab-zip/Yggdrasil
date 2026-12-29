@@ -36,10 +36,6 @@ import { RequestStatusBadge, requestStatusMessages, supportMessages } from "./re
 
 const messages = defineMessages({
   heading: { id: "admin.requests.heading", defaultMessage: "Project requests" },
-  intro: {
-    id: "admin.requests.intro",
-    defaultMessage: "Oldest first.",
-  },
   loading: { id: "admin.requests.loading", defaultMessage: "Loading requests…" },
   filter: { id: "admin.requests.filter", defaultMessage: "Filter by title, name or email" },
   show: { id: "admin.requests.show", defaultMessage: "Show" },
@@ -141,11 +137,7 @@ export function AdminRequestsPage() {
   );
 
   return (
-    <ConsolePage
-      title={<FormattedMessage {...messages.heading} />}
-      help={<FormattedMessage {...messages.intro} />}
-      actions={<NoticesToggle />}
-    >
+    <ConsolePage title={<FormattedMessage {...messages.heading} />} actions={<NoticesToggle />}>
       <Toolbar>
         <TextField
           label={intl.formatMessage(messages.filter)}
