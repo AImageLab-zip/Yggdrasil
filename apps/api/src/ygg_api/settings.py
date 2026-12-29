@@ -463,6 +463,41 @@ class Settings(BaseSettings):
         "operator (a lost phone, the only admin who lost their keys, a full project); unset, "
         "it names no address.",
     )
+    # The operator's details in the bundled legal texts, which the landing site's build prints. The
+    # API only asks whether they are set (`legal_texts`).
+    operator: str | None = Field(
+        None, description="The institution that runs this installation, as the legal texts name it."
+    )
+    operator_address: str | None = Field(None, description="Its postal address.")
+    operator_courts: str | None = Field(
+        None, description="The courts with jurisdiction over the terms of use."
+    )
+    privacy_eu: bool | None = Field(
+        None,
+        description="Whether the operator is in the European Union. Yes: the bundled privacy "
+        "notice, a template under the GDPR, is published once every YGG_PRIVACY_* detail is set. "
+        "No: it never is, and YGG_PRIVACY_URL names the operator's own notice. Unset counts as "
+        "yes. While a legal text is missing, public sign-up stays closed and the console says "
+        "what to set.",
+    )
+    privacy_dpo: str | None = Field(None, description="The data protection officer's contact.")
+    privacy_basis_research: str | None = Field(None, description="Legal basis: project data.")
+    privacy_basis_accounts: str | None = Field(None, description="Legal basis: accounts.")
+    privacy_basis_requests: str | None = Field(None, description="Legal basis: project requests.")
+    privacy_basis_security: str | None = Field(None, description="Legal basis: security.")
+    privacy_account_retention: str | None = Field(
+        None,
+        description="What happens to an account no project uses. Not needed, nor used, while the "
+        "server deletes them itself (YGG_ACCOUNT_RETENTION_DAYS and YGG_ACCOUNT_RETENTION_APPLY).",
+    )
+    privacy_log_retention: str | None = Field(None, description="How long logs are kept.")
+    privacy_backup_retention: str | None = Field(
+        None,
+        description="How long backups are kept: at least YGG_BACKUP_RETENTION_DAYS, which states "
+        "it when this is unset.",
+    )
+    privacy_hosting: str | None = Field(None, description="Where the service runs.")
+    privacy_email_provider: str | None = Field(None, description="Who sends its email.")
     default_locale: Literal["en", "it"] = Field(
         "en",
         description="The language of emails to people who have not chosen one in the app and "

@@ -9833,6 +9833,8 @@ export interface components {
             disk: components["schemas"]["DiskHealth"];
             email: components["schemas"]["EmailHealth"];
             exportWorker: components["schemas"]["ExportWorkerHealth"];
+            /** @description No probe: what is missing does not make the instance `degraded`. */
+            legalTexts: components["schemas"]["LegalTextsHealth"];
             migrations: components["schemas"]["MigrationState"];
             projectKeys: components["schemas"]["ProjectKeysHealth"];
             queue: components["schemas"]["QueueHealth"];
@@ -9878,7 +9880,8 @@ export interface components {
             projectRequests: boolean;
             /**
              * Publicsignup
-             * @description Whether anyone may create a demo account on their own (`YGG_PUBLIC_SIGN_UP`).
+             * @description Whether anyone may create a demo account on their own (`YGG_PUBLIC_SIGN_UP`): not
+             *     while the privacy notice or the terms of use are missing.
              * @default false
              */
             publicSignUp: boolean;
@@ -10506,6 +10509,22 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * LegalTextsHealth
+         * @description The privacy notice and the terms of use people are shown.
+         */
+        LegalTextsHealth: {
+            /**
+             * Missing
+             * @description The settings to set before both are published; empty when they are.
+             */
+            missing: string[];
+            /**
+             * Signupheld
+             * @description Public sign-up is turned on, and closed until then.
+             */
+            signUpHeld: boolean;
         };
         /**
          * LinkIndex

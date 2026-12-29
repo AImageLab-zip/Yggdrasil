@@ -47,14 +47,17 @@ ARG YGG_SITE_URL=
 ARG YGG_APP_URL=
 ARG YGG_STATUS_URL=
 ARG YGG_SECURITY_CONTACT=
-# The operator named in the legal texts (unset in released images: drafts with placeholders).
+# The operator named in the legal texts (unset in released images: the texts are not published).
 ARG YGG_OPERATOR=
 ARG YGG_OPERATOR_ADDRESS=
 ARG YGG_OPERATOR_EMAIL=
 ARG YGG_OPERATOR_COURTS=
 ARG YGG_TERMS_DATE=
-# The privacy notice's details (unset in released images: placeholders); a RUN step sees ARGs as
-# environment variables.
+# The privacy notice's details (unset in released images: not published); a RUN step sees ARGs
+# as environment variables.
+ARG YGG_PRIVACY_EU=
+ARG YGG_PRIVACY_URL=
+ARG YGG_TERMS_URL=
 ARG YGG_PRIVACY_DATE=
 ARG YGG_PRIVACY_DPO=
 ARG YGG_PRIVACY_BASIS_RESEARCH=
@@ -80,10 +83,11 @@ ARG YGG_PRIVACY_EMAIL_PROVIDER_IT=
 ARG YGG_INSTITUTION_NAME=
 # "Try the demo" on the landing page (off in released images, as for the API).
 ARG YGG_PUBLIC_SIGN_UP=
-# The privacy notice's line on idle demo accounts (kept in released images, as for the API).
+# What the privacy notice says of accounts and backups (kept in released images, as for the API).
 ARG YGG_DEMO_ACCOUNT_RETENTION_DAYS=
 ARG YGG_ACCOUNT_RETENTION_DAYS=
 ARG YGG_ACCOUNT_RETENTION_APPLY=
+ARG YGG_BACKUP_RETENTION_DAYS=
 # The AI model provider the privacy notice names (unset in released images: none named).
 ARG YGG_LLM_PROVIDER_NAME=
 ARG YGG_PRIVACY_ASSISTANT=

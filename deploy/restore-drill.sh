@@ -34,7 +34,7 @@ secrets_dir="$work/secrets"
 backup="$work/backup"
 mkdir -p "$backup" "$work/seed"
 
-"$root/deploy/init-env.sh" "$env_file" "$secrets_dir" >/dev/null
+"$root/deploy/init-env.sh" "$env_file" "$secrets_dir" >/dev/null </dev/null
 app_url="https://app.ygg.localhost:$https_port"
 s3_url="https://ygg-data.localhost:$https_port"
 set_env() {

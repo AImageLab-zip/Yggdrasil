@@ -24,6 +24,7 @@ const healthy = {
   projectKeys: { status: "ok" },
   migrations: { pending: false },
   disk: { status: "ok", freeBytes: 60, totalBytes: 100 },
+  legalTexts: { missing: [], signUpHeld: false },
 } as unknown as InstanceHealth;
 
 describe("needs attention", () => {
@@ -47,6 +48,24 @@ describe("needs attention", () => {
       [null, "Server-managed keys are missing"],
       ["full", "Storage at 95% of its quota"],
     ]);
+  });
+});
+
+describe("the legal texts", () => {
+  const waiting = (signUpHeld: boolean) =>
+    troubles(
+      intl,
+      { ...healthy, legalTexts: { missing: ["YGG_OPERATOR", "YGG_PRIVACY_DPO"], signUpHeld } },
+      [],
+    );
+
+  it("names what to set, and says why nobody can sign up", () => {
+    expect(waiting(false).map((t) => [t.label, t.text])).toEqual([
+      ["Privacy notice and terms", "Not published yet. Set YGG_OPERATOR and YGG_PRIVACY_DPO."],
+    ]);
+    expect(waiting(true)[0]?.text).toBe(
+      "Not published yet. Set YGG_OPERATOR and YGG_PRIVACY_DPO. Public sign-up stays closed until then.",
+    );
   });
 });
 

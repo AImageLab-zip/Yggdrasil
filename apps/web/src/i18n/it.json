@@ -422,6 +422,8 @@
   "admin.overview.jobsLine": "{running, number} in corso · {due, number} in attesa",
   "admin.overview.keysMissing": "Mancano le chiavi gestite dal server",
   "admin.overview.lastWindow": "Nulla in programma. Ultima: {when}.",
+  "admin.overview.legalTexts": "Informativa privacy e condizioni d'uso",
+  "admin.overview.legalTextsMissing": "Non ancora pubblicate. Imposta {settings}.{held, select, true { Fino ad allora la registrazione pubblica resta chiusa.} other {}}",
   "admin.overview.maintenance": "Manutenzione",
   "admin.overview.manage": "Gestisci",
   "admin.overview.moreOnline": "e altri {count, number}",

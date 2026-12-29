@@ -8940,6 +8940,10 @@
           "exportWorker": {
             "$ref": "#/components/schemas/ExportWorkerHealth"
           },
+          "legalTexts": {
+            "$ref": "#/components/schemas/LegalTextsHealth",
+            "description": "No probe: what is missing does not make the instance `degraded`."
+          },
           "migrations": {
             "$ref": "#/components/schemas/MigrationState"
           },
@@ -8982,7 +8986,8 @@
           "projectKeys",
           "email",
           "backup",
-          "migrations"
+          "migrations",
+          "legalTexts"
         ],
         "title": "InstanceHealth",
         "type": "object"
@@ -9034,7 +9039,7 @@
           },
           "publicSignUp": {
             "default": false,
-            "description": "Whether anyone may create a demo account on their own (`YGG_PUBLIC_SIGN_UP`).",
+            "description": "Whether anyone may create a demo account on their own (`YGG_PUBLIC_SIGN_UP`): not\nwhile the privacy notice or the terms of use are missing.",
             "title": "Publicsignup",
             "type": "boolean"
           },
@@ -10215,6 +10220,31 @@
           "name"
         ],
         "title": "LeaseSite",
+        "type": "object"
+      },
+      "LegalTextsHealth": {
+        "additionalProperties": false,
+        "description": "The privacy notice and the terms of use people are shown.",
+        "properties": {
+          "missing": {
+            "description": "The settings to set before both are published; empty when they are.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "signUpHeld": {
+            "description": "Public sign-up is turned on, and closed until then.",
+            "title": "Signupheld",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "missing",
+          "signUpHeld"
+        ],
+        "title": "LegalTextsHealth",
         "type": "object"
       },
       "LinkIndex": {

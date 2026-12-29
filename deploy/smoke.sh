@@ -38,7 +38,7 @@ edge_image="caddy:2.11-alpine@sha256:1a81ac3d1a49b2b385a5bfafb8bd39fb40fa1d71746
 env_file="$work/smoke.env"
 secrets_dir="$work/secrets"
 
-"$root/deploy/init-env.sh" "$env_file" "$secrets_dir" >/dev/null
+"$root/deploy/init-env.sh" "$env_file" "$secrets_dir" >/dev/null </dev/null
 app_url="https://app.ygg.localhost:$https_port"
 # Storage on a domain of its own, as the install guide asks: not under the app's host.
 s3_url="https://ygg-data.localhost:$https_port"

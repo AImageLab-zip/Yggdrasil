@@ -129,10 +129,22 @@ done
 
 umask 077
 choose_gid
+# Whether the bundled privacy notice, a template under the GDPR, fits this operator. Asked at a
+# terminal only; YGG_PRIVACY_EU in the environment answers it, and left empty it is still to do.
+eu=${YGG_PRIVACY_EU:-}
+if [[ -z "$eu" && -t 0 && -t 2 ]]; then
+  read -r -p "Is the institution that runs this installation in the European Union? [yes/no, Enter: later] " eu
+fi
+case "${eu,,}" in
+  y | yes | true) eu=yes ;;
+  n | no | false) eu=no ;;
+  "") ;;
+  *) echo "init-env: answer yes or no, not $eu" >&2 && exit 1 ;;
+esac
 # Garage's key format (GK and 24 hex digits), which RustFS and other stores accept as well, so
 # compose.garage.yml works with it too.
 sed -e "s|^YGG_S3_ACCESS_KEY_ID=.*|YGG_S3_ACCESS_KEY_ID=GK$(hex 12)|" \
-  "$deploy_dir/.env.example" > "$target"
+  -e "s|^YGG_PRIVACY_EU=.*|YGG_PRIVACY_EU=$eu|" "$deploy_dir/.env.example" > "$target"
 
 mkdir -m 700 "$secrets"
 write_secret postgres_password "$(hex 24)"
@@ -148,3 +160,10 @@ if [[ "$secrets" != "$deploy_dir/secrets" ]]; then
 fi
 printf 'YGG_SECRETS_GID=%s\n' "$container_gid" >> "$target"
 echo "init-env: wrote $target and $secrets/; now set the URLs, SMTP and images in $target"
+if [[ "$eu" == no ]]; then
+  echo "init-env: the bundled privacy notice is for operators in the European Union: publish your own" \
+    "and set YGG_PRIVACY_URL in $target"
+else
+  echo "init-env: fill in the privacy notice's details (YGG_OPERATOR…, YGG_PRIVACY_…) in $target, or" \
+    "set YGG_PRIVACY_URL to your own; it is not published before that"
+fi

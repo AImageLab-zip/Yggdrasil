@@ -50,6 +50,18 @@ const en = {
     researchOnly:
       "Research use only. Not a medical device: never for diagnosis, treatment or any clinical decision.",
   },
+  legal: {
+    privacy: {
+      title: "Privacy notice",
+      missing: "The privacy notice of this service is not published yet.",
+    },
+    terms: {
+      title: "Terms of use",
+      missing: "The terms of use of this service are not published yet.",
+    },
+    write: "For any question, write to",
+    operator: "the institution that runs this service",
+  },
   footer: {
     label: "Site",
     docs: "Docs",
@@ -404,6 +416,18 @@ const it: Dictionary = {
     lab: "AImageLab, Università degli Studi di Modena e Reggio Emilia",
     researchOnly:
       "Solo per uso di ricerca. Non è un dispositivo medico: mai per diagnosi, trattamento o decisioni cliniche.",
+  },
+  legal: {
+    privacy: {
+      title: "Informativa sulla privacy",
+      missing: "L'informativa sulla privacy di questo servizio non è ancora pubblicata.",
+    },
+    terms: {
+      title: "Condizioni d'uso",
+      missing: "Le condizioni d'uso di questo servizio non sono ancora pubblicate.",
+    },
+    write: "Per qualsiasi domanda, scrivi a",
+    operator: "chi gestisce questo servizio",
   },
   footer: {
     label: "Sito",

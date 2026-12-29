@@ -422,6 +422,8 @@
   "admin.overview.jobsLine": "{running, number} running · {due, number} waiting",
   "admin.overview.keysMissing": "Server-managed keys are missing",
   "admin.overview.lastWindow": "Nothing scheduled. Last: {when}.",
+  "admin.overview.legalTexts": "Privacy notice and terms",
+  "admin.overview.legalTextsMissing": "Not published yet. Set {settings}.{held, select, true { Public sign-up stays closed until then.} other {}}",
   "admin.overview.maintenance": "Maintenance",
   "admin.overview.manage": "Manage",
   "admin.overview.moreOnline": "and {count, number} more",

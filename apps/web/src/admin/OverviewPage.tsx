@@ -86,6 +86,7 @@ const messages = defineMessages({
     id: "admin.overview.workerNotSeen",
     defaultMessage: "The export worker is not running",
   },
+  legalTexts: { id: "admin.overview.legalTexts", defaultMessage: "Privacy notice and terms" },
   keysMissing: {
     id: "admin.overview.keysMissing",
     defaultMessage: "Server-managed keys are missing",
@@ -95,6 +96,12 @@ const messages = defineMessages({
 const storageLine = defineMessage<{ allocated: string }>({
   id: "admin.overview.storageLine",
   defaultMessage: "of {allocated} in quotas",
+});
+
+const legalTextsMissing = defineMessage<{ settings: string; held: string }>({
+  id: "admin.overview.legalTextsMissing",
+  defaultMessage:
+    "Not published yet. Set {settings}.{held, select, true { Public sign-up stays closed until then.} other {}}",
 });
 
 const nearQuota = defineMessage<{ percent: number }>({
@@ -272,6 +279,8 @@ interface Trouble {
   readonly key: string;
   readonly text: string;
   readonly project?: Pick<AdminProject, "id" | "title">;
+  /** What it is about, when that is neither a project nor a service. */
+  readonly label?: string;
 }
 
 /** What needs a superadmin, worst first: services, then projects near trouble. */
@@ -299,6 +308,17 @@ export function troubles(
     }
     if (!down && healthWarnings(health)) {
       out.push({ key: "warnings", text: intl.formatMessage(messages.servicesWarn) });
+    }
+    const { missing, signUpHeld } = health.legalTexts;
+    if (missing.length > 0) {
+      out.push({
+        key: "legal",
+        label: intl.formatMessage(messages.legalTexts),
+        text: intl.formatMessage(legalTextsMissing, {
+          settings: intl.formatList(missing),
+          held: String(signUpHeld),
+        }),
+      });
     }
   }
   for (const project of storage) {
@@ -349,6 +369,8 @@ function Attention() {
               >
                 {item.project.title}
               </Link>
+            ) : item.label ? (
+              <span className="shrink-0 font-medium">{item.label}</span>
             ) : (
               <Link
                 to="/admin/status"
@@ -357,7 +379,7 @@ function Attention() {
                 <FormattedMessage {...messages.services} />
               </Link>
             )}
-            <span className="min-w-0 text-fg-muted">{item.text}</span>
+            <span className="min-w-0 wrap-anywhere text-fg-muted">{item.text}</span>
           </li>
         ))}
       </ul>
