@@ -28,12 +28,17 @@ from ygg_api.auth.users import get_or_create_user, normalize_email
 from ygg_api.errors import ProblemError
 from ygg_api.exports import sweep as export_sweep
 from ygg_api.garage import GarageAdmin
-from ygg_api.instance import actions, maintenance
+from ygg_api.instance import actions, maintenance, unused_accounts
 from ygg_api.logs import configure_logging
 from ygg_api.projects import policy
 from ygg_api.projects.models import Encryption, Project
 from ygg_api.projects.routes import CreateProject, create_shell
-from ygg_api.settings import Settings, get_settings
+from ygg_api.settings import (
+    ACCOUNT_RETENTION_MIN,
+    ACCOUNT_WARNING_DAYS,
+    Settings,
+    get_settings,
+)
 from ygg_api.storage import Storage
 
 logger = logging.getLogger("ygg_api.admin")
@@ -190,6 +195,49 @@ async def _in_session[T](settings: Settings, run: Callable[[AsyncSession], Await
                 return await run(session)
         finally:
             await engine.dispose()
+
+
+def _unused_accounts(settings: Settings, args: argparse.Namespace) -> None:
+    days = args.days or settings.account_retention_days
+    if days is None:
+        sys.exit("ygg-admin: set YGG_ACCOUNT_RETENTION_DAYS, or give --days")
+    if days < ACCOUNT_RETENTION_MIN:
+        sys.exit(f"ygg-admin: at least {ACCOUNT_RETENTION_MIN} days")
+    now = datetime.now(UTC)
+
+    async def run(session: AsyncSession) -> list[unused_accounts.Unused]:
+        await session.execute(text("SET TRANSACTION READ ONLY"))
+        return await unused_accounts.listed(session, days, now)
+
+    for line in unused_report(asyncio.run(_in_session(settings, run)), settings, days, now):
+        print(line)
+
+
+def unused_report(
+    accounts: list[unused_accounts.Unused], settings: Settings, days: int, now: datetime
+) -> list[str]:
+    """What `ygg-admin unused-accounts` prints."""
+    applied = settings.account_retention_apply and settings.account_retention_days == days
+    lines = [
+        f"Unused accounts after {days} days, emailed {ACCOUNT_WARNING_DAYS} days before.",
+        "The daily sweep emails and deletes them."
+        if applied
+        else "List only: nobody is emailed and nothing is deleted.",
+    ]
+    groups = (
+        ("To delete now", [a for a in accounts if a.warned_at and a.delete_from <= now]),
+        ("Emailed already", [a for a in accounts if a.warned_at and a.delete_from > now]),
+        ("To email now", [a for a in accounts if a.warned_at is None]),
+    )
+    for title, group in groups:
+        lines += ["", f"{title}: {len(group)}"]
+        lines += [
+            f"  {a.email}  {a.tier}  last used {a.last_used:%Y-%m-%d}"
+            + (f"  emailed {a.warned_at:%Y-%m-%d}" if a.warned_at else "")
+            + ("" if a.delete_from <= now else f"  deleted after {a.delete_from:%Y-%m-%d}")
+            for a in group
+        ]
+    return lines
 
 
 async def create_account(
@@ -564,6 +612,16 @@ def parser() -> argparse.ArgumentParser:
         "purge exports, and after a restore from a backup (which leaves exports/ out) end the "
         "ready exports whose archives storage no longer holds. Prints what it did.",
     ).set_defaults(run=_sweep_exports)
+
+    unused = commands.add_parser(
+        "unused-accounts",
+        help="List the accounts that the daily sweep would email or delete for not being used "
+        "(YGG_ACCOUNT_RETENTION_DAYS), and when. Changes nothing.",
+    )
+    unused.add_argument(
+        "--days", type=int, help="Another period than the setting's, to see who it would concern."
+    )
+    unused.set_defaults(run=_unused_accounts)
 
     backup_command = commands.add_parser(
         "backup",

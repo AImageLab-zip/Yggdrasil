@@ -5,13 +5,13 @@ many were made in each of the last weeks and months, how many opened a demo proj
 came back on a later day. Visits are recorded per account and project, first and last time only
 (``project_visits``, written by ``GET …/visit``), since the migration that brought them
 (``VISITS_SINCE``). Weeks begin on Monday; weeks, months and days are UTC. Deleted accounts are in
-none of the numbers: their rows are gone.
+none of the numbers.
 """
 
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import ColumnElement, Date, and_, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ygg_api.auth.models import AccountTier, User
@@ -48,6 +48,11 @@ class DemoAccounts(ApiModel):
     """Since when opening a demo project is recorded."""
 
 
+def _there() -> ColumnElement[bool]:
+    """Whether a row is a demo account's, and not one deleted since that records still name."""
+    return and_(User.tier == AccountTier.DEMO, User.deleted_at.is_(None))
+
+
 def last_weeks(today: date) -> list[date]:
     monday = today - timedelta(days=today.weekday())
     return [monday - timedelta(weeks=back) for back in reversed(range(PERIODS))]
@@ -64,9 +69,7 @@ async def _made(db: AsyncSession, unit: str, starts: list[date]) -> list[NewAcco
     counted = {
         start: accounts
         for start, accounts in await db.execute(
-            select(period, func.count())
-            .where(User.tier == AccountTier.DEMO, period >= starts[0])
-            .group_by(period)
+            select(period, func.count()).where(_there(), period >= starts[0]).group_by(period)
         )
     }
     return [NewAccounts(start=start, accounts=counted.get(start, 0)) for start in starts]
@@ -93,12 +96,10 @@ async def get_demo_accounts(_: Superadmin, db: Session) -> DemoAccounts:
             select(func.count(), func.count().filter(later_day))
             .select_from(User)
             .join(visits, visits.c.user_id == User.id)
-            .where(User.tier == AccountTier.DEMO)
+            .where(_there())
         )
     ).one()
-    total = await db.scalar(
-        select(func.count()).select_from(User).where(User.tier == AccountTier.DEMO)
-    )
+    total = await db.scalar(select(func.count()).select_from(User).where(_there()))
     since = await db.scalar(
         select(InstanceSetting.value).where(InstanceSetting.name == VISITS_SINCE)
     )

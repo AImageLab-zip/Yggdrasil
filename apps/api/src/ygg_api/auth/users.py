@@ -70,15 +70,20 @@ async def find_user(db: AsyncSession, email: str) -> User | None:
 async def get_or_create_user(db: AsyncSession, email: str) -> User:
     """The account for ``email``, created active if missing. The caller commits."""
     email = normalize_email(email)
-    await db.execute(
-        insert(User)
-        .values(id=uuid.uuid7(), email=email)
-        .on_conflict_do_nothing(index_elements=[User.email])
-    )
-    user = await db.scalar(select(User).where(User.email == email))
-    if user is None:  # pragma: no cover - the insert above guarantees a row
-        raise RuntimeError("User row missing after insert")
-    return user
+    for _ in range(2):
+        await db.execute(
+            insert(User)
+            .values(id=uuid.uuid7(), email=email)
+            .on_conflict_do_nothing(index_elements=[User.email])
+        )
+        # Locked against its deletion only (`instance.unused_accounts`), so that what the caller
+        # adds never lands on an account that is going; if it just went, it is made anew.
+        user = await db.scalar(
+            select(User).where(User.email == email).with_for_update(read=True, key_share=True)
+        )
+        if user is not None:
+            return user
+    raise RuntimeError("User row missing after insert")  # pragma: no cover
 
 
 TERMS_VERSION = "2026-10"

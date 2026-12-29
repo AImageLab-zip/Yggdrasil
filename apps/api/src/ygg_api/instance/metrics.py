@@ -121,7 +121,10 @@ async def _instance(db: AsyncSession) -> Iterator[Metric]:
     )
     asset_rows = assets.all()
     users = await db.execute(
-        select(User.status, func.count()).group_by(User.status).order_by(User.status)
+        select(User.status, func.count())
+        .where(User.deleted_at.is_(None))
+        .group_by(User.status)
+        .order_by(User.status)
     )
     sessions = await db.scalar(
         select(func.count()).where(SessionRow.revoked_at.is_(None), SessionRow.expires_at > now)

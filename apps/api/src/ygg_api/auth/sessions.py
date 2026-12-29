@@ -63,8 +63,23 @@ def now() -> datetime:
 
 async def record_activity(db: AsyncSession, user_id: uuid.UUID, at: datetime) -> None:
     """Count the account as active in the hour of ``at`` (UTC; once per hour): what
-    `GET /v1/admin/activity` charts so superadmins pick a quiet time for maintenance."""
+    `GET /v1/admin/activity` charts so superadmins pick a quiet time for maintenance. It is a use
+    of the account too, which keeps it: a warning that it would be deleted is void
+    (``instance.unused_accounts``)."""
     hour = at.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    await db.execute(
+        update(User)
+        .where(
+            User.id == user_id,
+            or_(
+                User.last_seen_at.is_(None),
+                User.last_seen_at < hour,
+                User.deletion_warned_at.is_not(None),
+            ),
+        )
+        .values(last_seen_at=at, deletion_warned_at=None)
+        .execution_options(synchronize_session=False)
+    )
     await db.execute(
         insert(ActivityHour).values(hour=hour, user_id=user_id).on_conflict_do_nothing()
     )

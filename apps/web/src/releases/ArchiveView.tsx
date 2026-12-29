@@ -19,7 +19,7 @@ import { errorMessage } from "../errors.ts";
 import { registry } from "../plugins.ts";
 import { type Project, projectKeysQuery } from "../projects/data.ts";
 import { usePublishedManifest } from "../projects/manifest.ts";
-import { membersQuery } from "../projects/members.ts";
+import { deletedAccountMessage, membersQuery } from "../projects/members.ts";
 import { configItems } from "../wizard/diff.ts";
 
 /** A bounded panel of the archive: its title over a table that scrolls on its own. */
@@ -199,7 +199,10 @@ export function ArchiveView({ project }: { project: Project }) {
                           })}
                         </Cell>
                         <Cell>
-                          {actor.kind === "user" ? (emails.get(actor.id) ?? actor.id) : actor.id}
+                          {(actor.kind === "user" &&
+                            (emails.get(actor.id) ??
+                              (members.data && intl.formatMessage(deletedAccountMessage)))) ||
+                            actor.id}
                         </Cell>
                         <Cell>{intl.formatMessage(statusMessage, { status: row.status })}</Cell>
                         <Cell>

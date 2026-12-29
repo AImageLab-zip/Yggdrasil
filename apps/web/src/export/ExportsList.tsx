@@ -37,7 +37,7 @@ import { formatDateTime } from "../i18n/DateTime.tsx";
 import type { Project } from "../projects/data.ts";
 import { InternalMark } from "../projects/dataCheck.tsx";
 import { useEncryption } from "../projects/encryption.ts";
-import { membersQuery, readerNames } from "../projects/members.ts";
+import { deletedAccountMessage, membersQuery, readerNames } from "../projects/members.ts";
 import { notesQuery, type SnapshotRow, snapshotsQuery } from "../snapshots/api.ts";
 import {
   cancelExport,
@@ -546,7 +546,11 @@ export function ExportsList({
                   <span className="text-xs text-fg-muted">
                     {intl.formatMessage(startedBy, {
                       when: when(row.created),
-                      who: emails.get(row.createdBy) ?? row.createdBy.slice(0, 8),
+                      who:
+                        emails.get(row.createdBy) ??
+                        (members.data
+                          ? intl.formatMessage(deletedAccountMessage)
+                          : row.createdBy.slice(0, 8)),
                     })}
                   </span>
                   {row.dataCheck !== null && (

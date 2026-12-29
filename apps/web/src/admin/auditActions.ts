@@ -85,7 +85,11 @@ const labels = defineMessages({
     id: "admin.auditAction.passkeyRemove",
     defaultMessage: "Passkey removed",
   },
-  "user.purge": { id: "admin.auditAction.userPurge", defaultMessage: "Demo account erased" },
+  "user.purge": { id: "admin.auditAction.userPurge", defaultMessage: "Unused account deleted" },
+  "user.purge-warning": {
+    id: "admin.auditAction.userPurgeWarning",
+    defaultMessage: "Unused account warned by email",
+  },
   "user.delete": { id: "admin.auditAction.userDelete", defaultMessage: "Account deleted" },
   "processor-catalog.add": {
     id: "admin.auditAction.catalogAdd",

@@ -283,7 +283,10 @@ class AuditAction(StrEnum):
     USER_PROJECT_LIMIT = "user.project-limit"
     """A superadmin changed how many projects an account may create (the note: old and new)."""
     USER_PURGE = "user.purge"
-    """The retention sweep deleted an idle demo account (instance chain, no actor)."""
+    """The retention sweep deleted an unused account (instance chain, no actor). With the note
+    `nameless`, records still name it: everything personal is erased and its row stays."""
+    USER_PURGE_WARNING = "user.purge-warning"
+    """An unused account was emailed that it will be deleted (instance chain, no actor)."""
     USER_DELETE = "user.delete"
     """A superadmin deleted an account that was never used: never signed in, never had keys,
     no membership but revoked invitations (instance chain)."""

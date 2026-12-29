@@ -249,7 +249,7 @@ async def list_users(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[AdminUser]:
     """Accounts by ID, optionally searched by email or name (case-insensitive substring)."""
-    query = select(*_columns()).order_by(User.id).limit(limit)
+    query = select(*_columns()).where(User.deleted_at.is_(None)).order_by(User.id).limit(limit)
     if email:
         text = email.strip().lower()
         query = query.where(
@@ -274,7 +274,9 @@ async def list_users(
 
 
 async def _detail(db: AsyncSession, user_id: uuid.UUID) -> AdminUserDetail:
-    row = (await db.execute(select(*_columns()).where(User.id == user_id))).one_or_none()
+    row = (
+        await db.execute(select(*_columns()).where(User.id == user_id, User.deleted_at.is_(None)))
+    ).one_or_none()
     if row is None:
         raise ProblemError(404, "not-found", "No such user.")
     user, project_count, created = row
@@ -338,7 +340,9 @@ async def get_user(user_id: uuid.UUID, _: Superadmin, db: Session) -> AdminUserD
 
 
 async def _locked(db: AsyncSession, user_id: uuid.UUID) -> User:
-    user = await db.scalar(select(User).where(User.id == user_id).with_for_update())
+    user = await db.scalar(
+        select(User).where(User.id == user_id, User.deleted_at.is_(None)).with_for_update()
+    )
     if user is None:
         raise ProblemError(404, "not-found", "No such user.")
     return user

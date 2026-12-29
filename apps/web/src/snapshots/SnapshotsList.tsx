@@ -14,7 +14,7 @@ import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-
 import { errorMessage } from "../errors.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import type { Project } from "../projects/data.ts";
-import { membersQuery } from "../projects/members.ts";
+import { deletedAccountMessage, membersQuery } from "../projects/members.ts";
 import {
   checkedSnapshotQuery,
   deleteSnapshot,
@@ -171,7 +171,11 @@ export function SnapshotsList({
             </li>
           )}
           {rows.map((row) => {
-            const who = emails.get(row.createdBy) ?? row.createdBy.slice(0, 8);
+            const who =
+              emails.get(row.createdBy) ??
+              (members.data
+                ? intl.formatMessage(deletedAccountMessage)
+                : row.createdBy.slice(0, 8));
             return (
               <li
                 key={row.id}

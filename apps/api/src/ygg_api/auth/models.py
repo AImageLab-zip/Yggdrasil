@@ -94,7 +94,8 @@ class User(IdMixin, TimestampMixin, Base):
     )
 
     email: Mapped[str] = mapped_column(String(254), unique=True)
-    """Normalized (trimmed, lowercase)."""
+    """Normalized (trimmed, lowercase). A deleted account's (``deleted_at``) is no address, so
+    nobody signs in with it and its own is free for a new account."""
     status: Mapped[UserStatus] = mapped_column(enum_column(UserStatus), default=UserStatus.ACTIVE)
     is_superadmin: Mapped[bool] = mapped_column(default=False)
     tier: Mapped[AccountTier] = mapped_column(
@@ -104,6 +105,15 @@ class User(IdMixin, TimestampMixin, Base):
     )
     """How the account came to be: ``demo`` when it signed up on its own (spec §9)."""
     last_sign_in_at: Mapped[datetime | None] = _ts(nullable=True)
+    last_seen_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When a session of the account was last opened or refreshed, to the hour: sessions are deleted
+    a month after they end, and an account is unused only since its last use."""
+    deletion_warned_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When the email that this unused account will be deleted went out
+    (``instance.unused_accounts``); cleared by the next use."""
+    deleted_at: Mapped[datetime | None] = _ts(nullable=True)
+    """When the account was deleted while records still named it: everything personal is erased and
+    the row stays, suspended and nameless, so that they keep their author."""
 
     # Public identity (specs/ygg1 §10) and key bundle (§11): all null until the client sets them.
     x25519_public: Mapped[bytes | None] = mapped_column(LargeBinary)

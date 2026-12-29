@@ -78,9 +78,14 @@ RETENTION_SETTINGS = (
     "tombstone_retention_days",
     "project_request_retention_days",
     "demo_account_retention_days",
+    "account_retention_days",
 )
 DEMO_ACCOUNT_RETENTION_MIN = 30
 """The shortest period idle demo accounts may be kept, when their deletion is on."""
+ACCOUNT_WARNING_DAYS = 30
+"""How long before its deletion the person of an unused account is emailed (``unused_accounts``)."""
+ACCOUNT_RETENTION_MIN = 90
+"""The shortest period unused accounts may be kept: well above the warning."""
 
 
 class _RetentionOff(PydanticBaseSettingsSource):
@@ -238,6 +243,23 @@ class Settings(BaseSettings):
         "join request waiting and is not suspended; then the daily sweep deletes it, audited "
         "(`user.purge`). Standard accounts are never deleted. Unset, 0 or an empty value (the "
         "default): demo accounts are kept for good. At least 30 when set.",
+    )
+    account_retention_days: int | None = Field(
+        None,
+        ge=0,
+        description="Days an account of any tier is kept after its last sign-in or use when it "
+        "is in no project but demo ones and has no invitation waiting; its person is emailed 30 "
+        "days before, and no account goes without that email. Never a superadmin's or a "
+        "suspended one. Unset, 0 or an empty value (the default): kept for good. At least 90 "
+        "when set. Nobody is emailed and nothing is deleted before "
+        "YGG_ACCOUNT_RETENTION_APPLY is on too: until then the daily sweep only counts them, "
+        "and `ygg-admin unused-accounts` lists them. YGG_DEMO_ACCOUNT_RETENTION_DAYS, if set, "
+        "still applies to demo accounts by itself.",
+    )
+    account_retention_apply: bool = Field(
+        False,
+        description="Email and delete unused accounts (YGG_ACCOUNT_RETENTION_DAYS). Off by "
+        "default: they are only listed.",
     )
 
     # --- Processors -----------------------------------------------------------------------
@@ -675,6 +697,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "YGG_DEMO_ACCOUNT_RETENTION_DAYS must be 0 (keep) or at least "
                 f"{DEMO_ACCOUNT_RETENTION_MIN}."
+            )
+        if (
+            value is not None
+            and info.field_name == "account_retention_days"
+            and value < ACCOUNT_RETENTION_MIN
+        ):
+            raise ValueError(
+                f"YGG_ACCOUNT_RETENTION_DAYS must be 0 (keep) or at least {ACCOUNT_RETENTION_MIN}."
             )
         return value
 
