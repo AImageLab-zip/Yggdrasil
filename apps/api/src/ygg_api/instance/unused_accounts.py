@@ -87,7 +87,7 @@ from ygg_api.db import Base
 from ygg_api.errors import ProblemError
 from ygg_api.i18n import catalog, format_date, pick
 from ygg_api.instance.models import Feedback
-from ygg_api.projects import log, server
+from ygg_api.projects import log, policy, server
 from ygg_api.projects.authz import Role
 from ygg_api.projects.models import Membership, MembershipState, Project
 from ygg_api.settings import ACCOUNT_WARNING_DAYS, Settings, get_settings
@@ -259,7 +259,7 @@ async def kept_because(db: AsyncSession, settings: Settings, user_id: uuid.UUID)
         name = f"the {'demo ' if project.demo else ''}project {project.slug}"
         if sole:
             reasons.append(f"only admin of {name}: appoint another first")
-        elif not project.open:
+        elif not policy.is_open(project):
             reasons.append(
                 f"the server cannot sign for {name}, which is end-to-end encrypted: an admin of it "
                 "has to remove them first"
