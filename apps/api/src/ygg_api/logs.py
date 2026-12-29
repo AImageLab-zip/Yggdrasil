@@ -29,13 +29,14 @@ _RECORD_FIELDS = frozenset(vars(logging.makeLogRecord({}))) | {
 
 access_logger = logging.getLogger("ygg_api.access")
 
-_LINK_PATH = re.compile(r"^/x/[^/]+")
+_LINK_PATH = re.compile(r"^(/x/|/v1/updates/unsubscribe/)[^/]+")
 
 
 def loggable_path(path: str) -> str:
     """``path`` as the access log records it: an export link's token is a bearer secret, so
-    ``/x/<token>…`` becomes ``/x/<redacted>…`` (architecture §18)."""
-    return _LINK_PATH.sub("/x/<redacted>", path, count=1)
+    ``/x/<token>…`` becomes ``/x/<redacted>…`` (architecture §18), and so does the one that stops
+    an account's emails about updates (``auth.updates``)."""
+    return _LINK_PATH.sub(r"\1<redacted>", path, count=1)
 
 
 class JsonFormatter(logging.Formatter):

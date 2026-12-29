@@ -140,6 +140,14 @@ const removeAdminRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/RemoveAdmin.tsx"), "RemoveAdminPage"),
 });
 
+/** What every email about updates links to: stop them, signed in or not. */
+const unsubscribeRoute = createRoute({
+  staticData: { title: "unsubscribe" },
+  getParentRoute: () => rootRoute,
+  path: "unsubscribe",
+  component: lazyRouteComponent(() => import("./pages/Unsubscribe.tsx"), "UnsubscribePage"),
+});
+
 /**
  * An export link's page (spec §14): signed out, for anyone with the link. The API sends a
  * browser following `/x/<token>` here, with the token in the fragment.
@@ -668,7 +676,7 @@ const adminUsersRoute = createRoute({
   staticData: { title: "users" },
   getParentRoute: () => adminRoute,
   path: "users",
-  validateSearch: textSearch("q", "status"),
+  validateSearch: textSearch("q", "status", "tier"),
   component: lazyRouteComponent(() => import("./admin/UsersPage.tsx"), "AdminUsersPage"),
 });
 
@@ -677,6 +685,14 @@ const adminUserRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "users/$userId",
   component: lazyRouteComponent(() => import("./admin/UserPage.tsx"), "AdminUserPage"),
+});
+
+/** Emails about updates, for the people who asked for them. */
+const adminUpdatesRoute = createRoute({
+  staticData: { title: "updateEmails" },
+  getParentRoute: () => adminRoute,
+  path: "updates",
+  component: lazyRouteComponent(() => import("./admin/UpdatesPage.tsx"), "AdminUpdatesPage"),
 });
 
 const adminAuditRoute = createRoute({
@@ -718,6 +734,7 @@ const routeTree = rootRoute.addChildren([
   requestRoute,
   newBrowserRoute,
   removeAdminRoute,
+  unsubscribeRoute,
   downloadRoute,
   appRoute.addChildren([
     keysRoute.addChildren([
@@ -756,6 +773,7 @@ const routeTree = rootRoute.addChildren([
       adminFeedbackRoute,
       adminUsersRoute,
       adminUserRoute,
+      adminUpdatesRoute,
       adminProcessorsRoute,
       adminPluginsRoute,
       adminSettingsRoute,

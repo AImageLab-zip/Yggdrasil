@@ -18,6 +18,7 @@ from ygg_api import jobs
 from ygg_api.auth import signup
 from ygg_api.auth.models import AccountTier, UserStatus
 from ygg_api.auth.sessions import get_app_settings, now
+from ygg_api.auth.users import TERMS_VERSION
 from ygg_api.settings import Settings
 
 MAILPIT = "http://127.0.0.1:8025/api/v1"
@@ -109,6 +110,72 @@ async def test_a_new_address_gets_a_demo_account(
     assert (await client.get("/v1/projects")).json() == []
     listed = await superadmin.get("/v1/admin/users", params={"tier": "demo"})
     assert [user["email"] for user in listed.json()] == [email]
+
+
+FORM = {
+    "givenName": " Ada ",
+    "familyName": "Lovelace",
+    "institution": "University of Modena",
+    "termsVersion": TERMS_VERSION,
+}
+
+
+async def test_the_page_asked_for_everything_before_the_code(
+    sign_up_open: Settings, client: httpx2.AsyncClient, queued_code: CodeReader
+) -> None:
+    """The profile, the terms and the box about updates go to the account once the code opened its
+    session; the kind of affiliation is not asked."""
+    body = (await sign_up(client, new_email(), queued_code)).json()
+    assert body["user"]["asksAffiliation"] is False
+    old = await client.post("/v1/me/sign-up", json={**FORM, "termsVersion": "2020-01"})
+    assert (old.status_code, problem(old)) == (409, "terms-outdated")
+    assert (await client.get("/v1/me")).json()["profile"] is None
+
+    done = await client.post("/v1/me/sign-up", json=FORM)
+    assert done.status_code == 200, done.text
+    me = done.json()
+    assert me == (await client.get("/v1/me")).json()
+    assert me["profile"] == {
+        "givenName": "Ada",
+        "familyName": "Lovelace",
+        "affiliation": None,
+        "institution": "University of Modena",
+    }
+    assert me["termsAcceptedAt"] is not None
+    # Left unticked, the box about updates gives no consent.
+    assert me["updates"] == {"wanted": False, "consentedAt": None, "withdrawnAt": None}
+
+    # Sent again (a retry), it changes nothing; ticked, it gives the consent.
+    again = {**FORM, "givenName": "Eve", "updates": True}
+    later = (await client.post("/v1/me/sign-up", json=again)).json()
+    assert later["profile"]["givenName"] == "Ada"
+    assert later["termsAcceptedAt"] == me["termsAcceptedAt"]
+    assert later["updates"]["wanted"] is True
+
+
+async def test_an_account_that_existed_keeps_its_profile(
+    sign_up_open: Settings,
+    client: httpx2.AsyncClient,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    queued_code: CodeReader,
+) -> None:
+    email = new_email()
+    given = now() - timedelta(days=3)
+    await create_user(
+        sessionmaker,
+        email,
+        given_name="Grace",
+        family_name="Hopper",
+        affiliation="clinical",
+        institution="Policlinico",
+        updates_consented_at=given,
+    )
+    assert (await sign_up(client, email, queued_code)).json()["created"] is False
+    me = (await client.post("/v1/me/sign-up", json=FORM)).json()
+    assert me["profile"]["givenName"] == "Grace"
+    assert me["profile"]["affiliation"] == "clinical"
+    # An unticked box withdraws nothing.
+    assert me["updates"]["wanted"] is True and me["updates"]["withdrawnAt"] is None
 
 
 async def test_the_code_email_reaches_an_address_without_account(

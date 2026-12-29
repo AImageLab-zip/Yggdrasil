@@ -111,6 +111,10 @@ const labels = defineMessages({
     id: "admin.auditAction.termsNotice",
     defaultMessage: "Terms change announced",
   },
+  "instance.update-email": {
+    id: "admin.auditAction.updateEmail",
+    defaultMessage: "Email about updates sent",
+  },
   "instance.backup": { id: "admin.auditAction.backup", defaultMessage: "Backup made" },
   "maintenance.schedule": {
     id: "admin.auditAction.maintenanceSchedule",

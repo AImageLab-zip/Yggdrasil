@@ -3,6 +3,7 @@ import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-route
 import {
   Badge,
   Button,
+  buttonClasses,
   Cell,
   Column,
   Row,
@@ -13,13 +14,14 @@ import {
   TableHeader,
   TextField,
 } from "@yggdrasil/ui";
-import { FolderPlus, ShieldCheck } from "lucide-react";
+import { FolderPlus, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { defineMessage, defineMessages, FormattedMessage, useIntl } from "react-intl";
 import { errorMessage } from "../errors.ts";
 import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { ConsolePage, Panel, STICKY_HEADER, Toolbar } from "./ConsolePage.tsx";
+import { DemoFigures } from "./DemoAccounts.tsx";
 import { type AdminUser, adminUsersQuery, type UserStatus } from "./data.ts";
 import { formatWhen } from "./format.ts";
 import { TermsNotice } from "./TermsNotice.tsx";
@@ -31,6 +33,10 @@ const messages = defineMessages({
   search: { id: "admin.users.search", defaultMessage: "Search by name or email" },
   status: { id: "admin.users.status", defaultMessage: "Status" },
   allStatuses: { id: "admin.users.allStatuses", defaultMessage: "All statuses" },
+  tier: { id: "admin.users.tier", defaultMessage: "Kind" },
+  allTiers: { id: "admin.users.allTiers", defaultMessage: "All accounts" },
+  demoTier: { id: "admin.users.demoTier", defaultMessage: "Demo accounts" },
+  updates: { id: "admin.users.updates", defaultMessage: "Email about updates" },
   loading: { id: "admin.users.loading", defaultMessage: "Loading accounts…" },
   tableLabel: { id: "admin.users.tableLabel", defaultMessage: "Accounts of this instance" },
   email: { id: "admin.users.email", defaultMessage: "Email" },
@@ -131,6 +137,12 @@ export function AdminUsersPage() {
       search: (prev) => ({ ...prev, status: value === "all" ? undefined : value }),
       replace: true,
     });
+  const tier = search.tier === "demo" ? "demo" : "all";
+  const setTier = (value: "demo" | "all") =>
+    void navigate({
+      search: (prev) => ({ ...prev, tier: value === "all" ? undefined : value }),
+      replace: true,
+    });
   const email = useSettled(text, SEARCH_DELAY_MS);
   const shownQuery = search.q ?? "";
   const router = useRouter();
@@ -142,7 +154,7 @@ export function AdminUsersPage() {
       void navigate({ search: (prev) => ({ ...prev, q: email || undefined }), replace: true });
     }
   }, [email]);
-  const users = useInfiniteQuery(adminUsersQuery({ email, status }));
+  const users = useInfiniteQuery(adminUsersQuery({ email, status, tier }));
   const rows = users.data?.pages.flat() ?? [];
   const never = intl.formatMessage(messages.never);
   const number = (value: number) => intl.formatNumber(value);
@@ -151,7 +163,19 @@ export function AdminUsersPage() {
     <ConsolePage
       title={<FormattedMessage {...messages.heading} />}
       help={<FormattedMessage {...messages.help} />}
-      actions={<TermsNotice />}
+      actions={
+        <>
+          <Link
+            to="/admin/updates"
+            className={`${buttonClasses("secondary")} hover:bg-subtle focus-visible:focus-ring`}
+            data-guide="console-update-emails"
+          >
+            <Mail aria-hidden />
+            <FormattedMessage {...messages.updates} />
+          </Link>
+          <TermsNotice />
+        </>
+      }
     >
       <Toolbar>
         <TextField
@@ -176,7 +200,18 @@ export function AdminUsersPage() {
             </SelectItem>
           ))}
         </Select>
+        <Select
+          label={intl.formatMessage(messages.tier)}
+          value={tier}
+          onChange={(key) => setTier(key === "demo" ? "demo" : "all")}
+          className="w-44"
+          data-guide="console-user-tier-filter"
+        >
+          <SelectItem id="all">{intl.formatMessage(messages.allTiers)}</SelectItem>
+          <SelectItem id="demo">{intl.formatMessage(messages.demoTier)}</SelectItem>
+        </Select>
       </Toolbar>
+      {tier === "demo" && <DemoFigures />}
       {users.isPending && (
         <p role="status" className="text-sm text-fg-muted">
           <FormattedMessage {...messages.loading} />

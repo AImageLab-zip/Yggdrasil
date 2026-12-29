@@ -143,6 +143,10 @@ These are known and accepted, and users are told (arch §16, YGG1 §14.4). The r
     - **The server can always get in.** It holds the pepper that opens the secrets, and runs the sign-in. The step protects against a stolen mailbox, not against the operator.
     - **Losing the pepper** turns every authenticator app off; recovery codes still work, and `ygg-admin reset-second-step` is the last way back.
     - **A superadmin can take another person's away**, with a step-up of their own; it is audited and emailed. The person's time is over at once, and whoever reads the mailbox first, they or a thief, sets it up again: reset it when they are at hand.
+32. **Emails about updates and their link** (owner decision, 29 December 2026; arch §6).
+    - *The unsubscribe link works without signing in.* Whoever holds one can stop that account's emails about updates, and nothing else: it neither signs in nor says whose it is. It does not expire. The address mail programs post to (RFC 8058) carries the token in its path, since that is how they find it, so a proxy's log would hold it; the API's log redacts it and Caddy keeps none. That address takes no `Origin`: it reads no cookie, so a forged request carries no credential but the token.
+    - *A superadmin's session can write to everybody who asked, in the installation's name.* It is what makes a stolen one worth having for phishing. Against it: a new code from the authenticator app at the moment of sending, a test first, once per text, the audit log. The other superadmins are not emailed about it.
+    - *What demo accounts visited* is kept as a first and a last time per project (spec §4), so the operator can tell who came back, not only how many.
 
 ## 6. Hardening before the internal review
 

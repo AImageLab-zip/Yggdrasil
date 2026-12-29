@@ -48,7 +48,7 @@ from ygg_api.auth.models import (
 )
 from ygg_api.auth.models import Session as SessionRow
 from ygg_api.auth.tokens import new_token, token_hash
-from ygg_api.auth.users import Me, project_creation
+from ygg_api.auth.users import Me, asks_affiliation, project_creation
 from ygg_api.db import Session
 from ygg_api.errors import ProblemError, problem_response
 from ygg_api.schema import ApiModel
@@ -221,6 +221,7 @@ async def start_session(
         user,
         creation=await project_creation(db, user),
         second_step=await assurance.settle(db, settings, user, row),
+        asks_affiliation=await asks_affiliation(db, user),
     )
 
 
@@ -470,6 +471,7 @@ async def get_me(auth: SettingUpAuth, db: Session, settings: AppSettings) -> Me:
         session_started=auth.session.created_at,
         creation=await project_creation(db, auth.user),
         second_step=second_step,
+        asks_affiliation=await asks_affiliation(db, auth.user),
     )
 
 

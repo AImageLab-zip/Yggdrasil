@@ -6,8 +6,15 @@
         "description": "Who the person is: plaintext account data (spec \u00a74).",
         "properties": {
           "affiliation": {
-            "$ref": "#/components/schemas/Affiliation",
-            "description": "Research institution, company, student or clinical."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Affiliation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Research institution, company, student or clinical. Null for a demo account in no project,\nwhich is not asked (`asksAffiliation`)."
           },
           "familyName": {
             "maxLength": 100,
@@ -32,7 +39,6 @@
         "required": [
           "givenName",
           "familyName",
-          "affiliation",
           "institution"
         ],
         "title": "AccountProfile",
@@ -3195,6 +3201,7 @@
           "plugin.disable",
           "plugin.remove",
           "instance.terms-notice",
+          "instance.update-email",
           "instance.backup",
           "maintenance.schedule",
           "maintenance.reschedule",
@@ -4821,6 +4828,65 @@
           }
         },
         "title": "Decline",
+        "type": "object"
+      },
+      "DemoAccounts": {
+        "additionalProperties": false,
+        "properties": {
+          "months": {
+            "description": "Made in each of the last 12 months, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/NewAccounts"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "returned": {
+            "description": "Those that opened one, and signed in or opened one again on a later day (UTC).",
+            "title": "Returned",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Demo accounts there are now.",
+            "title": "Total",
+            "type": "integer"
+          },
+          "visited": {
+            "description": "Those that opened a demo project.",
+            "title": "Visited",
+            "type": "integer"
+          },
+          "visitsSince": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when opening a demo project is recorded.",
+            "title": "Visitssince"
+          },
+          "weeks": {
+            "description": "Made in each of the last 12 weeks, from Monday, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/NewAccounts"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "weeks",
+          "months",
+          "visited",
+          "returned",
+          "visitsSince"
+        ],
+        "title": "DemoAccounts",
         "type": "object"
       },
       "DemoChange": {
@@ -11043,6 +11109,12 @@
         "additionalProperties": false,
         "description": "The signed-in account.",
         "properties": {
+          "asksAffiliation": {
+            "default": false,
+            "description": "The profile has to name the kind of affiliation too: every account but a demo one in no\nproject.",
+            "title": "Asksaffiliation",
+            "type": "boolean"
+          },
           "email": {
             "title": "Email",
             "type": "string"
@@ -11164,6 +11236,13 @@
             "$ref": "#/components/schemas/AccountTier",
             "default": "standard",
             "description": "``demo``: the account signed up on its own (spec \u00a79)."
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesConsent",
+            "default": {
+              "wanted": false
+            },
+            "description": "Whether the account wants emails about updates."
           }
         },
         "required": [
@@ -11760,6 +11839,27 @@
           "mayTurnOff"
         ],
         "title": "MySecondStep",
+        "type": "object"
+      },
+      "NewAccounts": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "title": "Accounts",
+            "type": "integer"
+          },
+          "start": {
+            "description": "The period's first day (UTC).",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "accounts"
+        ],
+        "title": "NewAccounts",
         "type": "object"
       },
       "NewBrowserSignOut": {
@@ -17363,6 +17463,51 @@
         "title": "SignUpChallenge",
         "type": "object"
       },
+      "SignUpForm": {
+        "additionalProperties": false,
+        "description": "What the sign-up page asked before the emailed code (spec \u00a79).",
+        "properties": {
+          "familyName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Familyname",
+            "type": "string"
+          },
+          "givenName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Givenname",
+            "type": "string"
+          },
+          "institution": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Institution",
+            "type": "string"
+          },
+          "termsVersion": {
+            "description": "The version of the terms the person read and accepted: it must be the one in force.",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Termsversion",
+            "type": "string"
+          },
+          "updates": {
+            "default": false,
+            "description": "They asked to be emailed about updates.",
+            "title": "Updates",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "givenName",
+          "familyName",
+          "institution",
+          "termsVersion"
+        ],
+        "title": "SignUpForm",
+        "type": "object"
+      },
       "SignUpProof": {
         "additionalProperties": false,
         "description": "A solved ``SignUpChallenge``.",
@@ -19186,6 +19331,22 @@
         "title": "Undo",
         "type": "object"
       },
+      "Unsubscribe": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "What the link at the end of the email carries.",
+            "maxLength": 200,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "Unsubscribe",
+        "type": "object"
+      },
       "UnsupportedCount": {
         "additionalProperties": false,
         "properties": {
@@ -19203,6 +19364,197 @@
           "items"
         ],
         "title": "UnsupportedCount",
+        "type": "object"
+      },
+      "UpdateEmailOut": {
+        "additionalProperties": false,
+        "properties": {
+          "delivered": {
+            "description": "How many emails have gone out so far.",
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "recipients": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many people it was for when it was sent.",
+            "title": "Recipients"
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentat"
+          },
+          "sentBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email of the superadmin who sent it; null once their account is gone.",
+            "title": "Sentby"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "testedAt": {
+            "format": "date-time",
+            "title": "Testedat",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textit"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "text",
+          "subjectIt",
+          "textIt",
+          "testedAt",
+          "sentAt",
+          "sentBy",
+          "recipients",
+          "delivered"
+        ],
+        "title": "UpdateEmailOut",
+        "type": "object"
+      },
+      "UpdateEmailSend": {
+        "additionalProperties": false,
+        "properties": {
+          "recipients": {
+            "description": "How many people the page said it goes to (409 `recipients-changed` when they are others\nby now).",
+            "minimum": 1.0,
+            "title": "Recipients",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recipients"
+        ],
+        "title": "UpdateEmailSend",
+        "type": "object"
+      },
+      "UpdateEmailText": {
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectIt": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectit"
+          },
+          "text": {
+            "description": "Plain text; an empty line starts a paragraph, and http and https addresses become links.",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "textIt": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For the people whose language is Italian; the others, and everybody without it, get the\nEnglish one.",
+            "title": "Textit"
+          }
+        },
+        "required": [
+          "subject",
+          "text"
+        ],
+        "title": "UpdateEmailText",
+        "type": "object"
+      },
+      "UpdateEmails": {
+        "additionalProperties": false,
+        "properties": {
+          "recipients": {
+            "description": "How many people an email would go to now.",
+            "title": "Recipients",
+            "type": "integer"
+          },
+          "sent": {
+            "description": "What was sent, latest first.",
+            "items": {
+              "$ref": "#/components/schemas/UpdateEmailOut"
+            },
+            "title": "Sent",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recipients",
+          "sent"
+        ],
+        "title": "UpdateEmails",
         "type": "object"
       },
       "UpdateProject": {
@@ -19280,6 +19632,60 @@
           }
         },
         "title": "UpdateProject",
+        "type": "object"
+      },
+      "UpdatesChange": {
+        "additionalProperties": false,
+        "properties": {
+          "wanted": {
+            "title": "Wanted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "wanted"
+        ],
+        "title": "UpdatesChange",
+        "type": "object"
+      },
+      "UpdatesConsent": {
+        "additionalProperties": false,
+        "description": "The account's consent to emails about updates (``auth.updates``).",
+        "properties": {
+          "consentedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last given.",
+            "title": "Consentedat"
+          },
+          "wanted": {
+            "default": false,
+            "description": "The consent stands: given, and not withdrawn since.",
+            "title": "Wanted",
+            "type": "boolean"
+          },
+          "withdrawnAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last withdrawn.",
+            "title": "Withdrawnat"
+          }
+        },
+        "title": "UpdatesConsent",
         "type": "object"
       },
       "UploadAsset": {
@@ -20433,6 +20839,48 @@
           }
         },
         "summary": "Export Chain",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/demo-accounts": {
+      "get": {
+        "description": "How many demo accounts there are, came in lately, opened a demo project and came back.",
+        "operationId": "admin_get_demo_accounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoAccounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Get Demo Accounts",
         "tags": [
           "admin"
         ]
@@ -23185,6 +23633,164 @@
         ]
       }
     },
+    "/v1/admin/update-emails": {
+      "get": {
+        "description": "How many people want emails about updates, and what was sent.",
+        "operationId": "admin_list_update_emails",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEmails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "List Update Emails",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/update-emails/test": {
+      "post": {
+        "description": "Have this exact text emailed to oneself, each version written, and keep it to be sent\n(409 `already-sent` when it was).",
+        "operationId": "admin_test_update_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Test Update Email",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/update-emails/{email_id}/send": {
+      "post": {
+        "description": "Send a tested text to everybody who asked for updates, once. It takes a new code from the\nauthenticator app (403 `second-step-required`), and is audited `instance.update-email`.",
+        "operationId": "admin_send_update_email_to_people",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "email_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Email Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmailSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Send Update Email To People",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/users": {
       "get": {
         "description": "Accounts by ID, optionally searched by email or name (case-insensitive substring).",
@@ -25583,7 +26189,7 @@
     },
     "/v1/me/profile": {
       "put": {
-        "description": "Give or change the account's profile (an account setting: not audited).",
+        "description": "Give or change the account's profile (an account setting: not audited). Refused (422\n`affiliation-required`) without the kind of affiliation, but for a demo account in no project\n(``users.asks_affiliation``).",
         "operationId": "me_set_profile",
         "requestBody": {
           "content": {
@@ -26062,6 +26668,58 @@
         ]
       }
     },
+    "/v1/me/sign-up": {
+      "post": {
+        "description": "What the sign-up page asked, sent once the emailed code opened the session. It fills in what\nthe account does not have and changes nothing else: an account that existed keeps its own\nprofile, and leaving the box about updates unticked withdraws no consent.",
+        "operationId": "me_finish_sign_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Finish Sign Up",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/v1/me/terms": {
       "post": {
         "description": "Accept the research-use terms in force. Refused (409 `terms-outdated`) for any other\nversion: the page showed older terms and must load the new ones. Accepting again keeps the\nfirst acceptance's time.",
@@ -26109,6 +26767,58 @@
           }
         },
         "summary": "Accept Terms",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/updates": {
+      "put": {
+        "description": "Ask to be emailed about updates, or stop it (an account setting: not audited).",
+        "operationId": "me_set_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatesChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesConsent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Set Updates",
         "tags": [
           "me"
         ]
@@ -39303,7 +40013,7 @@
     },
     "/v1/projects/{project_id}/visit": {
       "get": {
-        "description": "A visitor's key to a demo project, sealed from its escrow to the caller's X25519 key, and\nwhat its client checks it against. Members read the log and `GET \u2026/wrap` instead (409\n`not-a-visitor`).",
+        "description": "A visitor's key to a demo project, sealed from its escrow to the caller's X25519 key, and\nwhat its client checks it against. It records that the account opened the project\n(`project_visits`: first and last time). Members read the log and `GET \u2026/wrap` instead (409\n`not-a-visitor`).",
         "operationId": "projects_visit",
         "parameters": [
           {
@@ -39406,6 +40116,143 @@
         "summary": "Get Wrap",
         "tags": [
           "keys"
+        ]
+      }
+    },
+    "/v1/updates/unsubscribe": {
+      "post": {
+        "description": "Stop the emails about updates, signed in or not. The link of any of them is the credential\n(404 when it is not the server's). Again, it changes nothing.",
+        "operationId": "updates_unsubscribe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Unsubscribe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Unsubscribe",
+        "tags": [
+          "updates"
+        ]
+      }
+    },
+    "/v1/updates/unsubscribe/{token}": {
+      "get": {
+        "description": "That address opened as a page, by a mail program that does not post to it or a scanner: the\npage with the button. Nothing changes.",
+        "operationId": "updates_open_unsubscribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Open Unsubscribe",
+        "tags": [
+          "updates"
+        ]
+      },
+      "post": {
+        "description": "The same, as mail programs send it (RFC 8058): from no page of ours, with the token in the\naddress of the email's `List-Unsubscribe` header.",
+        "operationId": "updates_unsubscribe_one_click",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Unsubscribe One Click",
+        "tags": [
+          "updates"
         ]
       }
     },

@@ -25,6 +25,15 @@ function read(userId: string): ProfileDraft | null {
   }
 }
 
+/** Keeps a draft for the account's profile form, should it come to that (`SignUp`). */
+export function keepProfileDraft(userId: string, draft: ProfileDraft): void {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify({ user: userId, draft }));
+  } catch {
+    // Storage refused: the draft lasts as long as the page.
+  }
+}
+
 /** Forgets the kept draft (the server has the profile now). */
 export function forgetProfileDraft(): void {
   try {
@@ -42,11 +51,7 @@ export function useProfileDraft(
   const [draft, setDraft] = useState<ProfileDraft>(() => read(userId) ?? initial());
   const set = (next: ProfileDraft) => {
     setDraft(next);
-    try {
-      sessionStorage.setItem(KEY, JSON.stringify({ user: userId, draft: next }));
-    } catch {
-      // Storage refused: the draft lasts as long as the page.
-    }
+    keepProfileDraft(userId, next);
   };
   return [draft, set];
 }

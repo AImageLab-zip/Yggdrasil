@@ -17,6 +17,7 @@ import consoleRequest from "./tours/console.request.json";
 import consoleRequests from "./tours/console.requests.json";
 import consoleSettings from "./tours/console.settings.json";
 import consoleStatus from "./tours/console.status.json";
+import consoleUpdates from "./tours/console.updates.json";
 import consoleUser from "./tours/console.user.json";
 import consoleUsers from "./tours/console.users.json";
 import data from "./tours/data.json";
@@ -52,6 +53,7 @@ import snapshots from "./tours/snapshots.json";
 import statistics from "./tours/statistics.json";
 import statisticsServer from "./tours/statistics.server.json";
 import unlock from "./tours/unlock.json";
+import unsubscribe from "./tours/unsubscribe.json";
 import welcome from "./tours/welcome.json";
 import whatsNewCatalog from "./tours/whats-new.catalog.json";
 import whatsNewCorrection from "./tours/whats-new.correction.json";
@@ -77,6 +79,7 @@ export const TOURS = {
   "console.projects": consoleProjects as Tour,
   "console.request": consoleRequest as Tour,
   "console.requests": consoleRequests as Tour,
+  "console.updates": consoleUpdates as Tour,
   "console.user": consoleUser as Tour,
   "console.users": consoleUsers as Tour,
   "console.settings": consoleSettings as Tour,
@@ -112,6 +115,7 @@ export const TOURS = {
   "new-browser": newBrowser as Tour,
   "remove-admin": removeAdmin as Tour,
   "sign-up": signUp as Tour,
+  unsubscribe: unsubscribe as Tour,
   snapshots: snapshots as Tour,
   statistics: statistics as Tour,
   "statistics.server": statisticsServer as Tour,

@@ -9,14 +9,15 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from conftest import SignIn, create_user
+from conftest import NewProject, SignIn, create_user
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_projects import problem_type
 from test_requests_users import mail_to
 
-from ygg_api.auth.models import TermsAcceptance, User
+from ygg_api.auth.models import AccountTier, TermsAcceptance, User
 from ygg_api.auth.users import TERMS_VERSION
+from ygg_api.projects.models import Membership, MembershipState
 from ygg_api.projects.notify import send_invitation_email
 
 EARLIER = datetime(2020, 1, 15, tzinfo=UTC)
@@ -123,3 +124,40 @@ def test_the_web_app_shows_the_terms_in_force() -> None:
     source = Path(__file__).parents[3] / "apps/web/src/account/terms.ts"
     found = re.search(r'export const TERMS_VERSION = "([^"]+)"', source.read_text())
     assert found is not None and found[1] == TERMS_VERSION
+
+
+async def test_the_kind_of_affiliation_is_not_asked_of_demo_accounts_until_a_project_invites_them(
+    sign_in: SignIn, sessionmaker: async_sessionmaker[AsyncSession], new_project: NewProject
+) -> None:
+    without = {**PROFILE, "affiliation": None}
+    standard, _ = await sign_in()
+    refused = await standard.put("/v1/me/profile", json=without)
+    assert (refused.status_code, problem_type(refused)) == (422, "affiliation-required")
+    assert (await standard.get("/v1/me")).json()["asksAffiliation"] is True
+
+    http, body = await sign_in(tier=AccountTier.DEMO)
+    assert (await http.put("/v1/me/profile", json=without)).status_code == 200
+    me = (await http.get("/v1/me")).json()
+    assert me["profile"]["affiliation"] is None and me["asksAffiliation"] is False
+
+    project = await new_project()
+    async with sessionmaker() as db:
+        db.add(
+            Membership(
+                project_id=project.id,
+                user_id=uuid.UUID(body["user"]["id"]),
+                role="viewer",
+                state=MembershipState.INVITED,
+            )
+        )
+        await db.commit()
+    assert (await http.get("/v1/me")).json()["asksAffiliation"] is True
+    assert (await http.put("/v1/me/profile", json=without)).status_code == 422
+    # The invitation says what the first visit still asks.
+    await http.post("/v1/me/terms", json={"version": TERMS_VERSION})
+    email = body["user"]["email"]
+    await send_invitation_email(email, "Lung nodules", "viewer")
+    assert "affiliation" in (await mail_to(email))[0]["Text"]
+    assert (await http.put("/v1/me/profile", json=PROFILE)).status_code == 200
+    await send_invitation_email(email, "Lung nodules", "viewer")
+    assert "affiliation" not in (await mail_to(email))[0]["Text"]

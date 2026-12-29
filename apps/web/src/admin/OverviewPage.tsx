@@ -24,6 +24,7 @@ import { usePageGuide } from "../guides/GuideContext.tsx";
 import { TOURS } from "../guides/tours.ts";
 import { formatDateTime } from "../i18n/DateTime.tsx";
 import { ConsolePage, Panel, STICKY_HEADER } from "./ConsolePage.tsx";
+import { DemoStrip } from "./DemoAccounts.tsx";
 import {
   type AdminProject,
   activityQuery,
@@ -475,7 +476,7 @@ function StatusCard() {
           <ArrowRight aria-hidden className="rtl:-scale-x-100" />
         </Link>
       }
-      className="lg:col-start-4 lg:row-span-3 lg:row-start-1"
+      className="lg:col-start-4 lg:row-span-4 lg:row-start-1"
       bodyClassName="flex flex-col gap-3 px-3 pb-3"
     >
       <Services compact />
@@ -566,10 +567,11 @@ export function AdminOverviewPage() {
       className="overflow-auto lg:overflow-hidden"
     >
       <Figures />
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-4 lg:grid-rows-[minmax(0,1fr)_auto_auto]">
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-4 lg:grid-rows-[minmax(0,1fr)_auto_auto_auto]">
         <Requests />
         <StatusCard />
         <Attention />
+        <DemoStrip />
         <MaintenanceStrip />
       </div>
     </ConsolePage>

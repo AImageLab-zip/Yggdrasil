@@ -536,13 +536,15 @@ export interface UserFilter {
   /** A case-insensitive substring of the email. */
   readonly email: string;
   readonly status: UserStatus | "all";
+  /** `demo`: the accounts people made themselves. */
+  readonly tier: "demo" | "all";
 }
 
 /** Accounts matching `filter`, a page of 100 at a time (the server searches). */
 export function adminUsersQuery(filter: UserFilter) {
   const email = filter.email.trim();
   return infiniteQueryOptions({
-    queryKey: ["admin", "users", { email, status: filter.status }],
+    queryKey: ["admin", "users", { email, status: filter.status, tier: filter.tier }],
     queryFn: async ({ pageParam }: { pageParam: string | undefined }) =>
       unwrap(
         await api.GET("/v1/admin/users", {
@@ -551,6 +553,7 @@ export function adminUsersQuery(filter: UserFilter) {
               limit: USER_PAGE,
               ...(email && { email }),
               ...(filter.status !== "all" && { status: filter.status }),
+              ...(filter.tier !== "all" && { tier: filter.tier }),
               ...(pageParam && { after: pageParam }),
             },
           },
@@ -561,6 +564,12 @@ export function adminUsersQuery(filter: UserFilter) {
       page.length < USER_PAGE ? undefined : page[page.length - 1]?.id,
   });
 }
+
+/** How many people the public sign-up brought, and how many opened a demo and came back. */
+export const demoAccountsQuery = queryOptions({
+  queryKey: ["admin", "demo-accounts"],
+  queryFn: async () => unwrap(await api.GET("/v1/admin/demo-accounts")),
+});
 
 export function adminUserQuery(userId: string) {
   return queryOptions({
