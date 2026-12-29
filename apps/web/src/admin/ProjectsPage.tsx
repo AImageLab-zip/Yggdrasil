@@ -29,6 +29,7 @@ import {
 } from "./data.ts";
 import { formatBytes } from "./format.ts";
 import { Pager, usePageSize } from "./Pager.tsx";
+import { quotaWords } from "./quota.ts";
 import { NewProjectButton } from "./RequestPage.tsx";
 import { useSettled } from "./UsersPage.tsx";
 
@@ -97,15 +98,15 @@ function StorageCell({ project }: { project: AdminProject }) {
     quota: formatBytes(intl, quota),
   });
   return (
-    <div className="flex w-36 flex-col gap-1">
-      <span className="text-xs whitespace-nowrap">{text}</span>
-      <Meter
-        aria-label={intl.formatMessage(messages.storage)}
-        value={used}
-        maxValue={Math.max(quota, 1)}
-        valueLabel={text}
-      />
-    </div>
+    <Meter
+      aria-label={intl.formatMessage(messages.storage)}
+      value={used}
+      maxValue={Math.max(quota, 1)}
+      valueLabel={text}
+      showValue
+      {...quotaWords(intl)}
+      className="w-56"
+    />
   );
 }
 

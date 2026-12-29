@@ -119,9 +119,10 @@ describe.each(themes)("%s theme", (theme) => {
     }
   });
 
-  test("chart tracks and the lowest heat-map step are at least 3:1 (WCAG 1.4.11)", () => {
-    for (const bg of ["surface", "canvas"]) {
-      expect(contrast(c("track"), c(bg)), `track on ${bg}`).toBeGreaterThanOrEqual(3);
+  test("a bar's fill against its track, and the lowest heat-map step, are at least 3:1 (WCAG 1.4.11)", () => {
+    // The track itself carries nothing (the value is beside it or announced): the fill must show on it.
+    for (const fill of ["signal-600", "warn", "error"]) {
+      expect(contrast(c(fill), c("track")), `${fill} on track`).toBeGreaterThanOrEqual(3);
     }
     // The console's weekly heat map, drawn on a panel, starts its ramp at ink-500.
     expect(contrast(c("ink-500"), c("surface")), "ink-500 on surface").toBeGreaterThanOrEqual(3);

@@ -14,7 +14,7 @@ colors:
   ink-900: "#0c0e12"
   image-well: "#000000"
   surface: "#ffffff"
-  track: "#858b98"
+  track: "#e5e8ed"
   on-fill: "#ffffff"
   signal-50: "#e9fcf4"
   signal-200: "#aeecd5"
@@ -192,7 +192,7 @@ Yggdrasil looks like an instrument, not a brochure: sharp, clear and modern. Ink
 
 The image is the most important thing on any screen that shows one. The image well is true black in both themes, the Workspace is forced dark, and its chrome is neutral but for one accent: ash green marks what is selected, active or current, as thin lines, icons and faint tints. Every other saturated colour there belongs to the annotation labels, and nothing the app draws on the image is the accent. Text over an image is minimal and quiet; detail appears on hover, on focus or when a value changes.
 
-The pixel/voxel style is an accent people notice, never the core: the line of pixels on the landing stage's cutting plane, the cell-segmented progress and meter tracks, the eight-cell loader, and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.
+The pixel/voxel style is an accent people notice, never the core: the line of pixels on the landing stage's cutting plane and the pixel cut used for tiny counters. Yggdrasil is not a pixel-art system; everything else is plain grotesk type on flat, square surfaces.
 
 **Key Characteristics:**
 - Square corners (0 px) on every control and panel; radio buttons stay round.
@@ -227,7 +227,7 @@ A cool ink neutral scale plus flat single-purpose hues, every one declared once 
 - **Subtle** (#eceef2 / #16181d; `ink-100`): hover and wells.
 - **Line** (#dfe2e8 / #21242b; `ink-200`) and **Line Strong** (#737a88 / #686e7b; `ink-500`, 3:1 for control borders).
 - **Muted Text** (#565c69 / #8d93a0; `ink-600`).
-- **Track** (#858b98 / #636976): the 3:1 edge of progress, meter and chart tracks.
+- **Track** (#e5e8ed / #2f333c): the empty part of a progress bar or meter. It carries nothing itself (the value is always beside it or announced); the fill on it is at least 3:1 in both themes: signal 4.5 / 6.0, warn 3.1 / 7.0, error 3.5 / 4.5 (light / dark).
 - **Image Well** (#000000; `ink-950`): true black in both themes, so a scan's own black meets no edge.
 
 ### Annotation labels
@@ -295,11 +295,11 @@ Flat by default: depth comes from tonal layering (canvas, surface, subtle) and 1
 
 Square corners everywhere: `rounded-control` and `rounded-panel` are both 0 px, and Tailwind's default radii are removed from the theme. The radio button (and its dot) is the only round control. Borders are 1 px (`line` for structure, `line-strong` for control edges); selected tabs use a 2 px underline; toasts carry a 4 px status edge on the start side. Status dots in badges are small squares of `currentColor`; label swatches, status marks, slider thumbs, counts and initials are square too.
 
-The cell is the recurring form: the eight-cell loader (3 px squares on a 4 px pitch, lit three beats of eight), the progress and meter tracks cut into 8 px cells with 2 px gaps (`cell-track`), the square lattice behind the app's empty states (never behind text, never on the website), and the "go" arrow after a link drawn as a clipped cell.
+The cell is the recurring form: the square lattice behind the app's empty states (never behind text, never on the website), and the "go" arrow after a link drawn as a clipped cell.
 
 **The Square Corner Rule.** If it is not a radio button, it has no radius.
 
-**The Plain Ground Rule.** The website never has a background of squares: no grid, lattice, checker or mosaic behind or beside its content, on any page, band, picture or preview image (owner, 2026-12-22). A band is one plain colour, canvas, surface or true black, and neighbouring bands differ. Ciphertext is drawn as fine grain, never as coloured cells. Single pixel accents on data (a progress track, the line that wipes a scan in) are not a background and may stay while they do not read as a pattern.
+**The Plain Ground Rule.** The website never has a background of squares: no grid, lattice, checker or mosaic behind or beside its content, on any page, band, picture or preview image (owner, 2026-12-22). A band is one plain colour, canvas, surface or true black, and neighbouring bands differ. Ciphertext is drawn as fine grain, never as coloured cells. Single pixel accents on data (the line that wipes a scan in) are not a background and may stay while they do not read as a pattern.
 
 ## Components
 
@@ -335,7 +335,12 @@ Step markers (the request's next steps, the full editor's groups) are 24-28 px s
 Popover, menu, dialog and sheet: surface, 1 px `line` border, 0 px radius, the overlay shadow. Tooltips are the inverse: ink fill, surface text, 12 px. Dialogs sit on a 60% black scrim with 16 px padding and a 16 px semibold title.
 
 ### Progress, meters and loading
-Progress and meter bars are 8 px high on the cell track; progress fills with `signal-600`, meters with signal, warn or error by level; indeterminate slides a 40% bar (off under reduced motion). Tracks are only as wide as the whole cells that fit and fills light whole cells (`cell-width`, `cell-fill`): a cell is never cut or half lit. The loader is the eight-cell ring (64 px in viewers, 32 px elsewhere) with an optional byte bar and, in viewers, a rotating one-line quip.
+Every progress bar and meter is one flat strip (`Strip`): 6 px high, square, the full width of its place, no outline and no cells, on the `track` colour. The fill is signal for progress and for a meter below its warning, then warn and error by level. Its length is exact: the true share, at least 2 px above 0, nothing at 0, and never within 2 px of the end until it is full, so nothing looks done before it is. The number is always beside the strip or announced, so the strip is not the only carrier of the value.
+
+- **Small whole counts:** a bar or meter whose range is 2 to 6 whole things (2 of 3 photos, 1 of 4 readers) is cut into that many pieces, 3 px apart, the filled ones solid. The component decides from an integer value and maximum; a percentage, bytes and a quota (a meter that can turn warn or error) are never cut.
+- **Nearly full and full:** a quota meter shows a small sign and a word beside its value from the warning level ("Nearly full", a triangle) and at the error level ("Full", a square with a bar), in `warn-fg` and `error-fg`: colour, shape and word. The caller words them (`warnLabel`, `errorLabel`), and they are announced with the value. Where a place already says it in words, it does not say it twice.
+- **No known end:** a piece of 28% runs along the strip; with reduced motion the whole strip is striped and still. The fill starts at the reading side, so it mirrors in right-to-left. In forced colours (high contrast) the track is a bordered box and the fill the system highlight.
+- **The loader** (`Loader`, in the Spinner and the guided set-up while the assistant writes) is a thin square whose edge a line of the accent runs round in 1.5 s: 44 px in viewers, 22 px elsewhere, drawn on whole pixels. It is the accent because a loader is current work, the thing that is active now. With reduced motion the line stands still part way round and the square gently pulses. The Spinner adds an optional strip of the bytes read and, in viewers, a rotating one-line quip.
 
 Console charts draw one series in ink (`ink-600`, the bar under the readout in `fg`) with square marks; the weekly heat map ramps `ink-500` to `ink-900` from an empty `subtle` cell. The accent in a chart would be a second job.
 
@@ -391,6 +396,6 @@ The 2026-12-19 grep found accent fills, 56 `rounded-full` and 7 other radii, 58 
 - **The accent beside an image, older than the rule:** the frame of the active series in a comparison (`SideBySide.tsx`, `signal-400`) stays as it was; the hanging layout's frame is ink.
 - **Round:** the radio button and its dot only (`RadioGroup.tsx`).
 - **Sizes outside the scale, not text classes:** SVG text drawn in image or chart units (`ShapeOverlay` measurement labels, the dental odontogram's tooth numbers), which scale with their drawing. The landing site keeps its own 13 / 15 / 17 px steps (`apps/landing`, not touched by this pass).
-- **Motion that follows a value, not a state:** the loader's byte bar (200 ms), the image overlay details' fade (100 ms), the video bar's fade and the replay caption's dimming, the dictation level meter; everything else runs on `--ygg-snap`.
+- **Motion that follows a value, not a state:** the loader's byte strip (200 ms), the image overlay details' fade (100 ms), the video bar's fade and the replay caption's dimming, the dictation level meter; everything else runs on `--ygg-snap`.
 - **Colour literals:** the unknown-label grey `#9a9a9a` drawn into labelmaps (a data colour the canvas needs as a hex); `#e6ebea` text over the black well of the dental plugin's photo viewer (an old-palette light grey; harmless on black, left for the plugin's next change).
 - **No accent badge:** `HistorySection`'s idle and discarded marks were its last use; they are attributes, so neutral, since the accent means selected in the Workspace too (2026-12-22).

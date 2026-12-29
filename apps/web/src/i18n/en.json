@@ -614,6 +614,8 @@
   "admin.projects.storageOf": "{used} of {quota}",
   "admin.projects.studies": "Studies",
   "admin.projects.tableLabel": "Projects of this instance",
+  "admin.quota.full": "Full",
+  "admin.quota.nearlyFull": "Nearly full",
   "admin.request.actionNamed": "{action}: {title}",
   "admin.request.adminEmail": "First admin's email",
   "admin.request.annotators": "Annotators",

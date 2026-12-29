@@ -444,13 +444,18 @@ describe("Spinner", () => {
   test("says what loads, and the bytes read inside a load progress", async () => {
     const { rerender } = render(<Spinner label="Loading the images…" data-guide="spinner" />);
     expect(screen.getByRole("status").textContent).toBe("Loading the images…");
-    // Eight cells lighting in turn, not the old tree; big in viewers by default.
-    const ring = document.querySelector('[data-part="ring"]');
-    expect(ring?.getAttribute("aria-hidden")).toBe("true");
-    expect(ring?.querySelectorAll("rect.animate-cell")).toHaveLength(8);
-    expect(ring?.getAttribute("class")).toContain("motion-reduce:animate-pulse");
-    expect(ring?.getAttribute("class")).toContain("size-11");
-    expect(document.querySelector('[data-part="tree"]')).toBeNull();
+    // A square whose edge a line runs round: a thin edge and a running accent line; big in
+    // viewers by default; still and pulsing with reduced motion.
+    const loader = document.querySelector('[data-part="loader"]');
+    expect(loader?.getAttribute("aria-hidden")).toBe("true");
+    expect(loader?.querySelectorAll("rect")).toHaveLength(2);
+    expect(
+      loader?.querySelectorAll("rect.animate-trace.motion-reduce\\:animate-none"),
+    ).toHaveLength(1);
+    expect(loader?.getAttribute("class")).toContain("motion-reduce:animate-pulse");
+    expect(loader?.getAttribute("class")).toContain("size-11");
+    expect(loader?.getAttribute("viewBox")).toBe("0 0 44 44");
+    expect(document.querySelector('[data-part="ring"]')).toBeNull();
     // Without quips (pages, dialogs) the label is the visible line, and there is no quip.
     expect(screen.getByRole("status").className).not.toContain("sr-only");
     expect(document.querySelector('[data-part="quip"]')).toBeNull();
@@ -469,6 +474,10 @@ describe("Spinner", () => {
     const bar = screen.getByRole("progressbar", { name: "Loading the images…" });
     expect(bar.getAttribute("aria-valuenow")).toBe("10");
     expect(bar.getAttribute("aria-valuetext")).toBe("10 of 40 bytes");
+    // The bytes are the same strip as every other bar, a quarter of it.
+    expect(bar.querySelector('[data-part="strip"] .strip-fill')?.getAttribute("style")).toContain(
+      "--share: 0.25",
+    );
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
     await expectNoAxeViolations();
   });

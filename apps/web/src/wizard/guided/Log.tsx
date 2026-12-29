@@ -11,6 +11,7 @@ import {
   Button,
   Checkbox,
   cn,
+  Loader,
   Logo,
   NumberField,
   Radio,
@@ -612,24 +613,6 @@ function SpeakerLine({ speaker, changing }: { speaker: Speaker; changing: boolea
   );
 }
 
-/** The assistant at work: three cells lit in turn (still, with reduced motion). */
-function Typing() {
-  return (
-    <svg viewBox="0 0 11 3" aria-hidden className="h-1.5 w-5.5 shrink-0 fill-fg-muted">
-      {[0, 1, 2].map((i) => (
-        <rect
-          key={i}
-          x={i * 4}
-          width="3"
-          height="3"
-          className="animate-cell motion-reduce:animate-none"
-          style={{ animationDelay: `${(i - 3) * 0.32}s` }}
-        />
-      ))}
-    </svg>
-  );
-}
-
 /**
  * The log, scrolled to its newest entry, with the brief and attention notices around it, and
  * under them what the person can do now (`answers`).
@@ -811,7 +794,7 @@ export function Log({
               </p>
             )}
             <p className="flex items-center gap-2 text-sm text-fg-muted">
-              <Typing />
+              <Loader size="sm" />
               {/* Announced once; the sentence itself is read when it lands in the log. */}
               <span
                 className={cn(streaming !== undefined && "sr-only")}

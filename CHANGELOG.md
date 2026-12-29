@@ -6,6 +6,7 @@ What changed in each release of Yggdrasil, for the people who use it and the peo
 
 ### For everybody
 
+- **Progress bars and meters are flat strips, exact to the pixel, with a new loader.** A bar shows the true share instead of whole cells, so 57 MiB of 200 GiB is a sliver, not 7%. A few whole things (2 of 3) are cut into pieces. Storage that is nearly full or full says so in words and with a sign, not only in colour. The loader is a square with a line running round its edge.
 - **Trying the demo takes one page and a code.** Your email, name and institution, the terms, and you are in: the demo's images open at once. No second form, and the tour waits until you ask for it.
 - **You can ask to be emailed about updates to Yggdrasil**, on the sign-up page or on your Profile page. It is off unless you ask, and every email has a link that stops them without signing in.
 - **Admins with an authenticator app sign in with either code**: the one we email, or the one the app shows. Choose on the sign-in page, or at `ygg login`. The email is no longer needed when you have the app at hand.
