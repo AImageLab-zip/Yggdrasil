@@ -289,7 +289,8 @@ class AuditAction(StrEnum):
     """An unused account was emailed that it will be deleted (instance chain, no actor)."""
     USER_DELETE = "user.delete"
     """A superadmin deleted an account that was never used: never signed in, never had keys,
-    no membership but revoked invitations (instance chain)."""
+    no membership but revoked invitations; or, without an actor, `ygg-admin delete-account` deleted
+    one whose person asked for it, with the note `nameless` as above (instance chain)."""
     PROJECT_REQUEST_APPROVE = "project-request.approve"
     PROJECT_REQUEST_DECLINE = "project-request.decline"
     PROJECT_REQUEST_ASK = "project-request.ask"

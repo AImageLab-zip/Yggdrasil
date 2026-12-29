@@ -34,6 +34,12 @@ in the signed logs, and so do the audit chains, which hold IDs only. A project's
 the address an invitation was sent to: no record of it can change without breaking it for every
 member.
 
+**On request** (``delete_requested``, ``ygg-admin delete-account``) the operator deletes the account
+of a person who asked, however lately used and whatever projects they are in: their memberships end
+as above. Refused for a superadmin, the only admin of a project, and a member of a project the
+server cannot sign for, such as an end-to-end encrypted one, whose admin removes them first (their
+browser makes the project's next key).
+
 Each account is locked and looked at again before it goes, in a transaction of its own, and the
 conditions are in the statement that deletes it: a sign-in or an invitation that came first keeps
 it. Warnings and deletions are in the instance audit chain, by ID.
@@ -76,7 +82,9 @@ import ygg_api.processors.models
 import ygg_api.snapshots.models  # noqa: F401
 from ygg_api import audit, jobs, mail
 from ygg_api.auth.models import Session, User, UserStatus
+from ygg_api.auth.users import find_user
 from ygg_api.db import Base
+from ygg_api.errors import ProblemError
 from ygg_api.i18n import catalog, format_date, pick
 from ygg_api.instance.models import Feedback
 from ygg_api.projects import log, server
@@ -239,7 +247,7 @@ class Unused:
 
 
 async def kept_because(db: AsyncSession, settings: Settings, user_id: uuid.UUID) -> list[str]:
-    """Why an unused account's demo projects keep it. Reads only."""
+    """Why an account's projects keep it. Reads only."""
     reasons = []
     for project, sole in await db.execute(
         select(Project, _left_without_admin(Membership))
@@ -248,12 +256,18 @@ async def kept_because(db: AsyncSession, settings: Settings, user_id: uuid.UUID)
         .order_by(Project.slug)
     ):
         state = await log.log_state(db, project.id)
+        name = f"the {'demo ' if project.demo else ''}project {project.slug}"
         if sole:
-            reasons.append(f"only admin of the demo project {project.slug}: appoint another first")
+            reasons.append(f"only admin of {name}: appoint another first")
+        elif not project.open:
+            reasons.append(
+                f"the server cannot sign for {name}, which is end-to-end encrypted: an admin of it "
+                "has to remove them first"
+            )
         elif project.server_admin_at is None or not (state and server.is_admin(settings, state)):
             reasons.append(
-                f"the server cannot sign its removal from the demo project {project.slug}: one of "
-                "the project's admins has to open it once, or remove them"
+                f"the server cannot sign its removal from {name}: one of the project's admins has "
+                "to open it once, or remove them"
             )
     return reasons
 
@@ -359,7 +373,9 @@ async def delete_unused(
     """Delete one account if it is still to be deleted, and commit. True when its nameless row
     stays, None when the account was kept."""
     try:
-        left = await _delete(db, settings, user_id, days, moment)
+        left = await _delete(
+            db, settings, user_id, to_delete(days, moment), moment, audit.AuditAction.USER_PURGE
+        )
     except Exception:
         # One account must not hold up the others: it stays as it was, for the next sweep.
         await db.rollback()
@@ -372,9 +388,93 @@ async def delete_unused(
     return left
 
 
+@dataclass(frozen=True)
+class Requested:
+    """What deleting an account a person asked to have deleted does, or did."""
+
+    tier: str
+    last_used: datetime
+    projects: tuple[str, ...]
+    """Each project they leave: its slug, title, their role and state."""
+    nameless: bool
+    named_by: dict[str, int]
+    """The records that keep the nameless row: how many in each table."""
+
+
+async def delete_requested(
+    db: AsyncSession, settings: Settings, email: str, *, apply: bool
+) -> Requested:
+    """Delete the account of ``email``, whose person asked for it, and commit; or, without
+    ``apply``, do the same and take it all back, to say exactly what would happen. Nobody is
+    emailed. 404 `not-found`; 409 `superadmin`, or `account-kept` with every reason."""
+    user = await find_user(db, email)
+    if user is None:
+        raise ProblemError(404, "not-found", f"No account {email}.")
+    if user.is_superadmin:
+        raise ProblemError(
+            409, "superadmin", "This account is a superadmin's: take that role away first."
+        )
+    if kept := await kept_because(db, settings, user.id):
+        raise ProblemError(409, "account-kept", "Cannot be deleted: " + "; ".join(kept) + ".")
+    user_id, tier = user.id, user.tier.value
+    used = (await db.execute(select(last_used()).where(User.id == user_id))).scalar_one()
+    projects = tuple(
+        f"{project.slug} ({project.title}): {membership.role}, {membership.state.value}"
+        for project, membership in await db.execute(
+            select(Project, Membership)
+            .join(Membership, Membership.project_id == Project.id)
+            .where(Membership.user_id == user_id, Membership.state != MembershipState.REMOVED)
+            .order_by(Project.slug)
+        )
+    )
+    allowed = and_(
+        User.deleted_at.is_(None),
+        User.is_superadmin.is_(false()),
+        ~exists().where(
+            Membership.user_id == User.id,
+            Membership.state != MembershipState.REMOVED,
+            _left_without_admin(Membership),
+        ),
+    )
+    try:
+        nameless = await _delete(
+            db, settings, user_id, allowed, datetime.now(UTC), audit.AuditAction.USER_DELETE
+        )
+        if nameless is None:
+            raise ProblemError(409, "account-kept", "Its projects changed meanwhile: try again.")
+        named_by = await _named_by(db, user_id) if nameless else {}
+        if apply:
+            await db.commit()
+    finally:
+        await db.rollback()
+    return Requested(tier, used, projects, nameless, named_by)
+
+
+async def _named_by(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for table in Base.metadata.sorted_tables:
+        keys = [key.parent for key in table.foreign_keys if key.column.table is User.__table__]
+        if keys and (
+            count := await db.scalar(
+                select(func.count())
+                .select_from(table)
+                .where(or_(*(column == user_id for column in keys)))
+            )
+        ):
+            counts[table.name] = count
+    return counts
+
+
 async def _delete(
-    db: AsyncSession, settings: Settings, user_id: uuid.UUID, days: int, moment: datetime
+    db: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    allowed: ColumnElement[bool],
+    moment: datetime,
+    action: audit.AuditAction,
 ) -> bool | None:
+    """Delete an account that is ``allowed`` to go, recorded as ``action``; the caller commits, or
+    takes it back. As ``delete_unused``."""
     # Projects before the account and by ID, then their chains before the instance's: the order
     # every other path takes them in.
     projects = {
@@ -390,7 +490,7 @@ async def _delete(
     }
     # From here nobody signs in to it or invites it.
     await db.execute(select(User.id).where(User.id == user_id).with_for_update())
-    due = and_(User.id == user_id, to_delete(days, moment))
+    due = and_(User.id == user_id, allowed)
     if await db.scalar(select(User.id).where(due)) is None:
         return None
     memberships = await db.scalars(
@@ -402,18 +502,19 @@ async def _delete(
     for membership in memberships.all():
         project = projects.get(membership.project_id)
         if project is None:
-            return None  # Let in to another demo project meanwhile.
+            return None  # Let in to another project meanwhile.
         state = await log.log_state(db, project.id)
         if state is None or not server.is_admin(settings, state):
             logger.warning(
-                "Unused account kept: the server cannot take it out of a demo project",
+                "Account kept: the server cannot take it out of a project",
                 extra={"user_id": user_id, "project_id": project.id},
             )
             return None
+        member = str(user_id) in state.members
         await server.remove(db, settings, project, state, membership)
         await audit.append(
             db,
-            audit.AuditAction.MEMBER_REMOVE,
+            audit.AuditAction.MEMBER_REMOVE if member else audit.AuditAction.INVITATION_REVOKE,
             actor_id=None,
             object_id=user_id,
             project_id=project.id,
@@ -438,7 +539,7 @@ async def _delete(
         return None
     await audit.append(
         db,
-        audit.AuditAction.USER_PURGE,
+        action,
         actor_id=None,
         object_id=user_id,
         instance=True,

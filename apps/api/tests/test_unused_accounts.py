@@ -18,7 +18,7 @@ from test_annotations import Lab, lab  # noqa: F401 (fixture)
 from test_audit import check
 from test_data import _bucket_configured, data  # noqa: F401 (fixtures)
 from test_demo_projects import demo_ring
-from test_members import new_email
+from test_members import Keyring, new_email
 from test_requests_users import mail_to, run_mail_jobs
 from test_server_admin import join_server
 from test_sign_up import sign_up, sign_up_open  # noqa: F401 (fixture)
@@ -35,6 +35,7 @@ from ygg_api.auth.models import (
     UserStatus,
 )
 from ygg_api.db import Base
+from ygg_api.errors import ProblemError
 from ygg_api.i18n import format_date
 from ygg_api.instance import retention, unused_accounts
 from ygg_api.instance.models import Feedback
@@ -647,6 +648,159 @@ async def test_an_author_becomes_nameless_and_everything_verifies(
     assert body["user"]["id"] != str(author.id) and body["user"]["profile"] is None
     again, _ = await ring.invite(author.email)
     assert again.status_code == 201 and again.json()["userId"] == body["user"]["id"]
+
+
+# --- On request -----------------------------------------------------------------------------------
+
+
+async def request(
+    sessionmaker: Sessions, settings: Settings, email: str, *, apply: bool
+) -> list[str]:
+    async with sessionmaker() as db:
+        done = await unused_accounts.delete_requested(db, settings, email, apply=apply)
+    return admin.deletion_report(email, done, applied=apply)
+
+
+async def deletions(sessionmaker: Sessions, user_id: uuid.UUID) -> list[tuple[Any, str | None]]:
+    async with sessionmaker() as db:
+        rows = await db.execute(
+            select(AuditEvent.actor_id, AuditEvent.note).where(
+                AuditEvent.object_id == user_id,
+                AuditEvent.action == "user.delete",
+                AuditEvent.project_id.is_(None),
+            )
+        )
+        return [(actor, note) for actor, note in rows]
+
+
+async def test_a_person_who_asks_is_deleted(
+    settings: Settings, new_project: NewProject, sign_in: SignIn, sessionmaker: Sessions
+) -> None:
+    """A member of a real, server-encrypted project, who used it today and another who only waits:
+    first only told, then done, without an email and with automatic deletion off."""
+    ring = await demo_ring(new_project, sessionmaker)
+    member = await ring.join(sign_in, role="annotator")
+    ended = await ring.admin.put(f"{ring.url}/demo", json={"demo": False})
+    assert ended.status_code == 200, ended.text
+
+    async def refused(email: str) -> str:
+        with pytest.raises(ProblemError) as problem:
+            await request(sessionmaker, settings, email, apply=True)
+        assert problem.value.slug == "account-kept"
+        return str(problem.value.detail)
+
+    slug = (await ring.project())["slug"]
+    assert f"cannot sign its removal from the project {slug}" in await refused(member.email)
+    await join_server(ring, signer=True)
+    invited, _ = await ring.invite(waiting := new_email(), "viewer")
+    assert invited.status_code == 201, invited.text
+    waiting_id = uuid.UUID(invited.json()["userId"])
+    before = await ring.state()
+
+    shown = "\n".join(await request(sessionmaker, settings, member.email, apply=False))
+    assert shown.startswith(f"Would delete: {member.email} (standard), last used ")
+    assert f"leaves {slug} (Glioma follow-up): annotator, active" in shown
+    assert "the row goes" in shown and "Nothing was changed. Add --yes" in shown
+    assert await there(sessionmaker, member.id) and await deletions(sessionmaker, member.id) == []
+    assert (await ring.state()).head_seq == before.head_seq
+    assert (await member.http.get(ring.url)).status_code == 200
+
+    jobs = await queued_jobs(sessionmaker)
+    for email, user_id in ((member.email, member.id), (waiting, waiting_id)):
+        done = await request(sessionmaker, settings, email, apply=True)
+        assert done[0].startswith("Deleted: ") and done[-1].startswith("No email was sent")
+        assert await row(sessionmaker, user_id) is None
+        assert await deletions(sessionmaker, user_id) == [(None, None)]
+    assert await queued_jobs(sessionmaker) == jobs
+    assert (await member.http.get("/v1/me")).status_code == 401
+    state = await ring.state()
+    assert str(member.id) not in state.members
+    assert all(i.status != "pending" for i in state.invitations.values() if i.email == waiting)
+    for chain in (None, ring.setup.id):
+        assert (await check(sessionmaker, chain)).valid
+
+
+async def queued_jobs(sessionmaker: Sessions) -> int:
+    async with sessionmaker() as db:
+        return int(await db.scalar(text("SELECT count(*) FROM procrastinate_jobs")) or 0)
+
+
+async def test_who_is_not_deleted_on_request(
+    settings: Settings,
+    new_project: NewProject,
+    sign_in: SignIn,
+    superadmin: Any,
+    sessionmaker: Sessions,
+) -> None:
+    async def refused(email: str) -> tuple[str, str]:
+        with pytest.raises(ProblemError) as problem:
+            await request(sessionmaker, settings, email, apply=True)
+        return problem.value.slug, str(problem.value.detail)
+
+    assert (await refused(new_email()))[0] == "not-found"
+    boss = (await superadmin.get("/v1/me")).json()["email"]
+    slug, detail = await refused(boss)
+    assert slug == "superadmin" and "take that role away first" in detail
+
+    # Members of an end-to-end encrypted project, and the only admin of a demo one.
+    ring = Keyring(await new_project())
+    await ring.rotate()
+    second = await ring.join(sign_in, role="admin")
+    reader = await ring.join(sign_in, role="annotator")
+    e2e = (await ring.project())["slug"]
+    alone = await demo_ring(new_project, sessionmaker)
+    await join_server(alone, signer=True)
+    sole = (await alone.project())["slug"]
+    admin_email = (await alone.admin.get("/v1/me")).json()["email"]
+    slug, detail = await refused(admin_email)
+    assert slug == "account-kept" and f"only admin of the demo project {sole}" in detail
+    assert "appoint another first" in detail
+    for person in (second, reader):
+        slug, detail = await refused(person.email)
+        assert slug == "account-kept"
+        assert f"the project {e2e}, which is end-to-end encrypted: an admin of it has to" in detail
+        assert await there(sessionmaker, person.id)
+
+
+async def test_an_author_who_asks_becomes_nameless(
+    settings: Settings,
+    lab: Lab,  # noqa: F811
+    sessionmaker: Sessions,
+) -> None:
+    author, ring = lab.annotator, lab.data.ring
+    tree = await lab.tree()
+    await lab.annotate(author.http, "finding", "series", tree.series[0])
+    del ring.recipients[author.id]
+    removal = {
+        "record": ring.sign("removal", subjectId=str(author.id)),
+        "rotation": ring.rotation(),
+    }
+    removed = await ring.admin.post(f"{ring.url}/removals", json=removal)
+    assert removed.status_code == 200, removed.text
+
+    for apply in (False, True):
+        report = "\n".join(await request(sessionmaker, settings, author.email, apply=apply))
+        assert "the row stays, emptied and nameless: records name it (" in report
+        assert "1 in annotations" in report and "memberships" not in report
+        assert "the address they were invited with" in report
+    left = await row(sessionmaker, author.id)
+    assert left is not None and left.deleted_at is not None
+    assert await deletions(sessionmaker, author.id) == [(None, "nameless")]
+
+
+async def test_the_command_does_nothing_without_yes(
+    settings: Settings, sessionmaker: Sessions, capsys: pytest.CaptureFixture[str]
+) -> None:
+    user = await account(sessionmaker, days=1)
+    for flags in ([], ["--yes"]):
+        args = admin.parser().parse_args(["delete-account", user.email, *flags])
+        await asyncio.to_thread(args.run, settings, args)
+        assert (await row(sessionmaker, user.id) is None) is bool(flags)
+    out = capsys.readouterr().out
+    assert "Would delete" in out and "No email was sent" in out
+    args = admin.parser().parse_args(["delete-account", user.email, "--yes"])
+    with pytest.raises(SystemExit, match="not-found"):
+        await asyncio.to_thread(args.run, settings, args)
 
 
 async def test_the_demo_period_still_applies_by_itself(

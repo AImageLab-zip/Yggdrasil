@@ -249,6 +249,36 @@ def unused_report(
     return lines
 
 
+def _delete_account(settings: Settings, args: argparse.Namespace) -> None:
+    async def run(session: AsyncSession) -> unused_accounts.Requested:
+        return await unused_accounts.delete_requested(session, settings, args.email, apply=args.yes)
+
+    try:
+        done = asyncio.run(_in_session(settings, run))
+    except ProblemError as exc:
+        sys.exit(f"ygg-admin: {exc.slug}: {exc.detail}")
+    print("\n".join(deletion_report(args.email, done, applied=args.yes)))
+
+
+def deletion_report(email: str, done: unused_accounts.Requested, *, applied: bool) -> list[str]:
+    """What `ygg-admin delete-account` prints."""
+    records = ", ".join(f"{count} in {table}" for table, count in done.named_by.items())
+    return [
+        f"{'Deleted' if applied else 'Would delete'}: {email} ({done.tier}), "
+        f"last used {done.last_used:%Y-%m-%d}",
+        *(f"  leaves {project}" for project in done.projects),
+        f"  the row stays, emptied and nameless: records name it ({records})"
+        if done.nameless
+        else "  the row goes: no record names it",
+        "  what remains: annotations and history without the name and, in the signed member list "
+        "of each project they were in, the address they were invited with",
+        "No email was sent: answer the person yourself."
+        if applied
+        else "Nothing was changed. Add --yes to delete it; no email is sent, so answer the person "
+        "yourself.",
+    ]
+
+
 async def create_account(
     settings: Settings, email: str, *, superadmin: bool = False, demo: bool = False
 ) -> None:
@@ -631,6 +661,19 @@ def parser() -> argparse.ArgumentParser:
         "--days", type=int, help="Another period than the setting's, to see who it would concern."
     )
     unused.set_defaults(run=_unused_accounts)
+
+    deletion = commands.add_parser(
+        "delete-account",
+        help="Delete the account of a person who asked for it, also a used one and a member of "
+        "projects: the row goes, or stays nameless when records name it. Refused for a "
+        "superadmin, a project's only admin, and a member of an end-to-end encrypted project, "
+        "whose admin removes them first. Audited; nobody is emailed.",
+    )
+    deletion.add_argument("email", type=_email)
+    deletion.add_argument(
+        "--yes", action="store_true", help="Do it; without this, only print what would happen."
+    )
+    deletion.set_defaults(run=_delete_account)
 
     backup_command = commands.add_parser(
         "backup",
