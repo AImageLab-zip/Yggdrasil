@@ -13,7 +13,7 @@ from ygg_api.annotations.models import AnnotationStatus, Method, TargetKind
 from ygg_api.annotations.routes import ProcessorActor, Provenance, UserActor
 from ygg_api.annotations.service import Payload, Placement, Scope, Target
 from ygg_api.annotations.tasks import COVERS_REF, COVERS_TYPE
-from ygg_api.covers.checks import spaces
+from ygg_api.covers.checks import UNSUPPORTED, can_cover, on_volume
 from ygg_api.covers.models import Cover, CoverRevision, CoverStatus
 from ygg_api.data.models import Asset, AssetRole, AssetState, Series
 from ygg_api.errors import InvalidParam, ProblemError
@@ -44,25 +44,19 @@ async def place(db: AsyncSession, scope: Scope, target: Target) -> tuple[Placeme
     placement = await annotations.locate(db, scope, target)
     if placement.series_id is None:
         raise RuntimeError("a series or an asset without its series")
-    series = await db.get_one(Series, placement.series_id)
-    known = spaces(series.plugin)
-    if known is not None and "slide" not in known:
-        wanted = (
-            TargetKind.SERIES
-            if "voxel" in known
-            else TargetKind.ASSET
-            if "pixel" in known
-            else None
+    plugin = await db.scalar(
+        select(Series.plugin).where(Series.id == placement.series_id, can_cover())
+    )
+    if plugin is None:
+        raise problem("/body/target", "anonymize-unsupported", UNSUPPORTED)
+    wanted = TargetKind.SERIES if on_volume(plugin) else TargetKind.ASSET
+    if target.kind is not wanted:
+        raise problem(
+            "/body/target/kind",
+            "not-a-picture",
+            f"A box on this series names its {wanted.value}.",
         )
-        if wanted is None:
-            raise problem("/body/target", "not-a-picture", "This series has no pictures.")
-        if target.kind is not wanted:
-            raise problem(
-                "/body/target/kind",
-                "not-a-picture",
-                f"A box on this series names its {wanted.value}.",
-            )
-    return placement, series.id
+    return placement, placement.series_id
 
 
 async def insert(

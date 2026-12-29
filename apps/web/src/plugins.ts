@@ -26,7 +26,8 @@ const stub = import.meta.env.VITE_YGG_STUB_INGEST === "1";
 export const registry = new PluginRegistry();
 /**
  * The modalities whose viewers the app ships: they black out the covered parts of pictures
- * (`@yggdrasil/cornerstone/covers`). A catalogue plugin's viewer draws its own pixels.
+ * (`@yggdrasil/cornerstone/covers`). A catalogue plugin's viewer draws its own pixels, so the
+ * Anonymize mode does not support it (`anonymize/supported.ts`).
  */
 export const shipped: Set<ModalityPlugin> = new Set();
 for (const modality of [volume, image2d, video, slide, ultrasound, mesh, signal, forms]) {

@@ -8,7 +8,18 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, delete, exists, or_, select, true, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    delete,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -18,36 +29,51 @@ from ygg_api.data.models import Series, Study
 from ygg_api.errors import ProblemError
 from ygg_api.projects.models import Project
 
-PICTURE_SPACES = frozenset({"pixel", "voxel", "slide"})
+UNSUPPORTED = (
+    "Anonymize supports pictures and volumes only. Videos, whole-slide images, 3D surfaces, "
+    "signals and forms cannot be covered or checked."
+)
+"""The detail of 422 `anonymize-unsupported`."""
 
 
 @functools.cache
-def spaces(plugin: str) -> frozenset[str] | None:
-    """The coordinate spaces of a built-in modality plugin; None for one this server has no
-    descriptor of."""
-    descriptor = contracts.modality_descriptors().get(plugin)
-    return None if descriptor is None else frozenset(descriptor.get("coordinateSpaces", []))
+def _plugins() -> tuple[frozenset[str], frozenset[str]]:
+    """The built-in modalities whose series can be covered: always, and only when their files are
+    DICOM. The second also take videos (ultrasound): a DICOM's frames are separate images one
+    steps through, an MP4's or WebM's are not."""
+    always, dicom = set(), set()
+    for ref, descriptor in contracts.modality_descriptors().items():
+        spaces = set(descriptor.get("coordinateSpaces", []))
+        if "voxel" in spaces or ("pixel" in spaces and "media-time" not in spaces):
+            always.add(ref)
+        elif "pixel" in spaces and "dicom" in {f["id"] for f in descriptor["formats"]}:
+            dicom.add(ref)
+    return frozenset(always), frozenset(dicom)
 
 
-@functools.cache
-def _no_pictures() -> tuple[str, ...]:
-    """Built-in modalities whose files have no pixels: surfaces, signals, forms."""
-    return tuple(
-        sorted(
-            ref
-            for ref, descriptor in contracts.modality_descriptors().items()
-            if not PICTURE_SPACES & set(descriptor.get("coordinateSpaces", []))
-        )
+def on_volume(plugin: str) -> bool:
+    """Whether the boxes of a built-in modality lie on its volume, not on its files."""
+    return "voxel" in contracts.modality_descriptors()[plugin]["coordinateSpaces"]
+
+
+def can_cover(series: Any = Series) -> ColumnElement[bool]:
+    """Whether the Anonymize mode supports a series, as SQL: pictures, and volumes one scrolls
+    through. Never null. A plugin this server has no descriptor of is not supported: its viewer
+    draws its own pixels. The receipt says whether the files are DICOM (`fileReceipt` names no
+    standard)."""
+    always, dicom = _plugins()
+    return or_(
+        series.plugin.in_(always),
+        and_(
+            series.plugin.in_(dicom),
+            func.coalesce(series.deid_receipt.has_key("standard"), false()),
+        ),
     )
 
 
 def is_picture(series: Any = Series) -> ColumnElement[bool]:
-    """A live series with pixels, as SQL. A plugin this server does not know counts as one."""
-    return and_(
-        series.deleted_at.is_(None),
-        series.pending.is_(False),
-        series.plugin.not_in(_no_pictures()),
-    )
+    """A live series that can be covered and checked, as SQL."""
+    return and_(series.deleted_at.is_(None), series.pending.is_(False), can_cover(series))
 
 
 def unchecked(

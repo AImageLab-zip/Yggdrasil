@@ -39,7 +39,7 @@ from ygg_api.annotations import service as annotation_service
 from ygg_api.annotations.models import Annotation, AnnotationLogBatch, AnnotationRevision
 from ygg_api.auth.sessions import AppSettings, CurrentAuth
 from ygg_api.covers import service as covers
-from ygg_api.covers.checks import is_picture
+from ygg_api.covers.checks import can_cover, is_picture
 from ygg_api.covers.models import Cover, PictureCheck
 from ygg_api.data.models import Asset, AssetRole, AssetState, Patient, Series, Study
 from ygg_api.db import Session
@@ -106,8 +106,9 @@ class ExportCreateRequest(ApiModel):
     looked_through: bool | None = None
     """The other way to share: instead of stating it, the admin looks through the release's
     pictures in the Anonymize mode, where the project has it on (422 `anonymize-off` otherwise).
-    The start is refused until all of them are checked (409 `pictures-not-checked`), unless it
-    carries the statement after all."""
+    The start is refused until all of them are checked (409 `pictures-not-checked`), and when the
+    release holds items the mode does not support (409 `statement-needed`), unless it carries the
+    statement after all."""
     covers: ExportCovers | None = None
     """What happens to the covered parts of the pictures: `apply` (also when
     absent) blacks them out, `leave` packages the pictures as they are (422 `covers-left` unless
@@ -121,8 +122,9 @@ class ExportCreateRequest(ApiModel):
 
 class ExportStartRequest(ApiModel):
     data_check: DataCheck = None
-    """For a release to share made with `lookedThrough` whose pictures are not all checked: the
-    statement (`ExportCreateRequest.dataCheck`), made now."""
+    """For a release to share made with `lookedThrough` whose pictures are not all checked, or that
+    holds what cannot be checked there: the statement (`ExportCreateRequest.dataCheck`), made
+    now."""
 
 
 class ExportInputIn(ApiModel):
@@ -165,6 +167,11 @@ class PictureCounts(ApiModel):
     total: int
     checked: int
     """Those somebody had checked in the Anonymize mode when the release started."""
+
+
+class UnsupportedCount(ApiModel):
+    plugin: str
+    items: int
 
 
 class ExportOut(ApiModel):
@@ -217,14 +224,22 @@ class ExportOut(ApiModel):
     covers: ExportCovers | None
     """What it does with covered parts; null for exports from before there were any."""
     pictures: PictureCounts | None
-    """Its pictures, and how many were checked; null for a draft, and for exports from before."""
+    """Its pictures (what the Anonymize mode supports), and how many were checked; null for a
+    draft, and for exports from before."""
+    unsupported: list[UnsupportedCount] = Field(default_factory=list)
+    """For a release to share: its series the Anonymize mode does not support, by modality plugin.
+    Nobody checked them in Yggdrasil. Counted from its inputs when asked, kept in no column."""
     covers_changed: bool = False
     """Boxes on its pictures were drawn, changed or removed since it started: it does not have
     them as they are now."""
 
     @classmethod
     def of(
-        cls, row: Export, parts: list[ExportPart] | None = None, covers_changed: bool = False
+        cls,
+        row: Export,
+        parts: list[ExportPart] | None = None,
+        covers_changed: bool = False,
+        unsupported: list[UnsupportedCount] | None = None,
     ) -> ExportOut:
         done = [
             PartOut(number=part.number, size=part.size, sha256=part.sha256.hex())
@@ -268,6 +283,7 @@ class ExportOut(ApiModel):
             if row.pictures is None or row.pictures_checked is None
             else PictureCounts(total=row.pictures, checked=row.pictures_checked),
             covers_changed=covers_changed,
+            unsupported=unsupported or [],
         )
 
 
@@ -310,10 +326,37 @@ async def _covers_changed(db: AsyncSession, export_ids: list[uuid.UUID]) -> set[
     return set(changed)
 
 
+async def _unsupported(
+    db: AsyncSession, export_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[UnsupportedCount]]:
+    """What nobody could check of the releases to share among these (`ExportOut.unsupported`)."""
+    found: dict[uuid.UUID, list[UnsupportedCount]] = defaultdict(list)
+    if export_ids:
+        for export_id, plugin, items in await db.execute(
+            select(Export.id, Series.plugin, func.count())
+            .join(Series, Series.project_id == Export.project_id)
+            .join(
+                ExportInput,
+                and_(ExportInput.export_id == Export.id, ExportInput.object_id == Series.id),
+            )
+            .where(
+                Export.id.in_(export_ids),
+                Export.purpose == ExportPurpose.SHARING,
+                Series.asset_count > 0,
+                ~can_cover(),
+            )
+            .group_by(Export.id, Series.plugin)
+            .order_by(Series.plugin)
+        ):
+            found[export_id].append(UnsupportedCount(plugin=plugin, items=items))
+    return found
+
+
 async def export_out(db: AsyncSession, row: Export) -> ExportOut:
     """``row`` as admins see it, with its completed parts."""
     changed = await _covers_changed(db, [row.id])
-    return ExportOut.of(row, (await _parts_of(db, [row.id]))[row.id], row.id in changed)
+    parts = (await _parts_of(db, [row.id]))[row.id]
+    return ExportOut.of(row, parts, row.id in changed, (await _unsupported(db, [row.id]))[row.id])
 
 
 class ExportInputOut(ApiModel):
@@ -837,8 +880,9 @@ async def _check_covers(db: AsyncSession, export: Export) -> None:
         )
 
 
-async def _count_pictures(db: AsyncSession, export: Export) -> None:
-    """How many pictures the release holds, and how many somebody checked by now."""
+async def _count_pictures(db: AsyncSession, export: Export) -> int:
+    """How many pictures the release holds, and how many somebody checked by now. Returns how many
+    items it holds that the Anonymize mode does not support, so nobody can check them there."""
     held = (
         select(Asset.series_id)
         .join(ExportInput, ExportInput.object_id == Asset.id)
@@ -849,22 +893,37 @@ async def _count_pictures(db: AsyncSession, export: Export) -> None:
         )
     )
     counted = await db.execute(
-        select(func.count(Series.id), func.count(PictureCheck.series_id))
+        select(
+            func.count().filter(is_picture()),
+            func.count(PictureCheck.series_id).filter(is_picture()),
+            func.count().filter(~can_cover()),
+        )
+        .select_from(Series)
         .outerjoin(PictureCheck, PictureCheck.series_id == Series.id)
-        .where(Series.id.in_(held), is_picture())
+        .where(Series.id.in_(held))
     )
-    for pictures, checked in counted:
-        export.pictures, export.pictures_checked = pictures, checked
+    export.pictures, export.pictures_checked, unsupported = counted.one()
+    return unsupported
 
 
-def _check_looked_through(export: Export, data_check: int | None) -> int | None:
+def _check_looked_through(export: Export, unsupported: int, data_check: int | None) -> int | None:
     """Looking through the pictures means every one of them. A release that rests on it alone
-    starts once all are checked; the statement, made now, is enough too. Returns it when made."""
+    starts once all are checked and it holds nothing else; the statement, made now, is enough too.
+    Returns it when made."""
     if not export.looked_through or export.data_check is not None:
         return None
     if data_check is not None:
         export.data_check = require_check(data_check)
         return export.data_check
+    if unsupported:
+        raise _problem(
+            409,
+            "statement-needed",
+            f"Anonymize does not support {unsupported} of the items in this release (videos, "
+            "whole-slide images, 3D surfaces, signals), so nobody looked at them there. State that "
+            "you checked the data.",
+            ["/body/dataCheck"],
+        )
     total, checked = export.pictures or 0, export.pictures_checked or 0
     if total and checked == total:
         return None
@@ -907,8 +966,8 @@ async def start_export(
             + ("…" if len(missing) > 5 else "."),
         )
     await _check_covers(db, export)
-    await _count_pictures(db, export)
-    stated = _check_looked_through(export, body.data_check if body else None)
+    unsupported = await _count_pictures(db, export)
+    stated = _check_looked_through(export, unsupported, body.data_check if body else None)
     active = await db.scalar(
         select(func.count())
         .select_from(Export)
@@ -932,7 +991,7 @@ async def start_export(
     )
     await db.commit()
     await db.refresh(export)
-    return ExportOut.of(export)
+    return await export_out(db, export)
 
 
 @router.post("/{export_id}:cancel")
@@ -980,8 +1039,11 @@ async def list_exports(
     rows = rows[:limit]
     parts = await _parts_of(db, [row.id for row in rows])
     changed = await _covers_changed(db, [row.id for row in rows])
+    unsupported = await _unsupported(db, [row.id for row in rows])
     return ExportPage(
-        items=[ExportOut.of(row, parts[row.id], row.id in changed) for row in rows],
+        items=[
+            ExportOut.of(row, parts[row.id], row.id in changed, unsupported[row.id]) for row in rows
+        ],
         next=str(rows[-1].id) if more else None,
     )
 
