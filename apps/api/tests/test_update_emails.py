@@ -4,6 +4,7 @@ superadmin writes, tests on themselves and sends to the people who asked."""
 import uuid
 from datetime import UTC, datetime, timedelta
 from email import message_from_bytes
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -18,7 +19,7 @@ from ygg_api import jobs, mail
 from ygg_api.auth.models import User, UserStatus
 from ygg_api.auth.updates import unsubscribe_token
 from ygg_api.instance.models import UpdateEmail
-from ygg_api.instance.update_emails import PACE_SECONDS, TASK, as_html
+from ygg_api.instance.update_emails import PACE_SECONDS, TASK, TEXTS, as_html
 from ygg_api.settings import Settings
 
 type Sessions = async_sessionmaker[AsyncSession]
@@ -292,3 +293,10 @@ def test_a_long_address_in_a_header_is_not_folded(settings: Settings) -> None:
     address = f"<https://{'long.' * 20}example.org/v1/updates/unsubscribe/{'a' * 97}>"
     msg["List-Unsubscribe"] = address
     assert f"List-Unsubscribe: {address}".encode() in msg.as_bytes()
+
+
+def test_the_preview_ends_as_the_email_does() -> None:
+    preview = Path(__file__).parents[2] / "web/src/admin/updateEmails.ts"
+    shown = preview.read_text()
+    for texts in TEXTS.values():
+        assert f'"{texts["why"]}"' in shown and f'"{texts["stop"]}"' in shown
