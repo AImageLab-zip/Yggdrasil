@@ -453,21 +453,38 @@ async def take_back(
         or not is_admin(settings, state)
     ):
         return False
-    bound = str(user.id) in state.members
-    if was is not None and bound:
+    if was is not None and str(user.id) in state.members:
         state = await _sign(
             db, settings, project, state, "role-change", userId=str(user.id), role=was
         )
         membership.role = was
-    else:
-        subject = user.id if bound else membership.invitation_id
-        state = await _sign(db, settings, project, state, "removal", subjectId=str(subject))
-        if membership.state is MembershipState.ACTIVE:
-            await notices.notify(db, project.id, user.id, "removed")
-        membership.state = MembershipState.REMOVED
-        await db.execute(
-            delete(KeyWrap).where(KeyWrap.project_id == project.id, KeyWrap.recipient_id == user.id)
-        )
-    membership.record_seq = state.head_seq
-    await folders.take_off(db, membership, actor_id=None)
+        membership.record_seq = state.head_seq
+        await folders.take_off(db, membership, actor_id=None)
+        return True
+    if membership.state is MembershipState.ACTIVE:
+        await notices.notify(db, project.id, user.id, "removed")
+    await remove(db, settings, project, state, membership)
     return True
+
+
+async def remove(
+    db: AsyncSession,
+    settings: Settings,
+    project: Project,
+    state: LogState,
+    membership: Membership,
+) -> None:
+    """Take a member, or who waits to be one, out of the project with a `removal` record the server
+    signs. The caller checked that the server is an admin (``is_admin``), holds the project row
+    lock, audits and commits."""
+    bound = str(membership.user_id) in state.members
+    subject = membership.user_id if bound else membership.invitation_id
+    state = await _sign(db, settings, project, state, "removal", subjectId=str(subject))
+    membership.state = MembershipState.REMOVED
+    membership.record_seq = state.head_seq
+    await db.execute(
+        delete(KeyWrap).where(
+            KeyWrap.project_id == project.id, KeyWrap.recipient_id == membership.user_id
+        )
+    )
+    await folders.take_off(db, membership, actor_id=None)

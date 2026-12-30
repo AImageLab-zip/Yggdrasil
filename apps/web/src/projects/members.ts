@@ -12,10 +12,17 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { uuidv7 } from "@yggdrasil/crypto";
 import { RpcError } from "@yggdrasil/plugin-api/rpc";
+import { defineMessage } from "react-intl";
 import { ApiError, api, type Schemas, unwrap } from "../api/client.ts";
 import { fromBase64, KEYED, keyWorker, toBase64 } from "../crypto/keys.ts";
 import type { KeyCandidate, Rotation, SignedByMe } from "../crypto/service.ts";
 import { allPages, invitationsQuery, projectKeysQuery, projectsQuery } from "./data.ts";
+
+/** Who an ID names that the project's members, removed ones included, do not: a deleted account. */
+export const deletedAccountMessage = defineMessage({
+  id: "projects.deletedAccount",
+  defaultMessage: "Deleted account",
+});
 
 export type Member = Schemas["MemberOut"];
 

@@ -31,6 +31,7 @@ from pydantic import Field, StringConstraints
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ygg_api import legal_texts
 from ygg_api.auth import ratelimit
 from ygg_api.auth.models import AccountTier, SpentProof, User
 from ygg_api.auth.sessions import AppSettings, client_network, now
@@ -74,8 +75,9 @@ class SignUpProof(ApiModel):
 
 
 def require_open(settings: Settings) -> None:
-    """Refuse when the instance takes no sign-ups (``YGG_PUBLIC_SIGN_UP``)."""
-    if not settings.public_sign_up:
+    """Refuse when the instance takes no sign-ups (``YGG_PUBLIC_SIGN_UP``), or has no privacy notice
+    or terms to show yet (``legal_texts``)."""
+    if not legal_texts.sign_up_open(settings):
         raise ProblemError(404, "sign-up-closed", "This instance takes no sign-ups.")
 
 

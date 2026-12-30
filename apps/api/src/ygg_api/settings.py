@@ -78,10 +78,15 @@ RETENTION_SETTINGS = (
     "tombstone_retention_days",
     "project_request_retention_days",
     "demo_account_retention_days",
+    "account_retention_days",
     "backup_retention_days",
 )
 DEMO_ACCOUNT_RETENTION_MIN = 30
 """The shortest period idle demo accounts may be kept, when their deletion is on."""
+ACCOUNT_WARNING_DAYS = 30
+"""How long before its deletion the person of an unused account is emailed (``unused_accounts``)."""
+ACCOUNT_RETENTION_MIN = 90
+"""The shortest period unused accounts may be kept: well above the warning."""
 
 
 class _RetentionOff(PydanticBaseSettingsSource):
@@ -239,6 +244,23 @@ class Settings(BaseSettings):
         "join request waiting and is not suspended; then the daily sweep deletes it, audited "
         "(`user.purge`). Standard accounts are never deleted. Unset, 0 or an empty value (the "
         "default): demo accounts are kept for good. At least 30 when set.",
+    )
+    account_retention_days: int | None = Field(
+        None,
+        ge=0,
+        description="Days an account of any tier is kept after its last sign-in or use when it "
+        "is in no project but demo ones and has no invitation waiting; its person is emailed 30 "
+        "days before, and no account goes without that email. Never a superadmin's or a "
+        "suspended one. Unset, 0 or an empty value (the default): kept for good. At least 90 "
+        "when set. Nobody is emailed and nothing is deleted before "
+        "YGG_ACCOUNT_RETENTION_APPLY is on too: until then the daily sweep only counts them, "
+        "and `ygg-admin unused-accounts` lists them. YGG_DEMO_ACCOUNT_RETENTION_DAYS, if set, "
+        "still applies to demo accounts by itself.",
+    )
+    account_retention_apply: bool = Field(
+        False,
+        description="Email and delete unused accounts (YGG_ACCOUNT_RETENTION_DAYS). Off by "
+        "default: they are only listed.",
     )
     backup_retention_days: int | None = Field(
         None,
@@ -441,6 +463,41 @@ class Settings(BaseSettings):
         "operator (a lost phone, the only admin who lost their keys, a full project); unset, "
         "it names no address.",
     )
+    # The operator's details in the bundled legal texts, which the landing site's build prints. The
+    # API only asks whether they are set (`legal_texts`).
+    operator: str | None = Field(
+        None, description="The institution that runs this installation, as the legal texts name it."
+    )
+    operator_address: str | None = Field(None, description="Its postal address.")
+    operator_courts: str | None = Field(
+        None, description="The courts with jurisdiction over the terms of use."
+    )
+    privacy_eu: bool | None = Field(
+        None,
+        description="Whether the operator is in the European Union. Yes: the bundled privacy "
+        "notice, a template under the GDPR, is published once every YGG_PRIVACY_* detail is set. "
+        "No: it never is, and YGG_PRIVACY_URL names the operator's own notice. Unset counts as "
+        "yes. While a legal text is missing, public sign-up stays closed and the console says "
+        "what to set.",
+    )
+    privacy_dpo: str | None = Field(None, description="The data protection officer's contact.")
+    privacy_basis_research: str | None = Field(None, description="Legal basis: project data.")
+    privacy_basis_accounts: str | None = Field(None, description="Legal basis: accounts.")
+    privacy_basis_requests: str | None = Field(None, description="Legal basis: project requests.")
+    privacy_basis_security: str | None = Field(None, description="Legal basis: security.")
+    privacy_account_retention: str | None = Field(
+        None,
+        description="What happens to an account no project uses. Not needed, nor used, while the "
+        "server deletes them itself (YGG_ACCOUNT_RETENTION_DAYS and YGG_ACCOUNT_RETENTION_APPLY).",
+    )
+    privacy_log_retention: str | None = Field(None, description="How long logs are kept.")
+    privacy_backup_retention: str | None = Field(
+        None,
+        description="How long backups are kept: at least YGG_BACKUP_RETENTION_DAYS, which states "
+        "it when this is unset.",
+    )
+    privacy_hosting: str | None = Field(None, description="Where the service runs.")
+    privacy_email_provider: str | None = Field(None, description="Who sends its email.")
     default_locale: Literal["en", "it"] = Field(
         "en",
         description="The language of emails to people who have not chosen one in the app and "
@@ -684,6 +741,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "YGG_DEMO_ACCOUNT_RETENTION_DAYS must be 0 (keep) or at least "
                 f"{DEMO_ACCOUNT_RETENTION_MIN}."
+            )
+        if (
+            value is not None
+            and info.field_name == "account_retention_days"
+            and value < ACCOUNT_RETENTION_MIN
+        ):
+            raise ValueError(
+                f"YGG_ACCOUNT_RETENTION_DAYS must be 0 (keep) or at least {ACCOUNT_RETENTION_MIN}."
             )
         return value
 

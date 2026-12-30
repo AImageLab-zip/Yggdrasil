@@ -29,7 +29,7 @@ from pydantic import AfterValidator, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ygg_api import audit, jobs, mail
+from ygg_api import audit, jobs, legal_texts, mail
 from ygg_api.auth import ratelimit
 from ygg_api.auth.models import User, UserStatus
 from ygg_api.auth.otp import redeem_email_verification, require_requests_open
@@ -91,7 +91,8 @@ class InstanceInfo(ApiModel):
     project_requests: bool
     """Whether this instance takes project requests (the public form)."""
     public_sign_up: bool = False
-    """Whether anyone may create a demo account on their own (`YGG_PUBLIC_SIGN_UP`)."""
+    """Whether anyone may create a demo account on their own (`YGG_PUBLIC_SIGN_UP`): not
+    while the privacy notice or the terms of use are missing."""
     terms_url: str | None
     """The terms of use (`YGG_TERMS_URL`, else on the instance's landing site), or null when it
     has none."""
@@ -117,7 +118,7 @@ async def instance_info(settings: AppSettings) -> InstanceInfo:
     site = settings.site_url.rstrip("/") if settings.site_url else None
     return InstanceInfo(
         project_requests=settings.project_requests,
-        public_sign_up=settings.public_sign_up,
+        public_sign_up=legal_texts.sign_up_open(settings),
         # The institution's own texts, wherever it publishes them, before the landing site's.
         terms_url=settings.terms_url or (f"{site}/terms/" if site else None),
         privacy_url=settings.privacy_url or (f"{site}/privacy/" if site else None),

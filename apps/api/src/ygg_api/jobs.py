@@ -64,6 +64,7 @@ TASK_MODULES = [
     "ygg_api.plugins.notify",
     "ygg_api.instance.legal",
     "ygg_api.instance.retention",
+    "ygg_api.instance.unused_accounts",
     "ygg_api.instance.update_emails",
 ]
 

@@ -14,8 +14,12 @@
  *   default.
  * - `YGG_OPERATOR`, `YGG_OPERATOR_ADDRESS`, `YGG_OPERATOR_EMAIL`, `YGG_OPERATOR_COURTS`: the
  *   institution that runs this installation for its own projects (spec §16), named in the terms
- *   of use and the privacy notice. Unset, those pages show placeholders: the software ships no
- *   operator's details.
+ *   of use and the privacy notice. While one is unset, those pages only say that the text is not
+ *   published yet (`legal/notices.ts`): the software ships no operator's details.
+ * - `YGG_PRIVACY_EU`: whether the operator is in the European Union. No: the bundled notice, which
+ *   is written under the GDPR, is not published, and `YGG_PRIVACY_URL` names the operator's own.
+ * - `YGG_PRIVACY_URL`, `YGG_TERMS_URL`: the operator's own texts. The site links them, and
+ *   `/privacy/` and `/terms/` lead there.
  * - `YGG_INSTITUTION_NAME`: the institution that runs this installation, as the web app names it
  *   (spec §16). The landing page's hero names it; unset, it names no institution.
  * - `YGG_PUBLIC_SIGN_UP`: the API's setting of the same name. True, the hero offers "Try the demo",
@@ -23,6 +27,10 @@
  * - `YGG_DEMO_ACCOUNT_RETENTION_DAYS`: the API's setting of the same name, for the privacy notice.
  *   A number of days (at least 30), idle demo accounts are deleted after it; unset, 0 or empty,
  *   they are kept as other accounts are.
+ * - `YGG_ACCOUNT_RETENTION_DAYS` with `YGG_ACCOUNT_RETENTION_APPLY`, `YGG_BACKUP_RETENTION_DAYS`: the
+ *   API's settings of the same names. The privacy notice states what they do: the period of unused
+ *   accounts always comes from them once the server deletes accounts, and that of backups unless
+ *   the operator states a longer one.
  * - `YGG_LLM_PROVIDER_NAME`: the AI model provider the API's LLM assistant uses, as the privacy
  *   notice names it ("Anthropic"). Unset, the notice says AI models may be used without naming one.
  * - `YGG_TERMS_DATE`: the date (YYYY-MM-DD) the terms of use took effect, printed under them; set,
@@ -30,8 +38,9 @@
  * - `YGG_PRIVACY_*` (`privacySettings` below): the privacy notice's details from the operator's
  *   data protection officer, each with an optional `_IT` variant for the Italian page.
  *   `YGG_PRIVACY_DATE` (YYYY-MM-DD), printed under the notice, requires every one of them and
- *   every operator setting; unset, the notice shows no date. An unset detail shows a placeholder.
+ *   every operator setting; unset, the notice shows no date.
  */
+import * as notices from "./legal/notices.ts";
 
 function url(name: string, fallback: string): string {
   const value = process.env[name] || fallback;
@@ -57,23 +66,32 @@ export const editLinks = /^(true|1|yes|on)$/i.test(process.env.YGG_EDIT_LINKS?.t
 /** The public request form of the web app (spec §16; architecture §15, deviation 6). */
 export const requestUrl = `${appUrl}/request`;
 
+/** The privacy notice and the terms of use: whether they are published, and where. */
+export const legal = {
+  privacy: notices.privacy(process.env),
+  terms: notices.terms(process.env),
+};
+
+/** The settings the legal texts still wait for; while there is one, the API takes no sign-ups. */
+export const missingNotices = notices.missing(process.env);
+
+/** The bundled legal texts this build leaves out: the operator has its own, or details are unset. */
+export const withheldPages = (["privacy", "terms"] as const).filter(
+  (page) => legal[page].url || legal[page].missing.length > 0,
+);
+
 /** The web app's public sign-up, when the build says the API takes sign-ups (spec §9). */
-export const signUpUrl = /^(true|1|yes|on)$/i.test(process.env.YGG_PUBLIC_SIGN_UP?.trim() ?? "")
-  ? `${appUrl}/sign-up`
-  : undefined;
+export const signUpUrl =
+  notices.flag(process.env, "YGG_PUBLIC_SIGN_UP") && missingNotices.length === 0
+    ? `${appUrl}/sign-up`
+    : undefined;
 
 /** Days idle demo accounts are kept, when the API deletes them (spec §9); else undefined. */
-export const demoAccountRetentionDays = ((): number | undefined => {
-  const value = process.env.YGG_DEMO_ACCOUNT_RETENTION_DAYS?.trim() ?? "";
-  if (value === "" || value === "0") return undefined;
-  const days = Number(value);
-  if (!Number.isInteger(days) || days < 30) {
-    throw new Error(
-      `YGG_DEMO_ACCOUNT_RETENTION_DAYS: "${value}" is not 0 or a number of days >= 30`,
-    );
-  }
-  return days;
-})();
+export const demoAccountRetentionDays = notices.days(
+  process.env,
+  "YGG_DEMO_ACCOUNT_RETENTION_DAYS",
+  30,
+);
 
 /** The privacy notice's retention line for demo accounts, in English and in Italian. */
 export const demoAccountRetention =
@@ -90,7 +108,7 @@ export const demoAccountRetentionIt =
 export const sourceFile = (path: string): string =>
   `${sourceUrl}/${path.endsWith("/") ? "tree" : "blob"}/main/${path.replace(/\/$/, "")}`;
 
-const text = (name: string): string | undefined => process.env[name]?.trim() || undefined;
+const text = (name: string): string | undefined => notices.text(process.env, name);
 
 /** The institution that runs this installation, unset in a build that names none. */
 export const institutionName = text("YGG_INSTITUTION_NAME");
@@ -108,21 +126,12 @@ export const assistantRecipientIt = text("YGG_PRIVACY_ASSISTANT_IT") ?? assistan
 /** The operator's name, unset in a build that names no operator. */
 export const operatorName = text("YGG_OPERATOR");
 
-/** The operator's details, or the placeholders an operator fills in (spec §16). */
+/** The operator's details (spec §16); the texts that state them are published once all are set. */
 export const operator = {
-  name: text("YGG_OPERATOR") ?? "[PLACEHOLDER: the operator, the institution running this service]",
-  address: text("YGG_OPERATOR_ADDRESS") ?? "[PLACEHOLDER: the operator's address]",
+  name: text("YGG_OPERATOR"),
+  address: text("YGG_OPERATOR_ADDRESS"),
   email: text("YGG_OPERATOR_EMAIL"),
-  courts: text("YGG_OPERATOR_COURTS") ?? "[PLACEHOLDER: the courts with jurisdiction]",
-};
-
-/** `operator` for the Italian pages: the same settings, the placeholders in Italian. */
-export const operatorIt = {
-  name:
-    text("YGG_OPERATOR") ?? "[SEGNAPOSTO: il gestore, l'istituzione che gestisce questo servizio]",
-  address: text("YGG_OPERATOR_ADDRESS") ?? "[SEGNAPOSTO: l'indirizzo del gestore]",
-  email: text("YGG_OPERATOR_EMAIL"),
-  courts: text("YGG_OPERATOR_COURTS") ?? "[SEGNAPOSTO: il foro competente]",
+  courts: text("YGG_OPERATOR_COURTS"),
 };
 
 /** The date setting `name` as a long date in `locale`, once every setting in `required` is set. */
@@ -137,98 +146,60 @@ function inForce(name: string, required: readonly string[], locale: string): str
   return new Date(value).toLocaleDateString(locale, { dateStyle: "long", timeZone: "UTC" });
 }
 
-const OPERATOR_SETTINGS = [
-  "YGG_OPERATOR",
-  "YGG_OPERATOR_ADDRESS",
-  "YGG_OPERATOR_EMAIL",
-  "YGG_OPERATOR_COURTS",
-] as const;
-
 /** The day the terms of use took effect ("10 October 2026"), or undefined when the build sets none. */
-export const termsInForce = inForce("YGG_TERMS_DATE", OPERATOR_SETTINGS, "en-GB");
+export const termsInForce = inForce("YGG_TERMS_DATE", notices.OPERATOR_SETTINGS, "en-GB");
 
 /** `termsInForce` for the Italian pages ("10 ottobre 2026"). */
-export const termsInForceIt = inForce("YGG_TERMS_DATE", OPERATOR_SETTINGS, "it-IT");
+export const termsInForceIt = inForce("YGG_TERMS_DATE", notices.OPERATOR_SETTINGS, "it-IT");
 
-/**
- * The privacy notice's details: each setting, with its placeholder in English and in Italian.
- * They are the operator's, from its data protection officer's review; the software ships none.
- */
-const privacySettings = {
-  dpo: [
-    "YGG_PRIVACY_DPO",
-    "the DPO's name or office, and email address",
-    "nome o ufficio dell'RPD e indirizzo email",
-  ],
-  basisResearch: [
-    "YGG_PRIVACY_BASIS_RESEARCH",
-    "the legal basis, for example Art. 6(1)(e) and 9(2)(j), scientific research in the public interest",
-    "la base giuridica, per esempio art. 6, par. 1, lett. e) e art. 9, par. 2, lett. j), ricerca scientifica nel pubblico interesse",
-  ],
-  basisAccounts: [
-    "YGG_PRIVACY_BASIS_ACCOUNTS",
-    "the legal basis, for example Art. 6(1)(b), performance of the terms of use",
-    "la base giuridica, per esempio art. 6, par. 1, lett. b), esecuzione delle condizioni d'uso",
-  ],
-  basisRequests: [
-    "YGG_PRIVACY_BASIS_REQUESTS",
-    "the legal basis, for example Art. 6(1)(b), steps taken at your request before an agreement",
-    "la base giuridica, per esempio art. 6, par. 1, lett. b), misure precontrattuali adottate su tua richiesta",
-  ],
-  basisSecurity: [
-    "YGG_PRIVACY_BASIS_SECURITY",
-    "the legal basis, for example Art. 6(1)(f) legitimate interest, or 6(1)(e) for a public body",
-    "la base giuridica, per esempio art. 6, par. 1, lett. f), legittimo interesse, oppure art. 6, par. 1, lett. e), per un ente pubblico",
-  ],
-  accountRetention: [
-    "YGG_PRIVACY_ACCOUNT_RETENTION",
-    "how long an unused account is kept, and how to ask for its deletion",
-    "per quanto tempo è conservato un account inutilizzato e come chiederne la cancellazione",
-  ],
-  logRetention: [
-    "YGG_PRIVACY_LOG_RETENTION",
-    "log retention, for example 30 days",
-    "conservazione dei log, per esempio 30 giorni",
-  ],
-  backupRetention: [
-    "YGG_PRIVACY_BACKUP_RETENTION",
-    "backup retention, for example 90 days",
-    "conservazione dei backup, per esempio 90 giorni",
-  ],
-  hosting: [
-    "YGG_PRIVACY_HOSTING",
-    "the infrastructure provider, for example the operator's own data centre",
-    "il fornitore dell'infrastruttura, per esempio il data center del gestore",
-  ],
-  emailProvider: ["YGG_PRIVACY_EMAIL_PROVIDER", "the SMTP provider", "il fornitore SMTP"],
-} as const;
+notices.checkBackupPeriod(process.env);
 
-type PrivacyDetails = Record<keyof typeof privacySettings, string>;
+type PrivacyDetails = Record<keyof typeof notices.PRIVACY_SETTINGS, string | undefined>;
 
-function privacyDetails(italian: boolean): PrivacyDetails {
-  return Object.fromEntries(
-    Object.entries(privacySettings).map(([key, [name, en, it]]) => [
-      key,
-      italian
-        ? (text(`${name}_IT`) ?? text(name) ?? `[SEGNAPOSTO: ${it}]`)
-        : (text(name) ?? `[PLACEHOLDER: ${en}]`),
-    ]),
-  ) as PrivacyDetails;
+/** What the server's own settings state, in place of the operator's words. */
+function stated(italian: boolean): Partial<PrivacyDetails> {
+  const accounts = notices.accountRetentionDays(process.env);
+  const backups = notices.backupRetentionDays(process.env);
+  return {
+    ...(accounts && {
+      accountRetention: italian
+        ? `eliminato quando nessuno lo usa da ${accounts} giorni, e non prima di 30 giorni da un'email che te lo dice; accedere lo conserva. È tenuto più a lungo se è sospeso, se amministra questo servizio, se un progetto dimostrativo non può lasciarlo andare (per esempio il suo unico amministratore) o se il tuo server di posta rifiuta l'email`
+        : `deleted once nobody has used it for ${accounts} days, and no sooner than 30 days after an email that tells you; signing in keeps it. It is kept longer if it is suspended, if it administers this service, if a demo project cannot let it go (its only admin, for example) or if your mail server refuses the email`,
+    }),
+    ...(backups &&
+      !text(notices.PRIVACY_SETTINGS.backupRetention) && {
+        backupRetention: italian ? `${backups} giorni` : `${backups} days`,
+      }),
+  };
 }
 
-/** The privacy notice's details, or the placeholders an operator fills in. */
+function privacyDetails(italian: boolean): PrivacyDetails {
+  const details = Object.fromEntries(
+    Object.entries(notices.PRIVACY_SETTINGS).map(([key, name]) => [
+      key,
+      (italian ? text(`${name}_IT`) : undefined) ?? text(name),
+    ]),
+  ) as PrivacyDetails;
+  return { ...details, ...stated(italian) };
+}
+
+/**
+ * The privacy notice's details: the operator's, from its data protection officer's review (the
+ * software ships none), and what the server's own settings state.
+ */
 export const privacy = privacyDetails(false);
 
 /** `privacy` for the Italian pages: the `_IT` settings, else the English ones. */
 export const privacyIt = privacyDetails(true);
 
-const PRIVACY_REQUIRED = [
-  ...OPERATOR_SETTINGS,
-  ...Object.values(privacySettings).map(([name]) => name),
-];
+/** The bundled notice's date needs its details; without the notice it dates nothing. */
+const privacyDate = (locale: string) =>
+  legal.privacy.url || notices.flag(process.env, "YGG_PRIVACY_EU") === false
+    ? undefined
+    : inForce("YGG_PRIVACY_DATE", notices.privacyRequired(process.env), locale);
 
 /** The day the privacy notice took effect, or undefined when the build sets none. */
-export const privacyInForce = inForce("YGG_PRIVACY_DATE", PRIVACY_REQUIRED, "en-GB");
+export const privacyInForce = privacyDate("en-GB");
 
 /** `privacyInForce` for the Italian pages. */
-export const privacyInForceIt = inForce("YGG_PRIVACY_DATE", PRIVACY_REQUIRED, "it-IT");
+export const privacyInForceIt = privacyDate("it-IT");

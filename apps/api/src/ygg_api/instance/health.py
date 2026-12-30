@@ -19,7 +19,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ygg_api import __version__, audit, mail, migrations
+from ygg_api import __version__, audit, legal_texts, mail, migrations
 from ygg_api.auth.otp import send_otp_email
 from ygg_api.auth.sessions import AppSettings, Superadmin
 from ygg_api.db import Session
@@ -111,6 +111,15 @@ class BackupHealth(ApiModel):
     """When `ygg-admin backup` last completed, if it ever did."""
 
 
+class LegalTextsHealth(ApiModel):
+    """The privacy notice and the terms of use people are shown."""
+
+    missing: list[str]
+    """The settings to set before both are published; empty when they are."""
+    sign_up_held: bool
+    """Public sign-up is turned on, and closed until then."""
+
+
 class InstanceHealth(ApiModel):
     status: Literal["ok", "degraded"]
     """`degraded` when any probe failed, no worker is alive, the export worker is configured
@@ -128,6 +137,8 @@ class InstanceHealth(ApiModel):
     email: EmailHealth
     backup: BackupHealth
     migrations: MigrationState
+    legal_texts: LegalTextsHealth
+    """No probe: what is missing does not make the instance `degraded`."""
 
 
 async def _probe(name: str, probe: Awaitable[object]) -> HealthProbe:
@@ -275,4 +286,8 @@ async def instance_health(
         ),
         backup=last_backup,
         migrations=schema,
+        legal_texts=LegalTextsHealth(
+            missing=(waiting := legal_texts.missing(settings)),
+            sign_up_held=settings.public_sign_up and bool(waiting),
+        ),
     )

@@ -73,6 +73,22 @@ x-api-env: &api-env
   # The institution's own legal texts elsewhere, linked instead of the site's.
   YGG_TERMS_URL: ${YGG_TERMS_URL:-}
   YGG_PRIVACY_URL: ${YGG_PRIVACY_URL:-}
+  # The bundled legal texts' details: the API asks only whether they are set, and keeps public
+  # sign-up closed until they are. The landing build below prints them.
+  YGG_OPERATOR: ${YGG_OPERATOR:-}
+  YGG_OPERATOR_ADDRESS: ${YGG_OPERATOR_ADDRESS:-}
+  YGG_OPERATOR_COURTS: ${YGG_OPERATOR_COURTS:-}
+  YGG_PRIVACY_EU: ${YGG_PRIVACY_EU:-}
+  YGG_PRIVACY_DPO: ${YGG_PRIVACY_DPO:-}
+  YGG_PRIVACY_BASIS_RESEARCH: ${YGG_PRIVACY_BASIS_RESEARCH:-}
+  YGG_PRIVACY_BASIS_ACCOUNTS: ${YGG_PRIVACY_BASIS_ACCOUNTS:-}
+  YGG_PRIVACY_BASIS_REQUESTS: ${YGG_PRIVACY_BASIS_REQUESTS:-}
+  YGG_PRIVACY_BASIS_SECURITY: ${YGG_PRIVACY_BASIS_SECURITY:-}
+  YGG_PRIVACY_ACCOUNT_RETENTION: ${YGG_PRIVACY_ACCOUNT_RETENTION:-}
+  YGG_PRIVACY_LOG_RETENTION: ${YGG_PRIVACY_LOG_RETENTION:-}
+  YGG_PRIVACY_BACKUP_RETENTION: ${YGG_PRIVACY_BACKUP_RETENTION:-}
+  YGG_PRIVACY_HOSTING: ${YGG_PRIVACY_HOSTING:-}
+  YGG_PRIVACY_EMAIL_PROVIDER: ${YGG_PRIVACY_EMAIL_PROVIDER:-}
   YGG_MAX_REQUEST_BYTES: ${YGG_MAX_REQUEST_BYTES:-}
   # No colon: unset takes the default, set but empty keeps everything.
   YGG_TOMBSTONE_RETENTION_DAYS: ${YGG_TOMBSTONE_RETENTION_DAYS-90}
@@ -80,6 +96,8 @@ x-api-env: &api-env
   # Idle demo accounts: kept unless set (at least 30). The job worker's daily sweep deletes
   # them; the landing build below reads the same value for the privacy notice.
   YGG_DEMO_ACCOUNT_RETENTION_DAYS: ${YGG_DEMO_ACCOUNT_RETENTION_DAYS:-}
+  YGG_ACCOUNT_RETENTION_DAYS: ${YGG_ACCOUNT_RETENTION_DAYS:-}
+  YGG_ACCOUNT_RETENTION_APPLY: ${YGG_ACCOUNT_RETENTION_APPLY:-}
   # Days `ygg-admin backup --prune` keeps past dumps and deleted objects' files (unset: none).
   YGG_BACKUP_RETENTION_DAYS: ${YGG_BACKUP_RETENTION_DAYS:-}
   YGG_LOG_LEVEL: ${YGG_LOG_LEVEL:-INFO}
@@ -127,13 +145,17 @@ services:
         YGG_APP_URL: ${YGG_APP_URL}
         YGG_STATUS_URL: ${YGG_STATUS_URL:-}
         YGG_SECURITY_CONTACT: ${YGG_SECURITY_CONTACT:-}
-        # The operator named in the terms of use and privacy notice (unset: drafts).
+        # The operator named in the terms of use and privacy notice (unset: not published).
         YGG_OPERATOR: ${YGG_OPERATOR:-}
         YGG_OPERATOR_ADDRESS: ${YGG_OPERATOR_ADDRESS:-}
         YGG_OPERATOR_EMAIL: ${YGG_OPERATOR_EMAIL:-}
         YGG_OPERATOR_COURTS: ${YGG_OPERATOR_COURTS:-}
         YGG_TERMS_DATE: ${YGG_TERMS_DATE:-}
-        # The privacy notice's details from your DPO (unset: a draft).
+        # The privacy notice: your own (its address), or the bundled one's details from your DPO.
+        # Until they are set, the page only says that it is not published yet.
+        YGG_PRIVACY_EU: ${YGG_PRIVACY_EU:-}
+        YGG_PRIVACY_URL: ${YGG_PRIVACY_URL:-}
+        YGG_TERMS_URL: ${YGG_TERMS_URL:-}
         YGG_PRIVACY_DATE: ${YGG_PRIVACY_DATE:-}
         YGG_PRIVACY_DPO: ${YGG_PRIVACY_DPO:-}
         YGG_PRIVACY_BASIS_RESEARCH: ${YGG_PRIVACY_BASIS_RESEARCH:-}
@@ -159,8 +181,11 @@ services:
         YGG_INSTITUTION_NAME: ${YGG_INSTITUTION_NAME:-}
         # "Try the demo" on the landing page, as the API's setting.
         YGG_PUBLIC_SIGN_UP: ${YGG_PUBLIC_SIGN_UP:-}
-        # The privacy notice's line on idle demo accounts, as the API's setting.
+        # What the privacy notice says of accounts and backups, as the API's settings.
         YGG_DEMO_ACCOUNT_RETENTION_DAYS: ${YGG_DEMO_ACCOUNT_RETENTION_DAYS:-}
+        YGG_ACCOUNT_RETENTION_DAYS: ${YGG_ACCOUNT_RETENTION_DAYS:-}
+        YGG_ACCOUNT_RETENTION_APPLY: ${YGG_ACCOUNT_RETENTION_APPLY:-}
+        YGG_BACKUP_RETENTION_DAYS: ${YGG_BACKUP_RETENTION_DAYS:-}
         # The AI model provider the privacy notice names (the LLM assistant's, below).
         YGG_LLM_PROVIDER_NAME: ${YGG_LLM_PROVIDER_NAME:-}
         YGG_PRIVACY_ASSISTANT: ${YGG_PRIVACY_ASSISTANT:-}

@@ -1,4 +1,4 @@
-"""Retention: how long deleted rows, handled project requests and idle demo accounts are kept.
+"""Retention: how long deleted rows, handled project requests and unused accounts are kept.
 
 The periods are instance settings; `0` or an empty value keeps everything (the behaviour before
 retention existed). The daily sweep (`retention_sweep`) applies those that are set:
@@ -26,6 +26,10 @@ retention existed). The daily sweep (`retention_sweep`) applies those that are s
   and earlier bundles, device approvals and terms acceptances go with it (foreign key cascade);
   each deletion is recorded in the instance chain (`user.purge`, no actor, the account's ID
   only).
+- **Unused accounts** (`account_retention_days`, off by default): accounts of every tier, with an
+  email 30 days before (`instance.unused_accounts`). The two periods are independent: with both
+  set, a demo account that only ever visited goes, without an email, after its own (usually
+  shorter) one, and every other account after this one.
 """
 
 import logging
@@ -43,6 +47,7 @@ from ygg_api.annotations.service import named_assets
 from ygg_api.auth.models import AccountTier, Session, User, UserStatus
 from ygg_api.covers.models import Cover
 from ygg_api.data.models import Asset, Patient, Series, Study
+from ygg_api.instance import unused_accounts
 from ygg_api.instance.models import ProjectRequest, RequestStatus
 from ygg_api.projects.models import JoinRequest, Membership
 from ygg_api.settings import Settings, get_settings
@@ -65,6 +70,8 @@ class Purged:
     patients: int = 0
     requests: int = 0
     demo_accounts: int = 0
+    accounts_warned: int = 0
+    accounts: int = 0
 
 
 def _count(result: Any) -> int:
@@ -232,7 +239,8 @@ async def apply_retention(
         cutoff = moment - timedelta(days=settings.demo_account_retention_days)
         purged = replace(purged, demo_accounts=await purge_demo_accounts(db, cutoff, moment))
     await db.commit()
-    return purged
+    unused = await unused_accounts.sweep(db, settings, moment)
+    return replace(purged, accounts_warned=unused.warned, accounts=unused.deleted)
 
 
 @jobs.app.periodic(cron="41 3 * * *")
