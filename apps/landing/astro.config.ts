@@ -1,7 +1,16 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, passthroughImageService } from "astro/config";
-import { editLinks, siteUrl, sourceFile } from "./src/config.ts";
+import {
+  editLinks,
+  legal,
+  missingNotices,
+  siteUrl,
+  sourceFile,
+  withheldPages,
+} from "./src/config.ts";
+import * as notices from "./src/legal/notices.ts";
 
 // The landing page (`src/pages/index.astro`) and the docs (Starlight, under /docs/) are one static
 // site with no tracking: no cookies, no analytics, no third-party requests (spec §16). English is
@@ -10,6 +19,13 @@ import { editLinks, siteUrl, sourceFile } from "./src/config.ts";
 // from `src/content/docs/it/` falls back to the English page.
 export default defineConfig({
   site: siteUrl,
+  // The operator's own legal texts, from the addresses the bundled ones would have.
+  redirects: Object.fromEntries(
+    withheldPages.flatMap((page) => {
+      const { url } = legal[page];
+      return url ? [`/${page}/`, `/it/${page}/`].map((path) => [path, url]) : [];
+    }),
+  ),
   trailingSlash: "always",
   // The dev toolbar would sit on the page in the design captures.
   devToolbar: { enabled: false },
@@ -115,13 +131,55 @@ export default defineConfig({
             {
               label: "Privacy notice",
               translations: { it: "Informativa sulla privacy" },
-              link: "/privacy/",
+              link: legal.privacy.url ?? "/privacy/",
             },
-            { label: "Terms of use", translations: { it: "Condizioni d'uso" }, link: "/terms/" },
+            {
+              label: "Terms of use",
+              translations: { it: "Condizioni d'uso" },
+              link: legal.terms.url ?? "/terms/",
+            },
           ],
         },
       ],
     }),
+    {
+      name: "legal-texts",
+      hooks: {
+        "astro:config:setup": ({ injectRoute, logger }) => {
+          for (const page of withheldPages.filter((page) => !legal[page].url)) {
+            for (const pattern of [`/${page}`, `/it/${page}`]) {
+              injectRoute({ pattern, entrypoint: "./src/legal/NotPublished.astro" });
+            }
+          }
+          if (missingNotices.length > 0) {
+            logger.warn(
+              `${withheldPages.join(" and ")} not published, and no public sign-up: set ${missingNotices.join(", ")}`,
+            );
+          }
+          if (
+            notices.accountRetentionDays(process.env) &&
+            notices.text(process.env, notices.PRIVACY_SETTINGS.accountRetention)
+          ) {
+            logger.warn(
+              "YGG_PRIVACY_ACCOUNT_RETENTION is not used: the server deletes unused accounts, so the privacy notice states YGG_ACCOUNT_RETENTION_DAYS",
+            );
+          }
+        },
+        // After Starlight's sitemap: no search engine is sent to a page that has no text yet.
+        "astro:build:done": ({ dir }) => {
+          for (const name of readdirSync(dir).filter((file) => /^sitemap-\d+\.xml$/.test(file))) {
+            const file = new URL(name, dir);
+            const sitemap = readFileSync(file, "utf8");
+            const without = withheldPages.reduce(
+              (xml, page) =>
+                xml.replaceAll(new RegExp(`<url><loc>[^<]*/${page}/</loc>.*?</url>`, "g"), ""),
+              sitemap,
+            );
+            if (without !== sitemap) writeFileSync(file, without);
+          }
+        },
+      },
+    },
   ],
   vite: {
     plugins: [tailwindcss()],

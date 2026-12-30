@@ -13,8 +13,9 @@
  *   link from an Italian page to another page of the site stays in Italian (`/it/…`), except the
  *   language switch (`hreflang`) and a link to the same page in English (a translation's
  *   original).
- * - The legal texts (`/terms/`, `/privacy/`, in each language) exist, and carry no placeholder once
- *   the build dates them (`YGG_TERMS_DATE`, `YGG_PRIVACY_DATE`).
+ * - The legal texts (`/terms/`, `/privacy/`, in each language) exist: the bundled one, the page
+ *   saying that it is not published yet, or a redirect to the operator's own (`legal/notices.ts`).
+ *   No page shows a detail nobody filled in, and one not published is in no sitemap or search.
  * - Every page has what a search result and a link preview need: a title, a description, a
  *   canonical address, one `<h1>` and an `og:image` that exists.
  * - The docs name the app's pages as the app does: no page or label the app no longer has
@@ -25,14 +26,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { JSDOM } from "jsdom";
-import {
-  editLinks,
-  privacyInForce,
-  privacyInForceIt,
-  sourceUrl,
-  termsInForce,
-  termsInForceIt,
-} from "../src/config.ts";
+import { editLinks, legal, operator, sourceUrl, withheldPages } from "../src/config.ts";
+import { t } from "../src/i18n.ts";
 
 const dist = new URL("../dist/", import.meta.url).pathname;
 const SITE = "http://site.invalid";
@@ -118,8 +113,17 @@ function urls(element: Element, attribute: string): string[] {
     .filter((url) => url !== "");
 }
 
+/** A page that only leads to the operator's own text (`redirects` in `astro.config.ts`). */
+const redirects = new Set(
+  files.filter((file) => load(file).querySelector('meta[http-equiv="refresh"]')),
+);
+
 for (const file of files) {
   const document = load(file);
+  if (/PLACEHOLDER|SEGNAPOSTO/.test(document.querySelector("main")?.textContent ?? "")) {
+    problems.push(`${pagePath(file)}: a detail nobody filled in`);
+  }
+  if (redirects.has(file)) continue;
   const base = new URL(pagePath(file), SITE);
   const italian = pagePath(file).startsWith("/it/");
   const lang = document.documentElement.getAttribute("lang");
@@ -196,21 +200,36 @@ for (const file of files) {
   }
 }
 
-// The legal texts are final. A dated one (`YGG_TERMS_DATE`, `YGG_PRIVACY_DATE`, each with the
-// settings it requires) has every operator detail filled in: no placeholder.
-for (const [path, dated] of [
-  ["/terms/", termsInForce],
-  ["/privacy/", privacyInForce],
-  ["/it/terms/", termsInForceIt],
-  ["/it/privacy/", privacyInForceIt],
-] as const) {
-  const file = target(path);
-  if (!file) {
-    problems.push(`${path}: the page does not exist`);
-    continue;
-  }
-  if (dated && /PLACEHOLDER|SEGNAPOSTO/.test(load(file).body.textContent ?? "")) {
-    problems.push(`${path}: dated, but still a placeholder`);
+const sitemap = readdirSync(dist)
+  .filter((name) => /^sitemap.*\.xml$/.test(name))
+  .map((name) => readFileSync(join(dist, name), "utf8"))
+  .join();
+for (const page of ["privacy", "terms"] as const) {
+  for (const [lang, path] of [
+    ["en", `/${page}/`],
+    ["it", `/it/${page}/`],
+  ] as const) {
+    const file = target(path);
+    if (!file) {
+      problems.push(`${path}: the page does not exist`);
+      continue;
+    }
+    const { url } = legal[page];
+    const shown = load(file).querySelector("main")?.textContent ?? "";
+    const waits = shown.includes(t(lang).legal[page].missing);
+    if (url) {
+      const to = load(file).querySelector('meta[http-equiv="refresh"]')?.getAttribute("content");
+      if (!to?.endsWith(`url=${url}`)) problems.push(`${path}: does not lead to ${url}`);
+    } else if (waits !== withheldPages.includes(page)) {
+      problems.push(
+        `${path}: ${waits ? "not published, though complete" : "published incomplete"}`,
+      );
+    } else if (!waits && !shown.includes(operator.name ?? "")) {
+      problems.push(`${path}: does not name the operator`);
+    }
+    if (withheldPages.includes(page) && sitemap.includes(`${path}<`)) {
+      problems.push(`${path}: in the sitemap, though not published`);
+    }
   }
 }
 

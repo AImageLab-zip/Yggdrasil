@@ -37,7 +37,7 @@ from ygg_api.exports.models import (
     ExportStatus,
 )
 from ygg_api.i18n import LOCALES, Locale
-from ygg_api.instance import alerts, disk, legal, notices, requests, update_emails
+from ygg_api.instance import alerts, disk, legal, notices, requests, unused_accounts, update_emails
 from ygg_api.instance.models import (
     EthicsStatus,
     Feedback,
@@ -468,6 +468,19 @@ class Emails:
         await self.add(UpdateEmailRecipient(email_id=news.id, user_id=you.id))
         await update_emails.send_update_email(str(news.id), str(you.id))
         self.keep("update")
+        leaver = await self.person(
+            "leo.marini@example.org", "Leo", "Marini", created_at=now - timedelta(days=400)
+        )
+        await self.add(
+            Membership(
+                project_id=project.id,
+                user_id=leaver.id,
+                role="annotator",
+                state=MembershipState.REMOVED,
+            )
+        )
+        await unused_accounts.send_deletion_warning(str(leaver.id))
+        self.keep("unused-account")
 
         # Last: it ends the membership.
         async with self.sessions() as db:
@@ -490,6 +503,9 @@ async def test_every_email(
             "site_url": "https://example.org",
             "terms_url": None,
             "project_requests_reply_to": "projects@example.org",
+            "operator_email": "operator@example.org",
+            "account_retention_days": 365,
+            "account_retention_apply": True,
         }
     )
     emails = Emails(sessionmaker, named, locale)

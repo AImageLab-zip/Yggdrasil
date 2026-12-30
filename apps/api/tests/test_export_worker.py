@@ -40,10 +40,13 @@ from test_annotations import TASKS, Lab, lab  # noqa: F401
 from test_data import data  # noqa: F401
 from test_export_links import new_token, run_jobs, served
 from test_exports import valid
+from test_unused_accounts import idle, row, rule, sweep, warn
 
 from ygg_api import contracts
+from ygg_api.auth.models import User
 from ygg_api.exports.expiry import expire_leases
 from ygg_api.exports.models import Destination, Export, ExportPart, ExportStatus
+from ygg_api.settings import Settings
 from ygg_api.storage import Storage
 from yggdrasil_processor.client import ApiError
 from yggdrasil_processor.crypto import (
@@ -1328,3 +1331,53 @@ async def test_the_process_log(rig: Rig) -> None:
     assert archive.files["annotation_log.schema.json"] == schema.read_bytes()
     roles = {entry["path"]: entry["role"] for entry in archive.manifest["files"]}
     assert roles["annotation_log.jsonl"] == roles["annotation_log.schema.json"] == "process-log"
+
+
+async def test_an_export_after_an_authors_account_was_deleted(rig: Rig, settings: Settings) -> None:
+    """The worker still verifies the deleted author's signature, against the signed log, and the
+    archive names them by ID as it does everybody, with nothing of the person in it."""
+    lab, ring = rig.lab, rig.lab.data.ring
+    author = lab.annotator
+    item = await patient_with(rig, "P-001", assets=1)
+    theirs = await mask(rig, item, "tumour", "submitted", author)
+    async with rig.sessionmaker() as db:
+        await db.execute(
+            update(User)
+            .where(User.id == author.id)
+            .values(given_name="Ada", family_name="Lovelace", institution="An institute")
+        )
+        await db.commit()
+
+    del ring.recipients[author.id]
+    removal = {
+        "record": ring.sign("removal", subjectId=str(author.id)),
+        "rotation": ring.rotation(),
+    }
+    removed = await ring.admin.post(f"{ring.url}/removals", json=removal)
+    assert removed.status_code == 200, removed.text
+    await idle(rig.sessionmaker, author.id, 400)
+    await warn(rig.sessionmaker, author.id, 31)
+    assert (await sweep(rig.sessionmaker, rule(settings))).accounts == 1
+    left = await row(rig.sessionmaker, author.id)
+    assert left is not None and left.deleted_at is not None
+
+    root = await rig.root()
+    export_id = await rig.start(
+        [*entity_items(rig, root, item), *annotation_items(rig, root, theirs)],
+        {
+            "formats": ["ygg-native"],
+            "names": "pseudonyms",
+            "tasks": [{"task": "mask", "labels": ["tumour"]}],
+            "statuses": ["submitted"],
+        },
+    )
+    await rig.run()
+    detail = await rig.detail(export_id)
+    assert detail["status"] == "ready", detail
+    archive = await rig.download(export_id)
+    document = archive.json(f"annotations/mask/{theirs['id']}.json")
+    assert document["creator"] == {"id": f"urn:uuid:{author.id}", "type": "Person"}
+    assert archive.files[f"annotations/assets/{theirs['assets'][0]}.nii.gz"] in item.masks.values()
+    everything = b"".join(archive.files.values())
+    for personal in (author.email, "Lovelace", "An institute", "deleted:"):
+        assert personal.encode() not in everything

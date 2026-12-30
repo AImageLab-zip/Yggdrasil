@@ -24,6 +24,15 @@ from ygg_api.settings import Settings
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 
 
+OPEN = {
+    "public_sign_up": True,
+    "sign_up_proof_difficulty": 2000,
+    # The texts people are shown: without them, sign-up stays closed (``test_legal_texts``).
+    "privacy_url": "https://example.org/privacy",
+    "terms_url": "https://example.org/terms",
+}
+
+
 def new_email() -> str:
     return f"signup-{uuid.uuid4().hex[:10]}@example.org"
 
@@ -31,7 +40,7 @@ def new_email() -> str:
 @pytest.fixture
 def sign_up_open(app: FastAPI, settings: Settings) -> Iterator[Settings]:
     """Sign-up on, with an easy proof of work."""
-    changed = settings.model_copy(update={"public_sign_up": True, "sign_up_proof_difficulty": 2000})
+    changed = settings.model_copy(update=OPEN)
     app.dependency_overrides[get_app_settings] = lambda: changed
     yield changed
     app.dependency_overrides.pop(get_app_settings)
@@ -282,8 +291,7 @@ async def test_demo_accounts_are_limited_per_network_and_per_day(
 ) -> None:
     limited = settings.model_copy(
         update={
-            "public_sign_up": True,
-            "sign_up_proof_difficulty": 2000,
+            **OPEN,
             "sign_up_per_ip": 1,
             "sign_up_per_day": 2,
         }

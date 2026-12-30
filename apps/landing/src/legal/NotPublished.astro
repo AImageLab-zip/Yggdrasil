@@ -1,0 +1,26 @@
+---
+/**
+ * In place of the privacy notice or the terms of use (`/privacy/`, `/terms/`, each language) while
+ * the operator has not set what they need: says so, and whom to write to. Search engines and the
+ * docs' search leave it out.
+ */
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import OperatorEmail from "../components/OperatorEmail.astro";
+import { langOf, t } from "../i18n.ts";
+
+const m = t(langOf(Astro.url.pathname)).legal;
+const page = Astro.url.pathname.includes("/privacy/") ? m.privacy : m.terms;
+---
+
+<StarlightPage
+  frontmatter={{
+    title: page.title,
+    description: page.missing,
+    pagefind: false,
+    tableOfContents: false,
+    head: [{ tag: "meta", attrs: { name: "robots", content: "noindex" } }],
+  }}
+>
+  <p>{page.missing}</p>
+  <p>{m.write} <OperatorEmail />.</p>
+</StarlightPage>

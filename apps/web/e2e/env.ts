@@ -36,6 +36,27 @@ export const INSTITUTION = "E2E Institute of Imaging";
  */
 export const LLM_STUB_PORT = Number(process.env.YGG_E2E_LLM_PORT ?? 8189);
 
+/**
+ * The installation's legal texts, filled in: public sign-up is closed without them. The API and the
+ * landing site read the same.
+ */
+export const legalEnv: Record<string, string> = {
+  YGG_OPERATOR: INSTITUTION,
+  YGG_OPERATOR_ADDRESS: "1 Example Street",
+  YGG_OPERATOR_EMAIL: "operator@e2e.example.org",
+  YGG_OPERATOR_COURTS: "Example Town",
+  YGG_PRIVACY_DPO: "dpo@e2e.example.org",
+  YGG_PRIVACY_BASIS_RESEARCH: "Art. 6(1)(e)",
+  YGG_PRIVACY_BASIS_ACCOUNTS: "Art. 6(1)(b)",
+  YGG_PRIVACY_BASIS_REQUESTS: "Art. 6(1)(b)",
+  YGG_PRIVACY_BASIS_SECURITY: "Art. 6(1)(f)",
+  YGG_PRIVACY_ACCOUNT_RETENTION: "deleted when you ask the operator",
+  YGG_PRIVACY_LOG_RETENTION: "30 days",
+  YGG_PRIVACY_BACKUP_RETENTION: "90 days",
+  YGG_PRIVACY_HOSTING: "the test machine",
+  YGG_PRIVACY_EMAIL_PROVIDER: "Mailpit",
+};
+
 /** API settings for every server process and `ygg-admin` call of the suite. */
 export const apiEnv: Record<string, string> = {
   YGG_DATABASE_URL: "postgresql://ygg:ygg@127.0.0.1:5432/ygg_e2e",
@@ -66,6 +87,7 @@ export const apiEnv: Record<string, string> = {
   YGG_SITE_URL: SITE_URL,
   // The institution the app names in its header and on catalog badges.
   YGG_INSTITUTION_NAME: INSTITUTION,
+  ...legalEnv,
   // Multipart from 6 MiB in parts of 5 MiB (S3's minimum), so uploads test both paths cheaply.
   YGG_UPLOAD_MULTIPART_THRESHOLD_BYTES: String(6 * 2 ** 20),
   YGG_UPLOAD_PART_SIZE_BYTES: String(5 * 2 ** 20),

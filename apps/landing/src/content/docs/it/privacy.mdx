@@ -8,7 +8,7 @@ import {
   assistantRecipientIt,
   demoAccountRetentionIt as demoAccountRetention,
   llmProviderName,
-  operatorIt as operator,
+  operator,
   privacyIt as privacy,
   privacyInForceIt as privacyInForce,
 } from "../../../config.ts";
@@ -69,7 +69,7 @@ Nessuna decisione che ti riguarda è presa con mezzi automatizzati. Il gestore n
 | --- | --- |
 | Dati dei progetti | Finché gli amministratori del progetto non li eliminano, oppure finché il progetto termina e il gestore li elimina. L'eliminazione di un progetto distrugge le sue chiavi sul server, quindi i suoi dati non possono più essere letti. |
 | Elementi eliminati (pazienti, studi, serie, file, annotazioni) | Le loro righe cifrate restano come marcatori per **90 giorni** dopo l'eliminazione, affinché le app dei membri ne vengano a conoscenza, e poi sono rimosse. |
-| Il tuo account | Finché sei membro di un progetto (un progetto dimostrativo non conta) o hai un invito in sospeso, poi {privacy.accountRetention}. |
+| Il tuo account | Finché sei membro di un progetto (un progetto dimostrativo non conta) o hai un invito in sospeso, poi {privacy.accountRetention}. Ciò che resta dopo l'eliminazione di un account, anche su tua richiesta: le tue annotazioni e la tua parte nella storia di un progetto, senza il tuo nome, e, nell'elenco firmato dei membri di ogni progetto di cui hai fatto parte, l'indirizzo a cui sei stato invitato, per la durata del progetto. |
 | Un account demo (creato tramite la registrazione demo) | {demoAccountRetention} |
 | La tua scelta sulle email sugli aggiornamenti, e quali ti sono state inviate | Con il tuo account, ed eliminate con esso: per mostrare chi ha chiesto le email, non scrivere più a chi le ha fermate e non inviare a nessuno due volte la stessa. |
 | Visite a un progetto dimostrativo | Con il tuo account o con il progetto, il primo dei due che viene eliminato. |

@@ -1,21 +1,9 @@
 ---
-/**
- * The operator's contact address (`YGG_OPERATOR_EMAIL`), or its placeholder while unset, in the
- * page's language.
- */
+/** The operator's contact address (`YGG_OPERATOR_EMAIL`), or in words whom it would reach. */
 import { operator } from "../config.ts";
-import { langOf } from "../i18n.ts";
+import { langOf, t } from "../i18n.ts";
 
-const placeholder = {
-  en: "[PLACEHOLDER: the operator's contact email]",
-  it: "[SEGNAPOSTO: l'email di contatto del gestore]",
-}[langOf(Astro.url.pathname)];
+const { operator: unnamed } = t(langOf(Astro.url.pathname)).legal;
 ---
 
-{
-  operator.email ? (
-    <a href={`mailto:${operator.email}`}>{operator.email}</a>
-  ) : (
-    placeholder
-  )
-}
+{operator.email ? <a href={`mailto:${operator.email}`}>{operator.email}</a> : unnamed}

@@ -1,0 +1,255 @@
+{
+  "complete": {
+    "YGG_OPERATOR": "An institute",
+    "YGG_OPERATOR_ADDRESS": "1 Street, Town",
+    "YGG_OPERATOR_EMAIL": "operator@example.org",
+    "YGG_OPERATOR_COURTS": "Town",
+    "YGG_PRIVACY_DPO": "dpo@example.org",
+    "YGG_PRIVACY_BASIS_RESEARCH": "Art. 6(1)(e)",
+    "YGG_PRIVACY_BASIS_ACCOUNTS": "Art. 6(1)(b)",
+    "YGG_PRIVACY_BASIS_REQUESTS": "Art. 6(1)(b)",
+    "YGG_PRIVACY_BASIS_SECURITY": "Art. 6(1)(f)",
+    "YGG_PRIVACY_ACCOUNT_RETENTION": "deleted when you ask",
+    "YGG_PRIVACY_LOG_RETENTION": "30 days",
+    "YGG_PRIVACY_BACKUP_RETENTION": "90 days",
+    "YGG_PRIVACY_HOSTING": "our own data centre",
+    "YGG_PRIVACY_EMAIL_PROVIDER": "our own mail server"
+  },
+  "cases": [
+    {
+      "name": "every detail and its date, the EU question unanswered",
+      "set": {
+        "YGG_PRIVACY_DATE": "2026-12-01"
+      },
+      "unset": [],
+      "missing": []
+    },
+    {
+      "name": "every detail, in the EU",
+      "set": {
+        "YGG_PRIVACY_EU": "yes"
+      },
+      "unset": [],
+      "missing": []
+    },
+    {
+      "name": "every detail, not in the EU, no address",
+      "set": {
+        "YGG_PRIVACY_EU": "no"
+      },
+      "unset": [],
+      "missing": ["YGG_PRIVACY_URL"]
+    },
+    {
+      "name": "not in the EU, its own notice",
+      "set": {
+        "YGG_PRIVACY_EU": "no",
+        "YGG_PRIVACY_URL": "https://institute.example.org/privacy"
+      },
+      "unset": [
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ],
+      "missing": []
+    },
+    {
+      "name": "not in the EU, both texts its own",
+      "set": {
+        "YGG_PRIVACY_EU": "false",
+        "YGG_PRIVACY_URL": "https://institute.example.org/privacy",
+        "YGG_TERMS_URL": "https://institute.example.org/terms"
+      },
+      "unset": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ],
+      "missing": []
+    },
+    {
+      "name": "not in the EU, nothing set",
+      "set": {
+        "YGG_PRIVACY_EU": "no"
+      },
+      "unset": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ],
+      "missing": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_URL"
+      ]
+    },
+    {
+      "name": "its own notice, the terms without an operator",
+      "set": {
+        "YGG_PRIVACY_URL": "https://institute.example.org/privacy"
+      },
+      "unset": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ],
+      "missing": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS"
+      ]
+    },
+    {
+      "name": "its own terms, nothing else",
+      "set": {
+        "YGG_TERMS_URL": "https://institute.example.org/terms"
+      },
+      "unset": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ],
+      "missing": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ]
+    },
+    {
+      "name": "nothing set",
+      "set": {},
+      "unset": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ],
+      "missing": [
+        "YGG_OPERATOR",
+        "YGG_OPERATOR_ADDRESS",
+        "YGG_OPERATOR_EMAIL",
+        "YGG_OPERATOR_COURTS",
+        "YGG_PRIVACY_DPO",
+        "YGG_PRIVACY_BASIS_RESEARCH",
+        "YGG_PRIVACY_BASIS_ACCOUNTS",
+        "YGG_PRIVACY_BASIS_REQUESTS",
+        "YGG_PRIVACY_BASIS_SECURITY",
+        "YGG_PRIVACY_ACCOUNT_RETENTION",
+        "YGG_PRIVACY_LOG_RETENTION",
+        "YGG_PRIVACY_BACKUP_RETENTION",
+        "YGG_PRIVACY_HOSTING",
+        "YGG_PRIVACY_EMAIL_PROVIDER"
+      ]
+    },
+    {
+      "name": "blank is unset",
+      "set": {
+        "YGG_PRIVACY_DPO": "  "
+      },
+      "unset": [],
+      "missing": ["YGG_PRIVACY_DPO"]
+    },
+    {
+      "name": "the server deletes accounts and prunes backups: it states both",
+      "set": {
+        "YGG_ACCOUNT_RETENTION_DAYS": "365",
+        "YGG_ACCOUNT_RETENTION_APPLY": "true",
+        "YGG_BACKUP_RETENTION_DAYS": "90"
+      },
+      "unset": ["YGG_PRIVACY_ACCOUNT_RETENTION", "YGG_PRIVACY_BACKUP_RETENTION"],
+      "missing": []
+    },
+    {
+      "name": "the server only lists accounts: it states nothing",
+      "set": {
+        "YGG_ACCOUNT_RETENTION_DAYS": "365"
+      },
+      "unset": ["YGG_PRIVACY_ACCOUNT_RETENTION"],
+      "missing": ["YGG_PRIVACY_ACCOUNT_RETENTION"]
+    },
+    {
+      "name": "the switch without a period states nothing",
+      "set": {
+        "YGG_ACCOUNT_RETENTION_APPLY": "true",
+        "YGG_ACCOUNT_RETENTION_DAYS": "0"
+      },
+      "unset": ["YGG_PRIVACY_ACCOUNT_RETENTION"],
+      "missing": ["YGG_PRIVACY_ACCOUNT_RETENTION"]
+    }
+  ]
+}
