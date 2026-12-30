@@ -78,6 +78,7 @@ RETENTION_SETTINGS = (
     "tombstone_retention_days",
     "project_request_retention_days",
     "demo_account_retention_days",
+    "backup_retention_days",
 )
 DEMO_ACCOUNT_RETENTION_MIN = 30
 """The shortest period idle demo accounts may be kept, when their deletion is on."""
@@ -238,6 +239,14 @@ class Settings(BaseSettings):
         "join request waiting and is not suspended; then the daily sweep deletes it, audited "
         "(`user.purge`). Standard accounts are never deleted. Unset, 0 or an empty value (the "
         "default): demo accounts are kept for good. At least 30 when set.",
+    )
+    backup_retention_days: int | None = Field(
+        None,
+        ge=0,
+        description="Days `ygg-admin backup --prune` keeps the past in its directory: the dumps "
+        "it replaces, and the files of objects deleted since. Unset, 0 or an empty value (the "
+        "default): only the last state is kept, for a tool that keeps past versions of the "
+        "directory itself.",
     )
 
     # --- Processors -----------------------------------------------------------------------

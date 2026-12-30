@@ -80,6 +80,8 @@ x-api-env: &api-env
   # Idle demo accounts: kept unless set (at least 30). The job worker's daily sweep deletes
   # them; the landing build below reads the same value for the privacy notice.
   YGG_DEMO_ACCOUNT_RETENTION_DAYS: ${YGG_DEMO_ACCOUNT_RETENTION_DAYS:-}
+  # Days `ygg-admin backup --prune` keeps past dumps and deleted objects' files (unset: none).
+  YGG_BACKUP_RETENTION_DAYS: ${YGG_BACKUP_RETENTION_DAYS:-}
   YGG_LOG_LEVEL: ${YGG_LOG_LEVEL:-INFO}
   # The database's own volume, mounted read-only to ask how full its disk is. Its directory is
   # private to PostgreSQL's user: the API's (10001, no capabilities) can read nothing in it.
